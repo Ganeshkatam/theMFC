@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "build": "node --check server.mjs && node --check db/repository.mjs && node --check db/migrate.mjs && node --check db/create-user.mjs",
-    "migrate": "node db/migrate.mjs",
-    "create-user": "node db/create-user.mjs",
+    "migrate": "node --env-file-if-exists=.env db/migrate.mjs",
+    "create-user": "node --env-file-if-exists=.env db/create-user.mjs",
     "start": "node server.mjs",
-    "dev": "node --watch server.mjs"
+    "dev": "node --env-file-if-exists=.env --watch server.mjs"
   },
   "engines": {
     "node": ">=20.0.0"
