@@ -21,7 +21,7 @@ export function AdminAuthLayout({ children }: { children: React.ReactNode }) {
 
       <div className="relative z-20 mx-auto flex min-h-screen max-w-[1648px] flex-col lg:grid lg:grid-cols-[54%_46%]">
         {/* Left: Branding & Portal Introduction */}
-        <div className="flex flex-col justify-start px-6 pt-8 pb-4 sm:px-12 sm:pt-12 lg:px-16 lg:pt-20 xl:px-24 xl:pt-24">
+        <div className="flex flex-col justify-start px-6 pt-8 pb-4 sm:px-12 sm:pt-10 lg:px-16 lg:pt-10 xl:px-24 xl:pt-12">
           <div className="inline-flex flex-col">
             <div className="flex items-center gap-3.5">
               <img
@@ -40,7 +40,7 @@ export function AdminAuthLayout({ children }: { children: React.ReactNode }) {
             </p>
           </div>
 
-          <div className="mt-8 sm:mt-10 lg:mt-12">
+          <div className="mt-6 sm:mt-8 lg:mt-8">
             <h1 className="text-[34px] font-bold leading-[1.08] tracking-tight text-[#241514] sm:text-[44px] xl:text-[62px]">
               Admin Portal
             </h1>
