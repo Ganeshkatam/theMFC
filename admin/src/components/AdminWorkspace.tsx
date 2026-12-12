@@ -110,6 +110,13 @@ export function AdminWorkspace() {
   const [newRate, setNewRate] = useState("");
   const [newUnit, setNewUnit] = useState("per kg");
 
+  // New staff state (owner-only)
+  const [staffName, setStaffName] = useState("");
+  const [staffEmail, setStaffEmail] = useState("");
+  const [staffPassword, setStaffPassword] = useState("");
+  const [staffRole, setStaffRole] = useState<"manager" | "owner">("manager");
+  const [staffBranchId, setStaffBranchId] = useState("thagarapuvalasa");
+
   const loadWorkspaceData = useCallback(async (currentUser: AuthUser) => {
     setLoading(true);
     try {
@@ -314,6 +321,33 @@ export function AdminWorkspace() {
       prev.map((b) => (b.id === branch.id ? data.branch : b))
     );
     setStatusMsg("Changes saved.");
+  };
+
+  const createStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStatusMsg("");
+    const res = await fetch(`${API_BASE}/admin/staff`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        name: staffName,
+        email: staffEmail,
+        password: staffPassword,
+        role: staffRole,
+        branchId: staffRole === "manager" ? staffBranchId : null,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setStatusMsg(data.error || "Could not create staff account.");
+      return;
+    }
+    setStaff((prev) => [...prev, data.staff]);
+    setStaffName("");
+    setStaffEmail("");
+    setStaffPassword("");
+    setStatusMsg(`Created staff account for ${data.staff.email}.`);
   };
 
   const toggleStaffActive = async (member: StaffMember) => {
@@ -772,48 +806,113 @@ export function AdminWorkspace() {
       )}
 
       {activeTab === "staff" && user.role === "owner" && (
-        <section className="rounded-[14px] border border-border-warm bg-white p-5 sm:p-6">
-          <div className="mb-4 border-b border-border-warm pb-3">
-            <h2 className="font-serif text-xl font-semibold">Staff Access</h2>
+        <div className="space-y-6">
+          <form
+            onSubmit={createStaff}
+            className="rounded-[14px] border border-border-warm bg-white p-5 sm:p-6"
+          >
+            <h2 className="font-serif text-xl font-semibold">
+              Add Staff Access
+            </h2>
             <p className="mt-1 text-xs text-grey">
-              Accounts are provisioned out-of-band via the server CLI (`npm run create-user`). Use this panel to review or deactivate staff access.
+              Only signed-in Owners can create accounts for branch managers or co-owners.
             </p>
-          </div>
-          <div className="divide-y divide-border-warm">
-            {staff.map((member) => (
-              <div
-                key={member.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3"
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <input
+                type="text"
+                required
+                value={staffName}
+                onChange={(e) => setStaffName(e.target.value)}
+                placeholder="Full name"
+                className="h-[44px] rounded-[10px] border border-border-warm bg-gray-50 px-3 text-sm"
+              />
+              <input
+                type="email"
+                required
+                value={staffEmail}
+                onChange={(e) => setStaffEmail(e.target.value)}
+                placeholder="Staff email"
+                className="h-[44px] rounded-[10px] border border-border-warm bg-gray-50 px-3 text-sm"
+              />
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={staffPassword}
+                onChange={(e) => setStaffPassword(e.target.value)}
+                placeholder="Password (8+ chars)"
+                className="h-[44px] rounded-[10px] border border-border-warm bg-gray-50 px-3 text-sm"
+              />
+              <select
+                value={staffRole}
+                onChange={(e) =>
+                  setStaffRole(e.target.value as "manager" | "owner")
+                }
+                className="h-[44px] rounded-[10px] border border-border-warm bg-gray-50 px-3 text-sm"
               >
-                <div>
-                  <p className="text-sm font-semibold">
-                    {member.name}{" "}
-                    <span className="text-xs font-normal text-grey">
-                      ({member.email})
-                    </span>
-                  </p>
-                  <p className="text-xs capitalize text-grey">
-                    {member.role}
-                    {member.branchId ? ` · ${member.branchId}` : " · All branches"}
-                  </p>
+                <option value="manager">Branch Manager</option>
+                <option value="owner">Owner</option>
+              </select>
+              {staffRole === "manager" && (
+                <select
+                  value={staffBranchId}
+                  onChange={(e) => setStaffBranchId(e.target.value)}
+                  className="h-[44px] rounded-[10px] border border-border-warm bg-gray-50 px-3 text-sm"
+                >
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.shortName}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            <button
+              type="submit"
+              className="mt-4 inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] bg-maroon px-4 py-2 text-xs font-semibold text-white"
+            >
+              <Plus className="h-4 w-4" />
+              Create Staff Account
+            </button>
+          </form>
+
+          <section className="rounded-[14px] border border-border-warm bg-white p-5 sm:p-6">
+            <div className="divide-y divide-border-warm">
+              {staff.map((member) => (
+                <div
+                  key={member.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                >
+                  <div>
+                    <p className="text-sm font-semibold">
+                      {member.name}{" "}
+                      <span className="text-xs font-normal text-grey">
+                        ({member.email})
+                      </span>
+                    </p>
+                    <p className="text-xs capitalize text-grey">
+                      {member.role}
+                      {member.branchId ? ` · ${member.branchId}` : " · All branches"}
+                    </p>
+                  </div>
+                  {member.id !== user.id && (
+                    <button
+                      type="button"
+                      onClick={() => toggleStaffActive(member)}
+                      className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                        member.active
+                          ? "border border-error/40 text-error hover:bg-error hover:text-white"
+                          : "bg-success text-white"
+                      }`}
+                    >
+                      {member.active ? "Deactivate Staff" : "Reactivate"}
+                    </button>
+                  )}
                 </div>
-                {member.id !== user.id && (
-                  <button
-                    type="button"
-                    onClick={() => toggleStaffActive(member)}
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                      member.active
-                        ? "border border-error/40 text-error hover:bg-error hover:text-white"
-                        : "bg-success text-white"
-                    }`}
-                  >
-                    {member.active ? "Deactivate Staff" : "Reactivate"}
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
+              ))}
+            </div>
+          </section>
+        </div>
       )}
 
       {activeTab === "audit" && user.role === "owner" && (
