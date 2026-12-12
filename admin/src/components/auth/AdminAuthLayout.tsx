@@ -11,34 +11,31 @@ export function AdminAuthLayout({ children }: { children: React.ReactNode }) {
         className="pointer-events-none absolute bottom-0 left-0 hidden select-none md:block"
       >
         <img
-          src="/auth/auth-composition.png"
+          src="/auth/mfc-storefront-line.svg"
+          alt=""
+          width={420}
+          height={142}
+          className="absolute bottom-[140px] left-[220px] z-0 w-[300px] opacity-80 lg:bottom-[175px] lg:left-[265px] lg:w-[360px] xl:bottom-[215px] xl:left-[320px] xl:w-[420px]"
+        />
+        <img
+          src="/auth/completeplate.png"
           alt=""
           width={760}
           height={540}
-          className="h-auto w-[460px] object-contain object-left-bottom mix-blend-multiply lg:w-[560px] xl:w-[680px]"
+          className="relative z-10 h-auto w-[460px] object-contain object-left-bottom lg:w-[560px] xl:w-[680px]"
         />
       </div>
 
       <div className="relative z-20 mx-auto flex min-h-screen max-w-[1648px] flex-col lg:grid lg:grid-cols-[54%_46%]">
         {/* Left: Branding & Portal Introduction */}
         <div className="flex flex-col justify-start px-6 pt-8 pb-4 sm:px-12 sm:pt-10 lg:px-16 lg:pt-10 xl:px-24 xl:pt-12">
-          <div className="inline-flex flex-col">
-            <div className="flex items-center gap-3.5">
-              <img
-                src="/auth/mfc-logo.svg"
-                alt="MFC Manikanta Food Court logo"
-                width={72}
-                height={72}
-                className="h-12 w-12 shrink-0 sm:h-14 sm:w-14 xl:h-[72px] xl:w-[72px]"
-              />
-              <p className="text-[38px] font-bold leading-none tracking-tight text-[#851D35] sm:text-[50px] xl:text-[66px]">
-                MFC
-              </p>
-            </div>
-            <p className="mt-1.5 text-[11px] font-semibold tracking-[0.08em] text-[#851D35] sm:text-xs xl:text-[15px]">
-              FOOD COURT · BAKERY · SWEETS
-            </p>
-          </div>
+          <img
+            src="/auth/mfc-logo-lockup.png"
+            alt="MFC — Food Court, Bakery, Sweets"
+            width={340}
+            height={110}
+            className="h-auto w-[230px] object-contain sm:w-[270px] xl:w-[320px]"
+          />
 
           <div className="mt-6 sm:mt-8 lg:mt-8">
             <h1 className="text-[34px] font-bold leading-[1.08] tracking-tight text-[#241514] sm:text-[44px] xl:text-[62px]">

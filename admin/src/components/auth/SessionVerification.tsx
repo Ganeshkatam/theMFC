@@ -18,34 +18,24 @@ export function SessionVerification({
         className="pointer-events-none absolute bottom-0 left-0 hidden select-none md:block"
       >
         <img
-          src="/auth/auth-composition.png"
+          src="/auth/completeplate.png"
           alt=""
           width={620}
           height={440}
-          className="h-auto w-[360px] object-contain object-left-bottom mix-blend-multiply lg:w-[460px]"
+          className="h-auto w-[360px] object-contain object-left-bottom lg:w-[460px]"
         />
       </div>
 
       {/* Centered Loading Stack */}
       <div className="relative z-10 flex max-w-md flex-col items-center text-center">
         {/* MFC Logo + Tagline Lockup */}
-        <div className="inline-flex flex-col items-center">
-          <div className="flex items-center gap-3">
-            <img
-              src="/auth/mfc-logo.svg"
-              alt="MFC Manikanta Food Court"
-              width={56}
-              height={56}
-              className="h-12 w-12 sm:h-14 sm:w-14"
-            />
-            <p className="text-[36px] font-bold leading-none tracking-tight text-[#851D35] sm:text-[44px]">
-              MFC
-            </p>
-          </div>
-          <p className="mt-1.5 text-[11px] font-semibold tracking-[0.09em] text-[#851D35] sm:text-xs">
-            FOOD COURT · BAKERY · SWEETS
-          </p>
-        </div>
+        <img
+          src="/auth/mfc-logo-lockup.png"
+          alt="MFC — Food Court, Bakery, Sweets"
+          width={280}
+          height={92}
+          className="h-auto w-[220px] object-contain sm:w-[260px]"
+        />
 
         {/* Spinner */}
         <div className="mt-6">
