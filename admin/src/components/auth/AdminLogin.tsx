@@ -36,11 +36,13 @@ export function AdminLogin({
   onSubmit,
 }: AdminLoginProps) {
   const [showPassword, setShowPassword] = useState(false);
+  const [inputsUnlocked, setInputsUnlocked] = useState(false);
 
   return (
     <AdminAuthLayout>
       <form
         onSubmit={onSubmit}
+        autoComplete="off"
         noValidate={false}
         className="w-full rounded-[28px] border border-[#E7E1DE]/80 bg-white p-7 shadow-[0_18px_50px_rgba(36,21,20,0.06)] sm:p-11"
       >
@@ -103,8 +105,12 @@ export function AdminLogin({
               <Mail className="mr-3 h-5 w-5 shrink-0 text-[#666064]" aria-hidden="true" />
               <input
                 id="mfc-auth-email"
+                name="mfc_admin_identifier"
                 type="email"
-                autoComplete="email"
+                autoComplete="off"
+                readOnly={!inputsUnlocked}
+                onFocus={() => setInputsUnlocked(true)}
+                onPointerDown={() => setInputsUnlocked(true)}
                 required
                 value={email}
                 onChange={(e) => onEmailChange(e.target.value)}
@@ -131,8 +137,12 @@ export function AdminLogin({
               <Lock className="mr-3 h-5 w-5 shrink-0 text-[#666064]" aria-hidden="true" />
               <input
                 id="mfc-auth-password"
+                name="mfc_admin_secret"
                 type={showPassword ? "text" : "password"}
-                autoComplete={needsSetup ? "new-password" : "current-password"}
+                autoComplete="new-password"
+                readOnly={!inputsUnlocked}
+                onFocus={() => setInputsUnlocked(true)}
+                onPointerDown={() => setInputsUnlocked(true)}
                 required
                 minLength={8}
                 value={password}
