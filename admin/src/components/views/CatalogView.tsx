@@ -289,52 +289,50 @@ export function CatalogView() {
           <>
             <div className="divide-y divide-border">
               {pagedMenu.map((item) => (
-              <div
-                key={item.id}
-                className="flex flex-col justify-between gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-ink">{item.name}</span>
+                <div
+                  key={item.id}
+                  className="flex flex-col justify-between gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-ink">{item.name}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${item.dietary === "veg"
+                            ? "bg-[#EAF6EE] text-success"
+                            : "bg-[#FCECED] text-error"
+                          }`}
+                      >
+                        {item.dietary}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted">
+                      {item.category} · {item.floor} floor · {item.unit}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="text-sm font-semibold tabular-nums text-ink">
+                      {item.rate !== null ? `₹${item.rate}` : "Unlisted"}
+                    </span>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                        item.dietary === "veg"
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${item.available
                           ? "bg-[#EAF6EE] text-success"
                           : "bg-[#FCECED] text-error"
-                      }`}
+                        }`}
                     >
-                      {item.dietary}
+                      {item.available ? "Available" : "Sold Out"}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => openEdit(item)}
+                      className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-subtle"
+                    >
+                      <Pencil className="h-3 w-3" aria-hidden="true" />
+                      Edit
+                    </button>
                   </div>
-                  <p className="text-xs text-muted">
-                    {item.category} · {item.floor} floor · {item.unit}
-                  </p>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="text-sm font-semibold tabular-nums text-ink">
-                    {item.rate !== null ? `₹${item.rate}` : "Unlisted"}
-                  </span>
-                  <span
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                      item.available
-                        ? "bg-[#EAF6EE] text-success"
-                        : "bg-[#FCECED] text-error"
-                    }`}
-                  >
-                    {item.available ? "Available" : "Sold Out"}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => openEdit(item)}
-                    className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-subtle"
-                  >
-                    <Pencil className="h-3 w-3" aria-hidden="true" />
-                    Edit
-                  </button>
-                </div>
-              </div>
-            ))}
+              ))}
             </div>
 
             {totalPages > 1 && (
