@@ -176,8 +176,16 @@ export function AuditView() {
           <DashboardErrorState message={error} onRetry={() => void loadLogs()} />
         ) : pagedLogs.length === 0 ? (
           <DashboardEmptyState
-            title="No matching audit events"
-            description="Adjust your filters or wait for new administrative actions."
+            title={
+              logs.length === 0
+                ? "No activity recorded yet"
+                : "No matching activity events"
+            }
+            description={
+              logs.length === 0
+                ? "Sign-ins, order updates, and catalog changes will appear here."
+                : "Try another search term or event category."
+            }
           />
         ) : (
           <>

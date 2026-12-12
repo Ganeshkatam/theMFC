@@ -290,8 +290,8 @@ export function DashboardView() {
             <DashboardErrorState message={trend.error} onRetry={trend.retry} />
           ) : !trend.data || trend.data.series.every((p) => p.currentSubtotalInr === 0 && p.previousSubtotalInr === 0) ? (
             <DashboardEmptyState
-              title="No order subtotals recorded"
-              description="No valid orders were found for the selected branch and date range."
+              title="No order subtotals in this range"
+              description="Select a different branch or date range to view order trends."
             />
           ) : (
             <SubtotalTrendChart
@@ -314,8 +314,8 @@ export function DashboardView() {
             <DashboardErrorState message={fulfillment.error} onRetry={fulfillment.retry} />
           ) : !fulfillment.data || fulfillment.data.totalOrders === 0 ? (
             <DashboardEmptyState
-              title="No orders in period"
-              description="Fulfillment split appears once orders are placed."
+              title="No orders in this range"
+              description="Pickup and delivery splits appear once orders are placed."
             />
           ) : (
             <FulfillmentDonut data={fulfillment.data} />
@@ -337,8 +337,8 @@ export function DashboardView() {
             <DashboardErrorState message={topProducts.error} onRetry={topProducts.retry} />
           ) : !topProducts.data || topProducts.data.items.length === 0 ? (
             <DashboardEmptyState
-              title="No product sales yet"
-              description="Top-selling items will appear once orders are recorded."
+              title="No product sales in this range"
+              description="Top-selling items appear once orders are recorded."
             />
           ) : (
             <div className="divide-y divide-border">
@@ -391,8 +391,8 @@ export function DashboardView() {
             <DashboardErrorState message={categories.error} onRetry={categories.retry} />
           ) : !categories.data || categories.data.items.length === 0 ? (
             <DashboardEmptyState
-              title="No category data"
-              description="Category performance will appear when orders are placed."
+              title="No category sales in this range"
+              description="Category performance appears once orders are recorded."
             />
           ) : (
             <CategoryBars items={categories.data.items} />
@@ -422,8 +422,8 @@ export function DashboardView() {
             <DashboardErrorState message={branchPerf.error} onRetry={branchPerf.retry} />
           ) : !branchPerf.data || branchPerf.data.items.length === 0 ? (
             <DashboardEmptyState
-              title="No branch records"
-              description="No branches match your current scope."
+              title="No branch records in scope"
+              description="Switch the branch filter or date range to view branch performance."
             />
           ) : (
             <div className="divide-y divide-border">

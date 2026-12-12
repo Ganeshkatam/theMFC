@@ -175,8 +175,16 @@ export function StaffView() {
           <DashboardErrorState message={error} onRetry={() => void loadStaff()} />
         ) : pagedStaff.length === 0 ? (
           <DashboardEmptyState
-            title="No matching staff accounts"
-            description="Adjust your filters or add a new staff account."
+            title={
+              staff.length === 0
+                ? "No staff accounts yet"
+                : "No matching staff accounts"
+            }
+            description={
+              staff.length === 0
+                ? "Create a branch manager account to get started."
+                : "Try another search term, role, or status filter."
+            }
             action={
               <Link
                 href="/staff/new"

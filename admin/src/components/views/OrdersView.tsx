@@ -129,8 +129,12 @@ export function OrdersView() {
           <DashboardErrorState message={error} onRetry={() => void loadOrders()} />
         ) : filtered.length === 0 ? (
           <DashboardEmptyState
-            title="No orders found"
-            description="Orders will appear here as customers place them."
+            title={orders.length === 0 ? "No orders yet" : "No matching orders"}
+            description={
+              orders.length === 0
+                ? "Customer pickup and delivery orders will appear here."
+                : "Try another search term, branch, or status filter."
+            }
           />
         ) : (
           <div className="divide-y divide-border">

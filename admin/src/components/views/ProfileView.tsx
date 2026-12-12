@@ -220,8 +220,8 @@ export function ProfileView() {
             <DashboardErrorState message={activityError} onRetry={() => void loadData()} />
           ) : activity.length === 0 ? (
             <DashboardEmptyState
-              title="No recent activity"
-              description="Actions you perform in MFC Admin will appear here."
+              title="No activity recorded yet"
+              description="Actions performed under your account will appear here."
             />
           ) : (
             <div className="divide-y divide-border">
