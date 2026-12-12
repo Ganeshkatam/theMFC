@@ -41,6 +41,7 @@ export function AdminLogin({
     <AdminAuthLayout>
       <form
         onSubmit={onSubmit}
+        autoComplete="off"
         noValidate={false}
         className="w-full rounded-[28px] border border-[#EBE4DF] bg-white p-7 shadow-[0_24px_60px_-15px_rgba(36,21,20,0.08),0_2px_8px_rgba(36,21,20,0.03)] sm:p-10"
       >
@@ -78,6 +79,7 @@ export function AdminLogin({
                 <input
                   id="mfc-setup-name"
                   type="text"
+                  autoComplete="off"
                   required
                   minLength={2}
                   value={setupName}
@@ -105,7 +107,7 @@ export function AdminLogin({
               <input
                 id="mfc-auth-email"
                 type="email"
-                autoComplete="email"
+                autoComplete="off"
                 required
                 value={email}
                 onChange={(e) => onEmailChange(e.target.value)}
@@ -133,7 +135,7 @@ export function AdminLogin({
               <input
                 id="mfc-auth-password"
                 type={showPassword ? "text" : "password"}
-                autoComplete={needsSetup ? "new-password" : "current-password"}
+                autoComplete="new-password"
                 required
                 minLength={8}
                 value={password}
