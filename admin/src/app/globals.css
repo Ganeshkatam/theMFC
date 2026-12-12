@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+:root {
+  --maroon: #651c32;
+  --maroon-deep: #4e1426;
+  --gold: #b58a45;
+  --cream: #fbf7f0;
+  --surface: #fffdf9;
+  --deep-green: #315d45;
+  --success: #28734a;
+  --warning: #946200;
+  --error: #b42332;
+  --charcoal: #272321;
+  --grey: #716a65;
+  --border-soft: #e7ded2;
+}
+
+@theme inline {
+  --color-maroon: var(--maroon);
+  --color-maroon-deep: var(--maroon-deep);
+  --color-gold: var(--gold);
+  --color-cream: var(--cream);
+  --color-surface: var(--surface);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-charcoal: var(--charcoal);
+  --color-grey: var(--grey);
+  --color-border-warm: var(--border-soft);
+  --font-serif: var(--font-playfair), Georgia, serif;
+  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
+}
+
+body {
+  background-color: var(--cream);
+  color: var(--charcoal);
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
