@@ -136,6 +136,21 @@ export function CatalogView() {
     });
   }, [menu, localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
 
+  const hasActiveFilters =
+    Boolean(localSearch.trim()) ||
+    categoryFilter !== "all" ||
+    dietFilter !== "all" ||
+    floorFilter !== "all" ||
+    availabilityFilter !== "all";
+
+  const clearFilters = () => {
+    setLocalSearch("");
+    setCategoryFilter("all");
+    setDietFilter("all");
+    setFloorFilter("all");
+    setAvailabilityFilter("all");
+  };
+
   useEffect(() => {
     setPage(1);
   }, [localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
@@ -224,6 +239,15 @@ export function CatalogView() {
                   { value: "sold_out", label: "Sold Out" },
                 ]}
               />
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand-soft"
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
           }
         />
@@ -249,6 +273,14 @@ export function CatalogView() {
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   Add Product
+                </button>
+              ) : hasActiveFilters ? (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-brand hover:bg-brand-soft"
+                >
+                  Clear filters
                 </button>
               ) : undefined
             }
