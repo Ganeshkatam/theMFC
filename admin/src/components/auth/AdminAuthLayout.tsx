@@ -11,11 +11,11 @@ export function AdminAuthLayout({ children }: { children: React.ReactNode }) {
         className="pointer-events-none absolute bottom-0 left-0 hidden select-none md:block"
       >
         <img
-          src="/auth/mfc-storefront-line.svg"
+          src="/auth/home.png"
           alt=""
           width={420}
-          height={142}
-          className="absolute bottom-[115px] left-[145px] z-0 w-[290px] opacity-80 lg:bottom-[145px] lg:left-[180px] lg:w-[350px] xl:bottom-[175px] xl:left-[210px] xl:w-[410px]"
+          height={220}
+          className="absolute bottom-[105px] left-[135px] z-0 w-[300px] opacity-85 lg:bottom-[135px] lg:left-[170px] lg:w-[360px] xl:bottom-[160px] xl:left-[195px] xl:w-[430px]"
         />
         <img
           src="/auth/completeplate.png"

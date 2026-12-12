@@ -75,11 +75,11 @@ export function SessionVerification({
 
         {/* Storefront Line Art */}
         <img
-          src="/auth/mfc-storefront-line.svg"
+          src="/auth/home.png"
           alt=""
           aria-hidden="true"
           width={360}
-          height={122}
+          height={190}
           className="mt-7 w-64 opacity-85 sm:w-80"
         />
       </div>
