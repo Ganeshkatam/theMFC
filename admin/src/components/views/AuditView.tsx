@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Search, ShieldAlert } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
   DashboardEmptyState,
   DashboardErrorState,
@@ -153,18 +154,18 @@ export function AuditView() {
                   className="w-44 bg-transparent text-xs text-ink outline-none"
                 />
               </div>
-              <select
-                aria-label="Filter by event category"
+              <CustomSelect
+                ariaLabel="Filter by event category"
                 value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value as ActionCategory)}
-                className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-ink outline-none"
-              >
-                <option value="all">All events</option>
-                <option value="auth">Auth &amp; Security</option>
-                <option value="orders">Orders</option>
-                <option value="catalog">Catalog &amp; Branches</option>
-                <option value="staff">Staff &amp; Settings</option>
-              </select>
+                onChange={(val) => setCategoryFilter(val as ActionCategory)}
+                options={[
+                  { value: "all", label: "All events" },
+                  { value: "auth", label: "Auth & Security" },
+                  { value: "orders", label: "Orders" },
+                  { value: "catalog", label: "Catalog & Branches" },
+                  { value: "staff", label: "Staff & Settings" },
+                ]}
+              />
             </div>
           }
         />

@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useAdmin } from "./AdminProvider";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { formatDisplayName, getInitials } from "@/lib/api";
 
 interface NavItem {
@@ -162,33 +163,26 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               </button>
             )}
 
-            <div className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
-              {user.role === "manager" && user.branchId ? (
+            {user.role === "manager" && user.branchId ? (
+              <div className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
                 <span className="text-xs font-medium text-ink">
                   {branches.find((b) => b.id === user.branchId)?.shortName ||
                     user.branchId}
                 </span>
-              ) : (
-                <select
-                  aria-label="Filter by branch"
-                  value={selectedBranchId || "all"}
-                  onChange={(e) =>
-                    setSelectedBranchId(
-                      e.target.value === "all" ? null : e.target.value
-                    )
-                  }
-                  className="bg-transparent text-xs font-medium text-ink outline-none"
-                >
-                  <option value="all">All branches</option>
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.shortName}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
+              </div>
+            ) : (
+              <CustomSelect
+                ariaLabel="Filter by branch"
+                value={selectedBranchId || "all"}
+                onChange={(val) => setSelectedBranchId(val === "all" ? null : val)}
+                icon={<MapPin className="h-3.5 w-3.5 text-brand" aria-hidden="true" />}
+                options={[
+                  { value: "all", label: "All branches" },
+                  ...branches.map((b) => ({ value: b.id, label: b.shortName })),
+                ]}
+              />
+            )}
 
             {/* Profile Avatar Menu */}
             <div className="relative" ref={menuRef}>

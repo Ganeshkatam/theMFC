@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Plus, Search, ShieldAlert } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
   DashboardEmptyState,
   DashboardErrorState,
@@ -144,26 +145,26 @@ export function StaffView() {
                   className="w-40 bg-transparent text-xs text-ink outline-none"
                 />
               </div>
-              <select
-                aria-label="Filter by role"
+              <CustomSelect
+                ariaLabel="Filter by role"
                 value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value as "all" | "owner" | "manager")}
-                className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-ink outline-none"
-              >
-                <option value="all">All roles</option>
-                <option value="owner">Owner</option>
-                <option value="manager">Manager</option>
-              </select>
-              <select
-                aria-label="Filter by status"
+                onChange={(val) => setRoleFilter(val as "all" | "owner" | "manager")}
+                options={[
+                  { value: "all", label: "All roles" },
+                  { value: "owner", label: "Owner" },
+                  { value: "manager", label: "Manager" },
+                ]}
+              />
+              <CustomSelect
+                ariaLabel="Filter by status"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as "all" | "active" | "inactive")}
-                className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-ink outline-none"
-              >
-                <option value="active">Active only</option>
-                <option value="inactive">Inactive only</option>
-                <option value="all">All statuses</option>
-              </select>
+                onChange={(val) => setStatusFilter(val as "all" | "active" | "inactive")}
+                options={[
+                  { value: "active", label: "Active only" },
+                  { value: "inactive", label: "Inactive only" },
+                  { value: "all", label: "All statuses" },
+                ]}
+              />
             </div>
           }
         />

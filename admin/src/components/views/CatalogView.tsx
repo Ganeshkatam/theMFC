@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Save } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
   DashboardEmptyState,
   DashboardErrorState,
@@ -118,25 +119,23 @@ export function CatalogView() {
             onChange={(e) => setNewName(e.target.value)}
             className="rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink outline-none focus:border-brand lg:col-span-2"
           />
-          <select
+          <CustomSelect
+            variant="field"
+            ariaLabel="Category"
             value={newCategory}
-            onChange={(e) => setNewCategory(e.target.value)}
-            className="rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink outline-none"
-          >
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-          <select
+            onChange={setNewCategory}
+            options={categories.map((c) => ({ value: c.id, label: c.label }))}
+          />
+          <CustomSelect
+            variant="field"
+            ariaLabel="Dietary"
             value={newDiet}
-            onChange={(e) => setNewDiet(e.target.value as "veg" | "non-veg")}
-            className="rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink outline-none"
-          >
-            <option value="veg">Veg</option>
-            <option value="non-veg">Non-Veg</option>
-          </select>
+            onChange={(val) => setNewDiet(val as "veg" | "non-veg")}
+            options={[
+              { value: "veg", label: "Veg" },
+              { value: "non-veg", label: "Non-Veg" },
+            ]}
+          />
           <input
             type="number"
             min="0"
@@ -146,14 +145,17 @@ export function CatalogView() {
             className="rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink outline-none focus:border-brand"
           />
           <div className="flex gap-2">
-            <select
+            <CustomSelect
+              variant="field"
+              ariaLabel="Floor"
+              className="w-full"
               value={newFloor}
-              onChange={(e) => setNewFloor(e.target.value as "ground" | "first")}
-              className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-ink outline-none"
-            >
-              <option value="ground">Ground</option>
-              <option value="first">First</option>
-            </select>
+              onChange={(val) => setNewFloor(val as "ground" | "first")}
+              options={[
+                { value: "ground", label: "Ground" },
+                { value: "first", label: "First" },
+              ]}
+            />
             <button
               type="submit"
               className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover"

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Plus, ShieldAlert } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { SurfaceCard, WidgetHeader } from "@/components/ui/SurfaceCard";
 import { apiFetch, StaffMember } from "@/lib/api";
 
@@ -151,15 +152,17 @@ export function StaffCreateView() {
               <label className="mb-1.5 block text-xs font-semibold text-ink">
                 Role
               </label>
-              <select
+              <CustomSelect
+                variant="field"
+                ariaLabel="Role"
                 value={role}
-                onChange={(e) => setRole(e.target.value as "manager" | "owner")}
                 disabled={submitting}
-                className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
-              >
-                <option value="manager">Branch Manager</option>
-                <option value="owner">Owner</option>
-              </select>
+                onChange={(val) => setRole(val as "manager" | "owner")}
+                options={[
+                  { value: "manager", label: "Branch Manager" },
+                  { value: "owner", label: "Owner" },
+                ]}
+              />
             </div>
 
             {role === "manager" && (
@@ -167,18 +170,17 @@ export function StaffCreateView() {
                 <label className="mb-1.5 block text-xs font-semibold text-ink">
                   Assigned Branch
                 </label>
-                <select
+                <CustomSelect
+                  variant="field"
+                  ariaLabel="Assigned Branch"
                   value={branchId}
-                  onChange={(e) => setBranchId(e.target.value)}
                   disabled={submitting}
-                  className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
-                >
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.shortName}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setBranchId}
+                  options={branches.map((b) => ({
+                    value: b.id,
+                    label: b.shortName,
+                  }))}
+                />
               </div>
             )}
           </div>
