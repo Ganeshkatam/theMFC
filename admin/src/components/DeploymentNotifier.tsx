@@ -112,16 +112,16 @@ export function DeploymentNotifier() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed right-4 top-20 z-50 flex max-w-sm items-center gap-3 rounded-[12px] border border-gold/50 bg-white px-4 py-3 text-xs shadow-lg"
+      className="fixed right-4 top-20 z-50 flex max-w-sm items-center gap-3 rounded-2xl border border-chart-gold bg-card px-4 py-3 text-xs shadow-lg"
     >
       <div className="flex-1">
-        <p className="font-semibold text-charcoal">New version available</p>
-        <p className="mt-0.5 text-grey">Refresh between orders to update.</p>
+        <p className="font-semibold text-ink">New version available</p>
+        <p className="mt-0.5 text-muted">Refresh between orders to update.</p>
       </div>
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-[8px] bg-maroon px-3 py-1.5 font-semibold text-white hover:bg-maroon-deep"
+        className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-brand px-3.5 py-1.5 font-semibold text-white hover:bg-brand-hover"
       >
         <RefreshCw className="h-3.5 w-3.5" />
         Refresh
