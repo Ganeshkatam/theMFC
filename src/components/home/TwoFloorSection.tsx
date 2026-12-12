@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import { ArrowUpRight, CakeSlice, Utensils } from "lucide-react";
 import type { FloorShowcase } from "@/lib/types";
 
@@ -17,65 +16,63 @@ export function TwoFloorSection({
   const { ground, first } = floorShowcase;
 
   return (
-    <section className="border-b border-espresso/10 bg-parchment/55 py-16 sm:py-20">
+    <section className="border-b border-border-warm bg-parchment py-16 sm:py-20">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="mb-10 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-maroon">
+            <p className="text-xs font-semibold uppercase tracking-widest text-maroon">
               Thagarapuvalasa Flagship
             </p>
-            <h2 className="mt-1 font-serif text-3xl font-semibold text-espresso sm:text-4xl">
+            <h2 className="mt-1.5 font-serif text-3xl font-semibold text-espresso sm:text-4xl">
               Two Floors, One Hospitality Tradition
             </h2>
           </div>
           <p className="max-w-md text-sm text-cocoa">
-            Tap or hover either floor to explore how our ground-floor sweets &amp; bakery counter pairs with upstairs family dining.
+            Ground-floor sweets and bakery counter paired with upstairs casual family dining.
           </p>
         </div>
 
-        {/* Interactive Split Reveal */}
-        <div className="flex flex-col gap-4 lg:flex-row">
+        <div className="grid gap-6 lg:grid-cols-2">
           {/* Ground Floor */}
-          <motion.div
-            layout
+          <div
             onMouseEnter={() => setActiveFloor("ground")}
-            onClick={() => setActiveFloor("ground")}
-            transition={{ type: "spring", stiffness: 260, damping: 28 }}
-            className={`cursor-pointer rounded-2xl border p-6 sm:p-8 transition-colors ${
+            className={`flex flex-col justify-between rounded-2xl border bg-surface p-7 transition-shadow ${
               activeFloor === "ground"
-                ? "border-maroon/40 bg-ivory shadow-sm lg:flex-[1.35]"
-                : "border-espresso/15 bg-parchment lg:flex-1"
+                ? "border-maroon/40 shadow-md"
+                : "border-border-warm shadow-xs"
             }`}
           >
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 rounded-full bg-maroon/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-maroon">
-                <CakeSlice className="h-3.5 w-3.5" />
-                {ground.badge}
-              </span>
-              <span className="text-xs font-medium text-cocoa">
-                {ground.hours}
-              </span>
-            </div>
-
-            <h3 className="mt-5 font-serif text-2xl font-semibold text-espresso sm:text-3xl">
-              {ground.title}
-            </h3>
-            <p className="mt-2.5 text-sm leading-relaxed text-cocoa">
-              {ground.description}
-            </p>
-
-            <div className="mt-6 flex flex-wrap gap-2 text-xs font-medium text-espresso">
-              {ground.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded-full border border-espresso/15 bg-parchment px-3 py-1"
-                >
-                  {tag}
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-parchment px-3 py-1 text-xs font-semibold text-maroon">
+                  <CakeSlice className="h-3.5 w-3.5" />
+                  {ground.badge}
                 </span>
-              ))}
+                <span className="text-xs font-medium text-cocoa">
+                  {ground.hours}
+                </span>
+              </div>
+
+              <h3 className="mt-5 font-serif text-2xl font-semibold text-espresso">
+                {ground.title}
+              </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-cocoa">
+                {ground.description}
+              </p>
+
+              <div className="mt-6 flex flex-wrap gap-2">
+                {ground.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-md border border-border-warm bg-ivory px-2.5 py-1 text-xs font-medium text-espresso"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
             </div>
 
-            <div className="mt-6 border-t border-espresso/10 pt-4">
+            <div className="mt-7 border-t border-border-warm pt-4">
               <Link
                 href="/bakery"
                 className="inline-flex items-center gap-1.5 text-sm font-semibold text-maroon hover:underline"
@@ -84,58 +81,55 @@ export function TwoFloorSection({
                 <ArrowUpRight className="h-4 w-4" />
               </Link>
             </div>
-          </motion.div>
+          </div>
 
           {/* First Floor */}
-          <motion.div
-            layout
+          <div
             onMouseEnter={() => setActiveFloor("first")}
-            onClick={() => setActiveFloor("first")}
-            transition={{ type: "spring", stiffness: 260, damping: 28 }}
-            className={`cursor-pointer rounded-2xl border p-6 sm:p-8 transition-colors ${
-              activeFloor === "first"
-                ? "border-turmeric/60 bg-espresso text-ivory shadow-sm lg:flex-[1.35]"
-                : "border-espresso/20 bg-espresso/95 text-ivory/90 lg:flex-1"
+            className={`mfc-card-shadow flex flex-col justify-between rounded-[12px] border bg-maroon p-7 text-cream transition-all duration-200 ${
+              activeFloor === "first" ? "border-gold/70 -translate-y-0.5" : "border-maroon"
             }`}
           >
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 rounded-full bg-turmeric/20 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-turmeric-soft">
-                <Utensils className="h-3.5 w-3.5" />
-                {first.badge}
-              </span>
-              <span className="text-xs font-medium text-ivory/70">
-                {first.hours}
-              </span>
-            </div>
-
-            <h3 className="mt-5 font-serif text-2xl font-semibold text-ivory sm:text-3xl">
-              {first.title}
-            </h3>
-            <p className="mt-2.5 text-sm leading-relaxed text-ivory/80">
-              {first.description}
-            </p>
-
-            <div className="mt-6 flex flex-wrap gap-2 text-xs font-medium text-ivory">
-              {first.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded-full border border-ivory/20 bg-ivory/10 px-3 py-1"
-                >
-                  {tag}
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-[4px] bg-maroon-deep px-3 py-1 text-xs font-semibold text-gold">
+                  <Utensils className="h-3.5 w-3.5" />
+                  {first.badge}
                 </span>
-              ))}
+                <span className="text-xs font-medium text-cream/80">
+                  {first.hours}
+                </span>
+              </div>
+
+              <h3 className="mt-5 font-serif text-2xl font-semibold text-cream">
+                {first.title}
+              </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-cream/85">
+                {first.description}
+              </p>
+
+              <div className="mt-6 flex flex-wrap gap-2">
+                {first.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-[4px] border border-gold/30 bg-maroon-deep/70 px-2.5 py-1 text-xs font-medium text-cream"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
             </div>
 
-            <div className="mt-6 border-t border-ivory/15 pt-4">
+            <div className="mt-7 border-t border-cream/15 pt-4">
               <Link
                 href="/menu"
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-turmeric-soft hover:underline"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-gold hover:underline"
               >
                 Browse Dining Menu
                 <ArrowUpRight className="h-4 w-4" />
               </Link>
             </div>
-          </motion.div>
+          </div>
         </div>
       </div>
     </section>

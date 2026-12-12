@@ -10,7 +10,7 @@ export function SiteFooter({
   branches: Branch[];
 }) {
   return (
-    <footer className="border-t border-turmeric/25 bg-espresso pb-24 text-ivory/90 lg:pb-12">
+    <footer className="border-t border-gold/25 bg-maroon-deep pb-24 text-cream/90 lg:pb-12">
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
           {/* Brand Column */}

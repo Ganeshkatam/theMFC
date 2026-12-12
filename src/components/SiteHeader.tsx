@@ -8,11 +8,11 @@ import { useCart } from "./CartContext";
 import type { BrandInfo } from "@/lib/types";
 
 const NAV_LINKS = [
-  { href: "/menu", label: "Digital Menu" },
+  { href: "/menu", label: "Menu" },
   { href: "/bakery", label: "Sweets & Cakes" },
   { href: "/catering", label: "Catering" },
   { href: "/branches", label: "Branches" },
-  { href: "/qr", label: "QR Table View" },
+  { href: "/qr", label: "QR Menu" },
 ];
 
 export function SiteHeader({ brand }: { brand: BrandInfo }) {
@@ -21,65 +21,58 @@ export function SiteHeader({ brand }: { brand: BrandInfo }) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-espresso/10 bg-ivory/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-        {/* Brand Emblem + Wordmark */}
+    <header className="sticky top-0 z-40 border-b border-gold/25 bg-maroon text-cream shadow-xs">
+      <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
-          className="group flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-maroon"
+          className="flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
         >
           <span
             aria-hidden="true"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-turmeric/60 bg-maroon text-ivory shadow-xs transition-transform duration-300 group-hover:scale-105"
+            className="flex h-10 w-10 items-center justify-center rounded-[8px] border border-gold/60 bg-maroon-deep font-serif text-base font-bold tracking-wide text-gold"
           >
-            <span className="font-serif text-lg font-semibold tracking-wider text-turmeric-soft">
-              M
-            </span>
+            MFC
           </span>
           <div className="flex flex-col">
-            <span className="font-serif text-lg font-semibold leading-tight tracking-tight text-espresso sm:text-xl">
+            <span className="font-serif text-lg font-bold leading-tight tracking-tight text-cream">
               {brand.shortName}
             </span>
-            <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-maroon">
+            <span className="text-[11px] font-medium text-gold/90">
               {brand.headerSubtitle}
             </span>
           </div>
         </Link>
 
-        {/* Desktop Nav */}
-        <nav aria-label="Primary navigation" className="hidden items-center gap-6 lg:flex">
+        <nav aria-label="Primary navigation" className="hidden items-center gap-7 lg:flex">
           {NAV_LINKS.map((link) => {
             const active = pathname === link.href;
             return (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`relative py-1 text-sm font-medium transition-colors ${
-                  active
-                    ? "text-maroon"
-                    : "text-cocoa hover:text-espresso"
+                className={`relative py-1 text-sm font-medium transition-colors duration-200 ${
+                  active ? "text-gold font-semibold" : "text-cream/90 hover:text-gold"
                 }`}
               >
                 {link.label}
                 {active && (
-                  <span className="absolute inset-x-0 -bottom-0.5 h-0.5 bg-maroon" />
+                  <span className="absolute inset-x-0 -bottom-0.5 h-0.5 bg-gold" />
                 )}
               </Link>
             );
           })}
         </nav>
 
-        {/* Actions */}
         <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={openCart}
-            className="inline-flex items-center gap-2 rounded-full border border-maroon/25 bg-parchment px-3.5 py-2 text-sm font-semibold text-maroon transition-colors hover:border-maroon hover:bg-maroon hover:text-ivory focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-maroon"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-[8px] border border-gold/50 bg-maroon-deep px-4 py-2 text-sm font-semibold text-cream transition-colors duration-200 hover:border-gold hover:bg-gold hover:text-charcoal"
             aria-label={`Open takeaway cart (${totalCount} items)`}
           >
-            <ShoppingBag className="h-4 w-4" />
-            <span className="hidden sm:inline">Takeaway</span>
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-maroon px-1.5 text-xs font-bold text-ivory tabular-nums">
+            <ShoppingBag className="h-4 w-4 text-gold" />
+            <span className="hidden sm:inline">Cart</span>
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1.5 text-xs font-bold text-charcoal tabular-nums">
               {totalCount}
             </span>
           </button>
@@ -87,7 +80,7 @@ export function SiteHeader({ brand }: { brand: BrandInfo }) {
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-espresso/15 text-espresso lg:hidden"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-[8px] border border-cream/25 text-cream lg:hidden"
             aria-label={mobileOpen ? "Close menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
           >
@@ -96,13 +89,12 @@ export function SiteHeader({ brand }: { brand: BrandInfo }) {
         </div>
       </div>
 
-      {/* Mobile Dropdown Nav */}
       {mobileOpen && (
         <nav
           aria-label="Mobile navigation"
-          className="border-t border-espresso/10 bg-parchment px-4 py-4 lg:hidden"
+          className="border-t border-gold/20 bg-maroon-deep px-4 py-3 lg:hidden"
         >
-          <ul className="flex flex-col gap-2">
+          <ul className="flex flex-col gap-1">
             {NAV_LINKS.map((link) => {
               const active = pathname === link.href;
               return (
@@ -110,10 +102,10 @@ export function SiteHeader({ brand }: { brand: BrandInfo }) {
                   <Link
                     href={link.href}
                     onClick={() => setMobileOpen(false)}
-                    className={`block rounded-lg px-3 py-2.5 text-sm font-medium ${
+                    className={`block rounded-[8px] px-3 py-2.5 text-sm font-medium ${
                       active
-                        ? "bg-maroon text-ivory"
-                        : "text-espresso hover:bg-ivory"
+                        ? "bg-gold text-charcoal font-semibold"
+                        : "text-cream hover:bg-maroon"
                     }`}
                   >
                     {link.label}
@@ -125,7 +117,7 @@ export function SiteHeader({ brand }: { brand: BrandInfo }) {
               <Link
                 href="/manager"
                 onClick={() => setMobileOpen(false)}
-                className="block rounded-lg px-3 py-2 text-xs font-medium text-cocoa hover:bg-ivory"
+                className="block rounded-[8px] px-3 py-2 text-xs font-medium text-cream/75 hover:bg-maroon"
               >
                 Manager Rate &amp; Stock View
               </Link>

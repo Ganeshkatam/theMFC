@@ -1,38 +1,49 @@
 @import "tailwindcss";
 
 :root {
-  --ivory: #faf6ee;
-  --parchment: #f2e9d8;
-  --parchment-deep: #e6d8be;
-  --espresso: #261813;
-  --cocoa: #4d382f;
-  --maroon: #6b1d26;
-  --maroon-deep: #52141b;
-  --turmeric: #c59b3b;
-  --turmeric-soft: #dfc178;
-  --leaf: #2e6f40;
-  --border-warm: rgba(77, 56, 47, 0.16);
+  --maroon: #651c32;
+  --maroon-deep: #4e1426;
+  --gold: #b58a45;
+  --cream: #fbf7f0;
+  --ivory: #fbf7f0;
+  --surface: #fffdf9;
+  --deep-green: #315d45;
+  --success: #28734a;
+  --warning: #946200;
+  --error: #b42332;
+  --charcoal: #272321;
+  --grey: #716a65;
+  --border-soft: #e7ded2;
 }
 
 @theme inline {
-  --color-ivory: var(--ivory);
-  --color-parchment: var(--parchment);
-  --color-parchment-deep: var(--parchment-deep);
-  --color-espresso: var(--espresso);
-  --color-cocoa: var(--cocoa);
   --color-maroon: var(--maroon);
   --color-maroon-deep: var(--maroon-deep);
-  --color-turmeric: var(--turmeric);
-  --color-turmeric-soft: var(--turmeric-soft);
-  --color-leaf: var(--leaf);
-  --font-serif: var(--font-cormorant), Georgia, serif;
-  --font-sans: var(--font-jakarta), system-ui, sans-serif;
+  --color-gold: var(--gold);
+  --color-turmeric: var(--gold);
+  --color-turmeric-soft: #d1aa67;
+  --color-cream: var(--cream);
+  --color-ivory: var(--ivory);
+  --color-parchment: #f4ede1;
+  --color-surface: var(--surface);
+  --color-leaf: var(--deep-green);
+  --color-deep-green: var(--deep-green);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-espresso: var(--charcoal);
+  --color-charcoal: var(--charcoal);
+  --color-cocoa: var(--grey);
+  --color-grey: var(--grey);
+  --color-border-warm: var(--border-soft);
+  --font-serif: var(--font-playfair), Georgia, serif;
+  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
 }
 
 html {
   scroll-behavior: smooth;
-  background-color: var(--ivory);
-  color: var(--espresso);
+  background-color: var(--cream);
+  color: var(--charcoal);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -42,13 +53,18 @@ html {
 }
 
 body {
-  background-color: var(--ivory);
-  color: var(--espresso);
-  font-family: var(--font-jakarta), system-ui, sans-serif;
+  background-color: var(--cream);
+  color: var(--charcoal);
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   overflow-x: clip;
 }
 
-/* Native dialog scroll containment per Modern Web Guidance */
+.mfc-card-shadow {
+  box-shadow: 0 4px 16px rgba(39, 35, 33, 0.06);
+}
+
 dialog:modal {
   overscroll-behavior: contain;
 }
@@ -56,46 +72,9 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: rgba(38, 24, 19, 0.55);
+  background: rgba(39, 35, 33, 0.55);
 }
 
-/* Tabular numerals for all ledger prices and hours */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
-}
-
-/* Subtle horizontal marquee for Heritage Strip with reduced-motion respect */
-@keyframes mfc-marquee {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    transform: translate3d(-50%, 0, 0);
-  }
-}
-
-.mfc-marquee-track {
-  display: flex;
-  width: max-content;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .mfc-marquee-track[data-paused="false"] {
-    animation: mfc-marquee 34s linear infinite;
-  }
-  .mfc-marquee-track[data-paused="false"]:hover {
-    animation-play-state: paused;
-  }
-}
-
-/* Clean editorial hairline rule */
-.heritage-rule {
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(197, 155, 59, 0.55) 20%,
-    rgba(197, 155, 59, 0.55) 80%,
-    transparent 100%
-  );
 }

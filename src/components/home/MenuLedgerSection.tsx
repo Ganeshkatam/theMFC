@@ -37,15 +37,15 @@ export function MenuLedgerSection({
   };
 
   return (
-    <section id="menu-ledger" className="border-b border-espresso/10 bg-ivory py-16 sm:py-20">
+    <section id="menu-ledger" className="border-b border-border-warm bg-ivory py-16 sm:py-20">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-maroon">
+            <p className="text-xs font-semibold uppercase tracking-widest text-maroon">
               Signature Menu Ledger
             </p>
-            <h2 className="mt-1 font-serif text-3xl font-semibold text-espresso sm:text-4xl">
+            <h2 className="mt-1.5 font-serif text-3xl font-semibold text-espresso sm:text-4xl">
               From the Sweet Counter &amp; Kitchen
             </h2>
           </div>
@@ -65,10 +65,10 @@ export function MenuLedgerSection({
                   key={pill.id}
                   type="button"
                   onClick={() => setDietFilter(pill.id)}
-                  className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                     selected
                       ? "border-maroon bg-maroon text-ivory"
-                      : "border-espresso/15 bg-parchment text-cocoa hover:border-espresso/40"
+                      : "border-border-warm bg-surface text-cocoa hover:border-espresso/40"
                   }`}
                 >
                   {pill.label}
@@ -93,17 +93,17 @@ export function MenuLedgerSection({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setActiveCategory(cat.id)}
-                className={`relative shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+                className={`relative shrink-0 min-h-[44px] rounded-[8px] px-4 py-2 text-sm font-medium transition-colors duration-200 ${
                   isSelected
-                    ? "text-ivory"
-                    : "border border-espresso/15 bg-parchment/70 text-cocoa hover:text-espresso"
+                    ? "text-cream"
+                    : "border border-border-warm bg-surface text-grey hover:text-charcoal"
                 }`}
               >
                 {isSelected && (
                   <motion.span
                     layoutId="home-menu-tab-pill"
                     transition={{ type: "spring", stiffness: 360, damping: 30 }}
-                    className="absolute inset-0 rounded-full bg-espresso"
+                    className="absolute inset-0 rounded-[8px] bg-maroon"
                   />
                 )}
                 <span className="relative z-10">{cat.label}</span>
@@ -113,16 +113,16 @@ export function MenuLedgerSection({
         </div>
 
         {/* Ledger Frame */}
-        <div className="mt-6 rounded-2xl border border-espresso/15 bg-parchment/45 p-5 sm:p-8">
-          <div className="mb-6 flex flex-col gap-2 border-b border-espresso/10 pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-5 rounded-2xl border border-border-warm bg-surface p-6 shadow-xs sm:p-8">
+          <div className="mb-6 flex flex-col gap-2 border-b border-border-warm pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-serif text-2xl font-semibold text-espresso">
                 {currentCategory?.label}
               </h3>
-              <p className="text-xs text-cocoa">{currentCategory?.subtitle}</p>
+              <p className="mt-0.5 text-xs text-cocoa">{currentCategory?.subtitle}</p>
             </div>
             <span className="text-xs font-medium text-cocoa">
-              Showing {filteredItems.length}{" "}
+              {filteredItems.length}{" "}
               {filteredItems.length === 1 ? "item" : "items"}
             </span>
           </div>
