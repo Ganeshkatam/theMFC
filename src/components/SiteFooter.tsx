@@ -10,74 +10,68 @@ export function SiteFooter({
   branches: Branch[];
 }) {
   return (
-    <footer className="border-t border-border-warm bg-gray-900 pb-24 text-gray-200 lg:pb-12">
-      <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
+    <footer className="border-t border-border-warm bg-gray-900 pb-20 text-gray-200 lg:pb-8">
+      <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-10">
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-12">
           {/* Brand Column */}
-          <div className="space-y-3">
-            <p className="font-serif text-2xl font-semibold text-ivory">
-              Manikanta Food Court
+          <div className="space-y-1.5 lg:col-span-4">
+            <p className="font-serif text-xl font-semibold text-white">
+              {brand.shortName}
             </p>
-            <p className="text-xs uppercase tracking-[0.16em] text-turmeric-soft">
-              Sri Manikanta Sweets &amp; Bakery · Since 1996
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-turmeric-soft">
+              Sri Manikanta Sweets &amp; Bakery · Since {brand.foundedYear}
             </p>
-            <p className="text-sm leading-relaxed text-ivory/70">
+            <p className="text-xs leading-relaxed text-gray-400">
               {brand.originStory}
             </p>
           </div>
 
           {/* Quick Links */}
-          <div>
-            <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.15em] text-turmeric-soft">
+          <div className="lg:col-span-2">
+            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-turmeric-soft">
               Explore
             </h3>
-            <ul className="space-y-2 text-sm text-ivory/80">
+            <ul className="space-y-1.5 text-xs text-gray-300">
               <li>
                 <Link href="/menu" className="hover:text-turmeric-soft">
-                  Digital Menu Ledger
-                </Link>
-              </li>
-              <li>
-                <Link href="/qr" className="hover:text-turmeric-soft">
-                  QR Table View
+                  Explore Menu
                 </Link>
               </li>
               <li>
                 <Link href="/bakery" className="hover:text-turmeric-soft">
-                  Sweets, Namkeen &amp; Custom Cakes
+                  Sweets &amp; Custom Cakes
                 </Link>
               </li>
               <li>
                 <Link href="/catering" className="hover:text-turmeric-soft">
-                  Bulk &amp; Event Catering
+                  Catering
                 </Link>
               </li>
               <li>
                 <Link href="/branches" className="hover:text-turmeric-soft">
-                  Branches &amp; Timings
+                  Branches
                 </Link>
               </li>
               <li>
-                <Link href="/manager" className="text-ivory/60 hover:text-turmeric-soft">
-                  Manager Rate &amp; Stock View
+                <Link href="/qr" className="hover:text-turmeric-soft">
+                  QR Table Menu
                 </Link>
               </li>
             </ul>
           </div>
 
           {/* Branches */}
-          <div>
-            <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.15em] text-turmeric-soft">
-              Verified Branches
+          <div className="lg:col-span-3">
+            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-turmeric-soft">
+              Branches
             </h3>
-            <ul className="space-y-3 text-sm text-ivory/80">
+            <ul className="space-y-2 text-xs text-gray-300">
               {branches.map((branch) => (
-                <li key={branch.id}>
-                  <p className="font-semibold text-ivory">{branch.shortName}</p>
-                  <p className="text-xs text-ivory/65">{branch.hoursSummary}</p>
+                <li key={branch.id} className="flex flex-wrap items-baseline justify-between gap-x-2">
+                  <span className="font-medium text-white">{branch.shortName}</span>
                   <a
                     href={`tel:${branch.primaryPhone.replace(/\s+/g, "")}`}
-                    className="text-xs font-medium text-turmeric-soft hover:underline"
+                    className="font-medium text-turmeric-soft tabular-nums hover:underline"
                   >
                     {branch.primaryPhone}
                   </a>
@@ -87,16 +81,14 @@ export function SiteFooter({
           </div>
 
           {/* Legal & Channels */}
-          <div className="space-y-3 text-sm">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.15em] text-turmeric-soft">
+          <div className="space-y-2 text-xs lg:col-span-3">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-turmeric-soft">
               Legal &amp; Official Channels
             </h3>
-            <div className="space-y-1 text-xs text-ivory/75">
-              <p className="font-semibold text-ivory">{brand.legalName}</p>
-              <p>GSTIN: {brand.gstin}</p>
-              <p>FSSAI License: {brand.fssai}</p>
+            <div className="space-y-0.5 text-gray-400">
+              <p className="font-semibold text-white">{brand.legalName}</p>
+              <p>GSTIN: {brand.gstin} · FSSAI: {brand.fssai}</p>
               <p>
-                Email:{" "}
                 <a
                   href={`mailto:${brand.email}`}
                   className="text-turmeric-soft hover:underline"
@@ -105,47 +97,26 @@ export function SiteFooter({
                 </a>
               </p>
             </div>
-            <div className="flex flex-wrap gap-3 pt-2 text-xs font-medium text-turmeric-soft">
-              <a
-                href={brand.socials.youtube}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:underline"
-              >
+            <div className="flex flex-wrap gap-3 pt-1 font-medium text-turmeric-soft">
+              <a href={brand.socials.youtube} target="_blank" rel="noopener noreferrer" className="hover:underline">
                 YouTube
               </a>
-              <a
-                href={brand.socials.instagram}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:underline"
-              >
+              <a href={brand.socials.instagram} target="_blank" rel="noopener noreferrer" className="hover:underline">
                 Instagram
               </a>
-              <a
-                href={brand.socials.facebook}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:underline"
-              >
+              <a href={brand.socials.facebook} target="_blank" rel="noopener noreferrer" className="hover:underline">
                 Facebook
               </a>
-              <a
-                href={brand.socials.indiamart}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:underline"
-              >
+              <a href={brand.socials.indiamart} target="_blank" rel="noopener noreferrer" className="hover:underline">
                 IndiaMART
               </a>
             </div>
           </div>
         </div>
 
-        <div className="mt-10 border-t border-ivory/10 pt-6 text-xs text-ivory/55 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-6 flex flex-col gap-1 border-t border-white/10 pt-4 text-[11px] text-gray-400 sm:flex-row sm:items-center sm:justify-between">
           <p>
-            © {new Date().getFullYear()} {brand.legalName}. Founded{" "}
-            {brand.foundedDate}.
+            © {new Date().getFullYear()} {brand.legalName}. Founded {brand.foundedDate}.
           </p>
           <p>
             Founders: {brand.founders.join(" & ")} · Bheemunipatnam, Andhra Pradesh

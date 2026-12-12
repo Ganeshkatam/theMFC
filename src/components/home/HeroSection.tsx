@@ -49,7 +49,7 @@ export function HeroSection({
       ref={containerRef}
       className="border-b border-border-warm bg-gradient-to-b from-parchment to-white"
     >
-      <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6 sm:py-10 lg:px-8 lg:py-12">
+      <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 sm:py-10 lg:px-10 lg:py-12">
         <div className="grid items-center gap-8 lg:grid-cols-12">
           {/* Left Compact Storefront Intro */}
           <div className="lg:col-span-7">

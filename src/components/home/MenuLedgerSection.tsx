@@ -64,7 +64,7 @@ export function MenuLedgerSection({
 
   return (
     <section id="menu-ledger" className="border-b border-border-warm bg-white py-12 sm:py-16">
-      <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         {/* Header & Diet Filter */}
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>

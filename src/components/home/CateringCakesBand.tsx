@@ -50,7 +50,7 @@ export function CateringCakesBand({ branches }: { branches: Branch[] }) {
 
   return (
     <section className="border-b border-border-warm bg-white py-12 sm:py-16">
-      <div className="mx-auto grid max-w-[1280px] items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8">
+      <div className="mx-auto grid max-w-[1440px] items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-10">
         {/* Left Editorial Column */}
         <div className="lg:col-span-6">
           <p className="text-xs font-semibold uppercase tracking-wider text-gold">

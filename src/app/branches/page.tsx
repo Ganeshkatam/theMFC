@@ -13,7 +13,7 @@ export default async function BranchesPage() {
   const branches = store.branches;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10">
       <header className="mb-10 border-b border-espresso/10 pb-6">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-maroon">
           Locations &amp; Timings

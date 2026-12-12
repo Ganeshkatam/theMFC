@@ -35,7 +35,7 @@ export function HeritageStrip({ brand }: { brand: BrandInfo }) {
       aria-label="Heritage and verified trust strip"
       className="border-b border-border-warm bg-parchment py-12"
     >
-      <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {brand.heritagePillars.slice(0, 4).map((pillar) => (
             <div

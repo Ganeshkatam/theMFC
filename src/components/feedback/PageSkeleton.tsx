@@ -5,7 +5,7 @@ export function PageSkeleton() {
     <div
       aria-busy="true"
       aria-label="Loading content"
-      className="mx-auto min-h-[75vh] max-w-[1280px] px-4 py-12 sm:px-6 lg:px-8"
+      className="mx-auto min-h-[75vh] max-w-[1440px] px-4 py-12 sm:px-6 lg:px-10"
     >
       <div className="space-y-8">
         {/* Hero / Header Skeleton */}

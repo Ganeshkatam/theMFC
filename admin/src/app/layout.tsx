@@ -30,7 +30,7 @@ export default function AdminRootLayout({
     <html lang="en" className={`${playfair.variable} ${inter.variable} h-full`}>
       <body className="min-h-full bg-gray-50 text-charcoal">
         <header className="sticky top-0 z-30 border-b border-border-warm bg-white">
-          <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-4 sm:px-6 lg:px-10">
             <div className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-maroon text-sm font-bold text-white">
                 MFC
@@ -49,7 +49,7 @@ export default function AdminRootLayout({
             </span>
           </div>
         </header>
-        <main className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8">
+        <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-10">
           {children}
         </main>
       </body>

@@ -41,7 +41,7 @@ export function TwoFloorSection({
       ref={sectionRef}
       className="border-b border-border-warm bg-parchment py-12 sm:py-16"
     >
-      <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         <div className="mb-8 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-gold">
