@@ -40,27 +40,30 @@ export function AdminLogin({
       <form
         onSubmit={onSubmit}
         noValidate={false}
-        className="w-full rounded-[28px] border border-[#E7E1DE]/80 bg-white p-7 shadow-[0_20px_60px_rgba(36,21,20,0.06)] sm:p-11"
+        className="w-full rounded-[28px] border border-[#EBE4DF] bg-white p-7 shadow-[0_24px_60px_-15px_rgba(36,21,20,0.08),0_2px_8px_rgba(36,21,20,0.03)] sm:p-10"
       >
         <div className="text-center">
-          <h2 className="text-[30px] font-bold leading-tight tracking-tight text-[#241514] sm:text-[38px]">
+          <span className="inline-block rounded-full bg-[#F5E9EC] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#851D35]">
+            {needsSetup ? "First-Time Setup" : "Staff Access"}
+          </span>
+          <h2 className="mt-3 text-[28px] font-bold leading-tight tracking-tight text-[#241514] sm:text-[34px]">
             {needsSetup ? "Initial Owner Setup" : "Sign In to Admin"}
           </h2>
-          <p className="mt-2.5 text-base text-[#666064] sm:text-[19px]">
+          <p className="mt-2 text-sm text-[#666064] sm:text-base">
             {needsSetup
               ? "Create the primary MFC business owner account"
               : "Access your MFC admin dashboard"}
           </p>
         </div>
 
-        <div className="mt-9 space-y-4">
+        <div className="mt-8 space-y-4">
           {needsSetup && (
             <div>
-              <label htmlFor="mfc-setup-name" className="sr-only">
+              <label htmlFor="mfc-setup-name" className="mb-1.5 block text-xs font-semibold text-[#241514]">
                 Full Name
               </label>
-              <div className="flex h-[60px] items-center rounded-[14px] border border-[#E7E1DE] bg-white px-4 transition hover:border-[#cfc6c1] focus-within:border-[#851D35] focus-within:ring-2 focus-within:ring-[#851D35]/15 sm:h-[64px]">
-                <User className="mr-3 h-5 w-5 shrink-0 text-[#666064]" aria-hidden="true" />
+              <div className="flex h-[54px] items-center rounded-[14px] border border-[#E7E1DE] bg-[#FBF9F7] px-4 transition hover:border-[#cfc6c1] focus-within:border-[#851D35] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#851D35]/10">
+                <User className="mr-3 h-[18px] w-[18px] shrink-0 text-[#666064]" aria-hidden="true" />
                 <input
                   id="mfc-setup-name"
                   type="text"
@@ -68,26 +71,26 @@ export function AdminLogin({
                   minLength={2}
                   value={setupName}
                   onChange={(e) => onSetupNameChange(e.target.value)}
-                  placeholder="Full Name"
+                  placeholder="Enter owner name"
                   disabled={submitting}
-                  className="w-full bg-transparent text-base text-[#241514] placeholder:text-[#666064]/80 focus:outline-none disabled:opacity-60"
+                  className="w-full bg-transparent text-sm text-[#241514] placeholder:text-[#666064]/75 focus:outline-none disabled:opacity-60 sm:text-[15px]"
                 />
               </div>
             </div>
           )}
 
           <div>
-            <label htmlFor="mfc-auth-email" className="sr-only">
-              Email or Username
+            <label htmlFor="mfc-auth-email" className="mb-1.5 block text-xs font-semibold text-[#241514]">
+              Email Address
             </label>
             <div
-              className={`flex h-[60px] items-center rounded-[14px] border bg-white px-4 transition sm:h-[64px] ${
+              className={`flex h-[54px] items-center rounded-[14px] border bg-[#FBF9F7] px-4 transition focus-within:bg-white focus-within:ring-4 focus-within:ring-[#851D35]/10 ${
                 authError
                   ? "border-[#B42332]"
-                  : "border-[#E7E1DE] hover:border-[#cfc6c1]"
-              } focus-within:border-[#851D35] focus-within:ring-2 focus-within:ring-[#851D35]/15`}
+                  : "border-[#E7E1DE] hover:border-[#cfc6c1] focus-within:border-[#851D35]"
+              }`}
             >
-              <Mail className="mr-3 h-5 w-5 shrink-0 text-[#666064]" aria-hidden="true" />
+              <Mail className="mr-3 h-[18px] w-[18px] shrink-0 text-[#666064]" aria-hidden="true" />
               <input
                 id="mfc-auth-email"
                 type="email"
@@ -95,25 +98,25 @@ export function AdminLogin({
                 required
                 value={email}
                 onChange={(e) => onEmailChange(e.target.value)}
-                placeholder="Email or Username"
+                placeholder="name@mfc.in"
                 disabled={submitting}
-                className="w-full bg-transparent text-base text-[#241514] placeholder:text-[#666064]/80 focus:outline-none disabled:opacity-60"
+                className="w-full bg-transparent text-sm text-[#241514] placeholder:text-[#666064]/75 focus:outline-none disabled:opacity-60 sm:text-[15px]"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="mfc-auth-password" className="sr-only">
+            <label htmlFor="mfc-auth-password" className="mb-1.5 block text-xs font-semibold text-[#241514]">
               Password
             </label>
             <div
-              className={`flex h-[60px] items-center rounded-[14px] border bg-white px-4 transition sm:h-[64px] ${
+              className={`flex h-[54px] items-center rounded-[14px] border bg-[#FBF9F7] px-4 transition focus-within:bg-white focus-within:ring-4 focus-within:ring-[#851D35]/10 ${
                 authError
                   ? "border-[#B42332]"
-                  : "border-[#E7E1DE] hover:border-[#cfc6c1]"
-              } focus-within:border-[#851D35] focus-within:ring-2 focus-within:ring-[#851D35]/15`}
+                  : "border-[#E7E1DE] hover:border-[#cfc6c1] focus-within:border-[#851D35]"
+              }`}
             >
-              <Lock className="mr-3 h-5 w-5 shrink-0 text-[#666064]" aria-hidden="true" />
+              <Lock className="mr-3 h-[18px] w-[18px] shrink-0 text-[#666064]" aria-hidden="true" />
               <input
                 id="mfc-auth-password"
                 type={showPassword ? "text" : "password"}
@@ -122,9 +125,9 @@ export function AdminLogin({
                 minLength={8}
                 value={password}
                 onChange={(e) => onPasswordChange(e.target.value)}
-                placeholder="Password"
+                placeholder="Enter your password"
                 disabled={submitting}
-                className="w-full bg-transparent text-base text-[#241514] placeholder:text-[#666064]/80 focus:outline-none disabled:opacity-60"
+                className="w-full bg-transparent text-sm text-[#241514] placeholder:text-[#666064]/75 focus:outline-none disabled:opacity-60 sm:text-[15px]"
               />
               <button
                 type="button"
@@ -133,17 +136,17 @@ export function AdminLogin({
                 className="ml-2 rounded-lg p-1.5 text-[#666064] transition hover:bg-[#F4F0EF] hover:text-[#241514] focus-visible:outline-2 focus-visible:outline-[#851D35]"
               >
                 {showPassword ? (
-                  <EyeOff className="h-5 w-5" aria-hidden="true" />
+                  <EyeOff className="h-[18px] w-[18px]" aria-hidden="true" />
                 ) : (
-                  <Eye className="h-5 w-5" aria-hidden="true" />
+                  <Eye className="h-[18px] w-[18px]" aria-hidden="true" />
                 )}
               </button>
             </div>
           </div>
 
           {!needsSetup && (
-            <div className="flex items-center justify-between pt-1">
-              <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm font-medium text-[#241514]">
+            <div className="flex items-center justify-between pt-0.5">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[#666064] hover:text-[#241514] sm:text-sm">
                 <input
                   type="checkbox"
                   checked={rememberMe}
@@ -151,7 +154,7 @@ export function AdminLogin({
                   disabled={submitting}
                   className="h-4 w-4 rounded border-[#E7E1DE] accent-[#851D35]"
                 />
-                Remember me
+                Remember this device
               </label>
             </div>
           )}
@@ -169,11 +172,11 @@ export function AdminLogin({
           <button
             type="submit"
             disabled={submitting}
-            className="mt-2 flex h-[56px] w-full items-center justify-center gap-2 rounded-full bg-[#851D35] px-6 text-base font-semibold text-white transition hover:bg-[#70162B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#851D35] disabled:cursor-not-allowed disabled:opacity-70 sm:h-[58px]"
+            className="mt-2 flex h-[54px] w-full items-center justify-center gap-2 rounded-full bg-[#851D35] px-6 text-[15px] font-semibold text-white shadow-[0_6px_18px_-4px_rgba(133,29,53,0.4)] transition hover:bg-[#70162B] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#851D35] disabled:cursor-not-allowed disabled:opacity-70"
           >
             {submitting ? (
               <>
-                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 <span>{needsSetup ? "Creating account…" : "Signing in…"}</span>
               </>
             ) : (
@@ -182,8 +185,8 @@ export function AdminLogin({
           </button>
         </div>
 
-        <p className="mt-6 text-center text-[15px] text-[#666064] sm:text-[17px]">
-          Need access? Contact the owner.
+        <p className="mt-7 border-t border-[#F2ECE9] pt-5 text-center text-xs text-[#666064] sm:text-sm">
+          Need access? Contact the MFC business owner.
         </p>
       </form>
     </AdminAuthLayout>
