@@ -1,0 +1,245 @@
+export type DashboardPeriod = "today" | "last_7_days" | "last_30_days" | "custom";
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: "owner" | "manager";
+  branchId: string | null;
+}
+
+export interface MenuItem {
+  id: string;
+  name: string;
+  category: string;
+  floor: "ground" | "first";
+  dietary: "veg" | "non-veg";
+  rate: number | null;
+  unit: string;
+  available: boolean;
+}
+
+export interface MenuCategory {
+  id: string;
+  label: string;
+}
+
+export interface Branch {
+  id: string;
+  name: string;
+  shortName: string;
+  hoursSummary: string;
+  isHoursVerified: boolean;
+}
+
+export interface OrderRecord {
+  id: string;
+  branchId: string;
+  branchName: string;
+  fulfillment: "pickup" | "delivery";
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress?: string;
+  lines: { productId: string; name: string; quantity: number; rateLabel: string }[];
+  knownSubtotal: number;
+  hasUnlistedRates: boolean;
+  status: string;
+  createdAt: string;
+}
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  email: string;
+  role: "owner" | "manager";
+  branchId: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  actorEmail: string;
+  actorRole: string;
+  action: string;
+  targetId: string | null;
+  details: string | null;
+}
+
+export interface AnalyticsOverview {
+  currency: string;
+  timezone: string;
+  period: DashboardPeriod;
+  startDate: string;
+  endDate: string;
+  branchScope: string | null;
+  knownSubtotal: {
+    amountInr: number;
+    previousAmountInr: number;
+    deltaPercent: number | null;
+    unlistedOrderCount: number;
+  };
+  orders: {
+    total: number;
+    previousTotal: number;
+    deltaPercent: number | null;
+    cancelledCount: number;
+  };
+  activeOrders: number;
+  soldOutItems: number;
+  totalMenuItems: number;
+  generatedAt: string;
+}
+
+export interface AnalyticsTrend {
+  currency: string;
+  timezone: string;
+  period: DashboardPeriod;
+  startDate: string;
+  endDate: string;
+  branchScope: string | null;
+  granularity: "hour" | "day";
+  hasUnlistedRates: boolean;
+  series: {
+    bucketKey: string;
+    label: string;
+    currentSubtotalInr: number;
+    previousSubtotalInr: number;
+    orderCount: number;
+  }[];
+  generatedAt: string;
+}
+
+export interface AnalyticsFulfillment {
+  timezone: string;
+  period: DashboardPeriod;
+  startDate: string;
+  endDate: string;
+  branchScope: string | null;
+  totalOrders: number;
+  channels: {
+    channel: "pickup" | "delivery" | "other";
+    label: string;
+    count: number;
+    percentage: number;
+  }[];
+  generatedAt: string;
+}
+
+export interface AnalyticsTopProducts {
+  currency: string;
+  rankingMetric: string;
+  items: {
+    productId: string;
+    name: string;
+    unitsSold: number;
+    orderCount: number;
+    knownSalesInr: number;
+    hasUnlistedRates: boolean;
+    previousUnitsSold: number;
+    deltaPercent: number | null;
+  }[];
+  generatedAt: string;
+}
+
+export interface AnalyticsCategories {
+  currency: string;
+  items: {
+    categoryId: string;
+    label: string;
+    unitsSold: number;
+    knownSalesInr: number;
+  }[];
+  generatedAt: string;
+}
+
+export interface AnalyticsBranches {
+  currency: string;
+  items: {
+    branchId: string;
+    branchName: string;
+    shortName: string;
+    knownSubtotalInr: number;
+    previousSubtotalInr: number;
+    deltaPercent: number | null;
+    orderCount: number;
+  }[];
+  generatedAt: string;
+}
+
+export const API_BASE = (
+  process.env.NEXT_PUBLIC_MFC_API_URL || "http://localhost:4000"
+).replace(/\/+$/, "");
+
+const TOKEN_KEY = "mfc_admin_token";
+
+export function getStoredToken(): string | null {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token: string | null) {
+  try {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
+export function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const token = getStoredToken();
+  return {
+    ...extra,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+export async function apiFetch<T>(
+  path: string,
+  init: RequestInit = {}
+): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    credentials: "include",
+    cache: "no-store",
+    headers: authHeaders((init.headers as Record<string, string>) || {}),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || `Request failed (${res.status})`) as Error & {
+      status?: number;
+    };
+    err.status = res.status;
+    throw err;
+  }
+  return data as T;
+}
+
+export function formatInr(amount: number): string {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+export function buildAnalyticsQuery(params: {
+  period: DashboardPeriod;
+  branchId: string | null;
+  startDate?: string;
+  endDate?: string;
+}): string {
+  const sp = new URLSearchParams();
+  sp.set("period", params.period);
+  if (params.branchId) sp.set("branchId", params.branchId);
+  if (params.period === "custom" && params.startDate && params.endDate) {
+    sp.set("startDate", params.startDate);
+    sp.set("endDate", params.endDate);
+  }
+  return sp.toString();
+}

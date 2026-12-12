@@ -25,6 +25,26 @@ import {
   updateMenuItem,
   updateOrderStatus,
 } from "./db/repository.mjs";
+import {
+  computeBranchPerformance,
+  computeCategoryPerformance,
+  computeFulfillment,
+  computeOverview,
+  computeSubtotalTrend,
+  computeTopProducts,
+  loadAnalyticsDataset,
+  resolveBranchScope,
+  resolveDateRange,
+} from "./db/analytics.mjs";
+
+const ANALYTICS_HANDLERS = {
+  "/admin/analytics/overview": computeOverview,
+  "/admin/analytics/subtotal-trend": computeSubtotalTrend,
+  "/admin/analytics/fulfillment": computeFulfillment,
+  "/admin/analytics/top-products": computeTopProducts,
+  "/admin/analytics/categories": computeCategoryPerformance,
+  "/admin/analytics/branches": computeBranchPerformance,
+};
 
 const PORT = Number(process.env.PORT || 4000);
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -797,6 +817,38 @@ const server = http.createServer(async (req, res) => {
       });
 
       return sendJson(req, res, 200, { order: updatedOrder });
+    }
+
+    // --- Admin Analytics Endpoints (Branch-scoped, bounded date ranges) ---
+    if (req.method === "GET" && ANALYTICS_HANDLERS[pathname]) {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+
+      const branchRes = resolveBranchScope(auth.user, url.searchParams.get("branchId"));
+      if (branchRes.error) {
+        return sendJson(req, res, branchRes.status, { error: branchRes.error });
+      }
+
+      const rangeRes = resolveDateRange({
+        period: url.searchParams.get("period"),
+        startDate: url.searchParams.get("startDate"),
+        endDate: url.searchParams.get("endDate"),
+      });
+      if (rangeRes.error) {
+        return sendJson(req, res, rangeRes.status, { error: rangeRes.error });
+      }
+
+      const dataset = await loadAnalyticsDataset({
+        prevStartUtc: rangeRes.prevStartUtc,
+        endUtc: rangeRes.endUtc,
+        branchId: branchRes.branchId,
+      });
+      const payload = ANALYTICS_HANDLERS[pathname](
+        dataset,
+        rangeRes,
+        branchRes.branchId
+      );
+      return sendJson(req, res, 200, payload);
     }
 
     // --- Owner-Only Staff & Audit Endpoints ---

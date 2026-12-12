@@ -1,5 +1,5 @@
-import { AdminWorkspace } from "@/components/AdminWorkspace";
+import { DashboardView } from "@/components/dashboard/DashboardView";
 
 export default function AdminHomePage() {
-  return <AdminWorkspace />;
+  return <DashboardView />;
 }

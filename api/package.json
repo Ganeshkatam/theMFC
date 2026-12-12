@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node --check server.mjs && node --check db/repository.mjs && node --check db/migrate.mjs && node --check db/create-user.mjs",
+    "build": "node --check server.mjs && node --check db/repository.mjs && node --check db/analytics.mjs && node --check db/migrate.mjs && node --check db/create-user.mjs",
+    "test": "node --test tests/*.test.mjs",
     "migrate": "node --env-file-if-exists=.env db/migrate.mjs",
     "create-user": "node --env-file-if-exists=.env db/create-user.mjs",
     "start": "node server.mjs",

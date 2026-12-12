@@ -1,43 +1,56 @@
 @import "tailwindcss";
 
 :root {
-  --maroon: #991b22;
-  --maroon-deep: #7f151b;
-  --gold: #d97706;
-  --cream: #ffffff;
-  --surface: #ffffff;
-  --deep-green: #15803d;
-  --success: #15803d;
-  --warning: #b45309;
-  --error: #dc2626;
-  --charcoal: #111827;
-  --grey: #4b5563;
-  --border-soft: #e5e7eb;
+  --brand-primary: #861d35;
+  --brand-hover: #6f172b;
+  --brand-soft: #f5e9ec;
+  --surface-page: #f8f6f4;
+  --surface-card: #ffffff;
+  --surface-subtle: #f4f0ef;
+  --text-primary: #201c1d;
+  --text-secondary: #777173;
+  --border-default: #ebe5e3;
+  --chart-purple: #b38ad9;
+  --chart-gold: #f1bf4c;
+  --status-success: #24834a;
+  --status-warning: #b36a16;
+  --status-error: #b42332;
 }
 
 @theme inline {
-  --color-maroon: var(--maroon);
-  --color-maroon-deep: var(--maroon-deep);
-  --color-gold: var(--gold);
-  --color-cream: var(--cream);
-  --color-surface: var(--surface);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  --color-error: var(--error);
-  --color-charcoal: var(--charcoal);
-  --color-grey: var(--grey);
-  --color-border-warm: var(--border-soft);
-  --font-serif: var(--font-playfair), Georgia, serif;
+  --color-brand: var(--brand-primary);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-page: var(--surface-page);
+  --color-card: var(--surface-card);
+  --color-subtle: var(--surface-subtle);
+  --color-ink: var(--text-primary);
+  --color-muted: var(--text-secondary);
+  --color-border: var(--border-default);
+  --color-chart-purple: var(--chart-purple);
+  --color-chart-gold: var(--chart-gold);
+  --color-success: var(--status-success);
+  --color-warning: var(--status-warning);
+  --color-error: var(--status-error);
   --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
 }
 
 body {
-  background-color: #f9fafb;
-  color: var(--charcoal);
+  background-color: var(--surface-page);
+  color: var(--text-primary);
   font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
