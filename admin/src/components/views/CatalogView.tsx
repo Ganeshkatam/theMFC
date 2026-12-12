@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Pencil, Plus, Save, X } from "lucide-react";
+import { Pencil, Plus, Save, Search, X } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
@@ -13,12 +13,22 @@ import {
 } from "@/components/ui/SurfaceCard";
 import { apiFetch, MenuCategory, MenuItem } from "@/lib/api";
 
+const PAGE_SIZE = 15;
+
 export function CatalogView() {
   const { searchQuery, setStatusMsg } = useAdmin();
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  // Filters & pagination
+  const [localSearch, setLocalSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [dietFilter, setDietFilter] = useState<"all" | "veg" | "non-veg">("all");
+  const [floorFilter, setFloorFilter] = useState<"all" | "ground" | "first">("all");
+  const [availabilityFilter, setAvailabilityFilter] = useState<"all" | "available" | "sold_out">("all");
+  const [page, setPage] = useState(1);
 
   // Add drawer state
   const [addOpen, setAddOpen] = useState(false);
@@ -111,14 +121,30 @@ export function CatalogView() {
   };
 
   const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return menu;
-    return menu.filter(
-      (m) =>
+    const q = (localSearch || searchQuery).trim().toLowerCase();
+    return menu.filter((m) => {
+      if (categoryFilter !== "all" && m.category !== categoryFilter) return false;
+      if (dietFilter !== "all" && m.dietary !== dietFilter) return false;
+      if (floorFilter !== "all" && m.floor !== floorFilter) return false;
+      if (availabilityFilter === "available" && !m.available) return false;
+      if (availabilityFilter === "sold_out" && m.available) return false;
+      if (!q) return true;
+      return (
         m.name.toLowerCase().includes(q) ||
         m.category.toLowerCase().includes(q)
-    );
-  }, [menu, searchQuery]);
+      );
+    });
+  }, [menu, localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pagedMenu = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return filtered.slice(start, start + PAGE_SIZE);
+  }, [filtered, page]);
 
   return (
     <div className="space-y-6">
@@ -144,20 +170,93 @@ export function CatalogView() {
         <WidgetHeader
           title="Catalog Items"
           subtitle={`${filtered.length} product(s)`}
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center rounded-full border border-border bg-subtle px-3 py-1.5">
+                <Search className="mr-1.5 h-3.5 w-3.5 text-muted" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={localSearch}
+                  onChange={(e) => setLocalSearch(e.target.value)}
+                  placeholder="Search products…"
+                  aria-label="Search products"
+                  className="w-36 bg-transparent text-xs text-ink outline-none"
+                />
+              </div>
+              <CustomSelect
+                ariaLabel="Filter by category"
+                value={categoryFilter}
+                onChange={setCategoryFilter}
+                options={[
+                  { value: "all", label: "All categories" },
+                  ...categories.map((c) => ({ value: c.id, label: c.label })),
+                ]}
+              />
+              <CustomSelect
+                ariaLabel="Filter by dietary"
+                value={dietFilter}
+                onChange={(val) => setDietFilter(val as "all" | "veg" | "non-veg")}
+                options={[
+                  { value: "all", label: "All dietary" },
+                  { value: "veg", label: "Veg" },
+                  { value: "non-veg", label: "Non-Veg" },
+                ]}
+              />
+              <CustomSelect
+                ariaLabel="Filter by floor"
+                value={floorFilter}
+                onChange={(val) => setFloorFilter(val as "all" | "ground" | "first")}
+                options={[
+                  { value: "all", label: "All floors" },
+                  { value: "ground", label: "Ground" },
+                  { value: "first", label: "First" },
+                ]}
+              />
+              <CustomSelect
+                ariaLabel="Filter by availability"
+                value={availabilityFilter}
+                onChange={(val) =>
+                  setAvailabilityFilter(val as "all" | "available" | "sold_out")
+                }
+                options={[
+                  { value: "all", label: "All statuses" },
+                  { value: "available", label: "Available" },
+                  { value: "sold_out", label: "Sold Out" },
+                ]}
+              />
+            </div>
+          }
         />
 
         {loading ? (
           <DashboardSkeleton lines={6} />
         ) : error ? (
           <DashboardErrorState message={error} onRetry={() => void loadMenu()} />
-        ) : filtered.length === 0 ? (
+        ) : pagedMenu.length === 0 ? (
           <DashboardEmptyState
-            title="No products match"
-            description="Try clearing your search filter or add a new item."
+            title={menu.length === 0 ? "No products in catalog" : "No matching products"}
+            description={
+              menu.length === 0
+                ? "Add your first menu item to start managing rates and availability."
+                : "Try adjusting your search or filter options."
+            }
+            action={
+              menu.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setAddOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add Product
+                </button>
+              ) : undefined
+            }
           />
         ) : (
-          <div className="divide-y divide-border">
-            {filtered.map((item) => (
+          <>
+            <div className="divide-y divide-border">
+              {pagedMenu.map((item) => (
               <div
                 key={item.id}
                 className="flex flex-col justify-between gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
@@ -204,7 +303,34 @@ export function CatalogView() {
                 </div>
               </div>
             ))}
-          </div>
+            </div>
+
+            {totalPages > 1 && (
+              <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-muted">
+                <span>
+                  Page {page} of {totalPages}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="rounded-full border border-border bg-card px-3 py-1 font-semibold text-ink disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="rounded-full border border-border bg-card px-3 py-1 font-semibold text-ink disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </SurfaceCard>
 

@@ -86,9 +86,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-page text-ink">
       <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-10">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:items-center lg:px-10">
           {/* Left: Brand Identity */}
-          <Link href="/" className="flex items-center gap-2.5 focus:outline-none">
+          <Link href="/" className="flex items-center gap-2.5 justify-self-start focus:outline-none">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand text-xs font-bold tracking-wide text-white">
               MFC
             </span>
@@ -105,7 +105,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           {/* Center: Route-aware horizontal pill navigation */}
           <nav
             aria-label="Primary admin navigation"
-            className="order-3 flex w-full items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar lg:order-2 lg:w-auto lg:pb-0"
+            className="order-3 flex w-full items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar lg:order-2 lg:w-auto lg:justify-self-center lg:pb-0"
           >
             {visibleNav.map((item) => {
               const active = isRouteActive(item.href);
@@ -127,7 +127,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           {/* Right: Search, Branch Selector, Profile Avatar Menu */}
-          <div className="order-2 flex items-center gap-2 lg:order-3">
+          <div className="order-2 flex items-center gap-2 lg:order-3 lg:justify-self-end">
             {searchOpen ? (
               <div className="flex items-center rounded-full border border-border bg-subtle px-3 py-1">
                 <Search className="mr-1.5 h-3.5 w-3.5 text-muted" aria-hidden="true" />
