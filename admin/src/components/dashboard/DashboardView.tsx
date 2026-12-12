@@ -145,10 +145,7 @@ export function DashboardView() {
       {/* Widget 1: Welcome Header & Period Selector */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-brand">
-            {activeBranchLabel} · IST (Asia/Kolkata)
-          </p>
-          <h1 className="mt-1 text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">
+          <h1 className="text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">
             Welcome back, {formatFirstName(user.name)}
           </h1>
           <p className="mt-0.5 text-sm text-muted">
