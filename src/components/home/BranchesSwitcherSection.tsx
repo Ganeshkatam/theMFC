@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import React, { useRef, useState } from "react";
 import { Clock, MapPin, Navigation, Phone, ShieldCheck } from "lucide-react";
+import { gsap, useGSAP } from "@/lib/gsap";
 import type { Branch } from "@/lib/types";
 
 export function BranchesSwitcherSection({
@@ -10,8 +10,25 @@ export function BranchesSwitcherSection({
 }: {
   branches: Branch[];
 }) {
+  const panelRef = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState(branches[0]?.id ?? "thagarapuvalasa");
   const active = branches.find((b) => b.id === selectedId) ?? branches[0];
+
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        gsap.from(panelRef.current, {
+          opacity: 0,
+          y: 10,
+          duration: 0.24,
+          ease: "power2.out",
+          clearProps: "transform,opacity",
+        });
+      });
+    },
+    { dependencies: [selectedId], revertOnUpdate: true }
+  );
 
   if (!active) return null;
   const liveStatus = active.liveStatus ?? {
@@ -47,17 +64,12 @@ export function BranchesSwitcherSection({
                   role="tab"
                   aria-selected={isSelected}
                   onClick={() => setSelectedId(branch.id)}
-                  className={`relative rounded-lg px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${
-                    isSelected ? "text-ivory" : "text-cocoa hover:text-espresso"
+                  className={`relative rounded-[8px] px-4 py-2 text-xs font-semibold transition-colors duration-200 sm:text-sm ${
+                    isSelected
+                      ? "bg-maroon text-cream"
+                      : "text-grey hover:text-charcoal"
                   }`}
                 >
-                  {isSelected && (
-                    <motion.span
-                      layoutId="branch-switcher-pill"
-                      transition={{ type: "spring", stiffness: 360, damping: 30 }}
-                      className="absolute inset-0 rounded-lg bg-maroon"
-                    />
-                  )}
                   <span className="relative z-10">{branch.shortName}</span>
                 </button>
               );
@@ -66,15 +78,11 @@ export function BranchesSwitcherSection({
         </div>
 
         {/* Spotlight Panel */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={active.id}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.22 }}
-            className="grid gap-8 rounded-2xl border border-border-warm bg-surface p-6 shadow-xs sm:p-8 lg:grid-cols-12"
-          >
+        <div
+          ref={panelRef}
+          key={active.id}
+          className="grid gap-8 rounded-[16px] border border-border-warm bg-surface p-6 shadow-xs sm:p-8 lg:grid-cols-12"
+        >
             {/* Left Location Info */}
             <div className="space-y-5 lg:col-span-7">
               <div className="flex flex-wrap items-center gap-2.5">
@@ -185,8 +193,7 @@ export function BranchesSwitcherSection({
                 </a>
               </div>
             </div>
-          </motion.div>
-        </AnimatePresence>
+        </div>
       </div>
     </section>
   );

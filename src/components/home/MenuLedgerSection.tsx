@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import { ArrowRight, Check, Plus } from "lucide-react";
+import { gsap, useGSAP } from "@/lib/gsap";
 import type { DietaryType, MenuCategory, MenuCategoryId, MenuItem } from "@/lib/types";
 import { formatMenuItemRate } from "@/lib/format";
 import { useCart } from "@/components/CartContext";
@@ -15,10 +15,32 @@ export function MenuLedgerSection({
   categories: MenuCategory[];
   items: MenuItem[];
 }) {
+  const ledgerRef = useRef<HTMLDivElement>(null);
   const [activeCategory, setActiveCategory] = useState<MenuCategoryId>("sweets");
   const [dietFilter, setDietFilter] = useState<"all" | DietaryType>("all");
   const [addedId, setAddedId] = useState<string | null>(null);
   const { addItem, openCart } = useCart();
+
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        gsap.from(".ledger-row", {
+          opacity: 0,
+          y: 8,
+          duration: 0.24,
+          stagger: 0.03,
+          ease: "power2.out",
+          clearProps: "transform,opacity",
+        });
+      });
+    },
+    {
+      scope: ledgerRef,
+      dependencies: [activeCategory, dietFilter],
+      revertOnUpdate: true,
+    }
+  );
 
   const currentCategory = categories.find((c) => c.id === activeCategory);
 
@@ -95,17 +117,10 @@ export function MenuLedgerSection({
                 onClick={() => setActiveCategory(cat.id)}
                 className={`relative shrink-0 min-h-[44px] rounded-[8px] px-4 py-2 text-sm font-medium transition-colors duration-200 ${
                   isSelected
-                    ? "text-cream"
+                    ? "bg-maroon text-cream"
                     : "border border-border-warm bg-surface text-grey hover:text-charcoal"
                 }`}
               >
-                {isSelected && (
-                  <motion.span
-                    layoutId="home-menu-tab-pill"
-                    transition={{ type: "spring", stiffness: 360, damping: 30 }}
-                    className="absolute inset-0 rounded-[8px] bg-maroon"
-                  />
-                )}
                 <span className="relative z-10">{cat.label}</span>
               </button>
             );
@@ -113,7 +128,10 @@ export function MenuLedgerSection({
         </div>
 
         {/* Ledger Frame */}
-        <div className="mt-5 rounded-2xl border border-border-warm bg-surface p-6 shadow-xs sm:p-8">
+        <div
+          ref={ledgerRef}
+          className="mt-5 rounded-[16px] border border-border-warm bg-surface p-6 shadow-xs sm:p-8"
+        >
           <div className="mb-6 flex flex-col gap-2 border-b border-border-warm pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-serif text-2xl font-semibold text-espresso">
@@ -138,7 +156,7 @@ export function MenuLedgerSection({
                 return (
                   <li
                     key={item.id}
-                    className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                    className="ledger-row flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2.5">
