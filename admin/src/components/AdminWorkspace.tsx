@@ -87,6 +87,8 @@ const STATUS_BADGE: Record<string, string> = {
 export function AdminWorkspace() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [setupName, setSetupName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
@@ -178,6 +180,12 @@ export function AdminWorkspace() {
           const data = (await res.json()) as { user: AuthUser };
           setUser(data.user);
           await loadWorkspaceData(data.user);
+          return;
+        }
+        const setupRes = await fetch(`${API_BASE}/auth/setup-status`);
+        if (!cancelled && setupRes.ok) {
+          const setup = (await setupRes.json()) as { needsSetup: boolean };
+          setNeedsSetup(Boolean(setup.needsSetup));
         }
       } catch {
         // Not signed in or API unreachable
@@ -191,6 +199,35 @@ export function AdminWorkspace() {
       cancelled = true;
     };
   }, [loadWorkspaceData]);
+
+  const handleSetupOwner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError("");
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/auth/setup-owner`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ name: setupName, email, password }),
+      });
+
+      const data = (await res.json()) as { user?: AuthUser; error?: string };
+      if (!res.ok || !data.user) {
+        setAuthError(data.error || "Could not create owner account.");
+        return;
+      }
+
+      setNeedsSetup(false);
+      setUser(data.user);
+      setPassword("");
+      await loadWorkspaceData(data.user);
+    } catch {
+      setAuthError("We couldn't connect to the MFC API.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -377,6 +414,98 @@ export function AdminWorkspace() {
   }
 
   if (!user) {
+    if (needsSetup) {
+      return (
+        <form
+          onSubmit={handleSetupOwner}
+          className="mx-auto mt-10 max-w-md rounded-[16px] border border-border-warm bg-white p-6 shadow-xs sm:p-8"
+        >
+          <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-[10px] bg-maroon text-white">
+            <Shield className="h-5 w-5" />
+          </div>
+          <h1 className="font-serif text-2xl font-bold text-charcoal">
+            Configure Owner Account
+          </h1>
+          <p className="mt-1 text-xs text-grey">
+            One-time setup · Locks permanently once the first owner account is saved.
+          </p>
+
+          <div className="mt-5 space-y-4">
+            <div>
+              <label
+                htmlFor="setup-name"
+                className="block text-sm font-medium text-charcoal"
+              >
+                Full Name <span className="text-error">*</span>
+              </label>
+              <input
+                id="setup-name"
+                type="text"
+                required
+                value={setupName}
+                onChange={(e) => setSetupName(e.target.value)}
+                placeholder="Enter your full name"
+                className="mt-1.5 h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3 text-sm focus:outline-2 focus:outline-maroon"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="setup-email"
+                className="block text-sm font-medium text-charcoal"
+              >
+                Owner Email <span className="text-error">*</span>
+              </label>
+              <input
+                id="setup-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="owner@manikantafoodcourt.in"
+                className="mt-1.5 h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3 text-sm focus:outline-2 focus:outline-maroon"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="setup-password"
+                className="block text-sm font-medium text-charcoal"
+              >
+                Password (8+ characters) <span className="text-error">*</span>
+              </label>
+              <input
+                id="setup-password"
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Create a strong password"
+                className="mt-1.5 h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3 text-sm focus:outline-2 focus:outline-maroon"
+              />
+            </div>
+
+            {authError && (
+              <p role="alert" className="text-xs font-semibold text-error">
+                {authError}
+              </p>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="mt-5 min-h-[44px] w-full rounded-[10px] bg-maroon px-5 py-2.5 text-sm font-semibold text-white hover:bg-maroon-deep disabled:opacity-50"
+          >
+            {loading ? "Configuring…" : "Create Owner Account"}
+          </button>
+        </form>
+      );
+    }
+
     return (
       <form
         onSubmit={handleLogin}
