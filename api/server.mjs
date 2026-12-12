@@ -1,19 +1,29 @@
 import http from "node:http";
 import crypto from "node:crypto";
-import fs from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.join(__dirname, "data");
-const STORE_PATH = path.join(DATA_DIR, "mfc-store.json");
-const ORDERS_PATH = path.join(DATA_DIR, "mfc-orders.json");
-const USERS_PATH = path.join(DATA_DIR, "mfc-users.json");
-const SESSIONS_PATH = path.join(DATA_DIR, "mfc-sessions.json");
-const AUDIT_PATH = path.join(DATA_DIR, "mfc-audit.json");
+import { hasDatabase } from "./db/client.mjs";
+import {
+  appendAuditLog,
+  createMenuItem,
+  createOrder,
+  createSession,
+  createStaffUser,
+  deleteSessionByHash,
+  findActiveSessionUser,
+  findUserByEmail,
+  getOrderById,
+  getStore,
+  initRepository,
+  listAuditLogs,
+  listOrders,
+  listStaff,
+  setStaffActive,
+  updateBranch,
+  updateMenuItem,
+  updateOrderStatus,
+} from "./db/repository.mjs";
 
 const PORT = Number(process.env.PORT || 4000);
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const COOKIE_NAME = "mfc_session";
 const IS_PROD = process.env.NODE_ENV === "production";
 
@@ -36,19 +46,6 @@ const ORDER_STATUS_MESSAGES = {
   DELIVERED: "Your order has been delivered.",
   CANCELLED: "Your order has been cancelled.",
 };
-
-async function readJson(filePath, fallback) {
-  try {
-    const raw = await fs.readFile(filePath, "utf-8");
-    return JSON.parse(raw);
-  } catch {
-    return fallback;
-  }
-}
-
-async function writeJson(filePath, data) {
-  await fs.writeFile(filePath, JSON.stringify(data, null, 2), "utf-8");
-}
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -76,39 +73,6 @@ function verifyPassword(password, stored) {
 
 function sha256(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
-}
-
-async function ensureBootstrapOwner() {
-  const users = await readJson(USERS_PATH, []);
-  if (users.length === 0) {
-    const owner = {
-      id: `usr_${crypto.randomBytes(6).toString("hex")}`,
-      name: "MFC Owner",
-      email: OWNER_EMAIL,
-      passwordHash: hashPassword(OWNER_PASSWORD),
-      role: "owner",
-      branchId: null,
-      active: true,
-      createdAt: new Date().toISOString(),
-    };
-    await writeJson(USERS_PATH, [owner]);
-  }
-}
-
-async function appendAuditLog({ actor, action, targetId, details }) {
-  const logs = await readJson(AUDIT_PATH, []);
-  logs.unshift({
-    id: `aud_${Date.now().toString(36)}_${crypto.randomBytes(3).toString("hex")}`,
-    timestamp: new Date().toISOString(),
-    actorId: actor?.id ?? null,
-    actorEmail: actor?.email ?? "anonymous",
-    actorRole: actor?.role ?? "none",
-    action,
-    targetId: targetId ?? null,
-    details: details ?? null,
-  });
-  // Keep latest 500 audit events
-  await writeJson(AUDIT_PATH, logs.slice(0, 500));
 }
 
 function parseCookies(req) {
@@ -190,29 +154,9 @@ async function authenticateRequest(req) {
   const cookies = parseCookies(req);
   const rawToken = cookies[COOKIE_NAME];
   if (!rawToken) return null;
-
-  const tokenHash = sha256(rawToken);
-  const sessions = await readJson(SESSIONS_PATH, []);
-  const now = Date.now();
-  const session = sessions.find(
-    (s) => s.tokenHash === tokenHash && new Date(s.expiresAt).getTime() > now
-  );
-  if (!session) return null;
-
-  const users = await readJson(USERS_PATH, []);
-  const user = users.find((u) => u.id === session.userId && u.active);
+  const user = await findActiveSessionUser(sha256(rawToken));
   if (!user) return null;
-
-  return {
-    session,
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      branchId: user.branchId,
-    },
-  };
+  return { user };
 }
 
 function checkRateLimit(ip) {
@@ -254,7 +198,11 @@ function formatMenuItemRate(item) {
   return `₹${item.rate} ${item.unit}`;
 }
 
-await ensureBootstrapOwner();
+await initRepository({
+  ownerEmail: OWNER_EMAIL,
+  ownerPassword: OWNER_PASSWORD,
+  hashPassword,
+});
 
 const server = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") {
@@ -268,7 +216,11 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (req.method === "GET" && pathname === "/health") {
-      return sendJson(req, res, 200, { ok: true, service: "mfc-api" });
+      return sendJson(req, res, 200, {
+        ok: true,
+        service: "mfc-api",
+        storage: hasDatabase() ? "postgres" : "json",
+      });
     }
 
     // --- Authentication ---
@@ -287,11 +239,9 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
+      const user = await findUserByEmail(email);
 
-      const users = await readJson(USERS_PATH, []);
-      const user = users.find((u) => u.email === email && u.active);
-
-      if (!user || !verifyPassword(password, user.passwordHash)) {
+      if (!user || !user.active || !verifyPassword(password, user.passwordHash)) {
         await appendAuditLog({
           actor: { email },
           action: "LOGIN_FAILED",
@@ -304,18 +254,8 @@ const server = http.createServer(async (req, res) => {
 
       const rawToken = crypto.randomBytes(32).toString("hex");
       const tokenHash = sha256(rawToken);
-      const now = Date.now();
-      const sessions = (await readJson(SESSIONS_PATH, [])).filter(
-        (s) => new Date(s.expiresAt).getTime() > now
-      );
-      sessions.push({
-        id: `ses_${crypto.randomBytes(6).toString("hex")}`,
-        userId: user.id,
-        tokenHash,
-        createdAt: new Date(now).toISOString(),
-        expiresAt: new Date(now + SESSION_TTL_MS).toISOString(),
-      });
-      await writeJson(SESSIONS_PATH, sessions);
+      const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
+      await createSession({ userId: user.id, tokenHash, expiresAt });
 
       const safeUser = {
         id: user.id,
@@ -342,12 +282,7 @@ const server = http.createServer(async (req, res) => {
       const cookies = parseCookies(req);
       const rawToken = cookies[COOKIE_NAME];
       if (rawToken) {
-        const tokenHash = sha256(rawToken);
-        const sessions = await readJson(SESSIONS_PATH, []);
-        await writeJson(
-          SESSIONS_PATH,
-          sessions.filter((s) => s.tokenHash !== tokenHash)
-        );
+        await deleteSessionByHash(sha256(rawToken));
       }
       return sendJson(
         req,
@@ -370,7 +305,7 @@ const server = http.createServer(async (req, res) => {
 
     // --- Public Storefront & Catalog ---
     if (req.method === "GET" && pathname === "/store") {
-      const store = await readJson(STORE_PATH, {});
+      const store = await getStore();
       const branches = (store.branches || []).map((b) => ({
         ...b,
         liveStatus: getBranchLiveStatus(b),
@@ -383,7 +318,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "GET" && pathname === "/menu") {
-      const store = await readJson(STORE_PATH, {});
+      const store = await getStore();
       const category = url.searchParams.get("category");
       const dietary = url.searchParams.get("dietary");
       const floor = url.searchParams.get("floor");
@@ -406,7 +341,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "GET" && pathname === "/branches") {
-      const store = await readJson(STORE_PATH, {});
+      const store = await getStore();
       const branches = (store.branches || []).map((b) => ({
         ...b,
         liveStatus: getBranchLiveStatus(b),
@@ -417,7 +352,7 @@ const server = http.createServer(async (req, res) => {
     // --- Public Server-Authoritative Orders ---
     if (req.method === "POST" && pathname === "/orders/quote") {
       const body = await readBody(req);
-      const store = await readJson(STORE_PATH, {});
+      const store = await getStore();
       const branch =
         store.branches.find((b) => b.id === body.branchId) ?? store.branches[0];
       const rawItems = Array.isArray(body.items) ? body.items : [];
@@ -488,7 +423,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const store = await readJson(STORE_PATH, {});
+      const store = await getStore();
       const branch = store.branches.find((b) => b.id === body.branchId);
       if (!branch) {
         return sendJson(req, res, 400, { error: "Please select a valid branch." });
@@ -560,24 +495,20 @@ const server = http.createServer(async (req, res) => {
         updatedAt: now,
       };
 
-      const orders = await readJson(ORDERS_PATH, []);
-      orders.unshift(order);
-      await writeJson(ORDERS_PATH, orders);
-
-      return sendJson(req, res, 201, { order });
+      const savedOrder = await createOrder(order);
+      return sendJson(req, res, 201, { order: savedOrder });
     }
 
     if (req.method === "GET" && pathname.startsWith("/orders/")) {
       const orderId = decodeURIComponent(pathname.slice("/orders/".length));
-      const orders = await readJson(ORDERS_PATH, []);
-      const order = orders.find((o) => o.id === orderId);
+      const order = await getOrderById(orderId);
       if (!order) {
         return sendJson(req, res, 404, { error: "Order not found." });
       }
       return sendJson(req, res, 200, { order });
     }
 
-    // --- Protected Admin Endpoints (HttpOnly Session + RBAC + Branch Scope) ---
+    // --- Protected Admin Endpoints ---
     if (req.method === "PATCH" && pathname === "/menu") {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
@@ -585,39 +516,24 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       if (!body.id) return sendJson(req, res, 400, { error: "Item id is required." });
 
-      const store = await readJson(STORE_PATH, {});
-      const idx = store.menu.findIndex((m) => m.id === body.id);
-      if (idx === -1) return sendJson(req, res, 404, { error: "Menu item not found." });
-
-      const current = store.menu[idx];
-      const updatedRate = body.rate !== undefined ? body.rate : current.rate;
-
-      store.menu[idx] = {
-        ...current,
-        available: body.available !== undefined ? body.available : current.available,
-        rate: updatedRate,
-        unit: body.unit !== undefined ? body.unit : current.unit,
-        note: body.note !== undefined ? body.note : current.note,
-        rateSource:
-          updatedRate === null
-            ? "unlisted"
-            : body.rate !== undefined
-              ? "in-store-confirmed"
-              : current.rateSource,
-      };
-      store.updatedAt = new Date().toISOString();
-      await writeJson(STORE_PATH, store);
+      const updated = await updateMenuItem(body.id, {
+        available: body.available,
+        rate: body.rate,
+        unit: body.unit,
+        note: body.note,
+      });
+      if (!updated) return sendJson(req, res, 404, { error: "Menu item not found." });
 
       await appendAuditLog({
         actor: auth.user,
         action: "MENU_ITEM_UPDATED",
         targetId: body.id,
-        details: `available=${store.menu[idx].available}, rate=${store.menu[idx].rate}`,
+        details: `available=${updated.item.available}, rate=${updated.item.rate}`,
       });
 
       return sendJson(req, res, 200, {
-        item: { ...store.menu[idx], rateLabel: formatMenuItemRate(store.menu[idx]) },
-        updatedAt: store.updatedAt,
+        item: { ...updated.item, rateLabel: formatMenuItemRate(updated.item) },
+        updatedAt: updated.updatedAt,
       });
     }
 
@@ -632,7 +548,6 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const store = await readJson(STORE_PATH, {});
       const slug = String(body.name)
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
@@ -655,9 +570,7 @@ const server = http.createServer(async (req, res) => {
         note: body.note ? String(body.note).trim() : undefined,
       };
 
-      store.menu.push(newItem);
-      store.updatedAt = new Date().toISOString();
-      await writeJson(STORE_PATH, store);
+      const saved = await createMenuItem(newItem);
 
       await appendAuditLog({
         actor: auth.user,
@@ -667,8 +580,8 @@ const server = http.createServer(async (req, res) => {
       });
 
       return sendJson(req, res, 201, {
-        item: { ...newItem, rateLabel: formatMenuItemRate(newItem) },
-        updatedAt: store.updatedAt,
+        item: { ...saved.item, rateLabel: formatMenuItemRate(saved.item) },
+        updatedAt: saved.updatedAt,
       });
     }
 
@@ -687,35 +600,27 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const store = await readJson(STORE_PATH, {});
-      const idx = store.branches.findIndex((b) => b.id === body.id);
-      if (idx === -1) return sendJson(req, res, 404, { error: "Branch not found." });
-
-      store.branches[idx] = {
-        ...store.branches[idx],
-        ...(body.hoursSummary !== undefined ? { hoursSummary: body.hoursSummary } : {}),
-        ...(body.hoursDetail !== undefined ? { hoursDetail: body.hoursDetail } : {}),
-        ...(body.isHoursVerified !== undefined
-          ? { isHoursVerified: body.isHoursVerified }
-          : {}),
-        ...(body.primaryPhone !== undefined ? { primaryPhone: body.primaryPhone } : {}),
-      };
-      store.updatedAt = new Date().toISOString();
-      await writeJson(STORE_PATH, store);
+      const updated = await updateBranch(body.id, {
+        hoursSummary: body.hoursSummary,
+        hoursDetail: body.hoursDetail,
+        isHoursVerified: body.isHoursVerified,
+        primaryPhone: body.primaryPhone,
+      });
+      if (!updated) return sendJson(req, res, 404, { error: "Branch not found." });
 
       await appendAuditLog({
         actor: auth.user,
         action: "BRANCH_UPDATED",
         targetId: body.id,
-        details: `verified=${store.branches[idx].isHoursVerified}`,
+        details: `verified=${updated.branch.isHoursVerified}`,
       });
 
       return sendJson(req, res, 200, {
         branch: {
-          ...store.branches[idx],
-          liveStatus: getBranchLiveStatus(store.branches[idx]),
+          ...updated.branch,
+          liveStatus: getBranchLiveStatus(updated.branch),
         },
-        updatedAt: store.updatedAt,
+        updatedAt: updated.updatedAt,
       });
     }
 
@@ -723,10 +628,11 @@ const server = http.createServer(async (req, res) => {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
 
-      let orders = await readJson(ORDERS_PATH, []);
-      if (auth.user.role === "manager" && auth.user.branchId) {
-        orders = orders.filter((o) => o.branchId === auth.user.branchId);
-      }
+      const branchScope =
+        auth.user.role === "manager" && auth.user.branchId
+          ? auth.user.branchId
+          : null;
+      const orders = await listOrders(branchScope);
       return sendJson(req, res, 200, { orders });
     }
 
@@ -747,36 +653,24 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 400, { error: "Invalid order status." });
       }
 
-      const orders = await readJson(ORDERS_PATH, []);
-      const idx = orders.findIndex((o) => o.id === orderId);
-      if (idx === -1) return sendJson(req, res, 404, { error: "Order not found." });
+      const existing = await getOrderById(orderId);
+      if (!existing) return sendJson(req, res, 404, { error: "Order not found." });
 
       if (
         auth.user.role === "manager" &&
         auth.user.branchId &&
-        orders[idx].branchId !== auth.user.branchId
+        existing.branchId !== auth.user.branchId
       ) {
         return sendJson(req, res, 403, {
           error: "Access restricted to your assigned branch.",
         });
       }
 
-      const now = new Date().toISOString();
-      orders[idx] = {
-        ...orders[idx],
-        status: nextStatus,
-        customerMessage: ORDER_STATUS_MESSAGES[nextStatus],
-        updatedAt: now,
-        events: [
-          ...orders[idx].events,
-          {
-            status: nextStatus,
-            message: ORDER_STATUS_MESSAGES[nextStatus],
-            timestamp: now,
-          },
-        ],
-      };
-      await writeJson(ORDERS_PATH, orders);
+      const updatedOrder = await updateOrderStatus(
+        orderId,
+        nextStatus,
+        ORDER_STATUS_MESSAGES[nextStatus]
+      );
 
       await appendAuditLog({
         actor: auth.user,
@@ -785,7 +679,7 @@ const server = http.createServer(async (req, res) => {
         details: nextStatus,
       });
 
-      return sendJson(req, res, 200, { order: orders[idx] });
+      return sendJson(req, res, 200, { order: updatedOrder });
     }
 
     // --- Owner-Only Staff & Audit Endpoints ---
@@ -795,18 +689,8 @@ const server = http.createServer(async (req, res) => {
       if (auth.user.role !== "owner") {
         return sendJson(req, res, 403, { error: "Owner permission required." });
       }
-      const users = await readJson(USERS_PATH, []);
-      return sendJson(req, res, 200, {
-        staff: users.map((u) => ({
-          id: u.id,
-          name: u.name,
-          email: u.email,
-          role: u.role,
-          branchId: u.branchId,
-          active: u.active,
-          createdAt: u.createdAt,
-        })),
-      });
+      const staff = await listStaff();
+      return sendJson(req, res, 200, { staff });
     }
 
     if (req.method === "POST" && pathname === "/admin/staff") {
@@ -829,42 +713,28 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const users = await readJson(USERS_PATH, []);
-      if (users.some((u) => u.email === email)) {
+      const existing = await findUserByEmail(email);
+      if (existing) {
         return sendJson(req, res, 409, { error: "Staff email already exists." });
       }
 
-      const newUser = {
+      const created = await createStaffUser({
         id: `usr_${crypto.randomBytes(6).toString("hex")}`,
         name,
         email,
         passwordHash: hashPassword(password),
         role,
         branchId,
-        active: true,
-        createdAt: new Date().toISOString(),
-      };
-      users.push(newUser);
-      await writeJson(USERS_PATH, users);
+      });
 
       await appendAuditLog({
         actor: auth.user,
         action: "STAFF_CREATED",
-        targetId: newUser.id,
+        targetId: created.id,
         details: `${email} (${role}${branchId ? ` · ${branchId}` : ""})`,
       });
 
-      return sendJson(req, res, 201, {
-        staff: {
-          id: newUser.id,
-          name: newUser.name,
-          email: newUser.email,
-          role: newUser.role,
-          branchId: newUser.branchId,
-          active: newUser.active,
-          createdAt: newUser.createdAt,
-        },
-      });
+      return sendJson(req, res, 201, { staff: created });
     }
 
     if (req.method === "PATCH" && pathname.startsWith("/admin/staff/")) {
@@ -882,43 +752,20 @@ const server = http.createServer(async (req, res) => {
       }
 
       const body = await readBody(req);
-      const users = await readJson(USERS_PATH, []);
-      const idx = users.findIndex((u) => u.id === staffId);
-      if (idx === -1) return sendJson(req, res, 404, { error: "Staff member not found." });
-
-      users[idx] = {
-        ...users[idx],
-        active: body.active !== undefined ? Boolean(body.active) : users[idx].active,
-      };
-      await writeJson(USERS_PATH, users);
-
-      // Revoke active sessions if deactivated
-      if (!users[idx].active) {
-        const sessions = await readJson(SESSIONS_PATH, []);
-        await writeJson(
-          SESSIONS_PATH,
-          sessions.filter((s) => s.userId !== staffId)
-        );
-      }
+      const updated = await setStaffActive(
+        staffId,
+        body.active !== undefined ? Boolean(body.active) : true
+      );
+      if (!updated) return sendJson(req, res, 404, { error: "Staff member not found." });
 
       await appendAuditLog({
         actor: auth.user,
-        action: users[idx].active ? "STAFF_REACTIVATED" : "STAFF_DEACTIVATED",
+        action: updated.active ? "STAFF_REACTIVATED" : "STAFF_DEACTIVATED",
         targetId: staffId,
-        details: users[idx].email,
+        details: updated.email,
       });
 
-      return sendJson(req, res, 200, {
-        staff: {
-          id: users[idx].id,
-          name: users[idx].name,
-          email: users[idx].email,
-          role: users[idx].role,
-          branchId: users[idx].branchId,
-          active: users[idx].active,
-          createdAt: users[idx].createdAt,
-        },
-      });
+      return sendJson(req, res, 200, { staff: updated });
     }
 
     if (req.method === "GET" && pathname === "/admin/audit-logs") {
@@ -927,7 +774,7 @@ const server = http.createServer(async (req, res) => {
       if (auth.user.role !== "owner") {
         return sendJson(req, res, 403, { error: "Owner permission required." });
       }
-      const logs = await readJson(AUDIT_PATH, []);
+      const logs = await listAuditLogs();
       return sendJson(req, res, 200, { logs });
     }
 
@@ -940,5 +787,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`MFC standalone API listening on http://localhost:${PORT}`);
+  console.log(
+    `MFC standalone API listening on http://localhost:${PORT} (storage: ${hasDatabase() ? "postgres" : "json"})`
+  );
 });
