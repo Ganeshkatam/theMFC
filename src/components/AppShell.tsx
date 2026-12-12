@@ -5,6 +5,7 @@ import { MotionConfig } from "framer-motion";
 import { CartProvider } from "./CartContext";
 import { SiteHeader } from "./SiteHeader";
 import { CartDrawer } from "./CartDrawer";
+import { CookieBanner } from "./CookieBanner";
 import { MobileStickyBar } from "./MobileStickyBar";
 import type { Branch, BrandInfo } from "@/lib/types";
 
@@ -63,6 +64,7 @@ export function AppShell({
           <main className="flex-1">{children}</main>
           {footer}
           <CartDrawer branches={branches} />
+          <CookieBanner />
           <MobileStickyBar primaryPhone={flagshipPhone} />
         </div>
       </CartProvider>
