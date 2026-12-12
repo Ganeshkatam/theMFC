@@ -1,0 +1,116 @@
+export type FloorType = "ground" | "first";
+
+export type DietaryType = "veg" | "non-veg";
+
+export type MenuCategoryId =
+  | "sweets"
+  | "namkeen"
+  | "bakery"
+  | "biryani-meals"
+  | "chinese-tandoor"
+  | "fast-food-beverages";
+
+export type RateSource = "indiamart-ref" | "in-store-confirmed" | "unlisted";
+
+export interface MenuItem {
+  id: string;
+  name: string;
+  category: MenuCategoryId;
+  floor: FloorType;
+  dietary: DietaryType;
+  rate: number | null;
+  unit: string;
+  rateLabel?: string;
+  rateSource: RateSource;
+  available: boolean;
+  featured?: boolean;
+  note?: string;
+}
+
+export interface MenuCategory {
+  id: MenuCategoryId;
+  label: string;
+  floor: FloorType;
+  subtitle: string;
+}
+
+export interface Branch {
+  id: string;
+  slug: string;
+  name: string;
+  shortName: string;
+  badge: string;
+  address: string;
+  pin: string;
+  primaryPhone: string;
+  whatsappPhone: string;
+  secondaryPhones: { label: string; number: string }[];
+  hoursSummary: string;
+  hoursDetail: string;
+  isHoursVerified: boolean;
+  openHour: number;
+  openMinute: number;
+  closeHour: number;
+  closeMinute: number;
+  floors: string[];
+  ratingsSummary: string;
+  googleMapsQuery: string;
+  note?: string;
+  liveStatus?: {
+    isOpen: boolean;
+    label: string;
+  };
+}
+
+export interface BrandInfo {
+  name: string;
+  shortName: string;
+  headerSubtitle: string;
+  legalName: string;
+  gstin: string;
+  fssai: string;
+  foundedDate: string;
+  foundedYear: number;
+  founders: string[];
+  representative: {
+    name: string;
+    phone: string;
+    role: string;
+  };
+  email: string;
+  originStory: string;
+  heritagePillars: string[];
+  reputationHighlights: string[];
+  socials: {
+    youtube: string;
+    instagram: string;
+    facebook: string;
+    indiamart: string;
+  };
+}
+
+export interface FloorShowcase {
+  ground: {
+    badge: string;
+    title: string;
+    hours: string;
+    description: string;
+    tags: string[];
+  };
+  first: {
+    badge: string;
+    title: string;
+    hours: string;
+    description: string;
+    tags: string[];
+  };
+}
+
+export interface StoreData {
+  brand: BrandInfo;
+  floorShowcase: FloorShowcase;
+  categories: MenuCategory[];
+  branches: Branch[];
+  menu: MenuItem[];
+  updatedAt: string;
+}

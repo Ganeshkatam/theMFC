@@ -1,26 +1,101 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --ivory: #faf6ee;
+  --parchment: #f2e9d8;
+  --parchment-deep: #e6d8be;
+  --espresso: #261813;
+  --cocoa: #4d382f;
+  --maroon: #6b1d26;
+  --maroon-deep: #52141b;
+  --turmeric: #c59b3b;
+  --turmeric-soft: #dfc178;
+  --leaf: #2e6f40;
+  --border-warm: rgba(77, 56, 47, 0.16);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-ivory: var(--ivory);
+  --color-parchment: var(--parchment);
+  --color-parchment-deep: var(--parchment-deep);
+  --color-espresso: var(--espresso);
+  --color-cocoa: var(--cocoa);
+  --color-maroon: var(--maroon);
+  --color-maroon-deep: var(--maroon-deep);
+  --color-turmeric: var(--turmeric);
+  --color-turmeric-soft: var(--turmeric-soft);
+  --color-leaf: var(--leaf);
+  --font-serif: var(--font-cormorant), Georgia, serif;
+  --font-sans: var(--font-jakarta), system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html {
+  scroll-behavior: smooth;
+  background-color: var(--ivory);
+  color: var(--espresso);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
   }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--ivory);
+  color: var(--espresso);
+  font-family: var(--font-jakarta), system-ui, sans-serif;
+  overflow-x: clip;
+}
+
+/* Native dialog scroll containment per Modern Web Guidance */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(38, 24, 19, 0.55);
+}
+
+/* Tabular numerals for all ledger prices and hours */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle horizontal marquee for Heritage Strip with reduced-motion respect */
+@keyframes mfc-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.mfc-marquee-track {
+  display: flex;
+  width: max-content;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mfc-marquee-track[data-paused="false"] {
+    animation: mfc-marquee 34s linear infinite;
+  }
+  .mfc-marquee-track[data-paused="false"]:hover {
+    animation-play-state: paused;
+  }
+}
+
+/* Clean editorial hairline rule */
+.heritage-rule {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(197, 155, 59, 0.55) 20%,
+    rgba(197, 155, 59, 0.55) 80%,
+    transparent 100%
+  );
 }

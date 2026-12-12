@@ -1,0 +1,516 @@
+{
+  "brand": {
+    "name": "Manikanta Food Court & Sri Manikanta Sweets & Bakery",
+    "shortName": "Manikanta Food Court",
+    "headerSubtitle": "Sri Manikanta Sweets & Bakery · Est. 1996",
+    "legalName": "Sri Manikanta Sweets Bakery and Catering LLP",
+    "gstin": "37AEDFS6983B1ZS",
+    "fssai": "Pending On-Site Entry",
+    "foundedDate": "December 2, 1996",
+    "foundedYear": 1996,
+    "founders": ["Adimulam Nagaraju", "Adimulam Satyanarayana"],
+    "representative": {
+      "name": "Kakkirala Maruthi Sai Durga",
+      "phone": "+91 95501 48326",
+      "role": "Listed Business Representative (BNI Visakhapatnam)"
+    },
+    "email": "srimanikantallp@gmail.com",
+    "originStory": "Started on December 2, 1996 as a 2-foot retail sweet counter at Tagarapuvalasa Circle before growing into local sweets manufacturing, bakery operations, event catering, and the two-story MFC Food Court.",
+    "heritagePillars": [
+      "Founded December 2, 1996 at Tagarapuvalasa Circle",
+      "Sri Manikanta Sweets Bakery & Catering LLP",
+      "Local Factory near Shivalayam Temple, Thagarapuvalasa",
+      "3.9K Google Reviews (4.0★) · MFC Flagship",
+      "1.3K Google Reviews (4.1★) · Sweets & Bakery",
+      "3K Swiggy Ratings (4.0★)",
+      "GSTIN 37AEDFS6983B1ZS"
+    ],
+    "reputationHighlights": [
+      "3.9K Google Reviews (4.0★) · MFC Flagship",
+      "1.3K Sweets Retail Reviews (4.1★)",
+      "3K Swiggy Ratings (4.0★)"
+    ],
+    "socials": {
+      "youtube": "https://youtube.com/@manikantasweetsnbakery",
+      "instagram": "https://instagram.com/manikantasweetsbakery",
+      "facebook": "https://facebook.com/profile.php?id=100084128840235",
+      "indiamart": "https://indiamart.com/sri-manikanta-sweets-bakery-and-catering-llp/"
+    }
+  },
+  "floorShowcase": {
+    "ground": {
+      "badge": "Ground Floor",
+      "title": "Sri Manikanta Sweets & Bakery",
+      "hours": "Daily 9:00 AM – 10:00 PM",
+      "description": "Traditional Andhra sweets crafted at our local factory near Shivalayam Temple—Dry Fruit Pootharekulu, Madugula Halwa, Kovas, Crispy Janthikalu, Rose Milk, and custom celebration cakes.",
+      "tags": [
+        "Festival Gift Boxes",
+        "Custom Birthday Cakes",
+        "1.3K Google Reviews (4.1★)"
+      ]
+    },
+    "first": {
+      "badge": "First Floor",
+      "title": "MFC Casual Family Restaurant",
+      "hours": "10:00 AM – 10:30 PM (Mon 9 AM)",
+      "description": "Spacious upstairs family dining serving single & family bucket biryanis, Tandoori & Mughlai platters, North Indian curries, Indo-Chinese wok dishes, chaat, and quick bites.",
+      "tags": [
+        "₹400–₹600 for Two (Dine-in)",
+        "Mon–Thu Dineout Deals",
+        "3.9K Google Reviews (4.0★)"
+      ]
+    }
+  },
+  "categories": [
+    {
+      "id": "sweets",
+      "label": "Traditional Sweets",
+      "floor": "ground",
+      "subtitle": "Crafted at our Thagarapuvalasa factory near Shivalayam Temple"
+    },
+    {
+      "id": "namkeen",
+      "label": "Namkeen & Savories",
+      "floor": "ground",
+      "subtitle": "Traditional savories with published IndiaMART reference rates"
+    },
+    {
+      "id": "bakery",
+      "label": "Bakery & Cakes",
+      "floor": "ground",
+      "subtitle": "Fresh bakes, Rose Milk, and custom celebration cakes"
+    },
+    {
+      "id": "biryani-meals",
+      "label": "Biryani & Curries",
+      "floor": "first",
+      "subtitle": "First-floor family dining · Single & family buckets"
+    },
+    {
+      "id": "chinese-tandoor",
+      "label": "Tandoori & Indo-Chinese",
+      "floor": "first",
+      "subtitle": "First-floor kitchen · Mughlai, Tandoori & wok specials"
+    },
+    {
+      "id": "fast-food-beverages",
+      "label": "Chaat, Fast Food & Drinks",
+      "floor": "first",
+      "subtitle": "Pizzas, burgers, rolls, chaat, samosas & coolers"
+    }
+  ],
+  "branches": [
+    {
+      "id": "thagarapuvalasa",
+      "slug": "thagarapuvalasa",
+      "name": "Thagarapuvalasa (Flagship Two-Story)",
+      "shortName": "Thagarapuvalasa",
+      "badge": "Flagship · Since 1996",
+      "address": "Door No. 1-49-163, Bheemili–Thagarapuvalasa Rd, Adarsa Nagar / Sri Nagar, Thagarapuvalasa, Bheemunipatnam",
+      "pin": "531162",
+      "primaryPhone": "+91 80834 44888",
+      "whatsappPhone": "918083444888",
+      "secondaryPhones": [
+        { "label": "Sweets & Bakery Counter", "number": "+91 98496 09908" },
+        { "label": "Primary LLP Contact", "number": "+91 99120 00350" },
+        { "label": "Justdial Desk", "number": "+91 90546 08205" }
+      ],
+      "hoursSummary": "10:00 AM – 10:30 PM (Mon opens 9:00 AM)",
+      "hoursDetail": "Food Court: Mon 9:00 AM–10:30 PM · Tue–Sun 10:00 AM–10:30 PM · Ground-Floor Sweets & Bakery: Daily 9:00 AM–10:00 PM",
+      "isHoursVerified": true,
+      "openHour": 10,
+      "openMinute": 0,
+      "closeHour": 22,
+      "closeMinute": 30,
+      "floors": [
+        "Ground Floor: Sri Manikanta Sweets & Bakery",
+        "First Floor: MFC Casual Family Restaurant (₹400–₹600 for two)"
+      ],
+      "ratingsSummary": "3.9K Google Reviews (4.0★) · 3K Swiggy (4.0★) · 1.3K Sweets Retail (4.1★)",
+      "googleMapsQuery": "MFC Manikanta Food Court Thagarapuvalasa Bheemunipatnam 531162",
+      "note": "Mon–Thu pre-booking deals available on Swiggy Dineout. Local manufacturing unit located near Shivalayam Temple."
+    },
+    {
+      "id": "sangivalasa",
+      "slug": "sangivalasa",
+      "name": "Sangivalasa (NRI Medical Area)",
+      "shortName": "Sangivalasa",
+      "badge": "Campus & Quick-Bite",
+      "address": "House No. 7-42-148, NRI Medical Institute Area, Sangivalasa, Visakhapatnam",
+      "pin": "531162",
+      "primaryPhone": "+91 80834 44888",
+      "whatsappPhone": "918083444888",
+      "secondaryPhones": [
+        { "label": "Branch Direct Line", "number": "+91 98881 45551" }
+      ],
+      "hoursSummary": "Daily 9:00 AM – 9:30 PM",
+      "hoursDetail": "Open Daily: 9:00 AM – 9:30 PM",
+      "isHoursVerified": true,
+      "openHour": 9,
+      "openMinute": 0,
+      "closeHour": 21,
+      "closeMinute": 30,
+      "floors": [
+        "Compact Student & Quick-Bite Food Court Format",
+        "Sweets, Snacks & Quick Meals"
+      ],
+      "ratingsSummary": "79 Google Reviews (3.8★)",
+      "googleMapsQuery": "MFC Manikanta Food Court Sangivalasa NRI Medical Institute 531162"
+    },
+    {
+      "id": "pydibhimavaram",
+      "slug": "pydibhimavaram",
+      "name": "Pydibhimavaram",
+      "shortName": "Pydibhimavaram",
+      "badge": "Sweets & Bakery",
+      "address": "Manikanta Sweets & Bakery, Pydibhimavaram, Andhra Pradesh",
+      "pin": "532409",
+      "primaryPhone": "+91 96666 05345",
+      "whatsappPhone": "919666605345",
+      "secondaryPhones": [],
+      "hoursSummary": "Hours pending on-site verification — call branch",
+      "hoursDetail": "Public listing hours require on-site confirmation. Please call +91 96666 05345 before visiting.",
+      "isHoursVerified": false,
+      "openHour": 9,
+      "openMinute": 0,
+      "closeHour": 21,
+      "closeMinute": 30,
+      "floors": [
+        "Sri Manikanta Sweets & Bakery Retail"
+      ],
+      "ratingsSummary": "4 Google Reviews (4.8★)",
+      "googleMapsQuery": "Manikanta Sweets and Bakery Pydibhimavaram 532409",
+      "note": "Timings are being confirmed on-site."
+    }
+  ],
+  "menu": [
+    {
+      "id": "dry-fruit-pootharekulu",
+      "name": "Dry Fruit Pootharekulu",
+      "category": "sweets",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": 425,
+      "unit": "per kg",
+      "rateSource": "indiamart-ref",
+      "available": true,
+      "featured": true,
+      "note": "IndiaMART catalog reference rate"
+    },
+    {
+      "id": "dry-fruit-laddu",
+      "name": "Dry Fruit Laddu",
+      "category": "sweets",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "per kg",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": true
+    },
+    {
+      "id": "madugula-halwa",
+      "name": "Madugula Halwa",
+      "category": "sweets",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "per kg",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": true
+    },
+    {
+      "id": "kaju-undalu-ladoo",
+      "name": "Kaju Undalu Ladoo",
+      "category": "sweets",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "per kg",
+      "rateSource": "unlisted",
+      "available": true
+    },
+    {
+      "id": "dry-fruit-mawa-gujiya",
+      "name": "Dry Fruit Mawa Gujiya",
+      "category": "sweets",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "per kg",
+      "rateSource": "unlisted",
+      "available": true
+    },
+    {
+      "id": "ariselu",
+      "name": "Ariselu",
+      "category": "sweets",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "per kg",
+      "rateSource": "unlisted",
+      "available": true
+    },
+    {
+      "id": "kovas",
+      "name": "Kovas",
+      "category": "sweets",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "per kg",
+      "rateSource": "unlisted",
+      "available": true
+    },
+    {
+      "id": "kala-jamun",
+      "name": "Kala Jamun",
+      "category": "sweets",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "per kg",
+      "rateSource": "unlisted",
+      "available": true
+    },
+    {
+      "id": "festive-sweet-boxes",
+      "name": "Festive & Party Sweet Boxes",
+      "category": "sweets",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "per box",
+      "rateSource": "unlisted",
+      "available": true,
+      "note": "Ganesh Chaturthi, Dussehra & Varalakshmi Vratham assortments"
+    },
+    {
+      "id": "mini-bhakarwadi",
+      "name": "Mini Bhakarwadi Namkeen",
+      "category": "namkeen",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": 130,
+      "unit": "per kg",
+      "rateSource": "indiamart-ref",
+      "available": true,
+      "featured": true,
+      "note": "IndiaMART catalog reference rate"
+    },
+    {
+      "id": "butter-murukku",
+      "name": "Butter Murukku",
+      "category": "namkeen",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": 170,
+      "unit": "per kg",
+      "rateSource": "indiamart-ref",
+      "available": true,
+      "featured": true,
+      "note": "IndiaMART catalog reference rate"
+    },
+    {
+      "id": "janthikalu-namkeen",
+      "name": "Janthikalu Namkeen",
+      "category": "namkeen",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": 350,
+      "unit": "per kg",
+      "rateSource": "indiamart-ref",
+      "available": true,
+      "featured": true,
+      "note": "IndiaMART catalog reference rate"
+    },
+    {
+      "id": "masala-boondi",
+      "name": "Masala Boondi Namkeen",
+      "category": "namkeen",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "per kg",
+      "rateSource": "unlisted",
+      "available": true
+    },
+    {
+      "id": "crispy-janthikalu",
+      "name": "Crispy Janthikalu",
+      "category": "namkeen",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "per kg",
+      "rateSource": "unlisted",
+      "available": true
+    },
+    {
+      "id": "custom-birthday-cakes",
+      "name": "Custom Birthday & Celebration Cakes",
+      "category": "bakery",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "per kg",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": true,
+      "note": "Made to order — confirm weight & flavor on WhatsApp"
+    },
+    {
+      "id": "rose-cake",
+      "name": "Rose Cake",
+      "category": "bakery",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true
+    },
+    {
+      "id": "plum-cake",
+      "name": "Plum Cake",
+      "category": "bakery",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true
+    },
+    {
+      "id": "rose-milk",
+      "name": "Rose Milk",
+      "category": "bakery",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "per glass",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": true
+    },
+    {
+      "id": "biscuits-bread-cookies",
+      "name": "Fresh Biscuits, Bread & Cookies",
+      "category": "bakery",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true
+    },
+    {
+      "id": "biryani-single-bucket",
+      "name": "Biryani (Single & Family Buckets)",
+      "category": "biryani-meals",
+      "floor": "first",
+      "dietary": "non-veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": true,
+      "note": "Available for dine-in & takeaway"
+    },
+    {
+      "id": "veg-biryani-meals",
+      "name": "Veg Biryani & North Indian Meals",
+      "category": "biryani-meals",
+      "floor": "first",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": true
+    },
+    {
+      "id": "north-indian-curries",
+      "name": "North Indian Curries & Indian Breads",
+      "category": "biryani-meals",
+      "floor": "first",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true
+    },
+    {
+      "id": "tandoori-mughlai",
+      "name": "Tandoori & Mughlai Specials",
+      "category": "chinese-tandoor",
+      "floor": "first",
+      "dietary": "non-veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": true
+    },
+    {
+      "id": "indo-chinese-veg",
+      "name": "Indo-Chinese Starters, Fried Rice & Noodles (Veg)",
+      "category": "chinese-tandoor",
+      "floor": "first",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true
+    },
+    {
+      "id": "indo-chinese-nonveg",
+      "name": "Indo-Chinese Starters & Wok Bowls (Non-Veg)",
+      "category": "chinese-tandoor",
+      "floor": "first",
+      "dietary": "non-veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true
+    },
+    {
+      "id": "pizzas-burgers-rolls",
+      "name": "Pizzas, Burgers & Rolls",
+      "category": "fast-food-beverages",
+      "floor": "first",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": true
+    },
+    {
+      "id": "chaat-samosas",
+      "name": "Chaat & Crispy Samosas",
+      "category": "fast-food-beverages",
+      "floor": "first",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true
+    },
+    {
+      "id": "beverages-coolers",
+      "name": "Beverages & Refreshers",
+      "category": "fast-food-beverages",
+      "floor": "first",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true
+    }
+  ],
+  "updatedAt": "2026-12-12T08:30:00.000Z"
+}
