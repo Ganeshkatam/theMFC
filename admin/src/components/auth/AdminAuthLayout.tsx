@@ -37,11 +37,11 @@ export function AdminAuthLayout({ children }: { children: React.ReactNode }) {
             className="h-auto w-[230px] object-contain sm:w-[270px] xl:w-[320px]"
           />
 
-          <div className="mt-6 sm:mt-8 lg:mt-8">
-            <h1 className="text-[34px] font-bold leading-[1.08] tracking-tight text-[#241514] sm:text-[44px] xl:text-[62px]">
+          <div className="mt-5 sm:mt-6 lg:mt-6">
+            <h1 className="text-[28px] font-bold leading-[1.1] tracking-tight text-[#241514] sm:text-[34px] xl:text-[44px]">
               Admin Portal
             </h1>
-            <p className="mt-3 max-w-[500px] text-sm leading-relaxed text-[#666064] sm:text-base xl:text-[21px] xl:leading-[1.4]">
+            <p className="mt-2.5 max-w-[420px] text-sm leading-relaxed text-[#666064] sm:text-[15px] xl:text-[17px] xl:leading-[1.45]">
               Manage orders, menu, branches, staff and business operations.
             </p>
           </div>
