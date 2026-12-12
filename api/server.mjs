@@ -10,6 +10,7 @@ import {
   createOrder,
   createSession,
   createStaffUser,
+  deleteOtherUserSessions,
   deleteSessionByHash,
   findActiveSessionUser,
   findUserByEmail,
@@ -20,10 +21,15 @@ import {
   listAuditLogs,
   listOrders,
   listStaff,
+  listUserActivity,
+  listUserSessions,
   setStaffActive,
   updateBranch,
+  updateBrandSettings,
   updateMenuItem,
   updateOrderStatus,
+  updateUserPassword,
+  updateUserProfile,
 } from "./db/repository.mjs";
 import {
   computeBranchPerformance,
@@ -420,6 +426,85 @@ const server = http.createServer(async (req, res) => {
         });
       }
       return sendJson(req, res, 200, { user: auth.user });
+    }
+
+    if (req.method === "PATCH" && pathname === "/auth/me") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      const body = await readBody(req);
+      const name = String(body.name || "").trim();
+      if (name.length < 2) {
+        return sendJson(req, res, 400, { error: "Name must be at least 2 characters." });
+      }
+      const updated = await updateUserProfile(auth.user.id, name);
+      if (!updated) return sendJson(req, res, 404, { error: "User not found." });
+      const safeUser = {
+        id: updated.id,
+        name: updated.name,
+        email: updated.email,
+        role: updated.role,
+        branchId: updated.branchId,
+      };
+      await appendAuditLog({
+        actor: safeUser,
+        action: "ACCOUNT_PROFILE_UPDATED",
+        targetId: safeUser.id,
+        details: safeUser.name,
+      });
+      return sendJson(req, res, 200, { user: safeUser });
+    }
+
+    if (req.method === "POST" && pathname === "/auth/change-password") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      const body = await readBody(req);
+      const currentPassword = String(body.currentPassword || "");
+      const newPassword = String(body.newPassword || "");
+      const revokeOthers = body.revokeOtherSessions !== false;
+
+      if (newPassword.length < 8) {
+        return sendJson(req, res, 400, {
+          error: "New password must be at least 8 characters.",
+        });
+      }
+      const userRecord = await findUserByEmail(auth.user.email);
+      if (!userRecord || !verifyPassword(currentPassword, userRecord.passwordHash)) {
+        return sendJson(req, res, 401, { error: "Current password is incorrect." });
+      }
+      const ok = await updateUserPassword(auth.user.id, hashPassword(newPassword));
+      if (!ok) return sendJson(req, res, 500, { error: "Could not update password." });
+
+      if (revokeOthers) {
+        await deleteOtherUserSessions(auth.user.id, auth.tokenHash);
+      }
+      await appendAuditLog({
+        actor: auth.user,
+        action: "ACCOUNT_PASSWORD_CHANGED",
+        targetId: auth.user.id,
+      });
+      return sendJson(req, res, 200, { ok: true });
+    }
+
+    if (req.method === "GET" && pathname === "/auth/sessions") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      const sessions = await listUserSessions(auth.user.id, auth.tokenHash);
+      return sendJson(req, res, 200, { sessions });
+    }
+
+    if (req.method === "POST" && pathname === "/auth/revoke-other-sessions") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      await deleteOtherUserSessions(auth.user.id, auth.tokenHash);
+      const sessions = await listUserSessions(auth.user.id, auth.tokenHash);
+      return sendJson(req, res, 200, { sessions });
+    }
+
+    if (req.method === "GET" && pathname === "/auth/activity") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      const logs = await listUserActivity(auth.user.id, auth.user.email);
+      return sendJson(req, res, 200, { logs });
     }
 
     // --- Public Storefront & Catalog ---
@@ -959,6 +1044,33 @@ const server = http.createServer(async (req, res) => {
       }
       const logs = await listAuditLogs();
       return sendJson(req, res, 200, { logs });
+    }
+
+    if (req.method === "GET" && pathname === "/admin/settings") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      const store = await getStore();
+      return sendJson(req, res, 200, {
+        brand: store.brand || {},
+        updatedAt: store.updatedAt,
+      });
+    }
+
+    if (req.method === "PATCH" && pathname === "/admin/settings") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required." });
+      }
+      const body = await readBody(req);
+      const updated = await updateBrandSettings(body);
+      await appendAuditLog({
+        actor: auth.user,
+        action: "BRAND_SETTINGS_UPDATED",
+        targetId: "default",
+        details: Object.keys(body).join(", "),
+      });
+      return sendJson(req, res, 200, updated);
     }
 
     sendJson(req, res, 404, { error: "Not found" });

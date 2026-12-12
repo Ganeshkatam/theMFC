@@ -605,6 +605,148 @@ export async function setStaffActive(staffId, active) {
   return mapUserRow(rows[0]);
 }
 
+export async function updateUserProfile(userId, name) {
+  if (!hasDatabase()) {
+    const users = await readJson(USERS_PATH, []);
+    const idx = users.findIndex((u) => u.id === userId && u.active);
+    if (idx === -1) return null;
+    users[idx] = { ...users[idx], name };
+    await writeJson(USERS_PATH, users);
+    return users[idx];
+  }
+  const pool = getPool();
+  const { rows } = await pool.query(
+    "UPDATE users SET name = $2 WHERE id = $1 AND active = TRUE RETURNING *",
+    [userId, name]
+  );
+  return rows[0] ? mapUserRow(rows[0]) : null;
+}
+
+export async function updateUserPassword(userId, passwordHash) {
+  if (!hasDatabase()) {
+    const users = await readJson(USERS_PATH, []);
+    const idx = users.findIndex((u) => u.id === userId && u.active);
+    if (idx === -1) return false;
+    users[idx] = { ...users[idx], passwordHash };
+    await writeJson(USERS_PATH, users);
+    return true;
+  }
+  const pool = getPool();
+  const { rowCount } = await pool.query(
+    "UPDATE users SET password_hash = $2 WHERE id = $1 AND active = TRUE",
+    [userId, passwordHash]
+  );
+  return rowCount > 0;
+}
+
+export async function deleteOtherUserSessions(userId, keepTokenHash) {
+  if (!hasDatabase()) {
+    const sessions = await readJson(SESSIONS_PATH, []);
+    await writeJson(
+      SESSIONS_PATH,
+      sessions.filter((s) => s.userId !== userId || s.tokenHash === keepTokenHash)
+    );
+    return;
+  }
+  const pool = getPool();
+  await pool.query(
+    "DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2",
+    [userId, keepTokenHash]
+  );
+}
+
+export async function listUserSessions(userId, currentTokenHash) {
+  if (!hasDatabase()) {
+    const now = Date.now();
+    const sessions = (await readJson(SESSIONS_PATH, []))
+      .filter((s) => s.userId === userId && new Date(s.expiresAt).getTime() > now)
+      .map((s) => ({
+        id: s.id,
+        createdAt: s.createdAt,
+        expiresAt: s.expiresAt,
+        current: s.tokenHash === currentTokenHash,
+      }));
+    return sessions;
+  }
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT id, created_at, expires_at, token_hash
+     FROM sessions
+     WHERE user_id = $1 AND expires_at > NOW()
+     ORDER BY created_at DESC`,
+    [userId]
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+    expiresAt: r.expires_at instanceof Date ? r.expires_at.toISOString() : r.expires_at,
+    current: r.token_hash === currentTokenHash,
+  }));
+}
+
+export async function listUserActivity(userId, email) {
+  if (!hasDatabase()) {
+    const logs = await readJson(AUDIT_PATH, []);
+    return logs.filter((l) => l.actorEmail === email).slice(0, 20);
+  }
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT id, actor_email, actor_role, action, target_id, details, created_at
+     FROM audit_logs
+     WHERE actor_id = $1 OR actor_email = $2
+     ORDER BY created_at DESC
+     LIMIT 20`,
+    [userId, email]
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    timestamp: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+    actorEmail: r.actor_email,
+    actorRole: r.actor_role,
+    action: r.action,
+    targetId: r.target_id,
+    details: r.details,
+  }));
+}
+
+export async function updateBrandSettings(patch) {
+  const allowedKeys = ["shortName", "headerSubtitle", "email", "fssai", "gstin"];
+  const cleanPatch = {};
+  for (const key of allowedKeys) {
+    if (typeof patch[key] === "string") {
+      cleanPatch[key] = patch[key].trim();
+    }
+  }
+
+  if (!hasDatabase()) {
+    const store = await readJson(STORE_PATH, {});
+    const updatedBrand = { ...(store.brand || {}), ...cleanPatch };
+    const updatedAt = new Date().toISOString();
+    await writeJson(STORE_PATH, { ...store, brand: updatedBrand, updatedAt });
+    return { brand: updatedBrand, updatedAt };
+  }
+
+  const pool = getPool();
+  const { rows } = await pool.query(
+    "SELECT data FROM brand_settings WHERE id = 'default' LIMIT 1"
+  );
+  const currentData = rows[0]?.data ?? {};
+  const updatedBrand = { ...(currentData.brand || {}), ...cleanPatch };
+  const updatedData = { ...currentData, brand: updatedBrand };
+  const { rows: upserted } = await pool.query(
+    `INSERT INTO brand_settings (id, data, updated_at)
+     VALUES ('default', $1::jsonb, NOW())
+     ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()
+     RETURNING updated_at`,
+    [JSON.stringify(updatedData)]
+  );
+  const updatedAt =
+    upserted[0]?.updated_at instanceof Date
+      ? upserted[0].updated_at.toISOString()
+      : new Date().toISOString();
+  return { brand: updatedBrand, updatedAt };
+}
+
 export async function appendAuditLog({ actor, action, targetId, details }) {
   const id = `aud_${Date.now().toString(36)}_${crypto.randomBytes(3).toString("hex")}`;
   if (!hasDatabase()) {

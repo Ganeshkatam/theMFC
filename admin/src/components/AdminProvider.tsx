@@ -12,6 +12,7 @@ import {
 
 interface AdminContextValue {
   user: AuthUser;
+  setUser: React.Dispatch<React.SetStateAction<AuthUser | null>>;
   branches: Branch[];
   selectedBranchId: string | null;
   setSelectedBranchId: (id: string | null) => void;
@@ -280,6 +281,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     <AdminContext.Provider
       value={{
         user,
+        setUser,
         branches,
         selectedBranchId,
         setSelectedBranchId,

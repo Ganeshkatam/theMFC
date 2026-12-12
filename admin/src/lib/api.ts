@@ -67,6 +67,23 @@ export interface AuditLogEntry {
   details: string | null;
 }
 
+export interface UserSession {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
+  current: boolean;
+}
+
+export interface BrandSettings {
+  name?: string;
+  shortName?: string;
+  headerSubtitle?: string;
+  legalName?: string;
+  gstin?: string;
+  fssai?: string;
+  email?: string;
+}
+
 export interface AnalyticsOverview {
   currency: string;
   timezone: string;
