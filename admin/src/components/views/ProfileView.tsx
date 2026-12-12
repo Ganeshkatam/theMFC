@@ -224,7 +224,7 @@ export function ProfileView() {
               description="Actions performed under your account will appear here."
             />
           ) : (
-            <div className="divide-y divide-border">
+            <div className="max-h-[320px] divide-y divide-border overflow-y-auto pr-1">
               {activity.map((item) => (
                 <div
                   key={item.id}

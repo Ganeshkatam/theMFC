@@ -338,7 +338,7 @@ export function DashboardView() {
               description="Top-selling items appear once orders are recorded."
             />
           ) : (
-            <div className="divide-y divide-border">
+            <div className="max-h-[320px] divide-y divide-border overflow-y-auto pr-1">
               {topProducts.data.items.map((item) => (
                 <div
                   key={item.productId}
@@ -392,7 +392,9 @@ export function DashboardView() {
               description="Category performance appears once orders are recorded."
             />
           ) : (
-            <CategoryBars items={categories.data.items} />
+            <div className="max-h-[320px] overflow-y-auto pr-1">
+              <CategoryBars items={categories.data.items} />
+            </div>
           )}
         </SurfaceCard>
       </div>
@@ -423,7 +425,7 @@ export function DashboardView() {
               description="Switch the branch filter or date range to view branch performance."
             />
           ) : (
-            <div className="divide-y divide-border">
+            <div className="max-h-[260px] divide-y divide-border overflow-y-auto pr-1">
               {branchPerf.data.items.map((b) => (
                 <div
                   key={b.branchId}

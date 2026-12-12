@@ -137,7 +137,7 @@ export function OrdersView() {
             }
           />
         ) : (
-          <div className="divide-y divide-border">
+          <div className="max-h-[540px] divide-y divide-border overflow-y-auto pr-1">
             {filtered.map((order) => (
               <div
                 key={order.id}
