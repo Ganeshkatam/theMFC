@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { MessageCircle, Minus, Plus, Trash2 } from "lucide-react";
 import { useCart } from "@/components/CartContext";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { formatMenuItemRate } from "@/lib/format";
 import type { Branch } from "@/lib/types";
@@ -117,18 +118,17 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
             >
               Pickup Branch
             </label>
-            <select
+            <CustomSelect
               id="cart-page-branch"
+              ariaLabel="Pickup Branch"
+              className="mt-1.5"
               value={selectedBranchId}
-              onChange={(e) => setSelectedBranchId(e.target.value)}
-              className="mt-1.5 h-[44px] w-full rounded-[10px] border border-border-warm bg-cream px-3 text-sm text-charcoal focus:outline-2 focus:outline-maroon"
-            >
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.shortName} ({b.primaryPhone})
-                </option>
-              ))}
-            </select>
+              onChange={setSelectedBranchId}
+              options={branches.map((b) => ({
+                value: b.id,
+                label: `${b.shortName} (${b.primaryPhone})`,
+              }))}
+            />
           </div>
 
           <div>

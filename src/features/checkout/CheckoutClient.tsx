@@ -6,6 +6,7 @@ import { MessageCircle } from "lucide-react";
 import { useCart } from "@/components/CartContext";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { Button } from "@/components/ui/Button";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { TextInput } from "@/components/ui/TextInput";
 import { AddressMapPicker } from "./AddressMapPicker";
 import { getPublicApiBase } from "@/lib/env";
@@ -164,18 +165,17 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
           >
             Select Branch <span className="text-error">*</span>
           </label>
-          <select
+          <CustomSelect
             id="checkout-branch"
+            ariaLabel="Select Branch"
+            className="mt-1.5"
             value={selectedBranchId}
-            onChange={(e) => setSelectedBranchId(e.target.value)}
-            className="mt-1.5 h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3 text-sm text-charcoal focus:outline-2 focus:outline-maroon"
-          >
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name} ({b.primaryPhone})
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedBranchId}
+            options={branches.map((b) => ({
+              value: b.id,
+              label: `${b.name} (${b.primaryPhone})`,
+            }))}
+          />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">

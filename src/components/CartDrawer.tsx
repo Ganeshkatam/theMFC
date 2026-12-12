@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { MessageCircle, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import { useCart } from "./CartContext";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import type { Branch } from "@/lib/types";
 import { formatMenuItemRate } from "@/lib/format";
 
@@ -115,18 +116,17 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                     >
                       Pickup / Inquiry Branch
                     </label>
-                    <select
+                    <CustomSelect
                       id="cart-branch-select"
+                      ariaLabel="Pickup / Inquiry Branch"
+                      className="mt-1.5"
                       value={selectedBranchId}
-                      onChange={(e) => setSelectedBranchId(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-espresso/20 bg-ivory px-3 py-2 text-sm font-medium text-espresso focus:border-maroon focus:outline-none"
-                    >
-                      {branches.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.shortName} ({b.primaryPhone})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setSelectedBranchId}
+                      options={branches.map((b) => ({
+                        value: b.id,
+                        label: `${b.shortName} (${b.primaryPhone})`,
+                      }))}
+                    />
                   </div>
 
                   {/* Items */}

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Cake, MessageCircle, Users } from "lucide-react";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import type { Branch } from "@/lib/types";
 
 type InquiryMode = "cake" | "catering";
@@ -122,18 +123,17 @@ export function CateringCakesBand({ branches }: { branches: Branch[] }) {
                 >
                   Preferred Branch
                 </label>
-                <select
+                <CustomSelect
                   id="inquiry-branch"
+                  ariaLabel="Preferred Branch"
+                  className="mt-1.5"
                   value={branchId}
-                  onChange={(e) => setBranchId(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-espresso/20 bg-parchment/50 px-3 py-2.5 text-sm font-medium text-espresso focus:border-maroon focus:outline-none"
-                >
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.shortName} ({b.primaryPhone})
-                    </option>
-                  ))}
-                </select>
+                  onChange={setBranchId}
+                  options={branches.map((b) => ({
+                    value: b.id,
+                    label: `${b.shortName} (${b.primaryPhone})`,
+                  }))}
+                />
               </div>
 
               {mode === "cake" ? (
@@ -146,17 +146,19 @@ export function CateringCakesBand({ branches }: { branches: Branch[] }) {
                       >
                         Weight
                       </label>
-                      <select
+                      <CustomSelect
                         id="cake-weight"
+                        ariaLabel="Weight"
+                        className="mt-1.5"
                         value={cakeWeight}
-                        onChange={(e) => setCakeWeight(e.target.value)}
-                        className="mt-1.5 w-full rounded-lg border border-espresso/20 bg-parchment/50 px-3 py-2.5 text-sm text-espresso focus:border-maroon focus:outline-none"
-                      >
-                        <option value="0.5 kg">0.5 kg</option>
-                        <option value="1 kg">1 kg</option>
-                        <option value="2 kg">2 kg</option>
-                        <option value="3+ kg (Tiered)">3+ kg (Tiered)</option>
-                      </select>
+                        onChange={setCakeWeight}
+                        options={[
+                          { value: "0.5 kg", label: "0.5 kg" },
+                          { value: "1 kg", label: "1 kg" },
+                          { value: "2 kg", label: "2 kg" },
+                          { value: "3+ kg (Tiered)", label: "3+ kg (Tiered)" },
+                        ]}
+                      />
                     </div>
                     <div>
                       <label
@@ -201,17 +203,19 @@ export function CateringCakesBand({ branches }: { branches: Branch[] }) {
                       >
                         Estimated Headcount
                       </label>
-                      <select
+                      <CustomSelect
                         id="catering-guests"
+                        ariaLabel="Estimated Headcount"
+                        className="mt-1.5"
                         value={guestCount}
-                        onChange={(e) => setGuestCount(e.target.value)}
-                        className="mt-1.5 w-full rounded-lg border border-espresso/20 bg-parchment/50 px-3 py-2.5 text-sm text-espresso focus:border-maroon focus:outline-none"
-                      >
-                        <option value="30–50 Guests">30–50 Guests</option>
-                        <option value="50–100 Guests">50–100 Guests</option>
-                        <option value="100–250 Guests">100–250 Guests</option>
-                        <option value="250+ Guests">250+ Guests</option>
-                      </select>
+                        onChange={setGuestCount}
+                        options={[
+                          { value: "30–50 Guests", label: "30–50 Guests" },
+                          { value: "50–100 Guests", label: "50–100 Guests" },
+                          { value: "100–250 Guests", label: "100–250 Guests" },
+                          { value: "250+ Guests", label: "250+ Guests" },
+                        ]}
+                      />
                     </div>
                     <div>
                       <label
