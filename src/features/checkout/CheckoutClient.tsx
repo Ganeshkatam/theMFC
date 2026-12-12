@@ -7,6 +7,7 @@ import { useCart } from "@/components/CartContext";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { TextInput } from "@/components/ui/TextInput";
+import { AddressMapPicker } from "./AddressMapPicker";
 import { getPublicApiBase } from "@/lib/env";
 import type { OrderQuote } from "@/lib/api/schemas";
 import type { Branch } from "@/lib/types";
@@ -25,6 +26,10 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [deliveryCoords, setDeliveryCoords] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
   const [instructions, setInstructions] = useState("");
   const [quote, setQuote] = useState<OrderQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
@@ -94,7 +99,10 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
           fulfillment,
           customerName,
           customerPhone,
-          deliveryAddress,
+          deliveryAddress:
+            deliveryCoords && fulfillment === "delivery"
+              ? `${deliveryAddress} (Pin: ${deliveryCoords.lat.toFixed(5)}, ${deliveryCoords.lng.toFixed(5)})`
+              : deliveryAddress,
           instructions,
           items: entries.map((entry) => ({
             productId: entry.item.id,
@@ -189,13 +197,22 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
         </div>
 
         {fulfillment === "delivery" && (
-          <TextInput
-            label="Delivery Address"
-            required
-            value={deliveryAddress}
-            onChange={(e) => setDeliveryAddress(e.target.value)}
-            placeholder="Enter your address or select a location"
-          />
+          <div className="space-y-4">
+            <AddressMapPicker
+              branchId={selectedBranchId}
+              onSelectAddress={(addr, lat, lng) => {
+                setDeliveryAddress(addr);
+                setDeliveryCoords({ lat, lng });
+              }}
+            />
+            <TextInput
+              label="Delivery Address"
+              required
+              value={deliveryAddress}
+              onChange={(e) => setDeliveryAddress(e.target.value)}
+              placeholder="Enter your address or select a location"
+            />
+          </div>
         )}
 
         <TextInput
