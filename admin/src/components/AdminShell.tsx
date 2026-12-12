@@ -23,7 +23,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "Overview" },
+  { href: "/", label: "Home" },
   { href: "/orders", label: "Orders" },
   { href: "/catalog", label: "Products" },
   { href: "/branches", label: "Branches" },
