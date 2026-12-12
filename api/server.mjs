@@ -289,15 +289,29 @@ const server = http.createServer(async (req, res) => {
         branchId: null,
       });
 
+      if (!created) {
+        return sendJson(req, res, 409, {
+          error: "Owner account already exists. Please sign in.",
+        });
+      }
+
+      const safeUser = {
+        id: created.id,
+        name: created.name,
+        email: created.email,
+        role: created.role,
+        branchId: created.branchId,
+      };
+
       const rawToken = crypto.randomBytes(32).toString("hex");
       const tokenHash = sha256(rawToken);
       const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
-      await createSession({ userId: created.id, tokenHash, expiresAt });
+      await createSession({ userId: safeUser.id, tokenHash, expiresAt });
 
       await appendAuditLog({
-        actor: created,
+        actor: safeUser,
         action: "OWNER_SETUP_COMPLETED",
-        targetId: created.id,
+        targetId: safeUser.id,
         details: email,
       });
 
@@ -305,7 +319,7 @@ const server = http.createServer(async (req, res) => {
         req,
         res,
         201,
-        { user: created, token: rawToken },
+        { user: safeUser, token: rawToken },
         { "Set-Cookie": buildCookieHeader(req, rawToken, SESSION_TTL_MS / 1000) }
       );
     }
@@ -830,14 +844,28 @@ const server = http.createServer(async (req, res) => {
         branchId,
       });
 
+      if (!created) {
+        return sendJson(req, res, 409, { error: "Staff email already exists." });
+      }
+
+      const safeStaff = {
+        id: created.id,
+        name: created.name,
+        email: created.email,
+        role: created.role,
+        branchId: created.branchId,
+        active: created.active,
+        createdAt: created.createdAt,
+      };
+
       await appendAuditLog({
         actor: auth.user,
         action: "STAFF_CREATED",
-        targetId: created.id,
+        targetId: safeStaff.id,
         details: `${email} (${role}${branchId ? ` · ${branchId}` : ""})`,
       });
 
-      return sendJson(req, res, 201, { staff: created });
+      return sendJson(req, res, 201, { staff: safeStaff });
     }
 
     if (req.method === "PATCH" && pathname.startsWith("/admin/staff/")) {
