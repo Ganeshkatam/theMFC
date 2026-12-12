@@ -49,34 +49,34 @@ export function CateringCakesBand({ branches }: { branches: Branch[] }) {
   };
 
   return (
-    <section className="relative overflow-hidden border-b border-gold/25 bg-maroon py-16 text-cream sm:py-20">
-      <div className="relative mx-auto grid max-w-[1280px] items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8">
+    <section className="border-b border-border-warm bg-white py-12 sm:py-16">
+      <div className="mx-auto grid max-w-[1280px] items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8">
         {/* Left Editorial Column */}
         <div className="lg:col-span-6">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gold">
-            Celebrations &amp; Gatherings
+          <p className="text-xs font-semibold uppercase tracking-wider text-gold">
+            Catering &amp; Celebrations
           </p>
-          <h2 className="mt-2 font-serif text-[32px] font-bold leading-tight text-cream sm:text-[40px]">
-            Custom Birthday Cakes &amp; Event Catering
+          <h2 className="mt-1.5 font-serif text-3xl font-bold leading-tight text-charcoal sm:text-4xl">
+            Custom Cakes &amp; Event Catering
           </h2>
-          <p className="mt-4 max-w-lg text-sm leading-relaxed text-cream/85 sm:text-base">
-            From custom celebration cakes and festive sweet boxes (Ganesh Chaturthi, Dussehra, Varalakshmi Vratham) to bulk catering for weddings and family gatherings across Bheemunipatnam.
+          <p className="mt-3 max-w-lg text-sm leading-relaxed text-grey sm:text-base">
+            From custom birthday cakes and festive sweet boxes (Ganesh Chaturthi, Dussehra, Varalakshmi Vratham) to bulk catering for weddings and family gatherings across Bheemunipatnam.
           </p>
 
-          <dl className="mt-8 grid grid-cols-2 gap-6 border-t border-cream/20 pt-6 text-sm">
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wider text-gold">
-                Custom Bakery
+          <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-border-warm pt-5 text-sm">
+            <div className="rounded-[12px] bg-parchment p-4">
+              <dt className="text-xs font-semibold uppercase tracking-wider text-maroon">
+                Custom Cakes
               </dt>
-              <dd className="mt-1 text-cream/90">
+              <dd className="mt-1 text-xs text-grey">
                 Rose Cake, Plum Cake, Custom Birthday Cakes &amp; Party Boxes
               </dd>
             </div>
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wider text-gold">
-                Bulk Catering
+            <div className="rounded-[12px] bg-parchment p-4">
+              <dt className="text-xs font-semibold uppercase tracking-wider text-maroon">
+                Catering
               </dt>
-              <dd className="mt-1 text-cream/90">
+              <dd className="mt-1 text-xs text-grey">
                 Andhra Sweets, Biryani Buckets, North Indian &amp; Chaat Counters
               </dd>
             </div>
@@ -85,7 +85,7 @@ export function CateringCakesBand({ branches }: { branches: Branch[] }) {
 
         {/* Right Offset Step-Free Inquiry Builder */}
         <div className="lg:col-span-6">
-          <div className="mfc-card-shadow rounded-[12px] bg-surface p-6 text-charcoal sm:p-8">
+          <div className="mfc-card-shadow rounded-[16px] border border-border-warm bg-parchment/60 p-6 text-charcoal sm:p-8">
             {/* Mode Switch */}
             <div className="grid grid-cols-2 gap-2 rounded-full border border-espresso/15 bg-parchment p-1">
               <button
