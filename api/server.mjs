@@ -127,7 +127,7 @@ function corsHeaders(req) {
   const origin = getAllowedOrigin(req);
   const headers = {
     "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Allow-Credentials": "true",
     Vary: "Origin",
   };
@@ -170,9 +170,18 @@ async function readBody(req) {
   return text ? JSON.parse(text) : {};
 }
 
-async function authenticateRequest(req) {
+function extractSessionToken(req) {
+  const authHeader = String(req.headers.authorization || "");
+  if (authHeader.toLowerCase().startsWith("bearer ")) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return bearer;
+  }
   const cookies = parseCookies(req);
-  const rawToken = cookies[COOKIE_NAME];
+  return cookies[COOKIE_NAME] || null;
+}
+
+async function authenticateRequest(req) {
+  const rawToken = extractSessionToken(req);
   if (!rawToken) return null;
   const user = await findActiveSessionUser(sha256(rawToken));
   if (!user) return null;
@@ -291,7 +300,7 @@ const server = http.createServer(async (req, res) => {
         req,
         res,
         201,
-        { user: created },
+        { user: created, token: rawToken },
         { "Set-Cookie": buildCookieHeader(req, rawToken, SESSION_TTL_MS / 1000) }
       );
     }
@@ -345,14 +354,13 @@ const server = http.createServer(async (req, res) => {
         req,
         res,
         200,
-        { user: safeUser },
+        { user: safeUser, token: rawToken },
         { "Set-Cookie": buildCookieHeader(req, rawToken, SESSION_TTL_MS / 1000) }
       );
     }
 
     if (req.method === "POST" && pathname === "/auth/logout") {
-      const cookies = parseCookies(req);
-      const rawToken = cookies[COOKIE_NAME];
+      const rawToken = extractSessionToken(req);
       if (rawToken) {
         await deleteSessionByHash(sha256(rawToken));
       }

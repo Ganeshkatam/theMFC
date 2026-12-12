@@ -74,6 +74,36 @@ const API_BASE = (
   process.env.NEXT_PUBLIC_MFC_API_URL || "http://localhost:4000"
 ).replace(/\/+$/, "");
 
+const TOKEN_KEY = "mfc_admin_token";
+
+function getStoredToken(): string | null {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setStoredToken(token: string | null) {
+  try {
+    if (token) {
+      sessionStorage.setItem(TOKEN_KEY, token);
+    } else {
+      sessionStorage.removeItem(TOKEN_KEY);
+    }
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const token = getStoredToken();
+  return {
+    ...extra,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
 const STATUS_BADGE: Record<string, string> = {
   ORDER_PLACED: "bg-[#9e5705] text-white",
   CONFIRMED: "bg-[#9e5705] text-white",
@@ -124,19 +154,29 @@ export function AdminWorkspace() {
     try {
       const requests: Promise<Response>[] = [
         fetch(`${API_BASE}/store`, { cache: "no-store" }),
-        fetch(`${API_BASE}/admin/orders`, { credentials: "include" }),
+        fetch(`${API_BASE}/admin/orders`, {
+          credentials: "include",
+          headers: authHeaders(),
+        }),
       ];
 
       if (currentUser.role === "owner") {
         requests.push(
-          fetch(`${API_BASE}/admin/staff`, { credentials: "include" }),
-          fetch(`${API_BASE}/admin/audit-logs`, { credentials: "include" })
+          fetch(`${API_BASE}/admin/staff`, {
+            credentials: "include",
+            headers: authHeaders(),
+          }),
+          fetch(`${API_BASE}/admin/audit-logs`, {
+            credentials: "include",
+            headers: authHeaders(),
+          })
         );
       }
 
       const [storeRes, ordersRes, staffRes, auditRes] = await Promise.all(requests);
 
       if (ordersRes.status === 401) {
+        setStoredToken(null);
         setUser(null);
         setAuthError("Your session has expired. Please sign in again.");
         return;
@@ -175,6 +215,7 @@ export function AdminWorkspace() {
       try {
         const res = await fetch(`${API_BASE}/auth/me`, {
           credentials: "include",
+          headers: authHeaders(),
         });
         if (!cancelled && res.ok) {
           const data = (await res.json()) as { user: AuthUser };
@@ -182,6 +223,7 @@ export function AdminWorkspace() {
           await loadWorkspaceData(data.user);
           return;
         }
+        setStoredToken(null);
         const setupRes = await fetch(`${API_BASE}/auth/setup-status`);
         if (!cancelled && setupRes.ok) {
           const setup = (await setupRes.json()) as { needsSetup: boolean };
@@ -207,17 +249,22 @@ export function AdminWorkspace() {
     try {
       const res = await fetch(`${API_BASE}/auth/setup-owner`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         credentials: "include",
         body: JSON.stringify({ name: setupName, email, password }),
       });
 
-      const data = (await res.json()) as { user?: AuthUser; error?: string };
+      const data = (await res.json()) as {
+        user?: AuthUser;
+        token?: string;
+        error?: string;
+      };
       if (!res.ok || !data.user) {
         setAuthError(data.error || "Could not create owner account.");
         return;
       }
 
+      if (data.token) setStoredToken(data.token);
       setNeedsSetup(false);
       setUser(data.user);
       setPassword("");
@@ -236,17 +283,22 @@ export function AdminWorkspace() {
     try {
       const res = await fetch(`${API_BASE}/auth/login`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         credentials: "include",
         body: JSON.stringify({ email, password }),
       });
 
-      const data = (await res.json()) as { user?: AuthUser; error?: string };
+      const data = (await res.json()) as {
+        user?: AuthUser;
+        token?: string;
+        error?: string;
+      };
       if (!res.ok || !data.user) {
         setAuthError(data.error || "Invalid email or password.");
         return;
       }
 
+      if (data.token) setStoredToken(data.token);
       setUser(data.user);
       setPassword("");
       await loadWorkspaceData(data.user);
@@ -261,7 +313,9 @@ export function AdminWorkspace() {
     await fetch(`${API_BASE}/auth/logout`, {
       method: "POST",
       credentials: "include",
+      headers: authHeaders(),
     });
+    setStoredToken(null);
     setUser(null);
     setOrders([]);
     setStaff([]);
@@ -274,7 +328,7 @@ export function AdminWorkspace() {
       `${API_BASE}/admin/orders/${encodeURIComponent(orderId)}/status`,
       {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         credentials: "include",
         body: JSON.stringify({ status }),
       }
@@ -296,7 +350,7 @@ export function AdminWorkspace() {
     setStatusMsg("");
     const res = await fetch(`${API_BASE}/menu`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       credentials: "include",
       body: JSON.stringify({ id, ...patch }),
     });
@@ -316,7 +370,7 @@ export function AdminWorkspace() {
     const parsedRate = newRate.trim() === "" ? null : Number(newRate);
     const res = await fetch(`${API_BASE}/menu`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       credentials: "include",
       body: JSON.stringify({
         name: newName.trim(),
@@ -342,7 +396,7 @@ export function AdminWorkspace() {
   const toggleBranchVerified = async (branch: Branch) => {
     const res = await fetch(`${API_BASE}/branches`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       credentials: "include",
       body: JSON.stringify({
         id: branch.id,
@@ -365,7 +419,7 @@ export function AdminWorkspace() {
     setStatusMsg("");
     const res = await fetch(`${API_BASE}/admin/staff`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       credentials: "include",
       body: JSON.stringify({
         name: staffName,
@@ -390,7 +444,7 @@ export function AdminWorkspace() {
   const toggleStaffActive = async (member: StaffMember) => {
     const res = await fetch(`${API_BASE}/admin/staff/${encodeURIComponent(member.id)}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       credentials: "include",
       body: JSON.stringify({ active: !member.active }),
     });
