@@ -2,7 +2,13 @@
 
 import React, { useMemo, useState } from "react";
 import { Check, Plus, Search } from "lucide-react";
-import type { DietaryType, FloorType, MenuCategory, MenuItem } from "@/lib/types";
+import type {
+  DietaryType,
+  FloorType,
+  MenuCategory,
+  MenuCategoryId,
+  MenuItem,
+} from "@/lib/types";
 import { formatMenuItemRate } from "@/lib/format";
 import { useCart } from "./CartContext";
 
@@ -10,11 +16,13 @@ export function MenuExplorer({
   categories,
   items,
   defaultFloor = "all",
+  defaultCategory,
   compact = false,
 }: {
   categories: MenuCategory[];
   items: MenuItem[];
   defaultFloor?: "all" | FloorType;
+  defaultCategory?: MenuCategoryId;
   compact?: boolean;
 }) {
   const [query, setQuery] = useState("");
@@ -24,8 +32,12 @@ export function MenuExplorer({
   const { addItem } = useCart();
 
   const visibleCategories = useMemo(() => {
-    return categories.filter((c) => floor === "all" || c.floor === floor);
-  }, [categories, floor]);
+    return categories.filter((c) => {
+      if (defaultCategory && c.id !== defaultCategory) return false;
+      if (floor !== "all" && c.floor !== floor) return false;
+      return true;
+    });
+  }, [categories, floor, defaultCategory]);
 
   const filteredByCat = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -67,7 +79,7 @@ export function MenuExplorer({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {!compact && (
+          {!compact && !defaultCategory && (
             <div className="inline-flex rounded-full border border-espresso/15 bg-ivory p-0.5 text-xs font-semibold">
               {(
                 [
