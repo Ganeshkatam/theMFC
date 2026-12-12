@@ -401,12 +401,12 @@ export function DashboardView() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <SurfaceCard>
           <WidgetHeader
-            title="Branch Performance"
-            subtitle="Permitted branches in your current scope"
+            title="Branch Summary"
+            subtitle="Orders and subtotals by branch"
             action={
               <Link
                 href="/branches"
-                className="text-xs font-semibold text-brand hover:underline"
+                className="inline-flex items-center rounded-full border border-border bg-subtle px-3.5 py-1.5 text-xs font-semibold text-ink transition hover:bg-brand-soft hover:text-brand"
               >
                 Manage branches
               </Link>
