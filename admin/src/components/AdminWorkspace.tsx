@@ -220,9 +220,9 @@ export function AdminWorkspace() {
     return (
       <form
         onSubmit={handleUnlock}
-        className="mx-auto mt-10 max-w-md rounded-[16px] border border-border-warm bg-surface p-6 shadow-xs sm:p-8"
+        className="mx-auto mt-10 max-w-md rounded-[16px] border border-border-warm bg-white p-6 shadow-xs sm:p-8"
       >
-        <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-[10px] bg-maroon text-cream">
+        <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-[10px] bg-maroon text-white">
           <Lock className="h-5 w-5" />
         </div>
         <h1 className="font-serif text-2xl font-bold text-charcoal">
@@ -256,7 +256,7 @@ export function AdminWorkspace() {
         <button
           type="submit"
           disabled={loading}
-          className="mt-5 min-h-[44px] w-full rounded-[12px] bg-maroon px-5 py-2.5 text-sm font-semibold text-cream hover:bg-maroon-deep disabled:opacity-50"
+          className="mt-5 min-h-[44px] w-full rounded-[10px] bg-maroon px-5 py-2.5 text-sm font-semibold text-white hover:bg-maroon-deep disabled:opacity-50"
         >
           {loading ? "Signing in…" : "Sign In"}
         </button>
@@ -264,8 +264,45 @@ export function AdminWorkspace() {
     );
   }
 
+  const pendingCount = orders.filter((o) => o.status === "ORDER_PLACED").length;
+  const preparingCount = orders.filter(
+    (o) => o.status === "CONFIRMED" || o.status === "PREPARING"
+  ).length;
+  const readyCount = orders.filter(
+    (o) => o.status === "READY_FOR_PICKUP" || o.status === "OUT_FOR_DELIVERY"
+  ).length;
+  const availableCount = menu.filter((m) => m.available).length;
+
   return (
     <div className="space-y-6">
+      {/* Real-Record Operational Summary */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-[12px] border border-border-warm bg-white p-4">
+          <p className="text-xs font-medium text-grey">Pending Orders</p>
+          <p className="mt-1 text-2xl font-bold text-charcoal tabular-nums">
+            {pendingCount}
+          </p>
+        </div>
+        <div className="rounded-[12px] border border-border-warm bg-white p-4">
+          <p className="text-xs font-medium text-grey">Preparing</p>
+          <p className="mt-1 text-2xl font-bold text-gold tabular-nums">
+            {preparingCount}
+          </p>
+        </div>
+        <div className="rounded-[12px] border border-border-warm bg-white p-4">
+          <p className="text-xs font-medium text-grey">Ready / Dispatched</p>
+          <p className="mt-1 text-2xl font-bold text-success tabular-nums">
+            {readyCount}
+          </p>
+        </div>
+        <div className="rounded-[12px] border border-border-warm bg-white p-4">
+          <p className="text-xs font-medium text-grey">Available Items</p>
+          <p className="mt-1 text-2xl font-bold text-charcoal tabular-nums">
+            {availableCount}/{menu.length}
+          </p>
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-warm pb-4">
         <div role="tablist" aria-label="Admin sections" className="flex flex-wrap gap-2">
           {(
@@ -281,10 +318,10 @@ export function AdminWorkspace() {
               role="tab"
               aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`min-h-[44px] rounded-[10px] px-4 py-2 text-sm font-semibold transition-colors ${
+              className={`min-h-[42px] rounded-[10px] px-4 py-2 text-sm font-semibold transition-colors ${
                 activeTab === tab.id
-                  ? "bg-maroon text-cream"
-                  : "border border-border-warm bg-surface text-charcoal hover:border-maroon"
+                  ? "bg-maroon text-white"
+                  : "border border-border-warm bg-white text-charcoal hover:border-maroon"
               }`}
             >
               {tab.label}
