@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { MessageCircle, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import { useCart } from "./CartContext";
@@ -230,23 +231,32 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                   </strong>{" "}
                   counter staff on WhatsApp.
                 </p>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={clearCart}
-                    className="rounded-full border border-espresso/20 px-4 py-2.5 text-xs font-semibold text-cocoa transition-colors hover:border-maroon hover:text-maroon"
+                <div className="flex flex-col gap-2">
+                  <Link
+                    href="/checkout"
+                    onClick={closeCart}
+                    className="flex min-h-[44px] w-full items-center justify-center rounded-[10px] bg-maroon px-5 py-2.5 text-sm font-semibold text-cream transition-colors hover:bg-maroon-deep"
                   >
-                    Clear
-                  </button>
-                  <a
-                    href={buildWhatsAppUrl(branches, customerNote)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex flex-1 items-center justify-center gap-2 rounded-full bg-maroon px-5 py-2.5 text-sm font-semibold text-ivory transition-colors hover:bg-maroon-deep"
-                  >
-                    <MessageCircle className="h-4 w-4" />
-                    Send Order on WhatsApp
-                  </a>
+                    Continue to Checkout
+                  </Link>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={clearCart}
+                      className="rounded-[10px] border border-espresso/20 px-4 py-2 text-xs font-semibold text-cocoa transition-colors hover:border-maroon hover:text-maroon"
+                    >
+                      Clear
+                    </button>
+                    <a
+                      href={buildWhatsAppUrl(branches, customerNote)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex flex-1 items-center justify-center gap-2 rounded-[10px] border border-maroon/30 bg-surface px-4 py-2 text-xs font-semibold text-maroon transition-colors hover:border-maroon"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      Send on WhatsApp
+                    </a>
+                  </div>
                 </div>
               </div>
             )}

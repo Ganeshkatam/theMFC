@@ -1,0 +1,288 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { MessageCircle } from "lucide-react";
+import { useCart } from "@/components/CartContext";
+import { EmptyState } from "@/components/feedback/EmptyState";
+import { Button } from "@/components/ui/Button";
+import { TextInput } from "@/components/ui/TextInput";
+import { getPublicApiBase } from "@/lib/env";
+import type { OrderQuote } from "@/lib/api/schemas";
+import type { Branch } from "@/lib/types";
+
+export function CheckoutClient({ branches }: { branches: Branch[] }) {
+  const router = useRouter();
+  const {
+    entries,
+    selectedBranchId,
+    setSelectedBranchId,
+    clearCart,
+    buildWhatsAppUrl,
+  } = useCart();
+
+  const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [instructions, setInstructions] = useState("");
+  const [quote, setQuote] = useState<OrderQuote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const apiBase = getPublicApiBase();
+
+  useEffect(() => {
+    if (entries.length === 0) return;
+
+    let cancelled = false;
+
+    const loadQuote = async () => {
+      setQuoteLoading(true);
+      try {
+        const res = await fetch(`${apiBase}/orders/quote`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            branchId: selectedBranchId,
+            fulfillment,
+            items: entries.map((e) => ({
+              productId: e.item.id,
+              quantity: e.quantity,
+            })),
+          }),
+        });
+        const data = res.ok ? ((await res.json()) as OrderQuote) : null;
+        if (!cancelled && data) setQuote(data);
+      } catch {
+        // Keep UI responsive; WhatsApp fallback remains available
+      } finally {
+        if (!cancelled) setQuoteLoading(false);
+      }
+    };
+
+    void loadQuote();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBase, entries, selectedBranchId, fulfillment]);
+
+  if (entries.length === 0) {
+    return (
+      <EmptyState
+        title="Your cart is empty"
+        description="Explore our menu and find something you love."
+        actionLabel="Explore Menu"
+        actionHref="/menu"
+      />
+    );
+  }
+
+  const handlePlaceOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg("");
+    setSubmitting(true);
+
+    try {
+      const res = await fetch(`${apiBase}/orders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          branchId: selectedBranchId,
+          fulfillment,
+          customerName,
+          customerPhone,
+          deliveryAddress,
+          instructions,
+          items: entries.map((entry) => ({
+            productId: entry.item.id,
+            quantity: entry.quantity,
+          })),
+        }),
+      });
+
+      const payload = (await res.json()) as {
+        order?: { id: string };
+        error?: string;
+      };
+
+      if (!res.ok || !payload.order) {
+        setErrorMsg(payload.error || "Something went wrong. Please try again.");
+        setSubmitting(false);
+        return;
+      }
+
+      clearCart();
+      router.push(`/orders/${payload.order.id}`);
+    } catch {
+      setErrorMsg("We couldn't connect. Check your connection and retry.");
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handlePlaceOrder} className="grid gap-8 lg:grid-cols-12">
+      <div className="mfc-card-shadow space-y-6 rounded-[16px] border border-border-warm bg-surface p-6 sm:p-8 lg:col-span-7">
+        {/* Fulfillment */}
+        <div>
+          <span className="block font-sans text-sm font-medium text-charcoal">
+            Order Type
+          </span>
+          <div className="mt-2 grid grid-cols-2 gap-3">
+            {(["pickup", "delivery"] as const).map((type) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => setFulfillment(type)}
+                className={`min-h-[44px] rounded-[10px] border px-4 py-2.5 text-sm font-semibold capitalize transition-colors ${
+                  fulfillment === type
+                    ? "border-maroon bg-maroon text-cream"
+                    : "border-border-warm bg-cream text-charcoal hover:border-maroon"
+                }`}
+              >
+                {type === "pickup" ? "Pickup at Branch" : "Local Delivery"}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Branch */}
+        <div>
+          <label
+            htmlFor="checkout-branch"
+            className="block font-sans text-sm font-medium text-charcoal"
+          >
+            Select Branch <span className="text-error">*</span>
+          </label>
+          <select
+            id="checkout-branch"
+            value={selectedBranchId}
+            onChange={(e) => setSelectedBranchId(e.target.value)}
+            className="mt-1.5 h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3 text-sm text-charcoal focus:outline-2 focus:outline-maroon"
+          >
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name} ({b.primaryPhone})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextInput
+            label="Full Name"
+            required
+            value={customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+            placeholder="Enter your full name"
+          />
+          <TextInput
+            label="Mobile Number"
+            type="tel"
+            required
+            value={customerPhone}
+            onChange={(e) => setCustomerPhone(e.target.value)}
+            placeholder="Enter your 10-digit mobile number"
+          />
+        </div>
+
+        {fulfillment === "delivery" && (
+          <TextInput
+            label="Delivery Address"
+            required
+            value={deliveryAddress}
+            onChange={(e) => setDeliveryAddress(e.target.value)}
+            placeholder="Enter your address or select a location"
+          />
+        )}
+
+        <TextInput
+          label="Order Instructions"
+          value={instructions}
+          onChange={(e) => setInstructions(e.target.value)}
+          placeholder="Add any special instructions"
+        />
+
+        {errorMsg && (
+          <p
+            role="alert"
+            className="rounded-[10px] border border-error/30 bg-error/10 px-4 py-3 text-sm font-medium text-error"
+          >
+            {errorMsg}
+          </p>
+        )}
+      </div>
+
+      {/* Server-Calculated Order Summary */}
+      <aside className="mfc-card-shadow h-fit space-y-5 rounded-[16px] border border-border-warm bg-surface p-6 sm:p-8 lg:col-span-5">
+        <h2 className="font-serif text-2xl font-semibold text-charcoal">
+          Order Summary
+        </h2>
+
+        {quoteLoading ? (
+          <p className="text-sm text-grey">Checking availability…</p>
+        ) : quote ? (
+          <>
+            <ul className="divide-y divide-border-warm text-sm">
+              {quote.lines.map((line) => (
+                <li
+                  key={line.productId}
+                  className="flex items-center justify-between gap-3 py-2.5"
+                >
+                  <span className="text-charcoal">
+                    {line.quantity} × {line.name}
+                  </span>
+                  <span className="font-semibold text-charcoal tabular-nums">
+                    {line.lineSubtotal !== null
+                      ? `₹${line.lineSubtotal}`
+                      : line.rateLabel}
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="border-t border-border-warm pt-4">
+              <div className="flex items-baseline justify-between text-base font-semibold text-charcoal">
+                <span>Server Quote</span>
+                <span className="tabular-nums">
+                  {quote.knownSubtotal > 0
+                    ? `₹${quote.knownSubtotal}${quote.hasUnlistedRates ? " + in-store items" : ""}`
+                    : "In-store rates"}
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs text-grey">
+                Totals and availability are verified by the MFC API before order confirmation.
+              </p>
+            </div>
+          </>
+        ) : (
+          <p className="text-sm text-grey">
+            Server quote unavailable right now. You can still send your order via WhatsApp below.
+          </p>
+        )}
+
+        <Button
+          type="submit"
+          variant="Primary"
+          size="Medium"
+          disabled={submitting}
+          className="w-full"
+        >
+          {submitting ? "Preparing your order…" : "Place Order"}
+        </Button>
+
+        <a
+          href={buildWhatsAppUrl(branches, instructions)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[12px] border border-border-warm bg-cream px-4 py-2.5 text-sm font-semibold text-maroon hover:border-maroon"
+        >
+          <MessageCircle className="h-4 w-4" />
+          Order via WhatsApp Instead
+        </a>
+      </aside>
+    </form>
+  );
+}

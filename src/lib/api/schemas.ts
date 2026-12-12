@@ -118,3 +118,54 @@ export const StoreDataSchema = z.object({
   menu: z.array(MenuItemSchema),
   updatedAt: z.string(),
 });
+
+export const OrderLineSchema = z.object({
+  productId: z.string(),
+  name: z.string(),
+  quantity: z.number(),
+  unitRate: z.number().nullable(),
+  unit: z.string(),
+  rateLabel: z.string(),
+  lineSubtotal: z.number().nullable(),
+});
+
+export const OrderQuoteSchema = z.object({
+  valid: z.boolean(),
+  branchId: z.string(),
+  branchName: z.string(),
+  fulfillment: z.enum(["pickup", "delivery"]),
+  lines: z.array(OrderLineSchema),
+  unavailableItems: z.array(z.string()),
+  knownSubtotal: z.number(),
+  hasUnlistedRates: z.boolean(),
+});
+
+export const OrderSchema = z.object({
+  id: z.string(),
+  branchId: z.string(),
+  branchName: z.string(),
+  branchPhone: z.string(),
+  fulfillment: z.enum(["pickup", "delivery"]),
+  customerName: z.string(),
+  customerPhone: z.string(),
+  deliveryAddress: z.string().optional(),
+  instructions: z.string().optional(),
+  lines: z.array(OrderLineSchema),
+  knownSubtotal: z.number(),
+  hasUnlistedRates: z.boolean(),
+  status: z.string(),
+  customerMessage: z.string(),
+  events: z.array(
+    z.object({
+      status: z.string(),
+      message: z.string(),
+      timestamp: z.string(),
+    })
+  ),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type OrderQuote = z.infer<typeof OrderQuoteSchema>;
+export type OrderRecord = z.infer<typeof OrderSchema>;
+

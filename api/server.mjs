@@ -5,9 +5,33 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STORE_PATH = path.join(__dirname, "data", "mfc-store.json");
+const ORDERS_PATH = path.join(__dirname, "data", "mfc-orders.json");
 const PORT = Number(process.env.PORT || 4000);
 const MANAGER_PIN = process.env.MFC_MANAGER_PIN || "1996";
 const ALLOWED_ORIGIN = process.env.CORS_ORIGIN || "*";
+
+const ORDER_STATUS_MESSAGES = {
+  ORDER_PLACED: "We've received your order.",
+  CONFIRMED: "Your order is confirmed.",
+  PREPARING: "We're preparing your order.",
+  READY_FOR_PICKUP: "Your order is ready for pickup.",
+  OUT_FOR_DELIVERY: "Your order is on its way.",
+  DELIVERED: "Your order has been delivered.",
+  CANCELLED: "Your order has been cancelled.",
+};
+
+async function readOrders() {
+  try {
+    const raw = await fs.readFile(ORDERS_PATH, "utf-8");
+    return JSON.parse(raw);
+  } catch {
+    return [];
+  }
+}
+
+async function writeOrders(orders) {
+  await fs.writeFile(ORDERS_PATH, JSON.stringify(orders, null, 2), "utf-8");
+}
 
 async function readStore() {
   const raw = await fs.readFile(STORE_PATH, "utf-8");
@@ -236,6 +260,218 @@ const server = http.createServer(async (req, res) => {
         },
         updatedAt: saved.updatedAt,
       });
+    }
+
+    if (req.method === "POST" && pathname === "/orders/quote") {
+      const body = await readBody(req);
+      const store = await readStore();
+      const branch =
+        store.branches.find((b) => b.id === body.branchId) ?? store.branches[0];
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+
+      const lines = [];
+      const unavailableItems = [];
+      let knownSubtotal = 0;
+      let hasUnlistedRates = false;
+
+      for (const reqItem of rawItems) {
+        const qty = Number(reqItem.quantity);
+        if (!Number.isInteger(qty) || qty <= 0 || qty > 50) continue;
+        const menuItem = store.menu.find((m) => m.id === reqItem.productId);
+        if (!menuItem) continue;
+        if (!menuItem.available) {
+          unavailableItems.push(menuItem.name);
+          continue;
+        }
+        const lineSubtotal =
+          menuItem.rate !== null ? menuItem.rate * qty : null;
+        if (lineSubtotal !== null) {
+          knownSubtotal += lineSubtotal;
+        } else {
+          hasUnlistedRates = true;
+        }
+        lines.push({
+          productId: menuItem.id,
+          name: menuItem.name,
+          quantity: qty,
+          unitRate: menuItem.rate,
+          unit: menuItem.unit,
+          rateLabel: formatMenuItemRate(menuItem),
+          lineSubtotal,
+        });
+      }
+
+      return sendJson(res, 200, {
+        valid: lines.length > 0 && unavailableItems.length === 0,
+        branchId: branch.id,
+        branchName: branch.shortName,
+        fulfillment: body.fulfillment === "delivery" ? "delivery" : "pickup",
+        lines,
+        unavailableItems,
+        knownSubtotal,
+        hasUnlistedRates,
+      });
+    }
+
+    if (req.method === "POST" && pathname === "/orders") {
+      const body = await readBody(req);
+      const customerName = String(body.customerName || "").trim();
+      const customerPhone = String(body.customerPhone || "").replace(/\s+/g, "");
+      const fulfillment = body.fulfillment === "delivery" ? "delivery" : "pickup";
+      const deliveryAddress = String(body.deliveryAddress || "").trim();
+      const instructions = String(body.instructions || "").trim();
+
+      if (customerName.length < 2) {
+        return sendJson(res, 400, { error: "Please enter your full name." });
+      }
+      if (!/^(\+91)?[6-9]\d{9}$/.test(customerPhone)) {
+        return sendJson(res, 400, {
+          error: "Enter a valid 10-digit Indian mobile number.",
+        });
+      }
+      if (fulfillment === "delivery" && deliveryAddress.length < 6) {
+        return sendJson(res, 400, {
+          error: "Please enter your delivery address.",
+        });
+      }
+
+      const store = await readStore();
+      const branch = store.branches.find((b) => b.id === body.branchId);
+      if (!branch) {
+        return sendJson(res, 400, { error: "Please select a valid branch." });
+      }
+
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+      const lines = [];
+      let knownSubtotal = 0;
+      let hasUnlistedRates = false;
+
+      for (const reqItem of rawItems) {
+        const qty = Number(reqItem.quantity);
+        if (!Number.isInteger(qty) || qty <= 0 || qty > 50) continue;
+        const menuItem = store.menu.find((m) => m.id === reqItem.productId);
+        if (!menuItem || !menuItem.available) {
+          return sendJson(res, 409, {
+            error: menuItem
+              ? `${menuItem.name} is currently unavailable.`
+              : "One or more selected items are invalid.",
+          });
+        }
+        const lineSubtotal =
+          menuItem.rate !== null ? menuItem.rate * qty : null;
+        if (lineSubtotal !== null) {
+          knownSubtotal += lineSubtotal;
+        } else {
+          hasUnlistedRates = true;
+        }
+        lines.push({
+          productId: menuItem.id,
+          name: menuItem.name,
+          quantity: qty,
+          unitRate: menuItem.rate,
+          unit: menuItem.unit,
+          rateLabel: formatMenuItemRate(menuItem),
+          lineSubtotal,
+        });
+      }
+
+      if (lines.length === 0) {
+        return sendJson(res, 400, {
+          error: "Your cart is empty.",
+        });
+      }
+
+      const now = new Date().toISOString();
+      const orderId = `MFC-${Date.now().toString(36).toUpperCase()}`;
+      const order = {
+        id: orderId,
+        branchId: branch.id,
+        branchName: branch.shortName,
+        branchPhone: branch.primaryPhone,
+        fulfillment,
+        customerName,
+        customerPhone,
+        deliveryAddress: fulfillment === "delivery" ? deliveryAddress : undefined,
+        instructions: instructions || undefined,
+        lines,
+        knownSubtotal,
+        hasUnlistedRates,
+        status: "ORDER_PLACED",
+        customerMessage: ORDER_STATUS_MESSAGES.ORDER_PLACED,
+        events: [
+          {
+            status: "ORDER_PLACED",
+            message: ORDER_STATUS_MESSAGES.ORDER_PLACED,
+            timestamp: now,
+          },
+        ],
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const orders = await readOrders();
+      orders.unshift(order);
+      await writeOrders(orders);
+
+      return sendJson(res, 201, { order });
+    }
+
+    if (req.method === "GET" && pathname.startsWith("/orders/")) {
+      const orderId = decodeURIComponent(pathname.slice("/orders/".length));
+      const orders = await readOrders();
+      const order = orders.find((o) => o.id === orderId);
+      if (!order) {
+        return sendJson(res, 404, { error: "Order not found." });
+      }
+      return sendJson(res, 200, { order });
+    }
+
+    if (req.method === "GET" && pathname === "/admin/orders") {
+      if (!isAuthorized(req)) {
+        return sendJson(res, 401, { error: "Invalid manager passcode." });
+      }
+      const orders = await readOrders();
+      return sendJson(res, 200, { orders });
+    }
+
+    if (
+      req.method === "PATCH" &&
+      pathname.startsWith("/admin/orders/") &&
+      pathname.endsWith("/status")
+    ) {
+      if (!isAuthorized(req)) {
+        return sendJson(res, 401, { error: "Invalid manager passcode." });
+      }
+      const orderId = decodeURIComponent(
+        pathname.slice("/admin/orders/".length, -"/status".length)
+      );
+      const body = await readBody(req);
+      const nextStatus = String(body.status || "");
+      if (!ORDER_STATUS_MESSAGES[nextStatus]) {
+        return sendJson(res, 400, { error: "Invalid order status." });
+      }
+      const orders = await readOrders();
+      const idx = orders.findIndex((o) => o.id === orderId);
+      if (idx === -1) {
+        return sendJson(res, 404, { error: "Order not found." });
+      }
+      const now = new Date().toISOString();
+      orders[idx] = {
+        ...orders[idx],
+        status: nextStatus,
+        customerMessage: ORDER_STATUS_MESSAGES[nextStatus],
+        updatedAt: now,
+        events: [
+          ...orders[idx].events,
+          {
+            status: nextStatus,
+            message: ORDER_STATUS_MESSAGES[nextStatus],
+            timestamp: now,
+          },
+        ],
+      };
+      await writeOrders(orders);
+      return sendJson(res, 200, { order: orders[idx] });
     }
 
     sendJson(res, 404, { error: "Not found" });

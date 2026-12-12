@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { MessageCircle, Minus, Plus, Trash2 } from "lucide-react";
 import { useCart } from "@/components/CartContext";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -162,14 +163,21 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
             </p>
           </div>
 
+          <Link
+            href="/checkout"
+            className="flex min-h-[44px] w-full items-center justify-center rounded-[10px] bg-maroon px-5 py-3 text-sm font-semibold text-cream hover:bg-maroon-deep"
+          >
+            Continue to Checkout
+          </Link>
+
           <a
             href={buildWhatsAppUrl(branches, note)}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-maroon px-5 py-3 text-sm font-semibold text-cream hover:bg-maroon-deep"
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] border border-maroon/30 bg-cream px-5 py-2.5 text-sm font-semibold text-maroon hover:border-maroon"
           >
             <MessageCircle className="h-4 w-4" />
-            Place Pickup Order via WhatsApp
+            Send on WhatsApp
           </a>
         </div>
       </aside>
