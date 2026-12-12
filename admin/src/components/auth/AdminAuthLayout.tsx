@@ -8,33 +8,33 @@ export function AdminAuthLayout({ children }: { children: React.ReactNode }) {
       {/* Decorative bottom-left composition (hidden on mobile <768px, non-interactive) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-0 left-0 hidden h-[360px] w-[700px] select-none overflow-hidden md:block xl:h-[430px] xl:w-[820px]"
+        className="pointer-events-none absolute bottom-0 left-0 hidden h-[390px] w-[760px] select-none overflow-hidden md:block xl:h-[440px] xl:w-[860px]"
       >
-        {/* Subtle storefront line art behind food */}
+        {/* Subtle storefront line art centered above the tabletop */}
         <img
           src="/auth/mfc-storefront-line.svg"
           alt=""
           width={560}
           height={190}
-          className="absolute bottom-[135px] left-[140px] w-[360px] opacity-65 xl:bottom-[165px] xl:left-[180px] xl:w-[450px]"
+          className="absolute bottom-[118px] left-[150px] z-10 w-[390px] opacity-90 xl:bottom-[140px] xl:left-[195px] xl:w-[460px]"
         />
 
-        {/* Curved burgundy geometric shape framing the lower-left corner */}
+        {/* Curved burgundy geometric wave behind left & right edges */}
         <img
           src="/auth/auth-burgundy-shape.svg"
           alt=""
           width={800}
           height={320}
-          className="absolute bottom-0 left-0 h-[190px] w-[520px] object-cover object-left-bottom xl:h-[240px] xl:w-[640px]"
+          className="absolute bottom-0 left-0 z-0 h-[215px] w-[540px] object-cover object-left-bottom xl:h-[260px] xl:w-[660px]"
         />
 
-        {/* Natural food photography without tinting */}
+        {/* Natural food photography with diagonal transparency mask (no rectangular box) */}
         <img
           src="/auth/auth-food-composition.jpg"
           alt=""
           width={520}
           height={310}
-          className="relative z-10 mt-[90px] w-[390px] object-contain [mask-image:radial-gradient(ellipse_90%_85%_at_36%_65%,black_62%,transparent_98%)] xl:mt-[110px] xl:w-[480px]"
+          className="absolute bottom-0 left-0 z-20 w-[410px] object-contain [mask-image:linear-gradient(24deg,black_48%,transparent_72%)] xl:w-[500px]"
         />
       </div>
 
