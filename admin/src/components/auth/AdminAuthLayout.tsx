@@ -15,14 +15,14 @@ export function AdminAuthLayout({ children }: { children: React.ReactNode }) {
           alt=""
           width={420}
           height={220}
-          className="absolute bottom-[105px] left-[135px] z-0 w-[300px] opacity-85 lg:bottom-[135px] lg:left-[170px] lg:w-[360px] xl:bottom-[160px] xl:left-[195px] xl:w-[430px]"
+          className="absolute bottom-[120px] left-[165px] z-0 w-[260px] opacity-85 lg:bottom-[150px] lg:left-[210px] lg:w-[320px] xl:bottom-[180px] xl:left-[250px] xl:w-[380px]"
         />
         <img
           src="/auth/completeplate.png"
           alt=""
           width={760}
           height={540}
-          className="relative z-10 h-auto w-[460px] object-contain object-left-bottom lg:w-[560px] xl:w-[680px]"
+          className="relative z-10 h-auto w-[360px] object-contain object-left-bottom lg:w-[440px] xl:w-[520px]"
         />
       </div>
 
