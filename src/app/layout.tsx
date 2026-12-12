@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
 import "./globals.css";
-import { readStore } from "@/lib/store";
+import { readStoreSafe } from "@/lib/store";
 import { AppShell } from "@/components/AppShell";
 import { SiteFooter } from "@/components/SiteFooter";
 
@@ -44,7 +44,34 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const store = await readStore();
+  const result = await readStoreSafe();
+
+  if (!result.ok) {
+    return (
+      <html
+        lang="en"
+        className={`${playfair.variable} ${inter.variable} h-full antialiased`}
+      >
+        <body className="flex min-h-full items-center justify-center bg-cream p-6 text-charcoal">
+          <main className="mfc-card-shadow max-w-md rounded-[16px] border border-border-warm bg-surface p-8 text-center">
+            <span className="inline-flex h-12 w-12 items-center justify-center rounded-[10px] bg-maroon font-serif text-lg font-bold text-gold">
+              MFC
+            </span>
+            <h1 className="mt-4 font-serif text-2xl font-bold text-charcoal">
+              Manikanta Food Court
+            </h1>
+            <p className="mt-2 text-sm leading-relaxed text-grey">
+              {result.reason === "not-configured"
+                ? "The hosted API endpoint is not configured yet. Set MFC_API_URL and NEXT_PUBLIC_MFC_API_URL in your deployment environment."
+                : "We couldn't connect to the MFC API right now. Check your connection and retry."}
+            </p>
+          </main>
+        </body>
+      </html>
+    );
+  }
+
+  const store = result.data;
 
   const jsonLd = {
     "@context": "https://schema.org",
