@@ -1,6 +1,10 @@
 import http from "node:http";
 import crypto from "node:crypto";
-import { hasDatabase } from "./db/client.mjs";
+import {
+  getDeploymentProvider,
+  hasDatabase,
+  isHostedDeployment,
+} from "./db/client.mjs";
 import {
   appendAuditLog,
   createMenuItem,
@@ -26,7 +30,16 @@ import {
 const PORT = Number(process.env.PORT || 4000);
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const COOKIE_NAME = "mfc_session";
-const IS_PROD = process.env.NODE_ENV === "production";
+const IS_HOSTED = isHostedDeployment();
+const DEPLOYMENT_PROVIDER = getDeploymentProvider();
+
+function isSecureRequest(req) {
+  const proto = String(req.headers["x-forwarded-proto"] || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+  return Boolean(IS_HOSTED || proto === "https" || req.socket?.encrypted);
+}
 
 // In-memory login rate limiter: max 10 attempts per 15 min per IP
 const loginAttempts = new Map();
@@ -84,15 +97,16 @@ function parseCookies(req) {
   return out;
 }
 
-function buildCookieHeader(token, maxAgeSeconds) {
+function buildCookieHeader(req, token, maxAgeSeconds) {
+  const secure = isSecureRequest(req);
   const parts = [
     `${COOKIE_NAME}=${encodeURIComponent(token)}`,
     "Path=/",
     "HttpOnly",
     `Max-Age=${maxAgeSeconds}`,
-    IS_PROD ? "SameSite=None" : "SameSite=Lax",
+    secure ? "SameSite=None" : "SameSite=Lax",
   ];
-  if (IS_PROD) parts.push("Secure");
+  if (secure) parts.push("Secure");
   return parts.join("; ");
 }
 
@@ -124,8 +138,18 @@ function corsHeaders(req) {
 }
 
 function sendJson(req, res, status, payload, extraHeaders = {}) {
+  const secure = isSecureRequest(req);
+  const cacheControl =
+    extraHeaders["Cache-Control"] ||
+    "no-store, no-cache, must-revalidate, private";
+
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": cacheControl,
+    "X-Content-Type-Options": "nosniff",
+    ...(secure
+      ? { "Strict-Transport-Security": "max-age=31536000; includeSubDomains" }
+      : {}),
     ...corsHeaders(req),
     ...extraHeaders,
   });
@@ -211,6 +235,8 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, {
         ok: true,
         service: "mfc-api",
+        deployment: DEPLOYMENT_PROVIDER,
+        tls: isSecureRequest(req),
         storage: hasDatabase() ? "postgres" : "json",
       });
     }
@@ -266,7 +292,7 @@ const server = http.createServer(async (req, res) => {
         res,
         201,
         { user: created },
-        { "Set-Cookie": buildCookieHeader(rawToken, SESSION_TTL_MS / 1000) }
+        { "Set-Cookie": buildCookieHeader(req, rawToken, SESSION_TTL_MS / 1000) }
       );
     }
 
@@ -320,7 +346,7 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         { user: safeUser },
-        { "Set-Cookie": buildCookieHeader(rawToken, SESSION_TTL_MS / 1000) }
+        { "Set-Cookie": buildCookieHeader(req, rawToken, SESSION_TTL_MS / 1000) }
       );
     }
 
@@ -335,7 +361,7 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         { ok: true },
-        { "Set-Cookie": buildCookieHeader("", 0) }
+        { "Set-Cookie": buildCookieHeader(req, "", 0) }
       );
     }
 
@@ -360,7 +386,13 @@ const server = http.createServer(async (req, res) => {
         ...item,
         rateLabel: formatMenuItemRate(item),
       }));
-      return sendJson(req, res, 200, { ...store, branches, menu });
+      return sendJson(
+        req,
+        res,
+        200,
+        { ...store, branches, menu },
+        { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
+      );
     }
 
     if (req.method === "GET" && pathname === "/menu") {
@@ -376,14 +408,20 @@ const server = http.createServer(async (req, res) => {
       if (floor) items = items.filter((i) => i.floor === floor);
       if (availableOnly) items = items.filter((i) => i.available);
 
-      return sendJson(req, res, 200, {
-        categories: store.categories,
-        items: items.map((item) => ({
-          ...item,
-          rateLabel: formatMenuItemRate(item),
-        })),
-        updatedAt: store.updatedAt,
-      });
+      return sendJson(
+        req,
+        res,
+        200,
+        {
+          categories: store.categories,
+          items: items.map((item) => ({
+            ...item,
+            rateLabel: formatMenuItemRate(item),
+          })),
+          updatedAt: store.updatedAt,
+        },
+        { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
+      );
     }
 
     if (req.method === "GET" && pathname === "/branches") {
@@ -392,7 +430,13 @@ const server = http.createServer(async (req, res) => {
         ...b,
         liveStatus: getBranchLiveStatus(b),
       }));
-      return sendJson(req, res, 200, { branches, updatedAt: store.updatedAt });
+      return sendJson(
+        req,
+        res,
+        200,
+        { branches, updatedAt: store.updatedAt },
+        { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
+      );
     }
 
     // --- Public Server-Authoritative Orders ---

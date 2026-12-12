@@ -8,6 +8,25 @@ export function hasDatabase() {
   return Boolean(process.env.DATABASE_URL?.trim());
 }
 
+export function isHostedDeployment() {
+  return Boolean(
+    process.env.NODE_ENV === "production" ||
+      process.env.RENDER ||
+      process.env.RENDER_EXTERNAL_URL ||
+      process.env.VERCEL ||
+      process.env.RAILWAY_ENVIRONMENT ||
+      process.env.FLY_APP_NAME
+  );
+}
+
+export function getDeploymentProvider() {
+  if (process.env.RENDER || process.env.RENDER_EXTERNAL_URL) return "render";
+  if (process.env.VERCEL) return "vercel";
+  if (process.env.RAILWAY_ENVIRONMENT) return "railway";
+  if (process.env.FLY_APP_NAME) return "fly";
+  return process.env.NODE_ENV === "production" ? "production" : "local";
+}
+
 export function getPool() {
   if (!hasDatabase()) return null;
   if (!pool) {
@@ -16,12 +35,19 @@ export function getPool() {
       connectionString.includes("localhost") ||
       connectionString.includes("127.0.0.1");
 
+    const caCert = process.env.DATABASE_SSL_CA?.trim();
+    const sslConfig = isLocal
+      ? false
+      : caCert
+        ? { ca: caCert, rejectUnauthorized: true }
+        : { rejectUnauthorized: false };
+
     pool = new Pool({
       connectionString,
       max: 10,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
-      ssl: isLocal ? false : { rejectUnauthorized: false },
+      ssl: sslConfig,
     });
   }
   return pool;
