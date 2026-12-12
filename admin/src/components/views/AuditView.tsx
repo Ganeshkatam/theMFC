@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw, ShieldAlert } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { RefreshCw, Search, ShieldAlert } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import {
   DashboardEmptyState,
@@ -12,11 +12,49 @@ import {
 } from "@/components/ui/SurfaceCard";
 import { apiFetch, AuditLogEntry } from "@/lib/api";
 
+const PAGE_SIZE = 15;
+
+type ActionCategory = "all" | "auth" | "orders" | "catalog" | "staff";
+
+function getActionCategory(action: string): ActionCategory {
+  if (
+    action.startsWith("LOGIN") ||
+    action.startsWith("LOGOUT") ||
+    action.startsWith("ACCOUNT_") ||
+    action.startsWith("SESSIONS_") ||
+    action.startsWith("OWNER_SETUP")
+  ) {
+    return "auth";
+  }
+  if (action.startsWith("ORDER_")) return "orders";
+  if (action.startsWith("MENU_") || action.startsWith("BRANCH_")) return "catalog";
+  return "staff";
+}
+
+function getActionTone(action: string): string {
+  if (action.includes("FAILED") || action.includes("DEACTIVATED")) {
+    return "bg-[#FCECED] text-error border-[#F3C8CD]";
+  }
+  if (
+    action.includes("CREATED") ||
+    action.includes("SUCCESS") ||
+    action.includes("REACTIVATED") ||
+    action.includes("COMPLETED")
+  ) {
+    return "bg-[#EAF6EE] text-success border-[#C9E7D4]";
+  }
+  return "bg-subtle text-ink border-border";
+}
+
 export function AuditView() {
-  const { user } = useAdmin();
+  const { user, searchQuery } = useAdmin();
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [localSearch, setLocalSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<ActionCategory>("all");
+  const [page, setPage] = useState(1);
 
   const loadLogs = useCallback(async () => {
     if (user.role !== "owner") {
@@ -39,6 +77,32 @@ export function AuditView() {
     void loadLogs();
   }, [loadLogs]);
 
+  const filtered = useMemo(() => {
+    const q = (localSearch || searchQuery).trim().toLowerCase();
+    return logs.filter((log) => {
+      if (categoryFilter !== "all" && getActionCategory(log.action) !== categoryFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        log.action.toLowerCase().includes(q) ||
+        log.actorEmail.toLowerCase().includes(q) ||
+        (log.targetId || "").toLowerCase().includes(q) ||
+        (log.details || "").toLowerCase().includes(q)
+      );
+    });
+  }, [logs, localSearch, searchQuery, categoryFilter]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [localSearch, searchQuery, categoryFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pagedLogs = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return filtered.slice(start, start + PAGE_SIZE);
+  }, [filtered, page]);
+
   if (user.role !== "owner") {
     return (
       <SurfaceCard>
@@ -55,11 +119,11 @@ export function AuditView() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[26px] font-bold tracking-tight text-ink">Audit Log</h1>
           <p className="text-sm text-muted">
-            Authoritative trail of sensitive admin & catalog changes.
+            Authoritative trail of authentication, order, catalog, and staff events.
           </p>
         </div>
         <button
@@ -73,39 +137,114 @@ export function AuditView() {
       </div>
 
       <SurfaceCard>
-        <WidgetHeader title="Recent Events" subtitle={`${logs.length} recorded event(s)`} />
+        <WidgetHeader
+          title="Activity Events"
+          subtitle={`${filtered.length} matching event(s)`}
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center rounded-full border border-border bg-subtle px-3 py-1.5">
+                <Search className="mr-1.5 h-3.5 w-3.5 text-muted" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={localSearch}
+                  onChange={(e) => setLocalSearch(e.target.value)}
+                  placeholder="Search actor, action, target…"
+                  aria-label="Search audit logs"
+                  className="w-44 bg-transparent text-xs text-ink outline-none"
+                />
+              </div>
+              <select
+                aria-label="Filter by event category"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value as ActionCategory)}
+                className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-ink outline-none"
+              >
+                <option value="all">All events</option>
+                <option value="auth">Auth &amp; Security</option>
+                <option value="orders">Orders</option>
+                <option value="catalog">Catalog &amp; Branches</option>
+                <option value="staff">Staff &amp; Settings</option>
+              </select>
+            </div>
+          }
+        />
+
         {loading ? (
           <DashboardSkeleton lines={6} />
         ) : error ? (
           <DashboardErrorState message={error} onRetry={() => void loadLogs()} />
-        ) : logs.length === 0 ? (
+        ) : pagedLogs.length === 0 ? (
           <DashboardEmptyState
-            title="No audit events yet"
-            description="Administrative actions will be logged here."
+            title="No matching audit events"
+            description="Adjust your filters or wait for new administrative actions."
           />
         ) : (
-          <div className="divide-y divide-border">
-            {logs.map((log) => (
-              <div
-                key={log.id}
-                className="flex flex-col justify-between gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
-              >
-                <div>
-                  <p className="text-xs font-bold text-ink">{log.action}</p>
-                  <p className="text-xs text-muted">
-                    {log.actorEmail} ({log.actorRole})
-                    {log.targetId ? ` · Target: ${log.targetId}` : ""}
-                    {log.details ? ` · ${log.details}` : ""}
-                  </p>
+          <>
+            <div className="divide-y divide-border">
+              {pagedLogs.map((log) => (
+                <div
+                  key={log.id}
+                  className="flex flex-col justify-between gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-semibold tracking-wide ${getActionTone(
+                          log.action
+                        )}`}
+                      >
+                        {log.action.replaceAll("_", " ")}
+                      </span>
+                      <span className="text-xs font-medium text-ink">
+                        {log.actorEmail}
+                      </span>
+                      <span className="text-[11px] uppercase text-muted">
+                        ({log.actorRole})
+                      </span>
+                    </div>
+                    {(log.targetId || log.details) && (
+                      <p className="text-xs text-muted">
+                        {log.targetId ? `Target: ${log.targetId}` : ""}
+                        {log.targetId && log.details ? " · " : ""}
+                        {log.details || ""}
+                      </p>
+                    )}
+                  </div>
+                  <span className="shrink-0 text-[11px] tabular-nums text-muted">
+                    {new Date(log.timestamp).toLocaleString("en-IN", {
+                      timeZone: "Asia/Kolkata",
+                    })}
+                  </span>
                 </div>
-                <span className="text-[11px] tabular-nums text-muted">
-                  {new Date(log.timestamp).toLocaleString("en-IN", {
-                    timeZone: "Asia/Kolkata",
-                  })}
+              ))}
+            </div>
+
+            {totalPages > 1 && (
+              <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-muted">
+                <span>
+                  Page {page} of {totalPages}
                 </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="rounded-full border border-border bg-card px-3 py-1 font-semibold text-ink disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="rounded-full border border-border bg-card px-3 py-1 font-semibold text-ink disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
               </div>
-            ))}
-          </div>
+            )}
+          </>
         )}
       </SurfaceCard>
     </div>

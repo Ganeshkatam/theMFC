@@ -405,9 +405,17 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "POST" && pathname === "/auth/logout") {
+      const auth = await authenticateRequest(req);
       const rawToken = extractSessionToken(req);
       if (rawToken) {
         await deleteSessionByHash(sha256(rawToken));
+      }
+      if (auth?.user) {
+        await appendAuditLog({
+          actor: auth.user,
+          action: "LOGOUT",
+          targetId: auth.user.id,
+        });
       }
       return sendJson(
         req,
@@ -496,6 +504,11 @@ const server = http.createServer(async (req, res) => {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
       await deleteOtherUserSessions(auth.user.id, auth.tokenHash);
+      await appendAuditLog({
+        actor: auth.user,
+        action: "SESSIONS_REVOKED",
+        targetId: auth.user.id,
+      });
       const sessions = await listUserSessions(auth.user.id, auth.tokenHash);
       return sendJson(req, res, 200, { sessions });
     }
