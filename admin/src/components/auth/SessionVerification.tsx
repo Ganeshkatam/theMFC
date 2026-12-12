@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Loader2, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 
 export function SessionVerification({
   timedOut = false,
@@ -37,16 +37,8 @@ export function SessionVerification({
           className="h-auto w-[220px] object-contain sm:w-[260px]"
         />
 
-        {/* Spinner */}
-        <div className="mt-6">
-          <Loader2
-            className="h-8 w-8 animate-spin text-[#851D35]"
-            aria-hidden="true"
-          />
-        </div>
-
         {/* Heading & Subtitle */}
-        <h1 className="mt-4 text-2xl font-bold tracking-tight text-[#241514] sm:text-[32px]">
+        <h1 className="mt-8 text-2xl font-bold tracking-tight text-[#241514] sm:text-[32px]">
           {timedOut ? "Session check timed out" : "Loading Admin Portal"}
         </h1>
         <p className="mt-1.5 text-sm text-[#666064] sm:text-base">
