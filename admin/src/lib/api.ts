@@ -247,6 +247,27 @@ export async function apiFetch<T>(
   return data as T;
 }
 
+export function formatDisplayName(name: string): string {
+  const cleaned = String(name || "").trim();
+  if (!cleaned) return "User";
+  return cleaned
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+export function getInitials(name: string): string {
+  return (
+    String(name || "")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part.charAt(0).toUpperCase())
+      .join("") || "U"
+  );
+}
+
 export function formatInr(amount: number): string {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",

@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useAdmin } from "./AdminProvider";
+import { formatDisplayName, getInitials } from "@/lib/api";
 
 interface NavItem {
   href: string;
@@ -78,13 +79,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
-  const initials =
-    user.name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() || "")
-      .join("") || "U";
+  const displayName = formatDisplayName(user.name);
+  const initials = getInitials(user.name);
 
   return (
     <div className="min-h-screen bg-page text-ink">
@@ -208,7 +204,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   {initials}
                 </span>
                 <span className="hidden text-xs font-semibold text-ink sm:inline">
-                  {user.name}
+                  {displayName}
                 </span>
                 <ChevronDown className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
               </button>
@@ -219,7 +215,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   className="absolute right-0 mt-2 w-56 rounded-2xl border border-border bg-card p-1.5 shadow-[0_10px_30px_rgba(32,28,29,0.1)]"
                 >
                   <div className="border-b border-border px-3 py-2">
-                    <p className="truncate text-xs font-bold text-ink">{user.name}</p>
+                    <p className="truncate text-xs font-bold text-ink">{displayName}</p>
                     <p className="truncate text-[11px] text-muted">{user.email}</p>
                     <span className="mt-1 inline-block rounded-full bg-subtle px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand">
                       {user.role}

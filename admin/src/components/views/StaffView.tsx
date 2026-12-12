@@ -10,7 +10,7 @@ import {
   SurfaceCard,
   WidgetHeader,
 } from "@/components/ui/SurfaceCard";
-import { apiFetch, StaffMember } from "@/lib/api";
+import { apiFetch, formatDisplayName, StaffMember } from "@/lib/api";
 
 export function StaffView() {
   const { user, branches, setStatusMsg } = useAdmin();
@@ -192,7 +192,7 @@ export function StaffView() {
               >
                 <div>
                   <p className="text-sm font-semibold text-ink">
-                    {m.name}{" "}
+                    {formatDisplayName(m.name)}{" "}
                     <span className="ml-1 rounded-full bg-subtle px-2 py-0.5 text-[10px] font-semibold uppercase text-brand">
                       {m.role}
                     </span>

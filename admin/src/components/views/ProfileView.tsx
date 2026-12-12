@@ -11,7 +11,14 @@ import {
   SurfaceCard,
   WidgetHeader,
 } from "@/components/ui/SurfaceCard";
-import { apiFetch, AuditLogEntry, AuthUser, UserSession } from "@/lib/api";
+import {
+  apiFetch,
+  AuditLogEntry,
+  AuthUser,
+  formatDisplayName,
+  getInitials,
+  UserSession,
+} from "@/lib/api";
 
 export function ProfileView() {
   const { user, setUser, branches, setStatusMsg } = useAdmin();
@@ -78,13 +85,8 @@ export function ProfileView() {
     }
   };
 
-  const initials =
-    user.name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((p) => p[0]?.toUpperCase() || "")
-      .join("") || "U";
+  const displayName = formatDisplayName(user.name);
+  const initials = getInitials(user.name);
 
   const assignedBranch =
     user.role === "owner"
@@ -120,7 +122,7 @@ export function ProfileView() {
                 {initials}
               </span>
               <div>
-                <p className="text-sm font-bold text-ink">{user.name}</p>
+                <p className="text-sm font-bold text-ink">{displayName}</p>
                 <p className="text-xs text-muted">{user.email}</p>
               </div>
             </div>
