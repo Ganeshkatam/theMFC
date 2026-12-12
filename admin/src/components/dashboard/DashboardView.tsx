@@ -152,7 +152,7 @@ export function DashboardView() {
             Welcome back, {formatFirstName(user.name)}
           </h1>
           <p className="mt-0.5 text-sm text-muted">
-            Backend-calculated order subtotals, fulfillment mix, and branch operations.
+            Daily orders, pickup and delivery mix, and branch performance.
           </p>
         </div>
 
