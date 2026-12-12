@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
@@ -29,7 +29,9 @@ export function OrdersView() {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [localSearch, setLocalSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [fulfillmentFilter, setFulfillmentFilter] = useState<"ALL" | "pickup" | "delivery">("ALL");
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
 
   const loadOrders = useCallback(async () => {
@@ -68,19 +70,32 @@ export function OrdersView() {
   };
 
   const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = (localSearch || searchQuery).trim().toLowerCase();
     return orders.filter((o) => {
       if (selectedBranchId && o.branchId !== selectedBranchId) return false;
       if (statusFilter !== "ALL" && o.status !== statusFilter) return false;
+      if (fulfillmentFilter !== "ALL" && o.fulfillment !== fulfillmentFilter) return false;
       if (!q) return true;
       return (
         o.id.toLowerCase().includes(q) ||
         o.customerName.toLowerCase().includes(q) ||
         o.customerPhone.toLowerCase().includes(q) ||
-        o.branchName.toLowerCase().includes(q)
+        o.branchName.toLowerCase().includes(q) ||
+        o.lines.some((l) => l.name.toLowerCase().includes(q))
       );
     });
-  }, [orders, selectedBranchId, statusFilter, searchQuery]);
+  }, [orders, selectedBranchId, localSearch, searchQuery, statusFilter, fulfillmentFilter]);
+
+  const hasActiveFilters =
+    Boolean(localSearch.trim()) ||
+    statusFilter !== "ALL" ||
+    fulfillmentFilter !== "ALL";
+
+  const clearFilters = () => {
+    setLocalSearch("");
+    setStatusFilter("ALL");
+    setFulfillmentFilter("ALL");
+  };
 
   return (
     <div className="space-y-5">
@@ -92,35 +107,68 @@ export function OrdersView() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <CustomSelect
-            ariaLabel="Filter by order status"
-            value={statusFilter}
-            onChange={setStatusFilter}
-            options={[
-              { value: "ALL", label: "All statuses" },
-              ...ORDER_STATUSES.map((s) => ({
-                value: s,
-                label: s.replaceAll("_", " "),
-              })),
-            ]}
-          />
-
-          <button
-            type="button"
-            onClick={() => void loadOrders()}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink hover:bg-subtle"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Refresh
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => void loadOrders()}
+          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink hover:bg-subtle"
+        >
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          Refresh
+        </button>
       </div>
 
       <SurfaceCard>
         <WidgetHeader
           title="Order Queue"
           subtitle={`${filtered.length} order(s) matching current filters`}
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center rounded-full border border-border bg-subtle px-3 py-1.5">
+                <Search className="mr-1.5 h-3.5 w-3.5 text-muted" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={localSearch}
+                  onChange={(e) => setLocalSearch(e.target.value)}
+                  placeholder="Search ID, customer, item…"
+                  aria-label="Search orders"
+                  className="w-44 bg-transparent text-xs text-ink outline-none"
+                />
+              </div>
+              <CustomSelect
+                ariaLabel="Filter by fulfillment"
+                value={fulfillmentFilter}
+                onChange={(val) =>
+                  setFulfillmentFilter(val as "ALL" | "pickup" | "delivery")
+                }
+                options={[
+                  { value: "ALL", label: "All fulfillment" },
+                  { value: "pickup", label: "Pickup" },
+                  { value: "delivery", label: "Delivery" },
+                ]}
+              />
+              <CustomSelect
+                ariaLabel="Filter by order status"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                  { value: "ALL", label: "All statuses" },
+                  ...ORDER_STATUSES.map((s) => ({
+                    value: s,
+                    label: s.replaceAll("_", " "),
+                  })),
+                ]}
+              />
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand-soft"
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+          }
         />
 
         {loading ? (
@@ -133,7 +181,18 @@ export function OrdersView() {
             description={
               orders.length === 0
                 ? "Customer pickup and delivery orders will appear here."
-                : "Try another search term, branch, or status filter."
+                : "Try another search term, fulfillment, or status filter."
+            }
+            action={
+              orders.length > 0 && hasActiveFilters ? (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-brand hover:bg-brand-soft"
+                >
+                  Clear filters
+                </button>
+              ) : undefined
             }
           />
         ) : (
