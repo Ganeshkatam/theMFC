@@ -32,6 +32,10 @@ const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const COOKIE_NAME = "mfc_session";
 const IS_HOSTED = isHostedDeployment();
 const DEPLOYMENT_PROVIDER = getDeploymentProvider();
+const RELEASE_ID =
+  process.env.RENDER_GIT_COMMIT?.slice(0, 8) ||
+  process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 8) ||
+  crypto.randomBytes(4).toString("hex");
 
 function isSecureRequest(req) {
   const proto = String(req.headers["x-forwarded-proto"] || "")
@@ -245,6 +249,7 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         service: "mfc-api",
         deployment: DEPLOYMENT_PROVIDER,
+        releaseId: RELEASE_ID,
         tls: isSecureRequest(req),
         storage: hasDatabase() ? "postgres" : "json",
       });

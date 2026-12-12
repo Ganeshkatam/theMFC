@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
+import { DeploymentNotifier } from "@/components/DeploymentNotifier";
 import "./globals.css";
 
 const playfair = Playfair_Display({
@@ -52,6 +53,7 @@ export default function AdminRootLayout({
         <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-10">
           {children}
         </main>
+        <DeploymentNotifier />
       </body>
     </html>
   );
