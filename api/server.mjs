@@ -1,7 +1,6 @@
 import http from "node:http";
 import crypto from "node:crypto";
 import {
-  getDeploymentProvider,
   hasDatabase,
   isHostedDeployment,
 } from "./db/client.mjs";
@@ -31,11 +30,15 @@ const PORT = Number(process.env.PORT || 4000);
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const COOKIE_NAME = "mfc_session";
 const IS_HOSTED = isHostedDeployment();
-const DEPLOYMENT_PROVIDER = getDeploymentProvider();
-const RELEASE_ID =
-  process.env.RENDER_GIT_COMMIT?.slice(0, 8) ||
-  process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 8) ||
-  crypto.randomBytes(4).toString("hex");
+const RAW_RELEASE_ID =
+  process.env.RENDER_GIT_COMMIT ||
+  process.env.VERCEL_GIT_COMMIT_SHA ||
+  crypto.randomBytes(8).toString("hex");
+const RELEASE_ID = crypto
+  .createHash("sha256")
+  .update(RAW_RELEASE_ID)
+  .digest("hex")
+  .slice(0, 12);
 
 function isSecureRequest(req) {
   const proto = String(req.headers["x-forwarded-proto"] || "")
@@ -245,14 +248,11 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (req.method === "GET" && pathname === "/health") {
-      return sendJson(req, res, 200, {
-        ok: true,
-        service: "mfc-api",
-        deployment: DEPLOYMENT_PROVIDER,
-        releaseId: RELEASE_ID,
-        tls: isSecureRequest(req),
-        storage: hasDatabase() ? "postgres" : "json",
-      });
+      return sendJson(req, res, 200, { ok: true });
+    }
+
+    if (req.method === "GET" && pathname === "/version") {
+      return sendJson(req, res, 200, { releaseId: RELEASE_ID });
     }
 
     // --- Authentication & One-Time Owner Setup (locks permanently once 1st owner exists) ---

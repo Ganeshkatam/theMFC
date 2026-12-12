@@ -39,7 +39,7 @@ export function DeploymentNotifier() {
       try {
         const [appRes, apiRes] = await Promise.all([
           fetch("/version", { cache: "no-store" }),
-          fetch(`${apiBase}/health`, {
+          fetch(`${apiBase}/version`, {
             cache: "no-store",
             headers: { "X-Client-Version": CLIENT_BUILD_ID },
           }),
