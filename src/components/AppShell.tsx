@@ -11,15 +11,49 @@ import type { Branch, BrandInfo } from "@/lib/types";
 export function AppShell({
   brand,
   branches,
+  isAdminSurface = false,
   children,
   footer,
 }: {
   brand: BrandInfo;
   branches: Branch[];
+  isAdminSurface?: boolean;
   children: React.ReactNode;
   footer: React.ReactNode;
 }) {
   const flagshipPhone = branches[0]?.primaryPhone ?? "";
+
+  if (isAdminSurface) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <CartProvider>
+          <div className="flex min-h-screen flex-col bg-cream">
+            <header className="border-b border-gold/25 bg-maroon text-cream">
+              <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-4 sm:px-6 lg:px-8">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-[8px] border border-gold/60 bg-maroon-deep font-serif text-sm font-bold text-gold">
+                    MFC
+                  </span>
+                  <div>
+                    <span className="font-serif text-lg font-bold text-cream">
+                      MFC Admin
+                    </span>
+                    <span className="ml-2 text-xs text-gold/90">
+                      Operations
+                    </span>
+                  </div>
+                </div>
+                <span className="text-xs font-medium text-cream/80">
+                  {brand.shortName}
+                </span>
+              </div>
+            </header>
+            <main className="flex-1">{children}</main>
+          </div>
+        </CartProvider>
+      </MotionConfig>
+    );
+  }
 
   return (
     <MotionConfig reducedMotion="user">

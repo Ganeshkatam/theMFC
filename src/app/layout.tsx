@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Inter, Playfair_Display } from "next/font/google";
 import "./globals.css";
 import { readStoreSafe } from "@/lib/store";
@@ -72,6 +73,8 @@ export default async function RootLayout({
   }
 
   const store = result.data;
+  const headerStore = await headers();
+  const isAdminSurface = headerStore.get("x-mfc-surface") === "admin";
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -111,6 +114,7 @@ export default async function RootLayout({
         <AppShell
           brand={store.brand}
           branches={store.branches}
+          isAdminSurface={isAdminSurface}
           footer={<SiteFooter brand={store.brand} branches={store.branches} />}
         >
           {children}
