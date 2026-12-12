@@ -45,9 +45,14 @@ export function getPool() {
     pool = new Pool({
       connectionString,
       max: 10,
-      idleTimeoutMillis: 30_000,
+      idleTimeoutMillis: 20_000,
       connectionTimeoutMillis: 10_000,
+      keepAlive: true,
       ssl: sslConfig,
+    });
+
+    pool.on("error", (err) => {
+      console.error("PostgreSQL pool idle client error:", err?.message || err);
     });
   }
   return pool;

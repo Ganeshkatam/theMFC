@@ -969,8 +969,18 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, "0.0.0.0", () => {
   console.log(
-    `MFC standalone API listening on http://localhost:${PORT} (storage: ${hasDatabase() ? "postgres" : "json"})`
+    `MFC standalone API listening on http://0.0.0.0:${PORT} (storage: ${hasDatabase() ? "postgres" : "json"})`
   );
 });
+
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled promise rejection:", reason);
+});
+
+for (const sig of ["SIGTERM", "SIGINT"]) {
+  process.on(sig, () => {
+    server.close(() => process.exit(0));
+  });
+}
