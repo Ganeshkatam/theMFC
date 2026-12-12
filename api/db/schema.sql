@@ -1,0 +1,163 @@
+-- MFC Supabase PostgreSQL Schema
+-- All tables enable Row Level Security (RLS) with no public policies so browser clients
+-- cannot query Postgres directly via Supabase PostgREST; the standalone API connects
+-- using the privileged server role via DATABASE_URL.
+
+CREATE TABLE IF NOT EXISTS brand_settings (
+  id TEXT PRIMARY KEY DEFAULT 'default',
+  data JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS branches (
+  id TEXT PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  short_name TEXT NOT NULL,
+  badge TEXT NOT NULL,
+  address TEXT NOT NULL,
+  pin TEXT NOT NULL,
+  primary_phone TEXT NOT NULL,
+  whatsapp_phone TEXT NOT NULL,
+  secondary_phones JSONB NOT NULL DEFAULT '[]'::jsonb,
+  hours_summary TEXT NOT NULL,
+  hours_detail TEXT NOT NULL,
+  is_hours_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  open_hour INTEGER NOT NULL CHECK (open_hour BETWEEN 0 AND 23),
+  open_minute INTEGER NOT NULL CHECK (open_minute BETWEEN 0 AND 59),
+  close_hour INTEGER NOT NULL CHECK (close_hour BETWEEN 0 AND 23),
+  close_minute INTEGER NOT NULL CHECK (close_minute BETWEEN 0 AND 59),
+  floors JSONB NOT NULL DEFAULT '[]'::jsonb,
+  ratings_summary TEXT NOT NULL,
+  google_maps_query TEXT NOT NULL,
+  note TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS categories (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  floor TEXT NOT NULL CHECK (floor IN ('ground', 'first')),
+  subtitle TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS menu_items (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
+  floor TEXT NOT NULL CHECK (floor IN ('ground', 'first')),
+  dietary TEXT NOT NULL CHECK (dietary IN ('veg', 'non-veg')),
+  rate INTEGER CHECK (rate IS NULL OR rate >= 0),
+  unit TEXT NOT NULL DEFAULT 'in-store',
+  rate_source TEXT NOT NULL DEFAULT 'unlisted' CHECK (rate_source IN ('indiamart-ref', 'in-store-confirmed', 'unlisted')),
+  available BOOLEAN NOT NULL DEFAULT TRUE,
+  featured BOOLEAN NOT NULL DEFAULT FALSE,
+  note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_menu_items_category ON menu_items(category_id);
+CREATE INDEX IF NOT EXISTS idx_menu_items_available ON menu_items(available);
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('owner', 'manager')),
+  branch_id TEXT REFERENCES branches(id) ON DELETE SET NULL,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_token_hash ON sessions(token_hash);
+CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
+  branch_name TEXT NOT NULL,
+  branch_phone TEXT NOT NULL,
+  fulfillment TEXT NOT NULL CHECK (fulfillment IN ('pickup', 'delivery')),
+  customer_name TEXT NOT NULL,
+  customer_phone TEXT NOT NULL,
+  delivery_address TEXT,
+  instructions TEXT,
+  known_subtotal INTEGER NOT NULL DEFAULT 0 CHECK (known_subtotal >= 0),
+  has_unlisted_rates BOOLEAN NOT NULL DEFAULT FALSE,
+  status TEXT NOT NULL CHECK (status IN (
+    'ORDER_PLACED',
+    'CONFIRMED',
+    'PREPARING',
+    'READY_FOR_PICKUP',
+    'OUT_FOR_DELIVERY',
+    'DELIVERED',
+    'CANCELLED'
+  )),
+  customer_message TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_orders_branch_status ON orders(branch_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS order_items (
+  id BIGSERIAL PRIMARY KEY,
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES menu_items(id) ON DELETE RESTRICT,
+  name TEXT NOT NULL,
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  unit_rate INTEGER,
+  unit TEXT NOT NULL,
+  rate_label TEXT NOT NULL,
+  line_subtotal INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
+
+CREATE TABLE IF NOT EXISTS order_status_events (
+  id BIGSERIAL PRIMARY KEY,
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  status TEXT NOT NULL,
+  message TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_order_events_order_id ON order_status_events(order_id);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id TEXT PRIMARY KEY,
+  actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  actor_email TEXT NOT NULL,
+  actor_role TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target_id TEXT,
+  details TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
+
+-- Enable RLS on every table (deny all direct browser/anon PostgREST access)
+ALTER TABLE brand_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE branches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE menu_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE order_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE order_status_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;

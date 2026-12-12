@@ -1,3 +1,6 @@
+node_modules/
+.env
+.env*.local
 data/mfc-users.json
 data/mfc-sessions.json
 data/mfc-audit.json

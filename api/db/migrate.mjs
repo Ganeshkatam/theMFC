@@ -1,0 +1,130 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { getPool, hasDatabase } from "./client.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SCHEMA_PATH = path.join(__dirname, "schema.sql");
+const SEED_STORE_PATH = path.join(__dirname, "..", "data", "mfc-store.json");
+
+export async function runMigrationsAndSeed() {
+  if (!hasDatabase()) {
+    console.log("DATABASE_URL not set; skipping Postgres migration.");
+    return false;
+  }
+
+  const pool = getPool();
+  const schemaSql = await fs.readFile(SCHEMA_PATH, "utf-8");
+  await pool.query(schemaSql);
+
+  // Seed initial store data only if branches table is empty
+  const { rows: existingBranches } = await pool.query(
+    "SELECT COUNT(*)::int AS count FROM branches"
+  );
+
+  if (existingBranches[0].count === 0) {
+    const raw = await fs.readFile(SEED_STORE_PATH, "utf-8");
+    const seed = JSON.parse(raw);
+
+    await pool.query(
+      `INSERT INTO brand_settings (id, data, updated_at)
+       VALUES ('default', $1::jsonb, $2::timestamptz)
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        JSON.stringify({
+          brand: seed.brand,
+          floorShowcase: seed.floorShowcase,
+        }),
+        seed.updatedAt || new Date().toISOString(),
+      ]
+    );
+
+    for (const b of seed.branches || []) {
+      await pool.query(
+        `INSERT INTO branches (
+          id, slug, name, short_name, badge, address, pin,
+          primary_phone, whatsapp_phone, secondary_phones,
+          hours_summary, hours_detail, is_hours_verified,
+          open_hour, open_minute, close_hour, close_minute,
+          floors, ratings_summary, google_maps_query, note
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6, $7,
+          $8, $9, $10::jsonb,
+          $11, $12, $13,
+          $14, $15, $16, $17,
+          $18::jsonb, $19, $20, $21
+        ) ON CONFLICT (id) DO NOTHING`,
+        [
+          b.id,
+          b.slug,
+          b.name,
+          b.shortName,
+          b.badge,
+          b.address,
+          b.pin,
+          b.primaryPhone,
+          b.whatsappPhone,
+          JSON.stringify(b.secondaryPhones || []),
+          b.hoursSummary,
+          b.hoursDetail,
+          Boolean(b.isHoursVerified),
+          b.openHour,
+          b.openMinute,
+          b.closeHour,
+          b.closeMinute,
+          JSON.stringify(b.floors || []),
+          b.ratingsSummary,
+          b.googleMapsQuery,
+          b.note ?? null,
+        ]
+      );
+    }
+
+    for (let idx = 0; idx < (seed.categories || []).length; idx++) {
+      const c = seed.categories[idx];
+      await pool.query(
+        `INSERT INTO categories (id, label, floor, subtitle, sort_order)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (id) DO NOTHING`,
+        [c.id, c.label, c.floor, c.subtitle, idx]
+      );
+    }
+
+    for (const m of seed.menu || []) {
+      await pool.query(
+        `INSERT INTO menu_items (
+          id, name, category_id, floor, dietary,
+          rate, unit, rate_source, available, featured, note
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        ON CONFLICT (id) DO NOTHING`,
+        [
+          m.id,
+          m.name,
+          m.category,
+          m.floor,
+          m.dietary,
+          m.rate,
+          m.unit,
+          m.rateSource || "unlisted",
+          m.available ?? true,
+          Boolean(m.featured),
+          m.note ?? null,
+        ]
+      );
+    }
+  }
+
+  return true;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  runMigrationsAndSeed()
+    .then((ran) => {
+      if (ran) console.log("Supabase PostgreSQL schema & seed verified.");
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.error("Migration failed:", err);
+      process.exit(1);
+    });
+}

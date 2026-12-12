@@ -4,11 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node --check server.mjs",
+    "build": "node --check server.mjs && node --check db/repository.mjs && node --check db/migrate.mjs",
+    "migrate": "node db/migrate.mjs",
     "start": "node server.mjs",
     "dev": "node --watch server.mjs"
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
   }
 }
