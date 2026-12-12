@@ -15,6 +15,7 @@ interface AdminLoginProps {
   rememberMe: boolean;
   onRememberMeChange: (val: boolean) => void;
   authError: string;
+  sessionNotice?: string;
   submitting: boolean;
   onSubmit: (e: React.FormEvent) => void;
 }
@@ -30,6 +31,7 @@ export function AdminLogin({
   rememberMe,
   onRememberMeChange,
   authError,
+  sessionNotice,
   submitting,
   onSubmit,
 }: AdminLoginProps) {
@@ -57,6 +59,15 @@ export function AdminLogin({
         </div>
 
         <div className="mt-8 space-y-4">
+          {sessionNotice && !authError && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-[14px] border border-[#F4DEC0] bg-[#FDF3E7] px-3.5 py-2.5 text-xs font-medium text-[#B36A16]"
+            >
+              {sessionNotice}
+            </div>
+          )}
           {needsSetup && (
             <div>
               <label htmlFor="mfc-setup-name" className="mb-1.5 block text-xs font-semibold text-[#241514]">
@@ -100,6 +111,8 @@ export function AdminLogin({
                 onChange={(e) => onEmailChange(e.target.value)}
                 placeholder="name@mfc.in"
                 disabled={submitting}
+                aria-invalid={Boolean(authError)}
+                aria-describedby={authError ? "mfc-auth-error" : undefined}
                 className="w-full bg-transparent text-sm text-[#241514] placeholder:text-[#666064]/75 focus:outline-none disabled:opacity-60 sm:text-[15px]"
               />
             </div>
@@ -127,12 +140,15 @@ export function AdminLogin({
                 onChange={(e) => onPasswordChange(e.target.value)}
                 placeholder="Enter your password"
                 disabled={submitting}
+                aria-invalid={Boolean(authError)}
+                aria-describedby={authError ? "mfc-auth-error" : undefined}
                 className="w-full bg-transparent text-sm text-[#241514] placeholder:text-[#666064]/75 focus:outline-none disabled:opacity-60 sm:text-[15px]"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((s) => !s)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
                 className="ml-2 rounded-lg p-1.5 text-[#666064] transition hover:bg-[#F4F0EF] hover:text-[#241514] focus-visible:outline-2 focus-visible:outline-[#851D35]"
               >
                 {showPassword ? (
@@ -145,8 +161,8 @@ export function AdminLogin({
           </div>
 
           {!needsSetup && (
-            <div className="flex items-center justify-between pt-0.5">
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[#666064] hover:text-[#241514] sm:text-sm">
+            <div className="flex items-center justify-between">
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-xs font-medium text-[#666064] hover:text-[#241514] sm:text-sm">
                 <input
                   type="checkbox"
                   checked={rememberMe}
@@ -161,7 +177,9 @@ export function AdminLogin({
 
           {authError && (
             <div
+              id="mfc-auth-error"
               role="alert"
+              aria-live="assertive"
               className="flex items-start gap-2 rounded-[14px] border border-[#F3C8CD] bg-[#FCECED] px-3.5 py-2.5 text-xs font-medium text-[#B42332]"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />

@@ -22,7 +22,7 @@ export function AdminAuthLayout({ children }: { children: React.ReactNode }) {
           alt=""
           width={560}
           height={190}
-          className="absolute bottom-[130px] left-[120px] w-[360px] opacity-80 xl:bottom-[155px] xl:left-[170px] xl:w-[440px]"
+          className="absolute bottom-[130px] left-[120px] w-[360px] opacity-55 xl:bottom-[155px] xl:left-[170px] xl:w-[440px]"
         />
 
         {/* Curved burgundy geometric wave */}
@@ -31,7 +31,7 @@ export function AdminAuthLayout({ children }: { children: React.ReactNode }) {
           alt=""
           width={800}
           height={320}
-          className="absolute bottom-0 left-0 h-[210px] w-[540px] object-cover object-left-bottom xl:h-[260px] xl:w-[660px]"
+          className="absolute bottom-0 left-0 h-[180px] w-[480px] object-cover object-left-bottom opacity-90 xl:h-[220px] xl:w-[580px]"
         />
 
         {/* Food photography composition blended smoothly into the warm ivory canvas */}

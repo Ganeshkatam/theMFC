@@ -8,6 +8,7 @@ import {
   AuthUser,
   Branch,
   DashboardPeriod,
+  getStoredToken,
   setStoredToken,
 } from "@/lib/api";
 
@@ -51,6 +52,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [sessionNotice, setSessionNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -79,6 +81,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     }, 10000);
 
     (async () => {
+      const hadToken = Boolean(getStoredToken());
       try {
         const me = await apiFetch<{ user: AuthUser | null }>("/auth/me");
         if (!active) return;
@@ -91,7 +94,10 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
           return;
         }
       } catch {
-        // Not signed in
+        if (active && hadToken) {
+          setStoredToken(null);
+          setSessionNotice("Your session expired. Sign in again.");
+        }
       }
       try {
         const st = await apiFetch<{ needsSetup?: boolean }>("/auth/setup-status");
@@ -206,6 +212,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         rememberMe={rememberMe}
         onRememberMeChange={setRememberMe}
         authError={authError}
+        sessionNotice={sessionNotice}
         submitting={submitting}
         onSubmit={handleAuthSubmit}
       />
