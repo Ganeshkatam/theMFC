@@ -81,42 +81,20 @@ function mapUserRow(r) {
   };
 }
 
-export async function initRepository({ ownerEmail, hashPassword, ownerPassword }) {
+export async function initRepository() {
   if (hasDatabase()) {
     await runMigrationsAndSeed();
+  }
+}
+
+export async function hasAnyUser() {
+  if (hasDatabase()) {
     const pool = getPool();
     const { rows } = await pool.query("SELECT COUNT(*)::int AS count FROM users");
-    if (rows[0].count === 0) {
-      await pool.query(
-        `INSERT INTO users (id, name, email, password_hash, role, branch_id, active)
-         VALUES ($1, $2, $3, $4, 'owner', NULL, TRUE)
-         ON CONFLICT (email) DO NOTHING`,
-        [
-          `usr_${crypto.randomBytes(6).toString("hex")}`,
-          "MFC Owner",
-          ownerEmail,
-          hashPassword(ownerPassword),
-        ]
-      );
-    }
-    return;
+    return rows[0].count > 0;
   }
-
   const users = await readJson(USERS_PATH, []);
-  if (users.length === 0) {
-    await writeJson(USERS_PATH, [
-      {
-        id: `usr_${crypto.randomBytes(6).toString("hex")}`,
-        name: "MFC Owner",
-        email: ownerEmail,
-        passwordHash: hashPassword(ownerPassword),
-        role: "owner",
-        branchId: null,
-        active: true,
-        createdAt: new Date().toISOString(),
-      },
-    ]);
-  }
+  return users.length > 0;
 }
 
 export async function getStore() {
