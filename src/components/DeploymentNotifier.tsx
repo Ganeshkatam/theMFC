@@ -1,27 +1,48 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { getPublicApiBase } from "@/lib/env";
 
 const CLIENT_BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID || "local";
+const THROTTLE_MS = 60_000;
+const INTERVAL_MS = 5 * 60_000;
+const CHUNK_RELOAD_KEY = "mfc_chunk_reload_at";
+const CHUNK_COOLDOWN_MS = 30_000;
 
-export function DeploymentNotifier({
-  surface = "storefront",
-}: {
-  surface?: "storefront" | "admin";
-}) {
-  const [updateAvailable, setUpdateAvailable] = useState(false);
-  const initialApiRelease = useRef<string | null>(null);
+function triggerChunkRecoveryReload() {
+  try {
+    const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || "0");
+    if (Date.now() - last < CHUNK_COOLDOWN_MS) return;
+    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+  } catch {
+    // Proceed if storage unavailable
+  }
+  window.location.reload();
+}
+
+export function DeploymentNotifier() {
+  const pathname = usePathname();
+  const pendingUpdateRef = useRef(false);
+  const initialApiReleaseRef = useRef<string | null>(null);
+  const lastCheckedRef = useRef(0);
 
   useEffect(() => {
     const apiBase = getPublicApiBase();
 
     const checkDeployments = async () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastCheckedRef.current < THROTTLE_MS) return;
+      lastCheckedRef.current = now;
+
       try {
         const [appRes, apiRes] = await Promise.all([
           fetch("/version", { cache: "no-store" }),
-          fetch(`${apiBase}/health`, { cache: "no-store" }),
+          fetch(`${apiBase}/health`, {
+            cache: "no-store",
+            headers: { "X-Client-Version": CLIENT_BUILD_ID },
+          }),
         ]);
 
         if (appRes.ok) {
@@ -32,63 +53,93 @@ export function DeploymentNotifier({
             appData.buildId !== CLIENT_BUILD_ID &&
             !CLIENT_BUILD_ID.startsWith("local")
           ) {
-            setUpdateAvailable(true);
+            pendingUpdateRef.current = true;
             return;
           }
+        }
+
+        if (apiRes.status === 426) {
+          pendingUpdateRef.current = true;
+          return;
         }
 
         if (apiRes.ok) {
           const apiData = (await apiRes.json()) as { releaseId?: string };
           if (apiData.releaseId) {
-            if (initialApiRelease.current === null) {
-              initialApiRelease.current = apiData.releaseId;
-            } else if (initialApiRelease.current !== apiData.releaseId) {
-              setUpdateAvailable(true);
+            if (initialApiReleaseRef.current === null) {
+              initialApiReleaseRef.current = apiData.releaseId;
+            } else if (initialApiReleaseRef.current !== apiData.releaseId) {
+              pendingUpdateRef.current = true;
             }
           }
         }
       } catch {
-        // Ignore transient network checks
+        // Ignore transient network failures
       }
     };
 
     void checkDeployments();
-    const timer = window.setInterval(checkDeployments, 60_000);
-    const onFocus = () => void checkDeployments();
-    window.addEventListener("focus", onFocus);
+
+    const timer = window.setInterval(() => {
+      void checkDeployments();
+    }, INTERVAL_MS);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void checkDeployments();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    // Silent full-page navigation on next internal link click (never mid-checkout)
+    const onLinkClick = (e: MouseEvent) => {
+      if (!pendingUpdateRef.current) return;
+      if (window.location.pathname.startsWith("/checkout")) return;
+
+      const anchor = (e.target as HTMLElement | null)?.closest("a");
+      if (!anchor) return;
+      if (anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+
+      const href = anchor.getAttribute("href");
+      if (!href || href.startsWith("#") || href.startsWith("http")) return;
+
+      e.preventDefault();
+      window.location.assign(href);
+    };
+    document.addEventListener("click", onLinkClick, true);
+
+    // Missing-chunk safety net with 30s loop breaker
+    const onError = (event: ErrorEvent) => {
+      const msg = String(event.message || "");
+      if (
+        msg.includes("ChunkLoadError") ||
+        msg.includes("Loading chunk") ||
+        msg.includes("Failed to fetch dynamically imported module")
+      ) {
+        triggerChunkRecoveryReload();
+      }
+    };
+    const onRejection = (event: PromiseRejectionEvent) => {
+      const msg = String(event.reason || "");
+      if (
+        msg.includes("ChunkLoadError") ||
+        msg.includes("Loading chunk") ||
+        msg.includes("Failed to fetch dynamically imported module")
+      ) {
+        triggerChunkRecoveryReload();
+      }
+    };
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
 
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("click", onLinkClick, true);
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
     };
-  }, []);
+  }, [pathname]);
 
-  if (!updateAvailable) return null;
-
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="fixed right-4 top-20 z-50 flex max-w-sm items-center gap-3 rounded-[12px] border border-gold/50 bg-white px-4 py-3 text-xs shadow-lg"
-    >
-      <div className="flex-1">
-        <p className="font-semibold text-charcoal">
-          {surface === "admin"
-            ? "New Admin or API deployment live"
-            : "A fresh menu & site update is ready"}
-        </p>
-        <p className="mt-0.5 text-grey">
-          Refresh to load the latest version.
-        </p>
-      </div>
-      <button
-        type="button"
-        onClick={() => window.location.reload()}
-        className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-[8px] bg-maroon px-3 py-1.5 font-semibold text-white hover:bg-maroon-deep"
-      >
-        <RefreshCw className="h-3.5 w-3.5" />
-        Refresh
-      </button>
-    </div>
-  );
+  return null;
 }

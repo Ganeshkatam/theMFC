@@ -69,7 +69,7 @@ export function AppShell({
           {footer}
           <CartDrawer branches={branches} />
           <CookieBanner />
-          <DeploymentNotifier surface="storefront" />
+          <DeploymentNotifier />
           <MobileStickyBar primaryPhone={flagshipPhone} />
         </div>
       </CartProvider>

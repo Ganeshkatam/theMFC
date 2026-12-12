@@ -131,7 +131,7 @@ function corsHeaders(req) {
   const origin = getAllowedOrigin(req);
   const headers = {
     "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Version",
     "Access-Control-Allow-Credentials": "true",
     Vary: "Origin",
   };

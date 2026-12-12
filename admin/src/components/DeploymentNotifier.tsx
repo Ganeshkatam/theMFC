@@ -8,16 +8,41 @@ const API_BASE = (
   process.env.NEXT_PUBLIC_MFC_API_URL || "http://localhost:4000"
 ).replace(/\/+$/, "");
 
+const THROTTLE_MS = 60_000;
+const INTERVAL_MS = 5 * 60_000;
+const CHUNK_RELOAD_KEY = "mfc_admin_chunk_reload_at";
+const CHUNK_COOLDOWN_MS = 30_000;
+
+function triggerChunkRecoveryReload() {
+  try {
+    const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || "0");
+    if (Date.now() - last < CHUNK_COOLDOWN_MS) return;
+    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+  } catch {
+    // Ignore storage error
+  }
+  window.location.reload();
+}
+
 export function DeploymentNotifier() {
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const initialApiRelease = useRef<string | null>(null);
+  const lastCheckedRef = useRef(0);
 
   useEffect(() => {
     const checkDeployments = async () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastCheckedRef.current < THROTTLE_MS) return;
+      lastCheckedRef.current = now;
+
       try {
         const [appRes, apiRes] = await Promise.all([
           fetch("/version", { cache: "no-store" }),
-          fetch(`${API_BASE}/health`, { cache: "no-store" }),
+          fetch(`${API_BASE}/health`, {
+            cache: "no-store",
+            headers: { "X-Client-Version": CLIENT_BUILD_ID },
+          }),
         ]);
 
         if (appRes.ok) {
@@ -31,6 +56,11 @@ export function DeploymentNotifier() {
             setUpdateAvailable(true);
             return;
           }
+        }
+
+        if (apiRes.status === 426) {
+          setUpdateAvailable(true);
+          return;
         }
 
         if (apiRes.ok) {
@@ -49,13 +79,30 @@ export function DeploymentNotifier() {
     };
 
     void checkDeployments();
-    const timer = window.setInterval(checkDeployments, 60_000);
-    const onFocus = () => void checkDeployments();
-    window.addEventListener("focus", onFocus);
+    const timer = window.setInterval(() => void checkDeployments(), INTERVAL_MS);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void checkDeployments();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    const onError = (event: ErrorEvent) => {
+      const msg = String(event.message || "");
+      if (
+        msg.includes("ChunkLoadError") ||
+        msg.includes("Loading chunk") ||
+        msg.includes("Failed to fetch dynamically imported module")
+      ) {
+        triggerChunkRecoveryReload();
+      }
+    };
+    window.addEventListener("error", onError);
 
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("error", onError);
     };
   }, []);
 
@@ -68,10 +115,8 @@ export function DeploymentNotifier() {
       className="fixed right-4 top-20 z-50 flex max-w-sm items-center gap-3 rounded-[12px] border border-gold/50 bg-white px-4 py-3 text-xs shadow-lg"
     >
       <div className="flex-1">
-        <p className="font-semibold text-charcoal">
-          New Admin or API deployment live
-        </p>
-        <p className="mt-0.5 text-grey">Reload to use the latest version.</p>
+        <p className="font-semibold text-charcoal">New version available</p>
+        <p className="mt-0.5 text-grey">Refresh between orders to update.</p>
       </div>
       <button
         type="button"
@@ -79,7 +124,7 @@ export function DeploymentNotifier() {
         className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-[8px] bg-maroon px-3 py-1.5 font-semibold text-white hover:bg-maroon-deep"
       >
         <RefreshCw className="h-3.5 w-3.5" />
-        Reload
+        Refresh
       </button>
     </div>
   );
