@@ -22,7 +22,7 @@ import {
   apiFetch,
   buildAnalyticsQuery,
   DashboardPeriod,
-  formatDisplayName,
+  formatFirstName,
   formatInr,
 } from "@/lib/api";
 
@@ -149,7 +149,7 @@ export function DashboardView() {
             {activeBranchLabel} · IST (Asia/Kolkata)
           </p>
           <h1 className="mt-1 text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">
-            Welcome back, {formatDisplayName(user.name)}
+            Welcome back, {formatFirstName(user.name)}
           </h1>
           <p className="mt-0.5 text-sm text-muted">
             Backend-calculated order subtotals, fulfillment mix, and branch operations.

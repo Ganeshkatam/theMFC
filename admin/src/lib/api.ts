@@ -256,6 +256,10 @@ export function formatDisplayName(name: string): string {
     .join(" ");
 }
 
+export function formatFirstName(name: string): string {
+  return formatDisplayName(name).split(" ")[0] || "User";
+}
+
 export function getInitials(name: string): string {
   return (
     String(name || "")
