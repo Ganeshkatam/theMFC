@@ -6,13 +6,11 @@ import {
   createMenuItem,
   createOrder,
   createSession,
-  createStaffUser,
   deleteSessionByHash,
   findActiveSessionUser,
   findUserByEmail,
   getOrderById,
   getStore,
-  hasAnyUser,
   initRepository,
   listAuditLogs,
   listOrders,
@@ -215,61 +213,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    // --- Authentication & First-Time Owner Setup ---
-    if (req.method === "GET" && pathname === "/auth/setup-status") {
-      const exists = await hasAnyUser();
-      return sendJson(req, res, 200, { needsSetup: !exists });
-    }
-
-    if (req.method === "POST" && pathname === "/auth/setup-owner") {
-      const exists = await hasAnyUser();
-      if (exists) {
-        return sendJson(req, res, 409, {
-          error: "Owner account is already configured. Please sign in.",
-        });
-      }
-
-      const body = await readBody(req);
-      const name = String(body.name || "").trim();
-      const email = String(body.email || "").trim().toLowerCase();
-      const password = String(body.password || "");
-
-      if (name.length < 2 || !email.includes("@") || password.length < 8) {
-        return sendJson(req, res, 400, {
-          error: "Name, valid email, and password (8+ characters) are required.",
-        });
-      }
-
-      const created = await createStaffUser({
-        id: `usr_${crypto.randomBytes(6).toString("hex")}`,
-        name,
-        email,
-        passwordHash: hashPassword(password),
-        role: "owner",
-        branchId: null,
-      });
-
-      const rawToken = crypto.randomBytes(32).toString("hex");
-      const tokenHash = sha256(rawToken);
-      const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
-      await createSession({ userId: created.id, tokenHash, expiresAt });
-
-      await appendAuditLog({
-        actor: created,
-        action: "OWNER_SETUP_COMPLETED",
-        targetId: created.id,
-        details: email,
-      });
-
-      return sendJson(
-        req,
-        res,
-        201,
-        { user: created },
-        { "Set-Cookie": buildCookieHeader(rawToken, SESSION_TTL_MS / 1000) }
-      );
-    }
-
+    // --- Authentication ---
     if (req.method === "POST" && pathname === "/auth/login") {
       const clientIp =
         String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
@@ -737,50 +681,6 @@ const server = http.createServer(async (req, res) => {
       }
       const staff = await listStaff();
       return sendJson(req, res, 200, { staff });
-    }
-
-    if (req.method === "POST" && pathname === "/admin/staff") {
-      const auth = await authenticateRequest(req);
-      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
-      if (auth.user.role !== "owner") {
-        return sendJson(req, res, 403, { error: "Owner permission required." });
-      }
-
-      const body = await readBody(req);
-      const name = String(body.name || "").trim();
-      const email = String(body.email || "").trim().toLowerCase();
-      const password = String(body.password || "");
-      const role = body.role === "owner" ? "owner" : "manager";
-      const branchId = role === "manager" ? String(body.branchId || "") : null;
-
-      if (!name || !email.includes("@") || password.length < 8) {
-        return sendJson(req, res, 400, {
-          error: "Name, valid email, and password (8+ characters) are required.",
-        });
-      }
-
-      const existing = await findUserByEmail(email);
-      if (existing) {
-        return sendJson(req, res, 409, { error: "Staff email already exists." });
-      }
-
-      const created = await createStaffUser({
-        id: `usr_${crypto.randomBytes(6).toString("hex")}`,
-        name,
-        email,
-        passwordHash: hashPassword(password),
-        role,
-        branchId,
-      });
-
-      await appendAuditLog({
-        actor: auth.user,
-        action: "STAFF_CREATED",
-        targetId: created.id,
-        details: `${email} (${role}${branchId ? ` · ${branchId}` : ""})`,
-      });
-
-      return sendJson(req, res, 201, { staff: created });
     }
 
     if (req.method === "PATCH" && pathname.startsWith("/admin/staff/")) {

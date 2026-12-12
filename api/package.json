@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node --check server.mjs && node --check db/repository.mjs && node --check db/migrate.mjs",
+    "build": "node --check server.mjs && node --check db/repository.mjs && node --check db/migrate.mjs && node --check db/create-user.mjs",
     "migrate": "node db/migrate.mjs",
+    "create-user": "node db/create-user.mjs",
     "start": "node server.mjs",
     "dev": "node --watch server.mjs"
   },
