@@ -1,7 +1,8 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { Lock, Shield } from "lucide-react";
+import { AdminLogin } from "@/components/auth/AdminLogin";
+import { SessionVerification } from "@/components/auth/SessionVerification";
 import {
   apiFetch,
   AuthUser,
@@ -41,11 +42,14 @@ export function useAdmin(): AdminContextValue {
 export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [sessionTimedOut, setSessionTimedOut] = useState(false);
+  const [verifyNonce, setVerifyNonce] = useState(0);
   const [needsSetup, setNeedsSetup] = useState(false);
 
   const [setupName, setSetupName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
   const [authError, setAuthError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -68,6 +72,12 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    setCheckingSession(true);
+    setSessionTimedOut(false);
+    const timeoutId = window.setTimeout(() => {
+      if (active) setSessionTimedOut(true);
+    }, 10000);
+
     (async () => {
       try {
         const me = await apiFetch<{ user: AuthUser | null }>("/auth/me");
@@ -89,13 +99,15 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Ignore
       } finally {
+        window.clearTimeout(timeoutId);
         if (active) setCheckingSession(false);
       }
     })();
     return () => {
       active = false;
+      window.clearTimeout(timeoutId);
     };
-  }, [refreshBranches]);
+  }, [refreshBranches, verifyNonce]);
 
   useEffect(() => {
     if (user && checkingSession) {
@@ -132,7 +144,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
             }),
           }
         );
-        if (data.token) setStoredToken(data.token);
+        if (data.token) setStoredToken(data.token, rememberMe);
         setUser(data.user);
         setNeedsSetup(false);
       } else {
@@ -144,7 +156,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
             body: JSON.stringify({ email: email.trim(), password }),
           }
         );
-        if (data.token) setStoredToken(data.token);
+        if (data.token) setStoredToken(data.token, rememberMe);
         setUser(data.user);
         if (data.user.role === "manager" && data.user.branchId) {
           setSelectedBranchIdState(data.user.branchId);
@@ -174,106 +186,29 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
   if (checkingSession) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-page px-4">
-        <div className="rounded-[22px] border border-border bg-card px-8 py-6 text-center shadow-sm">
-          <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-brand text-sm font-bold text-white">
-            MFC
-          </div>
-          <p className="text-sm font-medium text-muted">Verifying admin session…</p>
-        </div>
-      </div>
+      <SessionVerification
+        timedOut={sessionTimedOut}
+        onRetry={() => setVerifyNonce((n) => n + 1)}
+      />
     );
   }
 
   if (!user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-page px-4 py-12">
-        <form
-          onSubmit={handleAuthSubmit}
-          className="w-full max-w-md rounded-[24px] border border-border bg-card p-8 shadow-[0_6px_24px_rgba(32,28,29,0.06)]"
-        >
-          <div className="mb-6 flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand text-white">
-              {needsSetup ? <Shield className="h-5 w-5" /> : <Lock className="h-5 w-5" />}
-            </span>
-            <div>
-              <h1 className="text-xl font-bold text-ink">
-                {needsSetup ? "Initial Owner Setup" : "MFC Admin Sign In"}
-              </h1>
-              <p className="text-xs text-muted">
-                {needsSetup
-                  ? "One-time setup for the primary business owner"
-                  : "Manikanta Food Court Operations"}
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {needsSetup && (
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-ink">
-                  Full Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={setupName}
-                  onChange={(e) => setSetupName(e.target.value)}
-                  placeholder="Enter owner name"
-                  className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
-                />
-              </div>
-            )}
-
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-ink">
-                Email Address
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@domain.in"
-                className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-ink">
-                Password
-              </label>
-              <input
-                type="password"
-                required
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 8 characters"
-                className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
-              />
-            </div>
-
-            {authError && (
-              <p role="alert" className="rounded-xl bg-[#FCECED] px-3 py-2 text-xs font-medium text-error">
-                {authError}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-hover disabled:opacity-60"
-            >
-              {submitting
-                ? "Please wait…"
-                : needsSetup
-                ? "Create Owner Account"
-                : "Sign In"}
-            </button>
-          </div>
-        </form>
-      </div>
+      <AdminLogin
+        needsSetup={needsSetup}
+        setupName={setupName}
+        onSetupNameChange={setSetupName}
+        email={email}
+        onEmailChange={setEmail}
+        password={password}
+        onPasswordChange={setPassword}
+        rememberMe={rememberMe}
+        onRememberMeChange={setRememberMe}
+        authError={authError}
+        submitting={submitting}
+        onSubmit={handleAuthSubmit}
+      />
     );
   }
 
