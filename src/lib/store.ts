@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { apiFetch } from "@/lib/api/client";
 import { StoreDataSchema } from "@/lib/api/schemas";
 import type { StoreData } from "./types";
@@ -8,7 +9,7 @@ export type StoreFetchResult =
   | { ok: true; data: StoreData }
   | { ok: false; reason: "not-configured" | "unreachable" };
 
-export async function readStoreSafe(): Promise<StoreFetchResult> {
+export const readStoreSafe = cache(async (): Promise<StoreFetchResult> => {
   const result = await apiFetch("/store", StoreDataSchema);
   if (!result.ok) {
     return {
@@ -20,7 +21,7 @@ export async function readStoreSafe(): Promise<StoreFetchResult> {
     };
   }
   return { ok: true, data: result.data };
-}
+});
 
 export async function readStore(): Promise<StoreData> {
   const result = await readStoreSafe();

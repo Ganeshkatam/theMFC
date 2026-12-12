@@ -1,12 +1,13 @@
 "use client";
 
-import React from "react";
+import React, { Suspense } from "react";
 import { MotionConfig } from "framer-motion";
 import { CartProvider } from "./CartContext";
 import { SiteHeader } from "./SiteHeader";
 import { CartDrawer } from "./CartDrawer";
 import { CookieBanner } from "./CookieBanner";
 import { MobileStickyBar } from "./MobileStickyBar";
+import { PageSkeleton } from "./feedback/PageSkeleton";
 import type { Branch, BrandInfo } from "@/lib/types";
 
 export function AppShell({
@@ -61,7 +62,9 @@ export function AppShell({
       <CartProvider>
         <div className="flex min-h-screen flex-col">
           <SiteHeader brand={brand} />
-          <main className="flex-1">{children}</main>
+          <main className="min-h-[75vh] flex-1">
+            <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
+          </main>
           {footer}
           <CartDrawer branches={branches} />
           <CookieBanner />
