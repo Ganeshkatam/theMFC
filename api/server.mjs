@@ -943,7 +943,7 @@ const server = http.createServer(async (req, res) => {
       if (auth.user.role !== "owner") {
         return sendJson(req, res, 403, { error: "Owner permission required." });
       }
-      const staff = await listStaff();
+      const staff = (await listStaff()).map(({ passwordHash: _, ...safe }) => safe);
       return sendJson(req, res, 200, { staff });
     }
 
