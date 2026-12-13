@@ -35,12 +35,12 @@ Use shared primitives with business-specific item capabilities rather than forci
 These are candidate data dimensions, not assertions that they are currently offered.
 
 ## 5. Cart and checkout boundary — DECIDED
-A cart and checkout may contain items from **exactly one business and exactly one fulfilment location/branch**.
+A cart/checkout may contain items from **exactly one business**. Multiple branches of that same business may participate only if all selected branches are in the same village.
 - Mixed-business lines are rejected.
-- Mixed-branch lines are rejected, including branches belonging to the same business.
-- Do not automatically partition/split a submission into multiple orders.
-- Customer must initiate a separate cart/checkout for another branch or business.
-- Enforce this invariant in UI, API validation and database/domain integrity where feasible.
+- Same-business branches in the same village may be combined, subject to branch-level item availability and fulfilment coordination.
+- Branches from different villages cannot be combined in one checkout.
+- Do not silently split submissions into separate orders.
+- Enforce the village boundary in UI and server validation; use canonical village identifiers, not free-text name matching.
 
 ## 6. Conceptual API contracts
 - GET /businesses — published directory.
