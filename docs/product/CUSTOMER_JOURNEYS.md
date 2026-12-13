@@ -51,7 +51,7 @@ OPEN: immediate vs scheduled pickup, capacity, lead time and cut-off.
 An order ID alone must not authorize access to customer PII. Existing GET /orders/:id requires a privacy/security review.
 
 ## 6. Single-business, single-branch basket — DECIDED
-A cart/checkout is restricted to one business and one branch/location. Adding an item from a different business or branch must be blocked with a clear message. The customer may start a separate cart/checkout; the system must not silently split a submit into multiple orders. Enforce this rule in both client and server.
+A cart/checkout is restricted to one business. Branches of that business may be combined only when their canonical village IDs match. Cross-business and cross-village branch combinations must be blocked with a clear explanation. The server must enforce this; the UI is not sufficient.
 
 ## 7. Cancellation and support
 Show cancellation, modification, refund and support options only after policies are approved and implemented. Do not promise timing or eligibility without a verified policy.
