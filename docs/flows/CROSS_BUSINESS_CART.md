@@ -14,8 +14,10 @@ flowchart TD
 ```
 
 ## Enforcement
-- Reject mixed-business carts.
-- Reject mixed-branch/location carts, even when the business is the same.
-- Never silently split a cart or create multiple orders from one submit action.
-- Customer must explicitly create a separate cart/checkout for the other branch/business.
-- Validate the constraint in the server API, not only the UI.
+- Allow multiple businesses and branches only when all selected fulfilment locations resolve to the same canonical village ID.
+- Reject cross-village carts at API validation.
+- Preserve business/branch ownership in separate fulfilment groups under a parent checkout/order reference.
+- Each participating business/branch retains its own item availability, preparation, fulfilment, cancellation/refund and status responsibility.
+- A combined checkout must not imply shared inventory, a single delivery route, or unified settlement unless explicitly implemented and configured.
+- If coordinated checkout/payment/fulfilment is not operationally supported, fail closed with a clear message rather than silently splitting orders.
+- Validate village identity and eligibility server-side; client checks are UX only.
