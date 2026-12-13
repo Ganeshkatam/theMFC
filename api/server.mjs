@@ -273,7 +273,16 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname;
 
   try {
-    if (req.method === "GET" && pathname === "/health") {
+    if ((req.method === "GET" || req.method === "HEAD") && pathname === "/health") {
+      if (req.method === "HEAD") {
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store, no-cache, must-revalidate, private",
+          ...corsHeaders(req),
+        });
+        res.end();
+        return;
+      }
       return sendJson(req, res, 200, { ok: true });
     }
 
