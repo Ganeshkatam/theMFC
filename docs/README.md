@@ -19,3 +19,7 @@ This directory contains the product requirements and technical specifications fo
 - **OPEN** — requires a business, operational, legal or technical decision.
 
 These documents cover the public customer storefront and commerce. Admin UI redesign is out of scope; existing backend/admin behavior is referenced only where it affects customer operations.
+
+## Flow diagrams
+
+- [Flow diagram index](flows/README.md) — Mermaid diagrams for discovery, checkout/fulfilment, order lifecycle and cross-business cart handling.
