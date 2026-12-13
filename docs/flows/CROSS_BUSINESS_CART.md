@@ -1,28 +1,20 @@
 # Cross-Business Cart and Fulfilment Decision Flow
 
-**Status:** OPEN business decision. Recommended initial launch: one business and one fulfilment location per checkout.
+**Status:** DECIDED — multi-business and multi-branch ordering are prohibited. Each cart/checkout is bound to exactly one business and one branch/location.
 
 ```mermaid
 flowchart TD
     A[Customer cart] --> B[Group lines by business and location]
-    B --> C{One business and one location?}
-    C -- Yes --> D[Continue single-business checkout]
-    C -- No --> E{Multi-business checkout approved?}
-    E -- No --> F[Explain constraint and let customer split/remove lines]
-    F --> G[Create separate carts/checkouts]
-    E -- Yes --> H[Partition into fulfilment groups]
-    H --> I[Validate mode, serviceability, fees and availability per group]
-    I --> J{All groups valid?}
-    J -- No --> K[Show group-specific errors; revise cart]
-    J -- Yes --> L{Unified payment and settlement approved?}
-    L -- No --> M[Separate payment/order operations per group]
-    L -- Yes --> N[Approved parent checkout/payment orchestration]
-    M --> O[Link group references to customer-visible checkout]
-    N --> O
-    O --> P[Independent fulfilment status per group]
+    B --> C{All cart lines belong to same business AND branch?}
+    C -- Yes --> D[Continue checkout]
+    C -- No --> E[Block checkout; identify incompatible lines]
+    E --> F[Customer removes or moves items into another separate cart]
+    F --> B
 ```
 
-## Do not assume
-- One delivery vehicle or pickup point can serve different businesses.
-- Fees, taxes, refunds or cancellation policies are identical across businesses.
-- A single payment can be split/settled correctly without provider and merchant approval.
+## Enforcement
+- Reject mixed-business carts.
+- Reject mixed-branch/location carts, even when the business is the same.
+- Never silently split a cart or create multiple orders from one submit action.
+- Customer must explicitly create a separate cart/checkout for the other branch/business.
+- Validate the constraint in the server API, not only the UI.
