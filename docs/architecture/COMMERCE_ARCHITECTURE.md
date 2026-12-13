@@ -34,17 +34,13 @@ Use shared primitives with business-specific item capabilities rather than forci
 
 These are candidate data dimensions, not assertions that they are currently offered.
 
-## 5. Cross-business order strategy
-**OPEN:** can one checkout contain multiple businesses?
-
-Recommended launch default: one checkout per business and fulfilment location until combined checkout is operationally approved.
-
-If multi-business checkout is approved:
-- A customer-facing checkout session groups the intent.
-- Server partitions items into fulfilment groups by compatible business/location/mode.
-- Each group has separate preparation, collection/delivery and status ownership.
-- Parent reference links groups for customer visibility.
-- Payment allocation, settlement, refunds and partial cancellations require explicit design.
+## 5. Cart and checkout boundary — DECIDED
+A cart and checkout may contain items from **exactly one business and exactly one fulfilment location/branch**.
+- Mixed-business lines are rejected.
+- Mixed-branch lines are rejected, including branches belonging to the same business.
+- Do not automatically partition/split a submission into multiple orders.
+- Customer must initiate a separate cart/checkout for another branch or business.
+- Enforce this invariant in UI, API validation and database/domain integrity where feasible.
 
 ## 6. Conceptual API contracts
 - GET /businesses — published directory.
