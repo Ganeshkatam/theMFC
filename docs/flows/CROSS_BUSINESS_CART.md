@@ -1,6 +1,6 @@
 # Cross-Business Cart and Fulfilment Decision Flow
 
-**Status:** DECIDED — multi-business carts are prohibited. Same-business branches may be combined only when all selected branches are in the same village; cross-village mixing is prohibited.
+**Status:** DECIDED — cross-business and cross-branch carts are allowed when all participating business locations are in the same village. Any cross-village combination is prohibited.
 
 ```mermaid
 flowchart TD
