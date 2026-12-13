@@ -50,8 +50,8 @@ OPEN: immediate vs scheduled pickup, capacity, lead time and cut-off.
 
 An order ID alone must not authorize access to customer PII. Existing GET /orders/:id requires a privacy/security review.
 
-## 6. Single-business, single-branch basket — DECIDED
-A cart/checkout is restricted to one business. Branches of that business may be combined only when their canonical village IDs match. Cross-business and cross-village branch combinations must be blocked with a clear explanation. The server must enforce this; the UI is not sufficient.
+## 6. Village-scoped multi-business basket — DECIDED
+Customers may combine items from multiple businesses and branches only when all selected locations share the same canonical village ID. Cross-village combinations are blocked. The checkout must preserve separate fulfilment groups and responsibilities per business/branch. If coordinated checkout and payment cannot be safely supported for the selected group, reject the combined submission with a clear reason instead of silently creating separate orders. Server-side enforcement is mandatory.
 
 ## 7. Cancellation and support
 Show cancellation, modification, refund and support options only after policies are approved and implemented. Do not promise timing or eligibility without a verified policy.
