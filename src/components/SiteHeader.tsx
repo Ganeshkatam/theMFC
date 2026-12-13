@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Search, ShoppingBag, X } from "lucide-react";
+import { Menu, ShoppingBag, X } from "lucide-react";
 import { useCart } from "./CartContext";
 import type { BrandInfo } from "@/lib/types";
 
@@ -43,24 +43,6 @@ export function SiteHeader({ brand }: { brand: BrandInfo }) {
             </span>
           </div>
         </Link>
-
-        {/* Inline Search (Desktop) */}
-        <form
-          action="/search"
-          method="GET"
-          className="hidden max-w-xs flex-1 md:flex"
-        >
-          <div className="relative w-full">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-grey" />
-            <input
-              type="search"
-              name="q"
-              placeholder="Search sweets, biryani, cakes…"
-              aria-label="Search menu"
-              className="h-10 w-full rounded-[10px] border border-border-warm bg-gray-50 pl-9 pr-3 text-sm text-charcoal placeholder:text-grey/70 focus:border-maroon focus:bg-white focus:outline-none"
-            />
-          </div>
-        </form>
 
         {/* Nav Links */}
         <nav aria-label="Primary navigation" className="hidden items-center gap-5 lg:flex">
@@ -111,18 +93,6 @@ export function SiteHeader({ brand }: { brand: BrandInfo }) {
 
       {mobileOpen && (
         <div className="border-t border-border-warm bg-white px-4 py-3 lg:hidden">
-          <form action="/search" method="GET" className="mb-3">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-grey" />
-              <input
-                type="search"
-                name="q"
-                placeholder="Search sweets, biryani, cakes…"
-                aria-label="Search menu"
-                className="h-10 w-full rounded-[10px] border border-border-warm bg-gray-50 pl-9 pr-3 text-sm text-charcoal"
-              />
-            </div>
-          </form>
           <ul className="flex flex-col gap-1">
             {NAV_LINKS.map((link) => {
               const active = pathname === link.href;
