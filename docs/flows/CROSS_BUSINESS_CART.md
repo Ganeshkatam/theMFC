@@ -5,11 +5,12 @@
 ```mermaid
 flowchart TD
     A[Customer cart] --> B[Group lines by business and location]
-    B --> C{All cart lines belong to same business AND branch?}
-    C -- Yes --> D[Continue checkout]
-    C -- No --> E[Block checkout; identify incompatible lines]
-    E --> F[Customer removes or moves items into another separate cart]
-    F --> B
+    B --> C{All selected locations share canonical village ID?}
+    C -- Yes --> D[Validate per-business and per-branch fulfilment]
+    D --> E{All participating businesses support coordinated checkout?}
+    E -- Yes --> F[Create parent checkout with business/location fulfilment groups]
+    E -- No --> G[Reject combined checkout and explain limitation]
+    C -- No --> H[Block cross-village cart; ask customer to split checkout]
 ```
 
 ## Enforcement
