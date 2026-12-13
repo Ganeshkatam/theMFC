@@ -15,6 +15,8 @@ export interface CartEntry {
   quantity: number;
 }
 
+export type FulfillmentMode = "delivery" | "pickup";
+
 interface CartContextValue {
   entries: CartEntry[];
   totalCount: number;
@@ -29,6 +31,8 @@ interface CartContextValue {
   clearCart: () => void;
   selectedBranchId: string;
   setSelectedBranchId: (id: string) => void;
+  fulfillmentMode: FulfillmentMode;
+  setFulfillmentMode: (mode: FulfillmentMode) => void;
   buildWhatsAppUrl: (branches: Branch[], customerNote?: string) => string;
 }
 
@@ -66,6 +70,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     getServerCartSnapshot
   );
   const [isOpen, setIsOpen] = useState(false);
+  const [fulfillmentMode, setFulfillmentMode] = useState<FulfillmentMode>("delivery");
 
   const { entries, selectedBranchId } = useMemo(() => {
     try {
@@ -210,6 +215,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         clearCart,
         selectedBranchId,
         setSelectedBranchId,
+        fulfillmentMode,
+        setFulfillmentMode,
         buildWhatsAppUrl,
       }}
     >

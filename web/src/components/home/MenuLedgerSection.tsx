@@ -1,271 +1,203 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Minus, Plus } from "lucide-react";
-import { gsap, useGSAP } from "@/lib/gsap";
-import type {
-  DietaryType,
-  MenuCategory,
-  MenuCategoryId,
-  MenuItem,
-} from "@/lib/types";
-import { formatMenuItemRate } from "@/lib/format";
+import { Plus } from "lucide-react";
+import type { MenuCategory, MenuItem } from "@/lib/types";
 import { useCart } from "@/components/CartContext";
+import { formatMenuItemRate } from "@/lib/format";
 
-export function MenuLedgerSection({
-  categories,
-  items,
-}: {
+interface MenuLedgerSectionProps {
   categories: MenuCategory[];
   items: MenuItem[];
-}) {
-  const gridRef = useRef<HTMLDivElement>(null);
-  const [activeCategory, setActiveCategory] = useState<MenuCategoryId | "all">("all");
-  const [dietFilter, setDietFilter] = useState<"all" | DietaryType>("all");
-  const { entries, addItem, updateQty, openCart } = useCart();
+}
 
-  const qtyMap = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const e of entries) map.set(e.item.id, e.quantity);
-    return map;
-  }, [entries]);
+type QuickFilter = "all" | "veg" | "non-veg" | "under_250" | "featured";
+
+const CATEGORY_THUMBNAILS: Record<string, string> = {
+  sweets: "/images/gulab-jamun.png",
+  namkeen: "/images/snacks.png",
+  bakery: "/images/fullcake.png",
+  biryani: "/images/biryaniplate.png",
+  "north-indian": "/images/dish.png",
+  "fast-food": "/images/combo.png",
+};
+
+export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps) {
+  const { addItem } = useCart();
+  const [activeCategory, setActiveCategory] = useState<string>("all");
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
-      if (activeCategory !== "all" && item.category !== activeCategory) {
+      if (activeCategory !== "all" && item.category !== activeCategory) return false;
+      if (quickFilter === "veg" && item.dietary !== "veg") return false;
+      if (quickFilter === "non-veg" && item.dietary !== "non-veg") return false;
+      if (quickFilter === "featured" && !item.featured) return false;
+      if (quickFilter === "under_250" && (item.rate === null || item.rate >= 250)) {
         return false;
       }
-      if (dietFilter !== "all" && item.dietary !== dietFilter) return false;
       return true;
     });
-  }, [items, activeCategory, dietFilter]);
+  }, [items, activeCategory, quickFilter]);
 
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
-      mm.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.from(".menu-card", {
-          opacity: 0,
-          y: 10,
-          duration: 0.25,
-          stagger: 0.025,
-          ease: "power2.out",
-          clearProps: "transform,opacity",
-        });
-      });
-    },
-    {
-      scope: gridRef,
-      dependencies: [activeCategory, dietFilter],
-      revertOnUpdate: true,
-    }
-  );
+  const displayedItems = filteredItems.slice(0, 12);
 
   return (
-    <section id="menu-ledger" className="border-b border-border-warm bg-white py-12 sm:py-16">
+    <section id="menu" className="border-b border-border-warm bg-white py-12 sm:py-16">
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        {/* Header & Diet Filter */}
-        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-gold">
-              Order Online or Pickup
-            </p>
-            <h2 className="mt-1 font-serif text-2xl font-bold text-charcoal sm:text-3xl">
-              Explore Our Menu
+            <h2 className="text-2xl font-extrabold tracking-tight text-charcoal sm:text-3xl">
+              Trending &amp; Menu Picks
             </h2>
+            <p className="mt-1 text-sm text-grey">
+              Live availability and confirmed rates from our catalog.
+            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                { id: "all", label: "All Items" },
-                { id: "veg", label: "Veg Only" },
-                { id: "non-veg", label: "Non-Veg" },
-              ] as const
-            ).map((pill) => {
-              const selected = dietFilter === pill.id;
-              return (
-                <button
-                  key={pill.id}
-                  type="button"
-                  onClick={() => setDietFilter(pill.id)}
-                  className={`min-h-[36px] rounded-full border px-3.5 py-1 text-xs font-semibold transition-colors ${
-                    selected
-                      ? "border-maroon bg-maroon text-white"
-                      : "border-border-warm bg-white text-grey hover:border-charcoal/40 hover:text-charcoal"
-                  }`}
-                >
-                  {pill.label}
-                </button>
-              );
-            })}
-          </div>
+          <Link
+            href="/menu"
+            className="rounded-full border border-border-warm bg-surface px-4 py-2 text-xs font-bold text-charcoal transition hover:border-saffron/40 hover:text-saffron"
+          >
+            Browse All ({items.length})
+          </Link>
         </div>
 
-        {/* Category Tabs */}
-        <div
-          role="tablist"
-          aria-label="Menu categories"
-          className="mt-6 flex gap-2 overflow-x-auto pb-2"
-        >
+        {/* Category Pills */}
+        <div className="mt-6 flex items-center gap-2 overflow-x-auto pb-1">
           <button
             type="button"
-            role="tab"
-            aria-selected={activeCategory === "all"}
             onClick={() => setActiveCategory("all")}
-            className={`shrink-0 min-h-[40px] rounded-[10px] px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${
+            className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${
               activeCategory === "all"
-                ? "bg-charcoal text-white"
-                : "border border-border-warm bg-gray-50 text-grey hover:text-charcoal"
+                ? "bg-saffron text-white"
+                : "bg-surface text-charcoal hover:bg-border-warm/50"
             }`}
           >
-            All ({items.length})
+            All Categories
           </button>
-          {categories.map((cat) => {
-            const isSelected = cat.id === activeCategory;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => setActiveCategory(cat.id)}
-                className={`shrink-0 min-h-[40px] rounded-[10px] px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${
-                  isSelected
-                    ? "bg-charcoal text-white"
-                    : "border border-border-warm bg-gray-50 text-grey hover:text-charcoal"
-                }`}
-              >
-                {cat.label}
-              </button>
-            );
-          })}
+          {categories.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setActiveCategory(cat.id)}
+              className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${
+                activeCategory === cat.id
+                  ? "bg-saffron text-white"
+                  : "bg-surface text-charcoal hover:bg-border-warm/50"
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
         </div>
 
-        {/* Compact Food-Ordering Card Grid */}
-        <div
-          ref={gridRef}
-          className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-        >
-          {filteredItems.map((item) => {
-            const qty = qtyMap.get(item.id) ?? 0;
-            return (
-              <article
-                key={item.id}
-                className="menu-card mfc-card-shadow flex flex-col justify-between rounded-[14px] border border-border-warm bg-white p-4 transition-all duration-200 hover:border-gold/70"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
+        {/* Quick Narrowing Filters */}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {(
+            [
+              { id: "all", label: "All" },
+              { id: "veg", label: "Veg Only" },
+              { id: "non-veg", label: "Non-Veg" },
+              { id: "featured", label: "Featured" },
+              { id: "under_250", label: "Under ₹250" },
+            ] as const
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setQuickFilter(f.id)}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                quickFilter === f.id
+                  ? "border-saffron bg-saffron/10 text-saffron-deep"
+                  : "border-border-warm bg-white text-grey hover:text-charcoal"
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        {/* 4-Column Product Grid */}
+        {displayedItems.length === 0 ? (
+          <div className="mt-8 rounded-2xl border border-dashed border-border-warm bg-surface px-6 py-10 text-center">
+            <p className="text-sm font-bold text-charcoal">No matching items</p>
+            <p className="mt-1 text-xs text-grey">
+              Try another category or reset your quick filters.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {displayedItems.map((item) => {
+              const thumb =
+                CATEGORY_THUMBNAILS[item.category] || "/images/sweet.png";
+              return (
+                <article
+                  key={item.id}
+                  className="flex flex-col justify-between rounded-2xl border border-border-warm bg-white p-4 shadow-xs transition hover:border-saffron/40 hover:shadow-md"
+                >
+                  <div>
+                    <div className="relative flex h-40 items-center justify-center rounded-xl bg-surface p-3">
+                      <img
+                        src={thumb}
+                        alt={item.name}
+                        width={160}
+                        height={130}
+                        className="h-32 w-auto object-contain"
+                      />
                       <span
-                        aria-label={
-                          item.dietary === "veg"
-                            ? "Vegetarian"
-                            : "Non-vegetarian"
-                        }
-                        className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border ${
-                          item.dietary === "veg"
-                            ? "border-deep-green"
-                            : "border-maroon"
+                        className={`absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold shadow-xs ${
+                          item.dietary === "veg" ? "text-success" : "text-error"
                         }`}
                       >
                         <span
-                          className={`h-2 w-2 rounded-full ${
-                            item.dietary === "veg"
-                              ? "bg-deep-green"
-                              : "bg-maroon"
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            item.dietary === "veg" ? "bg-success" : "bg-error"
                           }`}
                         />
+                        {item.dietary === "veg" ? "Veg" : "Non-Veg"}
                       </span>
-                      <span className="text-[11px] font-medium uppercase tracking-wide text-grey">
-                        {item.floor === "ground" ? "Sweets & Bakery" : "Food Court"}
-                      </span>
+                      {item.featured && (
+                        <span className="absolute right-2.5 top-2.5 rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          Signature
+                        </span>
+                      )}
                     </div>
 
-                    {!item.available && (
-                      <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-semibold text-grey">
+                    <h3 className="mt-3 text-base font-bold text-charcoal">
+                      {item.name}
+                    </h3>
+                    <p className="mt-1 line-clamp-2 text-xs text-grey">
+                      {item.note || `${item.floor === "ground" ? "Ground Floor" : "First Floor"} · ${item.unit}`}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between border-t border-border-warm pt-3">
+                    <span className="text-sm font-extrabold tabular-nums text-charcoal">
+                      {formatMenuItemRate(item)}
+                    </span>
+
+                    {item.available ? (
+                      <button
+                        type="button"
+                        onClick={() => addItem(item)}
+                        className="inline-flex items-center gap-1 rounded-full bg-saffron px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-saffron-deep"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        Add
+                      </button>
+                    ) : (
+                      <span className="rounded-full bg-surface px-3 py-1 text-xs font-semibold text-grey">
                         Sold Out
                       </span>
                     )}
                   </div>
-
-                  <h3 className="mt-2 text-base font-bold text-charcoal">
-                    {item.name}
-                  </h3>
-                  {item.note && (
-                    <p className="mt-1 text-xs leading-relaxed text-grey">
-                      {item.note}
-                    </p>
-                  )}
-                </div>
-
-                <div className="mt-4 flex items-center justify-between gap-3 border-t border-gray-100 pt-3">
-                  <span className="text-sm font-bold text-charcoal tabular-nums">
-                    {formatMenuItemRate(item)}
-                  </span>
-
-                  {qty > 0 ? (
-                    <div className="inline-flex h-9 items-center rounded-[10px] border border-maroon bg-maroon text-white">
-                      <button
-                        type="button"
-                        onClick={() => updateQty(item.id, qty - 1)}
-                        aria-label={`Decrease ${item.name} quantity`}
-                        className="px-2.5 py-1 hover:bg-maroon-deep rounded-l-[9px]"
-                      >
-                        <Minus className="h-3.5 w-3.5" />
-                      </button>
-                      <span className="min-w-6 text-center text-xs font-bold tabular-nums">
-                        {qty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateQty(item.id, qty + 1)}
-                        aria-label={`Increase ${item.name} quantity`}
-                        className="px-2.5 py-1 hover:bg-maroon-deep rounded-r-[9px]"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={!item.available}
-                      onClick={() => addItem(item)}
-                      className="inline-flex h-9 items-center gap-1 rounded-[10px] border border-maroon/25 bg-parchment px-3.5 text-xs font-bold text-maroon transition-colors hover:bg-maroon hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add to Cart
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-
-        {/* Footer Strip */}
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-border-warm bg-gray-50 px-5 py-3.5">
-          <p className="text-xs text-grey">
-            Items marked &ldquo;In-store rate&rdquo; are confirmed directly at our counters without guessed aggregator markups.
-          </p>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={openCart}
-              className="text-xs font-semibold text-maroon hover:underline"
-            >
-              Open Cart
-            </button>
-            <Link
-              href="/menu"
-              className="inline-flex items-center gap-1.5 rounded-[8px] bg-charcoal px-4 py-2 text-xs font-semibold text-white hover:bg-maroon"
-            >
-              Full Menu &amp; Search
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+                </article>
+              );
+            })}
           </div>
-        </div>
+        )}
       </div>
     </section>
   );

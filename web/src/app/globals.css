@@ -1,49 +1,48 @@
 @import "tailwindcss";
 
 :root {
-  --maroon: #991b22;
-  --maroon-deep: #7f151b;
-  --gold: #d97706;
-  --cream: #ffffff;
-  --ivory: #fffbf2;
-  --surface: #ffffff;
-  --deep-green: #15803d;
-  --success: #15803d;
-  --warning: #b45309;
-  --error: #dc2626;
-  --charcoal: #111827;
-  --grey: #4b5563;
-  --border-soft: #e5e7eb;
+  --saffron: #ea580c;
+  --saffron-deep: #c2410c;
+  --turmeric: #f59e0b;
+  --canvas: #ffffff;
+  --surface-off: #f9fafb;
+  --ink: #18181b;
+  --slate: #52525b;
+  --green: #15803d;
+  --red: #dc2626;
+  --border-soft: #e4e4e7;
 }
 
 @theme inline {
-  --color-maroon: var(--maroon);
-  --color-maroon-deep: var(--maroon-deep);
-  --color-gold: var(--gold);
-  --color-turmeric: var(--gold);
-  --color-turmeric-soft: #f59e0b;
-  --color-cream: var(--cream);
-  --color-ivory: var(--ivory);
-  --color-parchment: #fffbf2;
-  --color-surface: var(--surface);
-  --color-leaf: var(--deep-green);
-  --color-deep-green: var(--deep-green);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  --color-error: var(--error);
-  --color-espresso: var(--charcoal);
-  --color-charcoal: var(--charcoal);
-  --color-cocoa: var(--grey);
-  --color-grey: var(--grey);
+  --color-saffron: var(--saffron);
+  --color-saffron-deep: var(--saffron-deep);
+  --color-maroon: var(--saffron);
+  --color-maroon-deep: var(--saffron-deep);
+  --color-gold: var(--turmeric);
+  --color-turmeric: var(--turmeric);
+  --color-turmeric-soft: #fbbf24;
+  --color-cream: var(--canvas);
+  --color-ivory: var(--canvas);
+  --color-parchment: var(--surface-off);
+  --color-surface: var(--surface-off);
+  --color-leaf: var(--green);
+  --color-deep-green: var(--green);
+  --color-success: var(--green);
+  --color-warning: #b45309;
+  --color-error: var(--red);
+  --color-espresso: var(--ink);
+  --color-charcoal: var(--ink);
+  --color-cocoa: var(--slate);
+  --color-grey: var(--slate);
   --color-border-warm: var(--border-soft);
-  --font-serif: var(--font-playfair), Georgia, serif;
-  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
 }
 
 html {
   scroll-behavior: smooth;
   background-color: #ffffff;
-  color: var(--charcoal);
+  color: var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -54,15 +53,15 @@ html {
 
 body {
   background-color: #ffffff;
-  color: var(--charcoal);
-  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: clip;
 }
 
 .mfc-card-shadow {
-  box-shadow: 0 2px 10px rgba(17, 24, 39, 0.05);
+  box-shadow: 0 2px 12px rgba(24, 24, 27, 0.05);
 }
 
 dialog:modal {
@@ -72,7 +71,7 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: rgba(17, 24, 39, 0.5);
+  background: rgba(24, 24, 27, 0.5);
 }
 
 .tabular-nums {

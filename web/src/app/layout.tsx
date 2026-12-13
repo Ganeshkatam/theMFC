@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { Inter, Playfair_Display } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { readStoreSafe } from "@/lib/store";
 import { AppShell } from "@/components/AppShell";
@@ -8,17 +8,10 @@ import { SiteFooter } from "@/components/SiteFooter";
 
 export const dynamic = "force-dynamic";
 
-const playfair = Playfair_Display({
-  variable: "--font-playfair",
+const jakarta = Plus_Jakarta_Sans({
+  variable: "--font-jakarta",
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  display: "swap",
-});
-
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
   display: "swap",
 });
 
@@ -51,7 +44,7 @@ export default async function RootLayout({
     return (
       <html
         lang="en"
-        className={`${playfair.variable} ${inter.variable} h-full antialiased`}
+        className={`${jakarta.variable} h-full antialiased`}
       >
         <body className="flex min-h-full items-center justify-center bg-cream p-6 text-charcoal">
           <main className="mfc-card-shadow max-w-md rounded-[16px] border border-border-warm bg-surface p-8 text-center">
@@ -104,9 +97,9 @@ export default async function RootLayout({
   return (
     <html
       lang="en"
-      className={`${playfair.variable} ${inter.variable} h-full antialiased`}
+      className={`${jakarta.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-ivory text-espresso">
+      <body className="min-h-full bg-white text-charcoal">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}

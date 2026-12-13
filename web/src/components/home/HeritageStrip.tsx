@@ -31,6 +31,7 @@ export function HeritageStrip({ brand }: { brand: BrandInfo }) {
 
   return (
     <section
+      id="our-story"
       ref={sectionRef}
       aria-label="Heritage and verified trust strip"
       className="border-b border-border-warm bg-parchment py-12"

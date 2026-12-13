@@ -62,7 +62,7 @@ export function AppShell({
     <MotionConfig reducedMotion="user">
       <CartProvider>
         <div className="flex min-h-screen flex-col">
-          <SiteHeader brand={brand} />
+          <SiteHeader brand={brand} branches={branches} />
           <main className="min-h-[75vh] flex-1">
             <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
           </main>
