@@ -8,7 +8,7 @@ Unconfirmed decisions must not be treated as approved.
 | D-02 | Parent/sub-brand hierarchy and visual system | OPEN | Parent and business logos, approved colours/fonts |
 | D-03 | Include Sri Manikanta Sweets & Bakery in first release | OPEN | Confirm launch scope and content source of truth |
 | D-04 | Business/location roster | OPEN | Verified addresses, phones, hours and service modes |
-| D-05 | Multi-business cart allowed? | **DECIDED: NO** | A checkout/cart must contain items from exactly one business and one branch/location. |
+| D-05 | Branch mixing within village? | **DECIDED: village-level allowed** | Same business may combine branches in the same village; cross-village branch mixing prohibited. Cross-business carts remain prohibited. |
 | D-06 | Combined checkout settlement model | OPEN | Separate vs unified payment/refund responsibility |
 | D-07 | Payment provider and methods | OPEN | UPI/cards/net banking/COD and provider |
 | D-08 | Cash on delivery/pay-at-pickup allowed? | OPEN | Approved payment policy |
