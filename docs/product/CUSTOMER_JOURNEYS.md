@@ -50,10 +50,8 @@ OPEN: immediate vs scheduled pickup, capacity, lead time and cut-off.
 
 An order ID alone must not authorize access to customer PII. Existing GET /orders/:id requires a privacy/security review.
 
-## 6. Cross-business basket
-**OPEN — do not assume one shared order.**
-
-Until approved, keep cart lines associated with their business/location and prevent incompatible lines from silently being submitted together. A future shared checkout could fan out into separate fulfilment orders, but payment allocation, fees, partial cancellation and status aggregation require explicit design.
+## 6. Single-business, single-branch basket — DECIDED
+A cart/checkout is restricted to one business and one branch/location. Adding an item from a different business or branch must be blocked with a clear message. The customer may start a separate cart/checkout; the system must not silently split a submit into multiple orders. Enforce this rule in both client and server.
 
 ## 7. Cancellation and support
 Show cancellation, modification, refund and support options only after policies are approved and implemented. Do not promise timing or eligibility without a verified policy.
