@@ -81,16 +81,17 @@ export function HeroSection({ flagship }: HeroSectionProps) {
             <div className="grid grid-cols-2 gap-4">
               <div className="col-span-2 flex justify-center">
                 <img
-                  src="/images/biryaniplate.png"
+                  src="/images/biryaniplate.webp"
                   alt="MFC Chicken Biryani"
                   width={320}
                   height={210}
+                  fetchPriority="high"
                   className="h-44 w-auto object-contain drop-shadow-md sm:h-52"
                 />
               </div>
               <div className="flex items-center justify-center rounded-2xl bg-white p-3 shadow-xs">
                 <img
-                  src="/images/fullcake.png"
+                  src="/images/fullcake.webp"
                   alt="Celebration Chocolate Cake"
                   width={150}
                   height={120}
@@ -99,7 +100,7 @@ export function HeroSection({ flagship }: HeroSectionProps) {
               </div>
               <div className="flex items-center justify-center rounded-2xl bg-white p-3 shadow-xs">
                 <img
-                  src="/images/gulab-jamun.png"
+                  src="/images/gulab-jamun.webp"
                   alt="Traditional Gulab Jamun"
                   width={150}
                   height={120}

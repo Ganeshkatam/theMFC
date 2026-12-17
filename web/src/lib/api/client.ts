@@ -26,9 +26,12 @@ export async function apiFetch<T>(
   const url = `${base}${path.startsWith("/") ? path : `/${path}`}`;
 
   try {
+    const hasRevalidate = Boolean(
+      options && "next" in options && options.next && options.next.revalidate !== undefined
+    );
     const res = await fetch(url, {
       ...options,
-      cache: options?.cache ?? "no-store",
+      ...(hasRevalidate ? {} : { cache: options?.cache ?? "no-store" }),
       signal: options?.signal ?? AbortSignal.timeout(timeoutMs),
     });
 

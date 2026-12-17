@@ -10,7 +10,9 @@ export type StoreFetchResult =
   | { ok: false; reason: "not-configured" | "unreachable" };
 
 export const readStoreSafe = cache(async (): Promise<StoreFetchResult> => {
-  const result = await apiFetch("/store", StoreDataSchema);
+  const result = await apiFetch("/store", StoreDataSchema, {
+    next: { revalidate: 60 },
+  });
   if (!result.ok) {
     return {
       ok: false,

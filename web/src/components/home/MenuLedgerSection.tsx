@@ -15,12 +15,12 @@ interface MenuLedgerSectionProps {
 type QuickFilter = "all" | "veg" | "non-veg" | "under_250" | "featured";
 
 const CATEGORY_THUMBNAILS: Record<string, string> = {
-  sweets: "/images/gulab-jamun.png",
-  namkeen: "/images/snacks.png",
-  bakery: "/images/fullcake.png",
-  biryani: "/images/biryaniplate.png",
-  "north-indian": "/images/dish.png",
-  "fast-food": "/images/combo.png",
+  sweets: "/images/gulab-jamun.webp",
+  namkeen: "/images/snacks.webp",
+  bakery: "/images/fullcake.webp",
+  biryani: "/images/biryaniplate.webp",
+  "north-indian": "/images/dish.webp",
+  "fast-food": "/images/combo.webp",
 };
 
 export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps) {
@@ -131,7 +131,7 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
           <div className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {displayedItems.map((item) => {
               const thumb =
-                CATEGORY_THUMBNAILS[item.category] || "/images/sweet.png";
+                CATEGORY_THUMBNAILS[item.category] || "/images/sweet.webp";
               return (
                 <article
                   key={item.id}
