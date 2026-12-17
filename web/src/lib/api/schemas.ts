@@ -29,6 +29,7 @@ export const MenuItemSchema = z.object({
   available: z.boolean(),
   featured: z.boolean().optional(),
   note: z.string().optional(),
+  imageUrl: z.string().optional(),
 });
 
 export const MenuCategorySchema = z.object({

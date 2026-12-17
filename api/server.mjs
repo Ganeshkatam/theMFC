@@ -765,6 +765,10 @@ const server = http.createServer(async (req, res) => {
         rate: body.rate,
         unit: body.unit,
         note: body.note,
+        imageUrl:
+          body.imageUrl !== undefined
+            ? String(body.imageUrl || "").trim() || null
+            : undefined,
       });
       if (!updated) return sendJson(req, res, 404, { error: "Menu item not found." });
 
@@ -812,6 +816,7 @@ const server = http.createServer(async (req, res) => {
         available: body.available ?? true,
         featured: body.featured ?? false,
         note: body.note ? String(body.note).trim() : undefined,
+        imageUrl: body.imageUrl ? String(body.imageUrl).trim() : undefined,
       };
 
       const saved = await createMenuItem(newItem);

@@ -65,6 +65,7 @@ function mapMenuRow(r) {
     available: r.available,
     featured: r.featured,
     ...(r.note ? { note: r.note } : {}),
+    ...(r.image_url ? { imageUrl: r.image_url } : {}),
   };
 }
 
@@ -139,6 +140,7 @@ export async function updateMenuItem(id, patch) {
       rate: updatedRate,
       unit: patch.unit !== undefined ? patch.unit : current.unit,
       note: patch.note !== undefined ? patch.note : current.note,
+      imageUrl: patch.imageUrl !== undefined ? patch.imageUrl : current.imageUrl,
       rateSource:
         updatedRate === null
           ? "unlisted"
@@ -165,7 +167,7 @@ export async function updateMenuItem(id, patch) {
 
   const { rows } = await pool.query(
     `UPDATE menu_items
-     SET available = $2, rate = $3, unit = $4, note = $5, rate_source = $6, updated_at = NOW()
+     SET available = $2, rate = $3, unit = $4, note = $5, rate_source = $6, image_url = $7, updated_at = NOW()
      WHERE id = $1
      RETURNING *`,
     [
@@ -175,6 +177,7 @@ export async function updateMenuItem(id, patch) {
       patch.unit !== undefined ? patch.unit : cur.unit,
       patch.note !== undefined ? patch.note : cur.note,
       updatedRateSource,
+      patch.imageUrl !== undefined ? (patch.imageUrl || null) : cur.image_url,
     ]
   );
 
@@ -193,8 +196,8 @@ export async function createMenuItem(newItem) {
   const pool = getPool();
   const { rows } = await pool.query(
     `INSERT INTO menu_items (
-      id, name, category_id, floor, dietary, rate, unit, rate_source, available, featured, note
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      id, name, category_id, floor, dietary, rate, unit, rate_source, available, featured, note, image_url
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
     RETURNING *`,
     [
       newItem.id,
@@ -208,6 +211,7 @@ export async function createMenuItem(newItem) {
       newItem.available,
       Boolean(newItem.featured),
       newItem.note ?? null,
+      newItem.imageUrl ?? null,
     ]
   );
   return { item: mapMenuRow(rows[0]), updatedAt: new Date().toISOString() };

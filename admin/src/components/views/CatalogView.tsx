@@ -38,12 +38,14 @@ export function CatalogView() {
   const [newDiet, setNewDiet] = useState<"veg" | "non-veg">("veg");
   const [newRate, setNewRate] = useState("");
   const [newUnit, setNewUnit] = useState("per kg");
+  const [newImageUrl, setNewImageUrl] = useState("");
 
   // Edit drawer state (no direct inline edit fields in list)
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [editRate, setEditRate] = useState("");
   const [editUnit, setEditUnit] = useState("");
   const [editAvailable, setEditAvailable] = useState(true);
+  const [editImageUrl, setEditImageUrl] = useState("");
 
   const loadMenu = useCallback(async () => {
     setLoading(true);
@@ -68,6 +70,7 @@ export function CatalogView() {
     setEditRate(item.rate !== null ? String(item.rate) : "");
     setEditUnit(item.unit || "in-store");
     setEditAvailable(item.available);
+    setEditImageUrl(item.imageUrl || "");
   };
 
   const saveEdit = async (e: React.FormEvent) => {
@@ -83,6 +86,7 @@ export function CatalogView() {
           rate: val !== null && Number.isFinite(val) ? val : null,
           unit: editUnit.trim() || "in-store",
           available: editAvailable,
+          imageUrl: editImageUrl.trim() || null,
         }),
       });
       setMenu((prev) => prev.map((m) => (m.id === editingItem.id ? data.item : m)));
@@ -108,11 +112,13 @@ export function CatalogView() {
           dietary: newDiet,
           rate: Number.isFinite(parsedRate) ? parsedRate : null,
           unit: newUnit.trim() || "in-store",
+          imageUrl: newImageUrl.trim() || undefined,
         }),
       });
       setMenu((prev) => [...prev, data.item]);
       setNewName("");
       setNewRate("");
+      setNewImageUrl("");
       setAddOpen(false);
       setStatusMsg(`Added ${data.item.name}.`);
     } catch (err) {
@@ -438,6 +444,19 @@ export function CatalogView() {
                     ]}
                   />
                 </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-ink">
+                    Image URL (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={editImageUrl}
+                    onChange={(e) => setEditImageUrl(e.target.value)}
+                    placeholder="https://... or /images/biryaniplate.webp"
+                    className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
+                  />
+                </div>
               </form>
             </div>
 
@@ -578,6 +597,19 @@ export function CatalogView() {
                       className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-ink">
+                    Image URL (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={newImageUrl}
+                    onChange={(e) => setNewImageUrl(e.target.value)}
+                    placeholder="https://... or /images/gulab-jamun.webp"
+                    className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
+                  />
                 </div>
               </form>
             </div>

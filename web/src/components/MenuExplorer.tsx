@@ -10,6 +10,7 @@ import type {
   MenuItem,
 } from "@/lib/types";
 import { formatMenuItemRate } from "@/lib/format";
+import { getMenuItemImage } from "@/lib/images";
 import { useCart } from "./CartContext";
 
 export function MenuExplorer({
@@ -172,34 +173,45 @@ export function MenuExplorer({
                       key={item.id}
                       className="flex items-center justify-between gap-4 py-3"
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span
-                            aria-label={
-                              item.dietary === "veg" ? "Vegetarian" : "Non-vegetarian"
-                            }
-                            className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-xs border ${
-                              item.dietary === "veg" ? "border-leaf" : "border-maroon"
-                            }`}
-                          >
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border-warm bg-white p-1">
+                          <img
+                            src={getMenuItemImage(item)}
+                            alt={item.name}
+                            width={48}
+                            height={48}
+                            className="h-full w-full object-contain"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
                             <span
-                              className={`h-1.5 w-1.5 rounded-full ${
-                                item.dietary === "veg" ? "bg-leaf" : "bg-maroon"
+                              aria-label={
+                                item.dietary === "veg" ? "Vegetarian" : "Non-vegetarian"
+                              }
+                              className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-xs border ${
+                                item.dietary === "veg" ? "border-leaf" : "border-maroon"
                               }`}
-                            />
-                          </span>
-                          <span className="text-sm font-semibold text-espresso sm:text-base">
-                            {item.name}
-                          </span>
-                          {!item.available && (
-                            <span className="rounded-full bg-espresso/10 px-2 py-0.5 text-[11px] font-medium text-cocoa">
-                              Unavailable
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  item.dietary === "veg" ? "bg-leaf" : "bg-maroon"
+                                }`}
+                              />
                             </span>
+                            <span className="truncate text-sm font-semibold text-espresso sm:text-base">
+                              {item.name}
+                            </span>
+                            {!item.available && (
+                              <span className="rounded-full bg-espresso/10 px-2 py-0.5 text-[11px] font-medium text-cocoa">
+                                Unavailable
+                              </span>
+                            )}
+                          </div>
+                          {item.note && (
+                            <p className="mt-0.5 pl-5 text-xs text-cocoa">{item.note}</p>
                           )}
                         </div>
-                        {item.note && (
-                          <p className="mt-0.5 pl-5 text-xs text-cocoa">{item.note}</p>
-                        )}
                       </div>
 
                       <div className="flex shrink-0 items-center gap-3">
