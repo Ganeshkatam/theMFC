@@ -35,7 +35,7 @@
   --color-cocoa: var(--slate);
   --color-grey: var(--slate);
   --color-border-warm: var(--border-soft);
-  --font-serif: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-playfair), Georgia, serif;
   --font-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
 }
 
