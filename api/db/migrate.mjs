@@ -90,12 +90,25 @@ export async function runMigrationsAndSeed() {
       );
     }
 
+    const DEFAULT_CATEGORY_IMAGES = {
+      sweets: "/images/gulab-jamun.webp",
+      namkeen: "/images/snacks.webp",
+      bakery: "/images/fullcake.webp",
+      "biryani-meals": "/images/biryaniplate.webp",
+      "chinese-tandoor": "/images/dish.webp",
+      "fast-food-beverages": "/images/combo.webp",
+    };
+
     for (const m of seed.menu || []) {
+      const imageUrl =
+        (typeof m.imageUrl === "string" && m.imageUrl.trim()) ||
+        DEFAULT_CATEGORY_IMAGES[m.category] ||
+        "/images/sweet.webp";
       await pool.query(
         `INSERT INTO menu_items (
           id, name, category_id, floor, dietary,
-          rate, unit, rate_source, available, featured, note
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          rate, unit, rate_source, available, featured, note, image_url
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
         ON CONFLICT (id) DO NOTHING`,
         [
           m.id,
@@ -109,6 +122,7 @@ export async function runMigrationsAndSeed() {
           m.available ?? true,
           Boolean(m.featured),
           m.note ?? null,
+          imageUrl,
         ]
       );
     }

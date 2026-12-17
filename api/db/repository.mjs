@@ -64,8 +64,8 @@ function mapMenuRow(r) {
     rateSource: r.rate_source,
     available: r.available,
     featured: r.featured,
+    imageUrl: r.image_url,
     ...(r.note ? { note: r.note } : {}),
-    ...(r.image_url ? { imageUrl: r.image_url } : {}),
   };
 }
 
@@ -177,7 +177,7 @@ export async function updateMenuItem(id, patch) {
       patch.unit !== undefined ? patch.unit : cur.unit,
       patch.note !== undefined ? patch.note : cur.note,
       updatedRateSource,
-      patch.imageUrl !== undefined ? (patch.imageUrl || null) : cur.image_url,
+      patch.imageUrl !== undefined ? patch.imageUrl : cur.image_url,
     ]
   );
 

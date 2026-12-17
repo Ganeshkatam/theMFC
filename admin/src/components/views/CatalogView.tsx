@@ -76,6 +76,11 @@ export function CatalogView() {
   const saveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingItem) return;
+    const trimmedImage = editImageUrl.trim();
+    if (!trimmedImage) {
+      setStatusMsg("Product image URL is required.");
+      return;
+    }
     const val = editRate.trim() === "" ? null : Number(editRate);
     try {
       const data = await apiFetch<{ item: MenuItem }>("/menu", {
@@ -86,7 +91,7 @@ export function CatalogView() {
           rate: val !== null && Number.isFinite(val) ? val : null,
           unit: editUnit.trim() || "in-store",
           available: editAvailable,
-          imageUrl: editImageUrl.trim() || null,
+          imageUrl: trimmedImage,
         }),
       });
       setMenu((prev) => prev.map((m) => (m.id === editingItem.id ? data.item : m)));
@@ -99,7 +104,10 @@ export function CatalogView() {
 
   const addNewItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) return;
+    if (!newName.trim() || !newImageUrl.trim()) {
+      setStatusMsg("Product name and image URL are required.");
+      return;
+    }
     const parsedRate = newRate.trim() === "" ? null : Number(newRate);
     try {
       const data = await apiFetch<{ item: MenuItem }>("/menu", {
@@ -112,7 +120,7 @@ export function CatalogView() {
           dietary: newDiet,
           rate: Number.isFinite(parsedRate) ? parsedRate : null,
           unit: newUnit.trim() || "in-store",
-          imageUrl: newImageUrl.trim() || undefined,
+          imageUrl: newImageUrl.trim(),
         }),
       });
       setMenu((prev) => [...prev, data.item]);
@@ -447,10 +455,11 @@ export function CatalogView() {
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-ink">
-                    Image URL (optional)
+                    Image URL
                   </label>
                   <input
                     type="text"
+                    required
                     value={editImageUrl}
                     onChange={(e) => setEditImageUrl(e.target.value)}
                     placeholder="https://... or /images/biryaniplate.webp"
@@ -601,10 +610,11 @@ export function CatalogView() {
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-ink">
-                    Image URL (optional)
+                    Image URL
                   </label>
                   <input
                     type="text"
+                    required
                     value={newImageUrl}
                     onChange={(e) => setNewImageUrl(e.target.value)}
                     placeholder="https://... or /images/gulab-jamun.webp"

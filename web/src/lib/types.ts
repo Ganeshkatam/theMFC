@@ -25,7 +25,7 @@ export interface MenuItem {
   available: boolean;
   featured?: boolean;
   note?: string;
-  imageUrl?: string;
+  imageUrl: string;
 }
 
 export interface MenuCategory {

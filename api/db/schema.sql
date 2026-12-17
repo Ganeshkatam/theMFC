@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS menu_items (
   available BOOLEAN NOT NULL DEFAULT TRUE,
   featured BOOLEAN NOT NULL DEFAULT FALSE,
   note TEXT,
-  image_url TEXT,
+  image_url TEXT NOT NULL CHECK (btrim(image_url) <> ''),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

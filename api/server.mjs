@@ -759,6 +759,9 @@ const server = http.createServer(async (req, res) => {
 
       const body = await readBody(req);
       if (!body.id) return sendJson(req, res, 400, { error: "Item id is required." });
+      if (body.imageUrl !== undefined && !String(body.imageUrl).trim()) {
+        return sendJson(req, res, 400, { error: "Product image URL cannot be empty." });
+      }
 
       const updated = await updateMenuItem(body.id, {
         available: body.available,
@@ -767,7 +770,7 @@ const server = http.createServer(async (req, res) => {
         note: body.note,
         imageUrl:
           body.imageUrl !== undefined
-            ? String(body.imageUrl || "").trim() || null
+            ? String(body.imageUrl).trim()
             : undefined,
       });
       if (!updated) return sendJson(req, res, 404, { error: "Menu item not found." });
@@ -790,9 +793,10 @@ const server = http.createServer(async (req, res) => {
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
 
       const body = await readBody(req);
-      if (!body.name || !body.category || !body.floor || !body.dietary) {
+      const imageUrl = String(body.imageUrl || "").trim();
+      if (!body.name || !body.category || !body.floor || !body.dietary || !imageUrl) {
         return sendJson(req, res, 400, {
-          error: "Name, category, floor, and dietary type are required.",
+          error: "Name, category, floor, dietary type, and imageUrl are required.",
         });
       }
 
@@ -816,7 +820,7 @@ const server = http.createServer(async (req, res) => {
         available: body.available ?? true,
         featured: body.featured ?? false,
         note: body.note ? String(body.note).trim() : undefined,
-        imageUrl: body.imageUrl ? String(body.imageUrl).trim() : undefined,
+        imageUrl,
       };
 
       const saved = await createMenuItem(newItem);
