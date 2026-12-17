@@ -26,6 +26,19 @@ async function writeJson(filePath, data) {
   await fs.writeFile(filePath, JSON.stringify(data, null, 2), "utf-8");
 }
 
+const DEFAULT_CATEGORY_IMAGES = {
+  sweets: "/images/gulab-jamun.webp",
+  namkeen: "/images/snacks.webp",
+  bakery: "/images/fullcake.webp",
+  "biryani-meals": "/images/biryaniplate.webp",
+  "chinese-tandoor": "/images/dish.webp",
+  "fast-food-beverages": "/images/combo.webp",
+};
+
+export function getDefaultCategoryImage(categoryId) {
+  return DEFAULT_CATEGORY_IMAGES[categoryId] || "/images/sweet.webp";
+}
+
 function mapBranchRow(r) {
   return {
     id: r.id,

@@ -76,11 +76,6 @@ export function CatalogView() {
   const saveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingItem) return;
-    const trimmedImage = editImageUrl.trim();
-    if (!trimmedImage) {
-      setStatusMsg("Product image URL is required.");
-      return;
-    }
     const val = editRate.trim() === "" ? null : Number(editRate);
     try {
       const data = await apiFetch<{ item: MenuItem }>("/menu", {
@@ -91,7 +86,7 @@ export function CatalogView() {
           rate: val !== null && Number.isFinite(val) ? val : null,
           unit: editUnit.trim() || "in-store",
           available: editAvailable,
-          imageUrl: trimmedImage,
+          imageUrl: editImageUrl.trim(),
         }),
       });
       setMenu((prev) => prev.map((m) => (m.id === editingItem.id ? data.item : m)));
@@ -104,8 +99,8 @@ export function CatalogView() {
 
   const addNewItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim() || !newImageUrl.trim()) {
-      setStatusMsg("Product name and image URL are required.");
+    if (!newName.trim()) {
+      setStatusMsg("Product name is required.");
       return;
     }
     const parsedRate = newRate.trim() === "" ? null : Number(newRate);
@@ -459,10 +454,9 @@ export function CatalogView() {
                   </label>
                   <input
                     type="text"
-                    required
                     value={editImageUrl}
                     onChange={(e) => setEditImageUrl(e.target.value)}
-                    placeholder="https://... or /images/biryaniplate.webp"
+                    placeholder="Leave blank for default category image"
                     className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
                   />
                 </div>
@@ -614,10 +608,9 @@ export function CatalogView() {
                   </label>
                   <input
                     type="text"
-                    required
                     value={newImageUrl}
                     onChange={(e) => setNewImageUrl(e.target.value)}
-                    placeholder="https://... or /images/gulab-jamun.webp"
+                    placeholder="Leave blank for default category image"
                     className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
                   />
                 </div>

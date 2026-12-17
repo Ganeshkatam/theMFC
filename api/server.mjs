@@ -14,6 +14,7 @@ import {
   deleteSessionByHash,
   findActiveSessionUser,
   findUserByEmail,
+  getDefaultCategoryImage,
   getOrderById,
   getStore,
   hasAnyUser,
@@ -759,8 +760,17 @@ const server = http.createServer(async (req, res) => {
 
       const body = await readBody(req);
       if (!body.id) return sendJson(req, res, 400, { error: "Item id is required." });
-      if (body.imageUrl !== undefined && !String(body.imageUrl).trim()) {
-        return sendJson(req, res, 400, { error: "Product image URL cannot be empty." });
+
+      let nextImageUrl;
+      if (body.imageUrl !== undefined) {
+        const trimmed = String(body.imageUrl || "").trim();
+        if (trimmed) {
+          nextImageUrl = trimmed;
+        } else {
+          const store = await getStore();
+          const current = store.menu.find((m) => m.id === body.id);
+          nextImageUrl = getDefaultCategoryImage(current?.category);
+        }
       }
 
       const updated = await updateMenuItem(body.id, {
@@ -768,10 +778,7 @@ const server = http.createServer(async (req, res) => {
         rate: body.rate,
         unit: body.unit,
         note: body.note,
-        imageUrl:
-          body.imageUrl !== undefined
-            ? String(body.imageUrl).trim()
-            : undefined,
+        imageUrl: nextImageUrl,
       });
       if (!updated) return sendJson(req, res, 404, { error: "Menu item not found." });
 
@@ -793,12 +800,14 @@ const server = http.createServer(async (req, res) => {
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
 
       const body = await readBody(req);
-      const imageUrl = String(body.imageUrl || "").trim();
-      if (!body.name || !body.category || !body.floor || !body.dietary || !imageUrl) {
+      if (!body.name || !body.category || !body.floor || !body.dietary) {
         return sendJson(req, res, 400, {
-          error: "Name, category, floor, dietary type, and imageUrl are required.",
+          error: "Name, category, floor, and dietary type are required.",
         });
       }
+      const imageUrl =
+        String(body.imageUrl || "").trim() ||
+        getDefaultCategoryImage(body.category);
 
       const slug = String(body.name)
         .toLowerCase()
