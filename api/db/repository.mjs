@@ -26,17 +26,20 @@ async function writeJson(filePath, data) {
   await fs.writeFile(filePath, JSON.stringify(data, null, 2), "utf-8");
 }
 
+const SUPABASE_PUBLIC_BUCKET =
+  "https://iufrorvgbxundoxeoome.supabase.co/storage/v1/object/public/menu-images";
+
 const DEFAULT_CATEGORY_IMAGES = {
-  sweets: "/images/gulab-jamun.webp",
-  namkeen: "/images/snacks.webp",
-  bakery: "/images/fullcake.webp",
-  "biryani-meals": "/images/biryaniplate.webp",
-  "chinese-tandoor": "/images/dish.webp",
-  "fast-food-beverages": "/images/combo.webp",
+  sweets: `${SUPABASE_PUBLIC_BUCKET}/gulab-jamun.webp`,
+  namkeen: `${SUPABASE_PUBLIC_BUCKET}/snacks.webp`,
+  bakery: `${SUPABASE_PUBLIC_BUCKET}/fullcake.webp`,
+  "biryani-meals": `${SUPABASE_PUBLIC_BUCKET}/biryaniplate.webp`,
+  "chinese-tandoor": `${SUPABASE_PUBLIC_BUCKET}/dish.webp`,
+  "fast-food-beverages": `${SUPABASE_PUBLIC_BUCKET}/combo.webp`,
 };
 
 export function getDefaultCategoryImage(categoryId) {
-  return DEFAULT_CATEGORY_IMAGES[categoryId] || "/images/sweet.webp";
+  return DEFAULT_CATEGORY_IMAGES[categoryId] || `${SUPABASE_PUBLIC_BUCKET}/sweet.webp`;
 }
 
 function mapBranchRow(r) {

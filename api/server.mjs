@@ -190,12 +190,12 @@ function sendJson(req, res, status, payload, extraHeaders = {}) {
   res.end(JSON.stringify(payload));
 }
 
-async function readBody(req) {
+async function readBody(req, maxBytes = 1024 * 1024) {
   const chunks = [];
   let totalBytes = 0;
   for await (const chunk of req) {
     totalBytes += chunk.length;
-    if (totalBytes > 1024 * 1024) {
+    if (totalBytes > maxBytes) {
       throw new Error("Payload too large");
     }
     chunks.push(chunk);
@@ -845,6 +845,81 @@ const server = http.createServer(async (req, res) => {
         item: { ...saved.item, rateLabel: formatMenuItemRate(saved.item) },
         updatedAt: saved.updatedAt,
       });
+    }
+
+    if (req.method === "POST" && pathname === "/admin/upload-image") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+      if (!serviceKey) {
+        return sendJson(req, res, 503, {
+          error: "Supabase Storage upload is not configured on the API server.",
+        });
+      }
+
+      const body = await readBody(req, 8 * 1024 * 1024);
+      const allowedTypes = new Map([
+        ["image/webp", "webp"],
+        ["image/png", "png"],
+        ["image/jpeg", "jpg"],
+      ]);
+      const ext = allowedTypes.get(String(body.contentType || "").toLowerCase());
+      if (!ext) {
+        return sendJson(req, res, 400, {
+          error: "Only WebP, PNG, and JPEG images are supported.",
+        });
+      }
+
+      const b64 = String(body.base64 || "").replace(/^data:[^;]+;base64,/, "");
+      const buffer = Buffer.from(b64, "base64");
+      if (!buffer.length || buffer.length > 5 * 1024 * 1024) {
+        return sendJson(req, res, 400, {
+          error: "Image must be non-empty and under 5 MB.",
+        });
+      }
+
+      const safeStem = String(body.filename || "dish")
+        .toLowerCase()
+        .replace(/\.[^.]+$/, "")
+        .replace(/[^a-z0-9-]+/g, "-")
+        .replace(/(^-|-$)/g, "")
+        .slice(0, 48) || "dish";
+      const objectPath = `${safeStem}-${Date.now().toString(36)}.${ext}`;
+      const supabaseUrl = (
+        process.env.SUPABASE_URL?.trim() ||
+        "https://iufrorvgbxundoxeoome.supabase.co"
+      ).replace(/\/+$/, "");
+
+      const uploadRes = await fetch(
+        `${supabaseUrl}/storage/v1/object/menu-images/${objectPath}`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${serviceKey}`,
+            apikey: serviceKey,
+            "Content-Type": body.contentType,
+            "x-upsert": "true",
+          },
+          body: buffer,
+        }
+      );
+
+      if (!uploadRes.ok) {
+        return sendJson(req, res, 502, {
+          error: "Failed to upload image to Supabase Storage.",
+        });
+      }
+
+      const publicUrl = `${supabaseUrl}/storage/v1/object/public/menu-images/${objectPath}`;
+      await appendAuditLog({
+        actor: auth.user,
+        action: "MENU_IMAGE_UPLOADED",
+        targetId: objectPath,
+        details: `${buffer.length} bytes`,
+      });
+
+      return sendJson(req, res, 201, { url: publicUrl });
     }
 
     if (req.method === "PATCH" && pathname === "/branches") {

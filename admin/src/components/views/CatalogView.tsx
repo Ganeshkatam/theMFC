@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Pencil, Plus, Save, Search, X } from "lucide-react";
+import { Pencil, Plus, Save, Search, Upload, X } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
@@ -46,6 +46,37 @@ export function CatalogView() {
   const [editUnit, setEditUnit] = useState("");
   const [editAvailable, setEditAvailable] = useState(true);
   const [editImageUrl, setEditImageUrl] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
+
+  const uploadProductImage = async (
+    file: File,
+    onUrl: (url: string) => void
+  ) => {
+    setUploadingImage(true);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Could not read image file."));
+        reader.readAsDataURL(file);
+      });
+      const data = await apiFetch<{ url: string }>("/admin/upload-image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          filename: file.name,
+          contentType: file.type,
+          base64,
+        }),
+      });
+      onUrl(data.url);
+      setStatusMsg("Image uploaded to Supabase.");
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Image upload failed.");
+    } finally {
+      setUploadingImage(false);
+    }
+  };
 
   const loadMenu = useCallback(async () => {
     setLoading(true);
@@ -452,13 +483,30 @@ export function CatalogView() {
                   <label className="mb-1.5 block text-xs font-semibold text-ink">
                     Image URL
                   </label>
-                  <input
-                    type="text"
-                    value={editImageUrl}
-                    onChange={(e) => setEditImageUrl(e.target.value)}
-                    placeholder="Leave blank for default category image"
-                    className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={editImageUrl}
+                      onChange={(e) => setEditImageUrl(e.target.value)}
+                      placeholder="Leave blank for default category image"
+                      className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
+                    />
+                    <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-border bg-subtle px-3 py-2 text-xs font-semibold text-ink hover:bg-brand-soft hover:text-brand">
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      {uploadingImage ? "…" : "Upload"}
+                      <input
+                        type="file"
+                        accept="image/webp,image/png,image/jpeg"
+                        disabled={uploadingImage}
+                        className="sr-only"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void uploadProductImage(f, setEditImageUrl);
+                          e.currentTarget.value = "";
+                        }}
+                      />
+                    </label>
+                  </div>
                 </div>
               </form>
             </div>
@@ -606,13 +654,30 @@ export function CatalogView() {
                   <label className="mb-1.5 block text-xs font-semibold text-ink">
                     Image URL
                   </label>
-                  <input
-                    type="text"
-                    value={newImageUrl}
-                    onChange={(e) => setNewImageUrl(e.target.value)}
-                    placeholder="Leave blank for default category image"
-                    className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newImageUrl}
+                      onChange={(e) => setNewImageUrl(e.target.value)}
+                      placeholder="Leave blank for default category image"
+                      className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
+                    />
+                    <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-border bg-subtle px-3 py-2 text-xs font-semibold text-ink hover:bg-brand-soft hover:text-brand">
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      {uploadingImage ? "…" : "Upload"}
+                      <input
+                        type="file"
+                        accept="image/webp,image/png,image/jpeg"
+                        disabled={uploadingImage}
+                        className="sr-only"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void uploadProductImage(f, setNewImageUrl);
+                          e.currentTarget.value = "";
+                        }}
+                      />
+                    </label>
+                  </div>
                 </div>
               </form>
             </div>
