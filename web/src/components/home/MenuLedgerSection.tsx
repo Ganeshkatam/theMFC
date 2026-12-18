@@ -93,7 +93,7 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
     <section
       id="menu"
       aria-label="Popular menu showcase"
-      className="bg-[#FAF2EA] py-12 sm:py-16"
+      className="bg-[linear-gradient(180deg,#FBE5D3_0%,#FAF2EA_38%)] pb-14 pt-6 sm:pb-16 sm:pt-8"
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-8">
