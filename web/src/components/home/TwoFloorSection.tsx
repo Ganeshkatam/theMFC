@@ -64,7 +64,7 @@ export function TwoFloorSection({
     <section
       id="floors"
       aria-label="Explore our categories"
-      className="relative overflow-x-clip bg-[#FDF7F0] pt-12 pb-28 sm:pt-16 sm:pb-36 lg:pb-44"
+      className="relative overflow-x-clip bg-[#FDF7F0] pb-20 pt-12 sm:pb-28 sm:pt-16"
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         {/* Centered Editorial Header */}
@@ -134,62 +134,76 @@ export function TwoFloorSection({
         </div>
       </div>
 
-      {/* Desktop & Tablet Sculptural Categories-to-Popular-Menu Transition */}
+      {/* Desktop & Tablet Clean Gold-Line & Ornamental Transition */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 bottom-0 hidden overflow-hidden leading-none sm:block"
       >
-        <div className="relative mx-auto max-w-[1440px]">
-          <img
-            src="/images/transition-pootharekulu.webp"
-            alt=""
-            loading="lazy"
-            className="pointer-events-none relative z-20 ml-[10%] w-52 select-none drop-shadow-[0_6px_12px_rgba(42,24,16,0.12)] md:ml-[14%] md:w-64 lg:ml-[17%] lg:w-72"
-            style={{ marginBottom: "-26px" }}
-          />
-        </div>
-
         <svg
-          viewBox="0 0 1440 148"
+          viewBox="0 0 1440 130"
           preserveAspectRatio="none"
-          className="relative z-10 block h-24 w-full md:h-28 lg:h-36"
+          className="block h-20 w-full md:h-24 lg:h-28"
         >
           <defs>
-            <linearGradient id="mfc-cat-menu-peach" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#F8D2B5" />
+            <linearGradient id="mfc-cat-menu-blush" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FBE6D4" />
               <stop offset="100%" stopColor="#FBE5D3" />
             </linearGradient>
-            <clipPath id="mfc-burgundy-accent-clip">
-              <path d="M840,76 C1060,90 1280,58 1440,0 L1440,148 L840,148 Z" />
-            </clipPath>
+            <linearGradient id="mfc-gold-stroke" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#E6B98A" stopOpacity="0.45" />
+              <stop offset="50%" stopColor="#DE9E65" stopOpacity="0.9" />
+              <stop offset="100%" stopColor="#E6B98A" stopOpacity="0.55" />
+            </linearGradient>
           </defs>
 
-          {/* Right Burgundy Accent Shape */}
-          <path
-            d="M840,76 C1060,90 1280,58 1440,0 L1440,148 L840,148 Z"
-            fill="#5E1111"
-          />
-
-          {/* Subtle Traditional Ornamental Detailing inside Burgundy Accent */}
+          {/* Left Mandala Flourish */}
           <g
-            clipPath="url(#mfc-burgundy-accent-clip)"
-            opacity="0.24"
-            stroke="#DF9E70"
+            opacity="0.32"
+            stroke="#DDA36E"
             fill="none"
             strokeWidth="1.2"
           >
-            <circle cx="1368" cy="58" r="56" />
-            <circle cx="1368" cy="58" r="42" strokeDasharray="4 4" />
-            <circle cx="1368" cy="58" r="26" />
-            <circle cx="1368" cy="58" r="12" />
-            <path d="M1368,2 L1368,114 M1312,58 L1424,58 M1328,18 L1408,98 M1408,18 L1328,98" />
+            <circle cx="14" cy="48" r="52" />
+            <circle cx="14" cy="48" r="38" strokeDasharray="4 4" />
+            <circle cx="14" cy="48" r="24" />
+            <circle cx="14" cy="48" r="10" />
+            <path d="M14,-4 L14,100 M-38,48 L66,48 M-22,12 L50,84 M50,12 L-22,84" />
           </g>
 
-          {/* Sculptural Layered Peach Surface */}
+          {/* Lower Blush Surface */}
           <path
-            d="M0,78 C180,104 340,106 540,74 C760,38 960,42 1160,72 C1285,90 1375,84 1440,62 L1440,148 L0,148 Z"
-            fill="url(#mfc-cat-menu-peach)"
+            d="M0,46 C340,98 760,34 1140,66 C1285,78 1380,62 1440,32 L1440,130 L0,130 Z"
+            fill="url(#mfc-cat-menu-blush)"
           />
+
+          {/* Graceful Warm-Gold Hairline Curve */}
+          <path
+            d="M0,46 C340,98 760,34 1140,66 C1285,78 1380,62 1440,32"
+            fill="none"
+            stroke="url(#mfc-gold-stroke)"
+            strokeWidth="2.2"
+          />
+
+          {/* Minimal Cloche & Leaf Line Art on Right */}
+          <g
+            transform="translate(1196, 12)"
+            stroke="#D99B62"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+            opacity="0.82"
+          >
+            <path d="M22,12 C22,6 26,3 26,0 M30,11 C30,6 34,3 34,0 M38,12 C38,6 42,3 42,0" />
+            <circle cx="32" cy="19" r="3" />
+            <path d="M12,42 C12,28 21,22 32,22 C43,22 52,28 52,42 Z" />
+            <line x1="6" y1="45" x2="58" y2="45" />
+            {/* Botanical Sprig */}
+            <path d="M74,47 C82,36 92,26 106,18" />
+            <path d="M84,36 C80,30 82,24 88,24 C88,30 86,34 84,36 Z" />
+            <path d="M93,28 C98,28 103,31 102,36 C97,36 94,32 93,28 Z" />
+            <path d="M96,24 C93,18 96,13 102,14 C102,19 99,22 96,24 Z" />
+          </g>
         </svg>
       </div>
 
@@ -199,17 +213,20 @@ export function TwoFloorSection({
         className="pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden leading-none sm:hidden"
       >
         <svg
-          viewBox="0 0 390 54"
+          viewBox="0 0 390 48"
           preserveAspectRatio="none"
-          className="block h-12 w-full"
+          className="block h-10 w-full"
         >
           <path
-            d="M230,30 C300,32 350,18 390,2 L390,54 L230,54 Z"
-            fill="#5E1111"
+            d="M0,18 C100,40 215,10 310,24 C348,30 374,24 390,14 L390,48 L0,48 Z"
+            fill="#FBE5D3"
           />
           <path
-            d="M0,26 C95,46 185,12 295,28 C338,34 368,28 390,20 L390,54 L0,54 Z"
-            fill="#FBE5D3"
+            d="M0,18 C100,40 215,10 310,24 C348,30 374,24 390,14"
+            fill="none"
+            stroke="#DE9E65"
+            strokeWidth="1.8"
+            strokeOpacity="0.75"
           />
         </svg>
       </div>
