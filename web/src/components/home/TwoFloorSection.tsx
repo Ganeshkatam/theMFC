@@ -2,103 +2,135 @@
 
 import React from "react";
 import Link from "next/link";
-import type { FloorShowcase } from "@/lib/types";
+import {
+  ArrowRight,
+  CakeSlice,
+  Coffee,
+  Cookie,
+  Flame,
+  Sparkles,
+  UtensilsCrossed,
+} from "lucide-react";
+import type { FloorShowcase, MenuCategory, MenuCategoryId } from "@/lib/types";
 
-const DISCOVERY_CATEGORIES = [
+const CATEGORY_VISUALS: Record<
+  MenuCategoryId,
   {
-    id: "food-court",
-    title: "Food Court",
-    subtitle: "Biryanis & family meals",
-    image: "/images/biryani.webp",
-    href: "/food-court",
-  },
-  {
-    id: "bakery",
-    title: "Bakery & Cakes",
-    subtitle: "Celebration cakes & bakes",
-    image: "/images/fullcake.webp",
-    href: "/bakery",
-  },
-  {
-    id: "sweets",
-    title: "Sweets",
-    subtitle: "Traditional Andhra sweets",
+    image: string;
+    shortSubtitle: string;
+    Icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  }
+> = {
+  sweets: {
     image: "/images/gulab-jamun.webp",
-    href: "/sweets",
+    shortSubtitle: "Traditional & Pure Ghee",
+    Icon: Sparkles,
   },
-  {
-    id: "namkeen",
-    title: "Namkeen",
-    subtitle: "Crispy savoury snacks",
+  namkeen: {
     image: "/images/snacks.webp",
-    href: "/namkeen",
+    shortSubtitle: "Crispy Savoury Snacks",
+    Icon: Cookie,
   },
-  {
-    id: "combos",
-    title: "Combos & Thali",
-    subtitle: "Meals & party boxes",
-    image: "/images/combo.webp",
-    href: "/menu",
+  bakery: {
+    image: "/images/fullcake.webp",
+    shortSubtitle: "Fresh Bakes & Cakes",
+    Icon: CakeSlice,
   },
-  {
-    id: "catering",
-    title: "Catering",
-    subtitle: "Weddings & bulk orders",
+  "biryani-meals": {
+    image: "/images/biryaniplate.webp",
+    shortSubtitle: "Single & Family Buckets",
+    Icon: UtensilsCrossed,
+  },
+  "chinese-tandoor": {
     image: "/images/dish.webp",
-    href: "/catering",
+    shortSubtitle: "Mughlai, Tandoori & Wok",
+    Icon: Flame,
   },
-];
+  "fast-food-beverages": {
+    image: "/images/combo.webp",
+    shortSubtitle: "Chaat, Burgers & Coolers",
+    Icon: Coffee,
+  },
+};
 
 export function TwoFloorSection({
-  floorShowcase,
+  floorShowcase: _floorShowcase,
+  categories,
 }: {
   floorShowcase: FloorShowcase;
+  categories: MenuCategory[];
 }) {
   return (
     <section
       id="floors"
-      aria-label="Category Discovery"
-      className="border-b border-border-warm bg-surface py-10 sm:py-12"
+      aria-label="Explore our categories"
+      className="border-b border-[#EFE3D7] bg-[#FDF7F0] py-14 sm:py-16"
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 className="text-2xl font-extrabold tracking-tight text-charcoal sm:text-3xl">
-              Explore by Category
-            </h2>
-            <p className="mt-1 text-sm text-grey">
-              {floorShowcase.ground.title} (Ground Floor) &amp;{" "}
-              {floorShowcase.first.title} (First Floor)
-            </p>
+        {/* Centered Editorial Header */}
+        <div className="mx-auto max-w-2xl text-center">
+          <div className="inline-flex items-center gap-3">
+            <span className="h-[1px] w-8 bg-[#D95B16]/60 sm:w-12" aria-hidden="true" />
+            <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#D95B16] sm:text-xs">
+              Explore Our Categories
+            </span>
+            <span className="h-[1px] w-8 bg-[#D95B16]/60 sm:w-12" aria-hidden="true" />
           </div>
-          <Link
-            href="/menu"
-            className="text-sm font-bold text-saffron hover:text-saffron-deep"
-          >
-            View Full Menu →
-          </Link>
+
+          <h2 className="mt-3 font-serif text-3xl font-bold tracking-tight text-[#2A1810] sm:text-4xl lg:text-[42px]">
+            What Would You Like Today?
+          </h2>
+          <p className="mt-2.5 text-sm text-[#4B3A32] sm:text-base">
+            From traditional sweets to hearty meals, freshly baked treats and more.
+          </p>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-          {DISCOVERY_CATEGORIES.map((cat) => (
-            <Link
-              key={cat.id}
-              href={cat.href}
-              className="group flex flex-col items-center rounded-2xl border border-border-warm bg-white p-4 text-center transition hover:border-saffron/40 hover:shadow-sm"
-            >
-              <div className="flex h-24 w-24 items-center justify-center rounded-xl bg-surface p-2">
-                <img
-                  src={cat.image}
-                  alt={cat.title}
-                  width={96}
-                  height={96}
-                  className="h-20 w-20 object-contain transition-transform group-hover:scale-105"
-                />
-              </div>
-              <h3 className="mt-3 text-sm font-bold text-charcoal">{cat.title}</h3>
-              <p className="mt-0.5 text-xs text-grey">{cat.subtitle}</p>
-            </Link>
-          ))}
+        {/* 6 Authoritative Catalogue Category Cards */}
+        <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          {categories.map((cat) => {
+            const visual = CATEGORY_VISUALS[cat.id];
+            const Icon = visual?.Icon ?? UtensilsCrossed;
+            const imageSrc = visual?.image ?? "/images/sweet.webp";
+            const shortSubtitle = visual?.shortSubtitle ?? cat.subtitle;
+
+            return (
+              <Link
+                key={cat.id}
+                href={`/menu/${cat.id}`}
+                className="group flex flex-col overflow-hidden rounded-2xl border border-[#EFE3D7] bg-[#FFFBF7] p-2.5 shadow-[0_6px_20px_rgba(42,24,16,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-[#D95B16]/45 hover:shadow-[0_10px_28px_rgba(42,24,16,0.08)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+              >
+                <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-[#F6ECE2]">
+                  <img
+                    src={imageSrc}
+                    alt={cat.label}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                </div>
+
+                <div className="flex flex-1 flex-col items-center px-1.5 pb-2 pt-3.5 text-center">
+                  <Icon
+                    className="h-5 w-5 text-[#D95B16]"
+                    aria-hidden={true}
+                  />
+                  <h3 className="mt-2 font-serif text-base font-bold leading-snug text-[#2A1810] sm:text-[17px]">
+                    {cat.label}
+                  </h3>
+                  <p className="mt-1 text-[11.5px] leading-snug text-[#5C4940]">
+                    {shortSubtitle}
+                  </p>
+
+                  <span
+                    aria-hidden="true"
+                    className="mt-auto inline-flex h-8 w-8 translate-y-0 items-center justify-center rounded-full bg-[#FBE7D6] text-[#D95B16] transition-colors group-hover:bg-[#D95B16] group-hover:text-white"
+                    style={{ marginTop: "14px" }}
+                  >
+                    <ArrowRight className="h-4 w-4" />
+                  </span>
+                </div>
+              </Link>
+            );
+          })}
         </div>
       </div>
     </section>

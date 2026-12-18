@@ -14,7 +14,10 @@ export default async function HomePage() {
   return (
     <>
       <HeroSection brand={store.brand} flagship={flagship} />
-      <TwoFloorSection floorShowcase={store.floorShowcase} />
+      <TwoFloorSection
+        floorShowcase={store.floorShowcase}
+        categories={store.categories}
+      />
       <MenuLedgerSection categories={store.categories} items={store.menu} />
       <CateringCakesBand branches={store.branches} />
       <HeritageStrip brand={store.brand} />
