@@ -3,44 +3,73 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, Menu, Search, ShoppingBag, X } from "lucide-react";
+import {
+  ChevronDown,
+  MapPin,
+  Menu,
+  ShoppingBag,
+  X,
+} from "lucide-react";
 import { useCart } from "./CartContext";
 import type { Branch, BrandInfo } from "@/lib/types";
 
-const MENU_DROPDOWN_ITEMS = [
-  { href: "/menu", label: "Full Menu" },
-  { href: "/food-court", label: "Food Court" },
-  { href: "/bakery", label: "Bakery & Cakes" },
-  { href: "/sweets", label: "Sweets" },
-  { href: "/namkeen", label: "Namkeen" },
-  { href: "/catering", label: "Catering & Bulk" },
+const NAV_LINKS = [
+  { href: "/", label: "Home" },
+  { href: "/#our-story", label: "Our Story" },
+  { href: "/menu", label: "Menu" },
+  { href: "/catering", label: "Catering & Events" },
+  { href: "/branches", label: "Branches" },
+  { href: "/#branches-panel", label: "Contact" },
 ];
 
 export function SiteHeader({
   brand: _brand,
-  branches: _branches,
+  branches,
 }: {
   brand: BrandInfo;
   branches: Branch[];
 }) {
   const pathname = usePathname();
-  const { knownSubtotal, totalCount, openCart } = useCart();
+  const {
+    totalCount,
+    openCart,
+    selectedBranchId,
+    setSelectedBranchId,
+  } = useCart();
+
+  const isHome = pathname === "/";
+  const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const [branchOpen, setBranchOpen] = useState(false);
+  const branchRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setMenuOpen(false);
+    const onScroll = () => {
+      const next = window.scrollY > 50;
+      setScrolled((prev) => (prev === next ? prev : next));
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [pathname]);
+
+  useEffect(() => {
+    setBranchOpen(false);
     setMobileOpen(false);
   }, [pathname]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key === "Escape") {
+        setBranchOpen(false);
+        setMobileOpen(false);
+      }
     };
     const onClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
+      if (branchRef.current && !branchRef.current.contains(e.target as Node)) {
+        setBranchOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -51,262 +80,275 @@ export function SiteHeader({
     };
   }, []);
 
-  const isMenuRoute =
-    pathname.startsWith("/menu") ||
-    pathname === "/food-court" ||
-    pathname === "/bakery" ||
-    pathname === "/sweets" ||
-    pathname === "/namkeen" ||
-    pathname === "/catering";
+  const isSolid = !isHome || scrolled || mobileOpen;
+  const selectedBranch =
+    branches.find((b) => b.id === selectedBranchId) ?? branches[0];
+
+  const isLinkActive = (href: string) => {
+    if (href === "/") return pathname === "/";
+    if (href.startsWith("/#")) return false;
+    if (href === "/menu") {
+      return (
+        pathname.startsWith("/menu") ||
+        pathname === "/food-court" ||
+        pathname === "/bakery" ||
+        pathname === "/sweets" ||
+        pathname === "/namkeen"
+      );
+    }
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border-warm bg-white shadow-[0_2px_10px_rgba(24,24,27,0.03)]">
-      <div className="mx-auto flex h-18 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
-        {/* Left: Chef Hat + MFC | Sri Manikanta */}
+    <header
+      className={`${
+        isHome ? "fixed inset-x-0 top-0" : "sticky top-0"
+      } z-50 transition-all duration-300 motion-reduce:transition-none ${
+        isSolid
+          ? "border-b border-[#E9DFD6] bg-[#FDF9F5]/95 shadow-[0_2px_14px_rgba(36,21,20,0.06)] backdrop-blur-md"
+          : "border-b border-transparent bg-gradient-to-b from-black/50 to-transparent"
+      }`}
+    >
+      <div className="mx-auto flex h-[74px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
+        {/* Left: Brand Identity */}
         <Link
           href="/"
           className="flex shrink-0 items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-saffron"
         >
-          <div className="flex items-center gap-2">
-            <svg
-              viewBox="0 0 40 36"
-              fill="none"
-              className="h-8 w-9 shrink-0 text-saffron"
-              aria-hidden="true"
-            >
-              <path
-                d="M10.5 22.5C6.36 22.5 3 19.14 3 15C3 11.2 5.83 8.06 9.5 7.57C10.97 4.29 14.27 2 18.1 2C18.78 2 19.44 2.07 20.08 2.2C20.72 2.07 21.38 2 22.06 2C25.89 2 29.19 4.29 30.66 7.57C34.33 8.06 37.16 11.2 37.16 15C37.16 19.14 33.8 22.5 29.66 22.5H10.5Z"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M11 25.5H29V29.5C29 31.16 27.66 32.5 26 32.5H14C12.34 32.5 11 31.16 11 29.5V25.5Z"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M9 33.5C13 31.5 16.5 34.5 20 33.5C23.5 32.5 27 34.5 31 33.5"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </svg>
-            <span className="text-[26px] font-extrabold leading-none tracking-tight text-charcoal">
-              MFC
-            </span>
-          </div>
+          <span
+            className={`text-[26px] font-extrabold leading-none tracking-tight transition-colors duration-300 motion-reduce:transition-none ${
+              isSolid ? "text-saffron" : "text-white"
+            }`}
+          >
+            MFC
+          </span>
 
-          <span className="hidden h-7 w-px bg-border-warm sm:block" aria-hidden="true" />
+          <span
+            className={`hidden h-7 w-px transition-colors duration-300 motion-reduce:transition-none sm:block ${
+              isSolid ? "bg-[#D8CEC5]" : "bg-white/35"
+            }`}
+            aria-hidden="true"
+          />
 
           <div className="hidden flex-col sm:flex">
-            <span className="text-xs font-bold leading-tight text-charcoal">
+            <span
+              className={`text-xs font-bold leading-tight transition-colors duration-300 motion-reduce:transition-none ${
+                isSolid ? "text-charcoal" : "text-white"
+              }`}
+            >
               Sri Manikanta
             </span>
-            <span className="text-[11px] font-medium leading-tight text-grey">
-              Sweets &amp; Bakery · Food Court
+            <span
+              className={`text-[11px] font-medium leading-tight transition-colors duration-300 motion-reduce:transition-none ${
+                isSolid ? "text-grey" : "text-white/80"
+              }`}
+            >
+              Sweets &amp; Bakery
             </span>
           </div>
         </Link>
 
-        {/* Center: Navigation */}
+        {/* Center: Primary Navigation */}
         <nav
           aria-label="Primary navigation"
-          className="hidden items-center gap-2 lg:flex"
+          className="hidden items-center gap-5 lg:flex xl:gap-7"
         >
-          <Link
-            href="/"
-            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
-              pathname === "/"
-                ? "bg-saffron text-white"
-                : "text-charcoal hover:bg-surface"
-            }`}
-          >
-            Home
-          </Link>
+          {NAV_LINKS.map((item) => {
+            const active = isLinkActive(item.href);
+            return (
+              <Link
+                key={item.label}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={`relative whitespace-nowrap py-1 text-[13.5px] font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-saffron ${
+                  active
+                    ? "text-saffron after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:rounded-full after:bg-saffron"
+                    : isSolid
+                      ? "text-charcoal hover:text-saffron"
+                      : "text-white/90 hover:text-white"
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
 
-          <div className="relative" ref={menuRef}>
+        {/* Right: Branch Selector, Cart Indicator, Order Now & Mobile Toggle */}
+        <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+          {/* Branch Selector Dropdown */}
+          <div className="relative hidden md:block" ref={branchRef}>
             <button
               type="button"
-              onClick={() => setMenuOpen((o) => !o)}
-              aria-expanded={menuOpen}
+              onClick={() => setBranchOpen((o) => !o)}
+              aria-expanded={branchOpen}
               aria-haspopup="menu"
-              className={`inline-flex items-center gap-1 rounded-full px-4 py-1.5 text-sm font-semibold transition ${
-                isMenuRoute
-                  ? "bg-saffron text-white"
-                  : "text-charcoal hover:bg-surface"
+              aria-label="Select branch"
+              className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron ${
+                isSolid
+                  ? "border-[#DDD3CA] bg-white text-charcoal hover:border-saffron"
+                  : "border-white/30 bg-black/25 text-white hover:bg-black/40"
               }`}
             >
-              Menu
+              <MapPin
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  isSolid ? "text-saffron" : "text-white"
+                }`}
+                aria-hidden="true"
+              />
+              <span className="max-w-[120px] truncate">
+                {selectedBranch ? selectedBranch.shortName : "Select Branch"}
+              </span>
               <ChevronDown
-                className={`h-4 w-4 transition-transform ${
-                  menuOpen ? "rotate-180" : ""
+                className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 motion-reduce:transition-none ${
+                  branchOpen ? "rotate-180" : ""
                 }`}
                 aria-hidden="true"
               />
             </button>
 
-            {menuOpen && (
+            {branchOpen && (
               <div
                 role="menu"
-                className="absolute left-0 mt-2 w-48 rounded-2xl border border-border-warm bg-white p-1.5 shadow-lg"
+                aria-label="Available branches"
+                className="absolute right-0 mt-2 w-56 rounded-2xl border border-[#E9DFD6] bg-white p-1.5 shadow-lg"
               >
-                {MENU_DROPDOWN_ITEMS.map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    role="menuitem"
-                    className={`block rounded-xl px-3 py-2 text-xs font-semibold transition ${
-                      pathname === item.href
-                        ? "bg-saffron/10 text-saffron-deep"
-                        : "text-charcoal hover:bg-surface"
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                ))}
+                {branches.map((branch) => {
+                  const isSelected = branch.id === selectedBranchId;
+                  return (
+                    <button
+                      key={branch.id}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setSelectedBranchId(branch.id);
+                        setBranchOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
+                        isSelected
+                          ? "bg-saffron/10 text-saffron-deep"
+                          : "text-charcoal hover:bg-[#FAF4EE]"
+                      }`}
+                    >
+                      <span>{branch.shortName}</span>
+                      {isSelected && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-saffron" />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
 
-          <Link
-            href="/#our-story"
-            className="rounded-full px-4 py-1.5 text-sm font-semibold text-charcoal transition hover:bg-surface"
-          >
-            About
-          </Link>
-
-          <Link
-            href="/branches"
-            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
-              pathname.startsWith("/branches")
-                ? "bg-saffron text-white"
-                : "text-charcoal hover:bg-surface"
-            }`}
-          >
-            Branches
-          </Link>
-
-          <Link
-            href="/#branches"
-            className="rounded-full px-4 py-1.5 text-sm font-semibold text-charcoal transition hover:bg-surface"
-          >
-            Contact
-          </Link>
-        </nav>
-
-        {/* Right: Search & My Bag */}
-        <div className="flex items-center gap-3">
-          <span className="hidden h-6 w-px bg-border-warm lg:block" aria-hidden="true" />
-
-          <form
-            action="/search"
-            method="GET"
-            className="hidden md:block"
-          >
-            <div className="relative flex h-10 w-48 items-center rounded-full border border-border-warm bg-surface px-3.5 focus-within:border-saffron focus-within:bg-white lg:w-52">
-              <Search className="mr-2 h-4 w-4 shrink-0 text-grey" aria-hidden="true" />
-              <input
-                type="search"
-                name="q"
-                placeholder="Search menu..."
-                aria-label="Search menu"
-                className="w-full bg-transparent text-xs font-medium text-charcoal placeholder:text-grey/80 focus:outline-none"
-              />
-            </div>
-          </form>
-
+          {/* Shopping Bag Icon with Live Count Badge */}
           <button
             type="button"
             onClick={openCart}
-            className="inline-flex h-10 items-center gap-2 rounded-full bg-saffron px-4 text-sm font-bold text-white transition hover:bg-saffron-deep"
-            aria-label={`Open My Bag (${totalCount} items, ₹${knownSubtotal})`}
+            aria-label={`Open shopping bag (${totalCount} item${
+              totalCount === 1 ? "" : "s"
+            })`}
+            className={`relative inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron ${
+              isSolid
+                ? "text-charcoal hover:bg-[#EFE6DD]"
+                : "text-white hover:bg-white/15"
+            }`}
           >
-            <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-            <span>My Bag · ₹{knownSubtotal}</span>
+            <ShoppingBag className="h-5 w-5" aria-hidden="true" />
+            <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-saffron px-1 text-[10px] font-bold leading-none text-white">
+              {totalCount}
+            </span>
           </button>
 
+          {/* Order Now Primary CTA */}
+          <Link
+            href="/menu"
+            className="hidden h-9 items-center rounded-lg bg-saffron px-4 text-xs font-bold text-white shadow-sm transition-colors hover:bg-saffron-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:inline-flex"
+          >
+            Order Now
+          </Link>
+
+          {/* Mobile Hamburger Toggle */}
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-warm text-charcoal lg:hidden"
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition-colors duration-200 motion-reduce:transition-none lg:hidden ${
+              isSolid
+                ? "border-[#DDD3CA] text-charcoal hover:bg-[#EFE6DD]"
+                : "border-white/35 text-white hover:bg-white/15"
+            }`}
             aria-label={mobileOpen ? "Close menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
           >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {mobileOpen ? (
+              <X className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
 
+      {/* Mobile Navigation Drawer */}
       {mobileOpen && (
-        <div className="border-t border-border-warm bg-white px-4 py-3 lg:hidden">
-          <form action="/search" method="GET" className="mb-3 md:hidden">
-            <div className="relative flex h-10 items-center rounded-full border border-border-warm bg-surface px-3.5">
-              <Search className="mr-2 h-4 w-4 shrink-0 text-grey" aria-hidden="true" />
-              <input
-                type="search"
-                name="q"
-                placeholder="Search menu..."
-                aria-label="Search menu"
-                className="w-full bg-transparent text-sm text-charcoal focus:outline-none"
-              />
-            </div>
-          </form>
+        <div className="border-t border-[#E9DFD6] bg-[#FDF9F5] px-4 py-4 shadow-lg lg:hidden">
           <ul className="flex flex-col gap-1">
-            <li>
-              <Link
-                href="/"
-                className={`block rounded-xl px-3 py-2 text-sm font-semibold ${
-                  pathname === "/" ? "bg-saffron text-white" : "text-charcoal"
-                }`}
-              >
-                Home
-              </Link>
-            </li>
-            {MENU_DROPDOWN_ITEMS.map((item) => (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  className={`block rounded-xl px-3 py-2 text-sm font-semibold ${
-                    pathname === item.href
-                      ? "bg-saffron text-white"
-                      : "text-charcoal hover:bg-surface"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              </li>
-            ))}
-            <li>
-              <Link
-                href="/#our-story"
-                className="block rounded-xl px-3 py-2 text-sm font-semibold text-charcoal"
-              >
-                About
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/branches"
-                className={`block rounded-xl px-3 py-2 text-sm font-semibold ${
-                  pathname.startsWith("/branches")
-                    ? "bg-saffron text-white"
-                    : "text-charcoal"
-                }`}
-              >
-                Branches
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/#branches"
-                className="block rounded-xl px-3 py-2 text-sm font-semibold text-charcoal"
-              >
-                Contact
-              </Link>
-            </li>
+            {NAV_LINKS.map((item) => {
+              const active = isLinkActive(item.href);
+              return (
+                <li key={item.label}>
+                  <Link
+                    href={item.href}
+                    className={`block rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+                      active
+                        ? "bg-saffron text-white"
+                        : "text-charcoal hover:bg-[#EFE6DD]"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
+
+          {/* Mobile Branch Selector */}
+          {branches.length > 0 && (
+            <div className="mt-4 border-t border-[#E9DFD6] pt-3">
+              <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-grey">
+                Selected Branch
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {branches.map((branch) => {
+                  const isSelected = branch.id === selectedBranchId;
+                  return (
+                    <button
+                      key={branch.id}
+                      type="button"
+                      onClick={() => setSelectedBranchId(branch.id)}
+                      className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                        isSelected
+                          ? "border-saffron bg-saffron/10 text-saffron-deep"
+                          : "border-[#DDD3CA] bg-white text-charcoal"
+                      }`}
+                    >
+                      <MapPin className="h-3 w-3" aria-hidden="true" />
+                      {branch.shortName}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="mt-4">
+            <Link
+              href="/menu"
+              className="flex h-10 w-full items-center justify-center rounded-xl bg-saffron text-sm font-bold text-white transition hover:bg-saffron-deep"
+            >
+              Order Now
+            </Link>
+          </div>
         </div>
       )}
     </header>

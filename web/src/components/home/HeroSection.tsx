@@ -19,7 +19,7 @@ const PILLARS = [
         strokeWidth="1.75"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="h-6 w-6 text-[#D95B16]"
+        className="h-6 w-6 text-white"
         aria-hidden="true"
       >
         <path d="M6 13.87A4 4 0 0 1 7.41 6a5.11 5.11 0 0 1 1.05-1.54 5 5 0 0 1 7.08 0A5.11 5.11 0 0 1 16.59 6 4 4 0 0 1 18 13.87V21H6Z" />
@@ -37,7 +37,7 @@ const PILLARS = [
         strokeWidth="1.75"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="h-6 w-6 text-[#D95B16]"
+        className="h-6 w-6 text-white"
         aria-hidden="true"
       >
         <path d="M12 4a2 2 0 0 1 2 2" />
@@ -57,7 +57,7 @@ const PILLARS = [
         strokeWidth="1.75"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="h-6 w-6 text-[#D95B16]"
+        className="h-6 w-6 text-white"
         aria-hidden="true"
       >
         <path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" />
@@ -82,7 +82,7 @@ const PILLARS = [
         strokeWidth="1.75"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="h-6 w-6 text-[#D95B16]"
+        className="h-6 w-6 text-white"
         aria-hidden="true"
       >
         <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -98,30 +98,65 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
   return (
     <section
       aria-label="MFC Hero Banner"
-      className="relative w-full overflow-hidden bg-[#FDF7F0] border-b border-[#EFE3D7]"
+      className="relative flex min-h-[100svh] w-full items-center overflow-hidden bg-[#24160D]"
     >
-      <div className="grid w-full grid-cols-1 lg:min-h-[calc(100svh-76px)] lg:grid-cols-12">
-        {/* Left Content Panel */}
-        <div className="relative z-10 flex flex-col justify-center bg-[#FDF7F0] px-6 py-12 sm:px-10 sm:py-16 lg:col-span-5 lg:py-16 lg:pl-14 lg:pr-6 xl:pl-20 2xl:pl-28">
+      {/* Full-Bleed Background Food Spread */}
+      <Image
+        src="/images/hero-spread.webp"
+        alt="MFC signature spread featuring masala dosa, biryani, chocolate cake, croissants, burger, milkshake, and laddoos"
+        fill
+        priority
+        sizes="100vw"
+        className="object-cover object-right lg:object-[72%_center]"
+      />
+
+      {/* Smooth Warm-Espresso Scrim for High-Contrast Readability */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(36,22,13,0.95)_0%,rgba(46,29,17,0.88)_36%,rgba(46,29,17,0.42)_60%,rgba(36,22,13,0.12)_100%)]"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/55 to-transparent"
+      />
+
+      {/* Subtle Minimal Curved Orange Accent Arc */}
+      <svg
+        viewBox="0 0 160 120"
+        fill="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute left-[38%] top-[24%] hidden h-28 w-40 opacity-85 lg:block xl:left-[40%]"
+      >
+        <path
+          d="M6 108 C 58 96, 112 60, 152 8"
+          stroke="#F97316"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+        />
+      </svg>
+
+      {/* Foreground Content */}
+      <div className="relative z-10 mx-auto w-full max-w-[1440px] px-5 pb-14 pt-28 sm:px-8 lg:px-10 lg:pb-16 lg:pt-32">
+        <div className="max-w-xl">
           {/* Eyebrow */}
           <div className="flex items-center gap-3.5">
-            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.14em] text-[#D95B16]">
+            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#F5B06C] sm:text-xs">
               Sri Manikanta Sweets &amp; Bakery
             </span>
-            <span className="h-[1px] w-12 sm:w-16 bg-[#D95B16]/55" aria-hidden="true" />
+            <span className="h-[1px] w-12 bg-[#F97316]/65 sm:w-16" aria-hidden="true" />
           </div>
 
           {/* Editorial Serif Headline */}
-          <h1 className="mt-5 font-serif text-[40px] font-bold leading-[1.06] tracking-[-0.02em] text-[#2A1810] sm:text-[50px] lg:text-[54px] xl:text-[64px] 2xl:text-[72px]">
+          <h1 className="mt-5 font-serif text-[42px] font-bold leading-[1.06] tracking-[-0.02em] text-white sm:text-[52px] lg:text-[62px] xl:text-[68px]">
             A Complete
             <br />
             Food Destination,
             <br />
-            <span className="text-[#D95B16]">Since 1996</span>
+            <span className="text-[#F97316]">Since 1996</span>
           </h1>
 
           {/* Supporting Copy */}
-          <p className="mt-5 max-w-lg text-[16px] leading-relaxed text-[#3F2E26] sm:text-[18px]">
+          <p className="mt-5 max-w-md text-[15.5px] leading-relaxed text-white/90 sm:text-[17.5px]">
             Sweets, bakery delights, restaurant dining and catering for every occasion.
           </p>
 
@@ -129,7 +164,7 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
           <div className="mt-8 flex flex-wrap items-center gap-3.5">
             <Link
               href="/menu"
-              className="inline-flex items-center gap-2.5 rounded-xl bg-[#D95B16] px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#BF4B0E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95B16] focus-visible:ring-offset-2 sm:text-[15px]"
+              className="inline-flex items-center gap-2.5 rounded-xl bg-saffron px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-saffron-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-saffron focus-visible:ring-offset-2 focus-visible:ring-offset-[#24160D] sm:text-[15px]"
             >
               <Utensils className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Explore Menu</span>
@@ -138,15 +173,15 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
 
             <Link
               href="/branches"
-              className="inline-flex items-center gap-2 rounded-xl border border-[#D95B16]/75 bg-white/90 px-6 py-3.5 text-sm font-semibold text-[#2A1810] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95B16] focus-visible:ring-offset-2 sm:text-[15px]"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/45 bg-white/10 px-6 py-3.5 text-sm font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#24160D] sm:text-[15px]"
             >
-              <MapPin className="h-4 w-4 shrink-0 fill-[#D95B16] text-[#D95B16]" aria-hidden="true" />
+              <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Find a Branch</span>
             </Link>
           </div>
 
           {/* 4-Pillar Strip */}
-          <div className="mt-10 grid grid-cols-2 gap-y-5 border-t border-[#EFE3D7] pt-7 sm:grid-cols-4 sm:gap-y-0 sm:divide-x sm:divide-[#E5D5C5]">
+          <div className="mt-12 grid grid-cols-2 gap-y-5 border-t border-white/15 pt-7 sm:grid-cols-4 sm:gap-y-0 sm:divide-x sm:divide-white/20">
             {PILLARS.map((pillar, idx) => (
               <div
                 key={pillar.label}
@@ -155,44 +190,12 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
                 } ${idx === PILLARS.length - 1 ? "sm:pr-0" : ""}`}
               >
                 {pillar.icon}
-                <span className="mt-2 text-xs font-medium text-[#2A1810] sm:text-[12.5px]">
+                <span className="mt-2 text-xs font-medium text-white/95 sm:text-[12.5px]">
                   {pillar.label}
                 </span>
               </div>
             ))}
           </div>
-        </div>
-
-        {/* Right Full-Bleed Food Spread Panel */}
-        <div className="relative min-h-[340px] sm:min-h-[420px] lg:col-span-7 lg:min-h-full">
-          <Image
-            src="/images/hero-spread.webp"
-            alt="MFC signature spread featuring masala dosa, biryani, chocolate cake, croissants, burger, milkshake, and laddoos"
-            fill
-            priority
-            sizes="(max-width: 1024px) 100vw, 60vw"
-            className="object-cover object-center"
-          />
-
-          {/* Curved Cream-to-Orange Wave Divider (Desktop) */}
-          <svg
-            viewBox="0 0 120 600"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 -left-px z-10 hidden h-full w-28 lg:block xl:w-36"
-          >
-            <path
-              d="M0,0 L78,0 C14,160 12,390 100,600 L0,600 Z"
-              fill="#FDF7F0"
-            />
-            <path
-              d="M78,0 C14,160 12,390 100,600"
-              fill="none"
-              stroke="#F27B21"
-              strokeWidth="10"
-              strokeLinecap="round"
-            />
-          </svg>
         </div>
       </div>
     </section>
