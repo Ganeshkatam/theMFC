@@ -1,268 +1,151 @@
-"use client";
-
-import React, { useState } from "react";
-import { Cake, MessageCircle, Users } from "lucide-react";
-import { CustomSelect } from "@/components/ui/CustomSelect";
+import React from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  Building2,
+  Gem,
+  MessageCircle,
+  PartyPopper,
+  Users,
+} from "lucide-react";
 import type { Branch } from "@/lib/types";
 
-type InquiryMode = "cake" | "catering";
+const OCCASIONS = [
+  { label: "Weddings", Icon: Gem },
+  { label: "Family Functions", Icon: Users },
+  { label: "Corporate Events", Icon: Building2 },
+  { label: "Special Celebrations", Icon: PartyPopper },
+] as const;
 
 export function CateringCakesBand({ branches }: { branches: Branch[] }) {
-  const [mode, setMode] = useState<InquiryMode>("cake");
-  const [branchId, setBranchId] = useState("thagarapuvalasa");
-
-  // Custom Cake fields
-  const [cakeWeight, setCakeWeight] = useState("1 kg");
-  const [cakeFlavor, setCakeFlavor] = useState("Pineapple / Classic Cream");
-  const [cakeDate, setCakeDate] = useState("");
-
-  // Catering fields
-  const [guestCount, setGuestCount] = useState("50–100 Guests");
-  const [eventType, setEventType] = useState("Family Function / Birthday");
-  const [cateringDate, setCateringDate] = useState("");
-
-  const activeBranch = branches.find((b) => b.id === branchId) ?? branches[0];
-
-  const buildInquiryUrl = () => {
-    const phone = activeBranch?.whatsappPhone || "918083444888";
-    const lines =
-      mode === "cake"
-        ? [
-            "Namaskaram Sri Manikanta Bakery!",
-            `I would like to inquire about a *Custom Celebration Cake* at *${activeBranch.shortName}*:`,
-            `• Weight: ${cakeWeight}`,
-            `• Flavor / Style: ${cakeFlavor}`,
-            cakeDate ? `• Needed On: ${cakeDate}` : "• Date: To be confirmed",
-            "",
-            "Please share availability and per-kg rate.",
-          ]
-        : [
-            "Namaskaram Sri Manikanta Sweets Bakery & Catering LLP!",
-            `I would like to inquire about *Bulk / Event Catering* via *${activeBranch.shortName}*:`,
-            `• Estimated Headcount: ${guestCount}`,
-            `• Event Type: ${eventType}`,
-            cateringDate ? `• Event Date: ${cateringDate}` : "• Date: To be confirmed",
-            "",
-            "Please share menu packages and terms.",
-          ];
-
-    return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`;
-  };
+  const activeBranch = branches[0];
+  const whatsappPhone = activeBranch?.whatsappPhone || "918083444888";
+  const quoteText = encodeURIComponent(
+    `Namaskaram Sri Manikanta Sweets Bakery & Catering LLP! I would like a catering & event quote via ${
+      activeBranch?.shortName || "Thagarapuvalasa"
+    }.`
+  );
+  const quoteUrl = `https://wa.me/${whatsappPhone}?text=${quoteText}`;
 
   return (
-    <section className="bg-white py-12 sm:py-16">
-      <div className="mx-auto grid max-w-[1440px] items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-10">
-        {/* Left Editorial Column */}
-        <div className="lg:col-span-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-gold">
-            Catering &amp; Celebrations
-          </p>
-          <h2 className="mt-1.5 font-serif text-3xl font-bold leading-tight text-charcoal sm:text-4xl">
-            Custom Cakes &amp; Event Catering
+    <section
+      id="catering-band"
+      aria-label="Catering and Events"
+      className="relative overflow-hidden bg-[#FDF5EA]"
+    >
+      <div className="grid w-full grid-cols-1 lg:min-h-[520px] lg:grid-cols-12">
+        {/* Left Content Panel */}
+        <div className="relative z-10 flex flex-col justify-center bg-[#FDF5EA] px-6 py-12 sm:px-10 lg:col-span-5 lg:py-16 lg:pl-14 lg:pr-6 xl:pl-20 2xl:pl-28">
+          {/* Subtle Bottom-Left Mandala Watermark */}
+          <svg
+            viewBox="0 0 120 120"
+            fill="none"
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-0 h-28 w-28 opacity-25 sm:h-32 sm:w-32"
+          >
+            <g stroke="#D99B62" strokeWidth="1.2">
+              <circle cx="10" cy="110" r="64" />
+              <circle cx="10" cy="110" r="48" strokeDasharray="4 4" />
+              <circle cx="10" cy="110" r="32" />
+              <circle cx="10" cy="110" r="16" />
+              <path d="M10,46 L10,120 M0,110 L74,110 M10,110 L56,64" />
+            </g>
+          </svg>
+
+          {/* Eyebrow */}
+          <div className="relative flex items-center gap-3.5">
+            <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#D95B16] sm:text-xs">
+              Catering &amp; Events
+            </span>
+            <span
+              className="h-[1px] w-16 bg-[#D99B62]/65 sm:w-20"
+              aria-hidden="true"
+            />
+          </div>
+
+          {/* Serif Heading */}
+          <h2 className="relative mt-3.5 font-serif text-[34px] font-bold leading-[1.08] tracking-[-0.015em] text-[#4A0E14] sm:text-[42px] xl:text-[48px]">
+            Make Every
+            <br />
+            Occasion Special
           </h2>
-          <p className="mt-3 max-w-lg text-sm leading-relaxed text-grey sm:text-base">
-            From custom birthday cakes and festive sweet boxes (Ganesh Chaturthi, Dussehra, Varalakshmi Vratham) to bulk catering for weddings and family gatherings across Bheemunipatnam.
+
+          {/* Description */}
+          <p className="relative mt-4 max-w-md text-[15px] leading-relaxed text-[#3D2E27] sm:text-[16px]">
+            From intimate gatherings to grand celebrations, MFC brings
+            exceptional food, seamless service and a memorable dining experience
+            to your events.
           </p>
 
-          <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-border-warm pt-5 text-sm">
-            <div className="rounded-[12px] bg-parchment p-4">
-              <dt className="text-xs font-semibold uppercase tracking-wider text-maroon">
-                Custom Cakes
-              </dt>
-              <dd className="mt-1 text-xs text-grey">
-                Rose Cake, Plum Cake, Custom Birthday Cakes &amp; Party Boxes
-              </dd>
-            </div>
-            <div className="rounded-[12px] bg-parchment p-4">
-              <dt className="text-xs font-semibold uppercase tracking-wider text-maroon">
-                Catering
-              </dt>
-              <dd className="mt-1 text-xs text-grey">
-                Andhra Sweets, Biryani Buckets, North Indian &amp; Chaat Counters
-              </dd>
-            </div>
-          </dl>
+          {/* 4 Occasion Pillars */}
+          <div className="relative mt-8 grid max-w-lg grid-cols-2 gap-y-4 sm:grid-cols-4 sm:gap-y-0 sm:divide-x sm:divide-[#E5D3BE]">
+            {OCCASIONS.map(({ label, Icon }, idx) => (
+              <div
+                key={label}
+                className={`flex flex-col items-center px-2 text-center ${
+                  idx === 0 ? "sm:pl-0" : ""
+                } ${idx === OCCASIONS.length - 1 ? "sm:pr-0" : ""}`}
+              >
+                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FCE7D2] text-[#D95B16]">
+                  <Icon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                </span>
+                <span className="mt-2 text-xs font-bold leading-snug text-[#2A1810]">
+                  {label}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          {/* Primary & Secondary CTAs */}
+          <div className="relative mt-8 flex flex-wrap items-center gap-3.5">
+            <Link
+              href="/catering"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#D95B16] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#BF4B0E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+            >
+              <span>Plan Your Event</span>
+              <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+            </Link>
+
+            <a
+              href={quoteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-xl border border-[#D95B16]/75 bg-white/75 px-5 py-3 text-sm font-semibold text-[#D95B16] transition-colors hover:bg-[#D95B16] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+            >
+              <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Get a Quote</span>
+            </a>
+          </div>
         </div>
 
-        {/* Right Offset Step-Free Inquiry Builder */}
-        <div className="lg:col-span-6">
-          <div className="mfc-card-shadow rounded-[16px] border border-border-warm bg-parchment/60 p-6 text-charcoal sm:p-8">
-            {/* Mode Switch */}
-            <div className="grid grid-cols-2 gap-2 rounded-full border border-espresso/15 bg-parchment p-1">
-              <button
-                type="button"
-                onClick={() => setMode("cake")}
-                className={`inline-flex items-center justify-center gap-2 rounded-full py-2 text-xs font-semibold transition-colors sm:text-sm ${
-                  mode === "cake"
-                    ? "bg-maroon text-ivory"
-                    : "text-cocoa hover:text-espresso"
-                }`}
-              >
-                <Cake className="h-4 w-4" />
-                Custom Cake
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("catering")}
-                className={`inline-flex items-center justify-center gap-2 rounded-full py-2 text-xs font-semibold transition-colors sm:text-sm ${
-                  mode === "catering"
-                    ? "bg-maroon text-ivory"
-                    : "text-cocoa hover:text-espresso"
-                }`}
-              >
-                <Users className="h-4 w-4" />
-                Bulk Catering
-              </button>
-            </div>
+        {/* Right Full-Bleed Catering Buffet Photo */}
+        <div className="relative min-h-[280px] sm:min-h-[360px] lg:col-span-7 lg:min-h-full">
+          <img
+            src="/images/catering-events.webp"
+            alt="MFC event catering buffet spread with brass chafing dishes, biryani, sweets, and celebration decor"
+            loading="lazy"
+            className="h-full w-full object-cover object-center"
+          />
 
-            <div className="mt-6 space-y-4">
-              <div>
-                <label
-                  htmlFor="inquiry-branch"
-                  className="block text-xs font-semibold uppercase tracking-wider text-cocoa"
-                >
-                  Preferred Branch
-                </label>
-                <CustomSelect
-                  id="inquiry-branch"
-                  ariaLabel="Preferred Branch"
-                  className="mt-1.5"
-                  value={branchId}
-                  onChange={setBranchId}
-                  options={branches.map((b) => ({
-                    value: b.id,
-                    label: `${b.shortName} (${b.primaryPhone})`,
-                  }))}
-                />
-              </div>
-
-              {mode === "cake" ? (
-                <>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="cake-weight"
-                        className="block text-xs font-semibold uppercase tracking-wider text-cocoa"
-                      >
-                        Weight
-                      </label>
-                      <CustomSelect
-                        id="cake-weight"
-                        ariaLabel="Weight"
-                        className="mt-1.5"
-                        value={cakeWeight}
-                        onChange={setCakeWeight}
-                        options={[
-                          { value: "0.5 kg", label: "0.5 kg" },
-                          { value: "1 kg", label: "1 kg" },
-                          { value: "2 kg", label: "2 kg" },
-                          { value: "3+ kg (Tiered)", label: "3+ kg (Tiered)" },
-                        ]}
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="cake-date"
-                        className="block text-xs font-semibold uppercase tracking-wider text-cocoa"
-                      >
-                        Pickup Date
-                      </label>
-                      <input
-                        id="cake-date"
-                        type="date"
-                        value={cakeDate}
-                        onChange={(e) => setCakeDate(e.target.value)}
-                        className="mt-1.5 w-full rounded-lg border border-espresso/20 bg-parchment/50 px-3 py-2.5 text-sm text-espresso focus:border-maroon focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="cake-flavor"
-                      className="block text-xs font-semibold uppercase tracking-wider text-cocoa"
-                    >
-                      Flavor or Design Note
-                    </label>
-                    <input
-                      id="cake-flavor"
-                      type="text"
-                      value={cakeFlavor}
-                      onChange={(e) => setCakeFlavor(e.target.value)}
-                      placeholder="e.g., Chocolate Truffle, Rose Cake, Eggless"
-                      className="mt-1.5 w-full rounded-lg border border-espresso/20 bg-parchment/50 px-3 py-2.5 text-sm text-espresso focus:border-maroon focus:outline-none"
-                    />
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="catering-guests"
-                        className="block text-xs font-semibold uppercase tracking-wider text-cocoa"
-                      >
-                        Estimated Headcount
-                      </label>
-                      <CustomSelect
-                        id="catering-guests"
-                        ariaLabel="Estimated Headcount"
-                        className="mt-1.5"
-                        value={guestCount}
-                        onChange={setGuestCount}
-                        options={[
-                          { value: "30–50 Guests", label: "30–50 Guests" },
-                          { value: "50–100 Guests", label: "50–100 Guests" },
-                          { value: "100–250 Guests", label: "100–250 Guests" },
-                          { value: "250+ Guests", label: "250+ Guests" },
-                        ]}
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="catering-date"
-                        className="block text-xs font-semibold uppercase tracking-wider text-cocoa"
-                      >
-                        Event Date
-                      </label>
-                      <input
-                        id="catering-date"
-                        type="date"
-                        value={cateringDate}
-                        onChange={(e) => setCateringDate(e.target.value)}
-                        className="mt-1.5 w-full rounded-lg border border-espresso/20 bg-parchment/50 px-3 py-2.5 text-sm text-espresso focus:border-maroon focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="catering-event"
-                      className="block text-xs font-semibold uppercase tracking-wider text-cocoa"
-                    >
-                      Occasion &amp; Preferences
-                    </label>
-                    <input
-                      id="catering-event"
-                      type="text"
-                      value={eventType}
-                      onChange={(e) => setEventType(e.target.value)}
-                      placeholder="e.g., Wedding, Housewarming, Festive Sweet Boxes"
-                      className="mt-1.5 w-full rounded-lg border border-espresso/20 bg-parchment/50 px-3 py-2.5 text-sm text-espresso focus:border-maroon focus:outline-none"
-                    />
-                  </div>
-                </>
-              )}
-
-              <a
-                href={buildInquiryUrl()}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-maroon px-6 py-3 text-sm font-semibold text-ivory transition-colors hover:bg-maroon-deep"
-              >
-                <MessageCircle className="h-4 w-4" />
-                Send {mode === "cake" ? "Cake" : "Catering"} Inquiry on WhatsApp
-              </a>
-            </div>
-          </div>
+          {/* Curved Parchment-to-Gold Edge Divider (Desktop) */}
+          <svg
+            viewBox="0 0 140 600"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 -left-px z-10 hidden h-full w-28 lg:block xl:w-36"
+          >
+            <path
+              d="M0,0 L120,0 C18,160 44,410 18,600 L0,600 Z"
+              fill="#FDF5EA"
+            />
+            <path
+              d="M120,0 C18,160 44,410 18,600"
+              fill="none"
+              stroke="#C98A4B"
+              strokeWidth="4"
+              strokeLinecap="round"
+            />
+          </svg>
         </div>
       </div>
     </section>
