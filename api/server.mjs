@@ -1149,7 +1149,8 @@ const server = http.createServer(async (req, res) => {
         details: updated.email,
       });
 
-      return sendJson(req, res, 200, { staff: updated });
+      const { passwordHash: _, ...safeStaff } = updated;
+      return sendJson(req, res, 200, { staff: safeStaff });
     }
 
     if (req.method === "GET" && pathname === "/admin/audit-logs") {
