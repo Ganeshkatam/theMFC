@@ -117,7 +117,7 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/55 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-black/55 via-black/20 to-transparent"
       />
 
       {/* Subtle Minimal Curved Orange Accent Arc */}

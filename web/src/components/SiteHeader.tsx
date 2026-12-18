@@ -103,10 +103,10 @@ export function SiteHeader({
     <header
       className={`${
         isHome ? "fixed inset-x-0 top-0" : "sticky top-0"
-      } z-50 transition-all duration-300 motion-reduce:transition-none ${
+      } z-50 transition-[background-color,box-shadow,border-color] duration-300 motion-reduce:transition-none ${
         isSolid
           ? "border-b border-[#E9DFD6] bg-[#FDF9F5]/95 shadow-[0_2px_14px_rgba(36,21,20,0.06)] backdrop-blur-md"
-          : "border-b border-transparent bg-gradient-to-b from-black/50 to-transparent"
+          : "border-b-0 bg-transparent shadow-none"
       }`}
     >
       <div className="mx-auto flex h-[74px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
