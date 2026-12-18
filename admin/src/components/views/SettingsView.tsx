@@ -28,7 +28,7 @@ const TABS: { id: SettingsTab; label: string; ownerOnly?: boolean }[] = [
   { id: "branches", label: "Branches" },
   { id: "notifications", label: "Notifications" },
   { id: "security", label: "Security" },
-  { id: "team", label: "Team & Permissions", ownerOnly: true },
+  { id: "team", label: "Team & Permissions" },
   { id: "appearance", label: "Appearance" },
 ];
 
@@ -94,7 +94,7 @@ export function SettingsView() {
       {activeTab === "branches" && <BranchesView />}
       {activeTab === "notifications" && <NotificationsSettingsTab setStatusMsg={setStatusMsg} />}
       {activeTab === "security" && <SecuritySettingsTab setStatusMsg={setStatusMsg} />}
-      {activeTab === "team" && user.role === "owner" && <StaffView />}
+      {activeTab === "team" && <StaffView />}
       {activeTab === "appearance" && <AppearanceSettingsTab setStatusMsg={setStatusMsg} />}
     </div>
   );

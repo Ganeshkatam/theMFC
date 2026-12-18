@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { RefreshCw, Search, ShieldAlert } from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
@@ -58,10 +58,6 @@ export function AuditView() {
   const [page, setPage] = useState(1);
 
   const loadLogs = useCallback(async () => {
-    if (user.role !== "owner") {
-      setLoading(false);
-      return;
-    }
     setLoading(true);
     setError("");
     try {
@@ -72,7 +68,7 @@ export function AuditView() {
     } finally {
       setLoading(false);
     }
-  }, [user.role]);
+  }, []);
 
   useEffect(() => {
     void loadLogs();
@@ -103,20 +99,6 @@ export function AuditView() {
     const start = (page - 1) * PAGE_SIZE;
     return filtered.slice(start, start + PAGE_SIZE);
   }, [filtered, page]);
-
-  if (user.role !== "owner") {
-    return (
-      <SurfaceCard>
-        <div className="flex flex-col items-center py-10 text-center">
-          <ShieldAlert className="h-7 w-7 text-error" aria-hidden="true" />
-          <h1 className="mt-3 text-lg font-bold text-ink">Owner Permission Required</h1>
-          <p className="mt-1 text-xs text-muted">
-            Audit logs are restricted to owner accounts.
-          </p>
-        </div>
-      </SurfaceCard>
-    );
-  }
 
   return (
     <div className="space-y-6">

@@ -1052,13 +1052,10 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, payload);
     }
 
-    // --- Owner-Only Staff & Audit Endpoints ---
+    // --- Staff Directory (Owner & Manager read; Owner write) & Audit Logs ---
     if (req.method === "GET" && pathname === "/admin/staff") {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
-      if (auth.user.role !== "owner") {
-        return sendJson(req, res, 403, { error: "Owner permission required." });
-      }
       const staff = (await listStaff()).map(({ passwordHash: _, ...safe }) => safe);
       return sendJson(req, res, 200, { staff });
     }
@@ -1156,9 +1153,6 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && pathname === "/admin/audit-logs") {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
-      if (auth.user.role !== "owner") {
-        return sendJson(req, res, 403, { error: "Owner permission required." });
-      }
       const logs = await listAuditLogs();
       return sendJson(req, res, 200, { logs });
     }

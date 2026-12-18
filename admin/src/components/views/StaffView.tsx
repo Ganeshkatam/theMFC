@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Plus, Search, ShieldAlert } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
@@ -27,11 +27,9 @@ export function StaffView() {
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("active");
   const [page, setPage] = useState(1);
 
+  const isOwner = user.role === "owner";
+
   const loadStaff = useCallback(async () => {
-    if (user.role !== "owner") {
-      setLoading(false);
-      return;
-    }
     setLoading(true);
     setError("");
     try {
@@ -42,7 +40,7 @@ export function StaffView() {
     } finally {
       setLoading(false);
     }
-  }, [user.role]);
+  }, []);
 
   useEffect(() => {
     void loadStaff();
@@ -76,21 +74,8 @@ export function StaffView() {
     return filtered.slice(start, start + PAGE_SIZE);
   }, [filtered, page]);
 
-  if (user.role !== "owner") {
-    return (
-      <SurfaceCard>
-        <div className="flex flex-col items-center py-10 text-center">
-          <ShieldAlert className="h-7 w-7 text-error" aria-hidden="true" />
-          <h1 className="mt-3 text-lg font-bold text-ink">Owner Permission Required</h1>
-          <p className="mt-1 text-xs text-muted">
-            Only owner accounts can create or manage staff access.
-          </p>
-        </div>
-      </SurfaceCard>
-    );
-  }
-
   const toggleActive = async (member: StaffMember) => {
+    if (!isOwner) return;
     try {
       const data = await apiFetch<{ staff: StaffMember }>(
         `/admin/staff/${encodeURIComponent(member.id)}`,
@@ -115,17 +100,21 @@ export function StaffView() {
         <div>
           <h1 className="text-[26px] font-bold tracking-tight text-ink">Staff & Access</h1>
           <p className="text-sm text-muted">
-            Manage branch manager and owner accounts.
+            {isOwner
+              ? "Manage branch manager and owner accounts."
+              : "View staff directory and branch assignments (read-only)."}
           </p>
         </div>
 
-        <Link
-          href="/staff/new"
-          className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-hover"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Add Staff
-        </Link>
+        {isOwner && (
+          <Link
+            href="/staff/new"
+            className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-hover"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add Staff
+          </Link>
+        )}
       </div>
 
       <SurfaceCard>
@@ -186,13 +175,15 @@ export function StaffView() {
                 : "Try another search term, role, or status filter."
             }
             action={
-              <Link
-                href="/staff/new"
-                className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                Add Staff
-              </Link>
+              isOwner ? (
+                <Link
+                  href="/staff/new"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add Staff
+                </Link>
+              ) : undefined
             }
           />
         ) : (
@@ -219,7 +210,7 @@ export function StaffView() {
                       </p>
                     </div>
 
-                    {m.id !== user.id && (
+                    {isOwner && m.id !== user.id ? (
                       <button
                         type="button"
                         onClick={() => void toggleActive(m)}
@@ -231,6 +222,16 @@ export function StaffView() {
                       >
                         {m.active ? "Active (Deactivate)" : "Inactive (Activate)"}
                       </button>
+                    ) : (
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                          m.active
+                            ? "bg-[#EAF6EE] text-success"
+                            : "bg-[#FCECED] text-error"
+                        }`}
+                      >
+                        {m.active ? "Active" : "Inactive"}
+                      </span>
                     )}
                   </div>
                 );

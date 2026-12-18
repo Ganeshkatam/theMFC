@@ -28,8 +28,8 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/orders", label: "Orders" },
   { href: "/catalog", label: "Products" },
   { href: "/branches", label: "Branches" },
-  { href: "/staff", label: "Staff", ownerOnly: true },
-  { href: "/audit", label: "Audit", ownerOnly: true },
+  { href: "/staff", label: "Staff" },
+  { href: "/audit", label: "Audit" },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
