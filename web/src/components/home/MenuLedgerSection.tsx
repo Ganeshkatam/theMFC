@@ -27,13 +27,29 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
   }, [categories]);
 
   const showcaseItems = useMemo(() => {
-    const available = items.filter((item) => item.available);
-    const prioritized = [...available].sort((a, b) => {
-      const aScore = (a.featured ? 2 : 0) + (a.rate !== null ? 1 : 0);
-      const bScore = (b.featured ? 2 : 0) + (b.rate !== null ? 1 : 0);
+    const sorted = [...items].sort((a, b) => {
+      const aScore =
+        (a.available ? 4 : 0) +
+        (a.featured ? 2 : 0) +
+        (a.rate !== null ? 1 : 0);
+      const bScore =
+        (b.available ? 4 : 0) +
+        (b.featured ? 2 : 0) +
+        (b.rate !== null ? 1 : 0);
       return bScore - aScore;
     });
-    return prioritized.slice(0, 9);
+
+    // Avoid showing duplicated product photography in the horizontal showcase
+    const picked: MenuItem[] = [];
+    const seenImages = new Set<string>();
+    for (const item of sorted) {
+      const img = getMenuItemImage(item);
+      if (seenImages.has(img)) continue;
+      seenImages.add(img);
+      picked.push(item);
+      if (picked.length >= 9) break;
+    }
+    return picked;
   }, [items]);
 
   const totalPages = Math.max(1, Math.ceil(showcaseItems.length / 3));
@@ -53,8 +69,19 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
     const el = trackRef.current;
     if (!el || el.clientWidth === 0) return;
     const next = Math.round(el.scrollLeft / el.clientWidth);
-    if (next !== activePage) {
-      setActivePage(Math.max(0, Math.min(totalPages - 1, next)));
+    const clamped = Math.max(0, Math.min(totalPages - 1, next));
+    if (clamped !== activePage) {
+      setActivePage(clamped);
+    }
+  };
+
+  const handleTrackKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      scrollToPage(activePage + 1);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      scrollToPage(activePage - 1);
     }
   };
 
@@ -66,27 +93,27 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
     <section
       id="menu"
       aria-label="Popular menu showcase"
-      className="relative overflow-hidden bg-[#FAF2EA] pb-20 pt-12 sm:pb-24 sm:pt-16"
+      className="relative overflow-hidden bg-[#FAF2EA] pb-16 pt-10 sm:pb-20 sm:pt-12"
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-8">
+        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-8">
           {/* Left Editorial Column */}
           <div className="lg:col-span-4">
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#D95B16] sm:text-xs">
               Customer Favorites
             </p>
-            <h2 className="mt-3 font-serif text-4xl font-bold leading-[1.08] tracking-tight text-[#2A1810] sm:text-[44px]">
+            <h2 className="mt-2.5 font-serif text-3xl font-bold leading-[1.08] tracking-tight text-[#2A1810] sm:text-[42px]">
               Popular
               <br />
               This Week
             </h2>
-            <p className="mt-4 max-w-xs text-sm leading-relaxed text-[#4B3A32] sm:text-[15.5px]">
+            <p className="mt-3 max-w-xs text-sm leading-relaxed text-[#4B3A32] sm:text-[15px]">
               The most loved picks from our sweets, bakery and restaurant.
             </p>
 
             <Link
               href="/menu"
-              className="mt-7 inline-flex items-center gap-2.5 rounded-xl bg-[#D95B16] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#BF4B0E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+              className="mt-6 inline-flex items-center gap-2.5 rounded-xl bg-[#D95B16] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#BF4B0E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
             >
               <span>View Full Menu</span>
               <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -94,10 +121,15 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
           </div>
 
           {/* Right Horizontal Product Carousel */}
-          <div className="relative lg:col-span-8">
+          <div
+            className="relative lg:col-span-8"
+            role="region"
+            aria-roledescription="carousel"
+            aria-label="Popular menu items"
+          >
             <div className="flex items-center gap-3">
               {showcaseItems.length === 0 ? (
-                <div className="w-full rounded-2xl border border-dashed border-[#E6D5C5] bg-white/80 px-6 py-12 text-center">
+                <div className="w-full rounded-2xl border border-dashed border-[#E6D5C5] bg-white/80 px-6 py-10 text-center">
                   <p className="text-sm font-bold text-[#2A1810]">
                     Menu items are being updated
                   </p>
@@ -108,14 +140,19 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
               ) : (
                 <div
                   ref={trackRef}
+                  tabIndex={0}
                   onScroll={handleTrackScroll}
-                  className="no-scrollbar flex w-full snap-x snap-mandatory gap-5 overflow-x-auto pb-2 scroll-smooth"
+                  onKeyDown={handleTrackKeyDown}
+                  aria-label="Scrollable popular menu items"
+                  className="no-scrollbar flex w-full snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth py-1 touch-pan-x focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-saffron"
                 >
                   {showcaseItems.map((item) => {
                     const thumb = getMenuItemImage(item);
                     const qty = getItemQuantity(item.id);
                     const categoryLabel =
                       categoryLabels.get(item.category) ?? item.category;
+                    const isVerifiedBestseller =
+                      item.note?.toLowerCase().includes("bestseller") ?? false;
 
                     return (
                       <article
@@ -127,9 +164,9 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
                             src={thumb}
                             alt={item.name}
                             loading="lazy"
-                            className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
+                            className="h-full w-full object-cover object-center transition-transform duration-300 hover:scale-105"
                           />
-                          {item.featured && (
+                          {isVerifiedBestseller && (
                             <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#D95B16] px-2.5 py-1 text-[11px] font-bold text-white shadow-xs">
                               <Star className="h-3 w-3 fill-white" aria-hidden="true" />
                               Bestseller
@@ -147,16 +184,16 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
                             </p>
                           </div>
 
-                          <div className="mt-4 flex items-center justify-between gap-2 pt-1">
+                          <div className="mt-3.5 flex items-center justify-between gap-2 pt-1">
                             <div className="flex items-baseline gap-1 tabular-nums">
                               {item.rate !== null ? (
                                 <>
                                   <span className="text-lg font-extrabold text-[#2A1810]">
                                     ₹{item.rate}
                                   </span>
-                                  {item.unit && item.unit !== "plate" && item.unit !== "piece" && (
+                                  {item.unit && (
                                     <span className="text-xs font-medium text-[#6B5A52]">
-                                      / {item.unit}
+                                      / {item.unit.replace(/^per\s+/i, "")}
                                     </span>
                                   )}
                                 </>
@@ -219,7 +256,7 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
                     aria-label="Previous popular items"
                     onClick={() => scrollToPage(activePage - 1)}
                     disabled={activePage === 0}
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E6D5C5] bg-white text-[#2A1810] shadow-xs transition hover:border-[#D95B16] hover:text-[#D95B16] disabled:opacity-40"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E6D5C5] bg-white text-[#2A1810] shadow-xs transition hover:border-[#D95B16] hover:text-[#D95B16] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron disabled:opacity-40"
                   >
                     <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -228,7 +265,7 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
                     aria-label="Next popular items"
                     onClick={() => scrollToPage(activePage + 1)}
                     disabled={activePage >= totalPages - 1}
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-[#D95B16] text-white shadow-xs transition hover:bg-[#BF4B0E] disabled:opacity-40"
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-[#D95B16] text-white shadow-xs transition hover:bg-[#BF4B0E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron disabled:opacity-40"
                   >
                     <ChevronRight className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -238,7 +275,7 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
 
             {/* Pagination Dots */}
             {totalPages > 1 && (
-              <div className="mt-5 flex items-center justify-center gap-2 sm:pr-12">
+              <div className="mt-4 flex items-center justify-center gap-2 sm:pr-12">
                 {Array.from({ length: totalPages }).map((_, idx) => {
                   const isCurrent = idx === activePage;
                   return (
@@ -248,7 +285,7 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
                       aria-label={`Go to slide ${idx + 1}`}
                       aria-current={isCurrent ? "true" : undefined}
                       onClick={() => scrollToPage(idx)}
-                      className={`h-2 rounded-full transition-all ${
+                      className={`h-2 rounded-full transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron ${
                         isCurrent
                           ? "w-2.5 bg-[#D95B16]"
                           : "w-2 bg-[#E5C7AE] hover:bg-[#D95B16]/60"
@@ -268,17 +305,17 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
         className="pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden leading-none"
       >
         <svg
-          viewBox="0 0 1440 86"
+          viewBox="0 0 1440 76"
           preserveAspectRatio="none"
-          className="block h-12 w-full sm:h-16"
+          className="block h-10 w-full sm:h-14"
         >
           <path
-            d="M0,48 C340,12 720,80 1080,36 C1260,14 1360,34 1440,42 L1440,86 L0,86 Z"
+            d="M0,42 C340,10 720,72 1080,32 C1260,12 1360,30 1440,38 L1440,76 L0,76 Z"
             fill="#F7D5B8"
             fillOpacity="0.45"
           />
           <path
-            d="M0,58 C360,26 740,86 1120,48 C1280,32 1380,46 1440,52 L1440,86 L0,86 Z"
+            d="M0,52 C360,22 740,76 1120,42 C1280,28 1380,40 1440,46 L1440,76 L0,76 Z"
             fill="#FFFFFF"
           />
         </svg>
