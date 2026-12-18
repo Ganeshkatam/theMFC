@@ -10,6 +10,7 @@ This directory contains the product requirements and technical specifications fo
 - [Order and fulfilment requirements](requirements/ORDERS_AND_FULFILMENT.md)
 - [Security and quality requirements](requirements/SECURITY_AND_QUALITY.md)
 - [Implementation roadmap](roadmap/IMPLEMENTATION_ROADMAP.md)
+- [Visual composition & section transition standard](design/VISUAL_COMPOSITION_STANDARD.md)
 - [Open decisions](decisions/OPEN_DECISIONS.md)
 
 ## Status convention
