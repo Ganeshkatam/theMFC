@@ -1,12 +1,4 @@
-import fs from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { getPool, hasDatabase } from "./client.mjs";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.join(__dirname, "..", "data");
-const STORE_PATH = path.join(DATA_DIR, "mfc-store.json");
-const ORDERS_PATH = path.join(DATA_DIR, "mfc-orders.json");
+import { getPool } from "./client.mjs";
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -160,43 +152,10 @@ export function computeDeltaPercent(current, previous) {
   return Math.round(((current - previous) / previous) * 1000) / 10;
 }
 
-async function readJson(filePath, fallback) {
-  try {
-    const raw = await fs.readFile(filePath, "utf-8");
-    return JSON.parse(raw);
-  } catch {
-    return fallback;
-  }
-}
-
 /**
- * Load bounded analytics dataset from Postgres or JSON fallback.
+ * Load bounded analytics dataset from Postgres.
  */
 export async function loadAnalyticsDataset({ prevStartUtc, endUtc, branchId }) {
-  if (!hasDatabase()) {
-    const [orders, store] = await Promise.all([
-      readJson(ORDERS_PATH, []),
-      readJson(STORE_PATH, { branches: [], categories: [], menu: [] }),
-    ]);
-
-    const startMs = prevStartUtc.getTime();
-    const endMs = endUtc.getTime();
-    const filteredOrders = orders.filter((o) => {
-      if (branchId && o.branchId !== branchId) return false;
-      const t = new Date(o.createdAt).getTime();
-      return Number.isFinite(t) && t >= startMs && t <= endMs;
-    });
-
-    return {
-      orders: filteredOrders,
-      branches: branchId
-        ? store.branches.filter((b) => b.id === branchId)
-        : store.branches,
-      categories: store.categories || [],
-      menuItems: store.menu || [],
-    };
-  }
-
   const pool = getPool();
   const params = [prevStartUtc.toISOString(), endUtc.toISOString()];
   let branchClause = "";

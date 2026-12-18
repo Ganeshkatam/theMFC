@@ -28,7 +28,9 @@ export function getDeploymentProvider() {
 }
 
 export function getPool() {
-  if (!hasDatabase()) return null;
+  if (!hasDatabase()) {
+    throw new Error("DATABASE_URL environment variable is required.");
+  }
   if (!pool) {
     const connectionString = process.env.DATABASE_URL.trim();
     const isLocal =

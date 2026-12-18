@@ -1198,8 +1198,12 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
+  if (!hasDatabase()) {
+    console.error("DATABASE_URL is required. Exiting.");
+    process.exit(1);
+  }
   console.log(
-    `MFC standalone API listening on http://0.0.0.0:${PORT} (storage: ${hasDatabase() ? "postgres" : "json"})`
+    `MFC standalone API listening on http://0.0.0.0:${PORT} (storage: postgres)`
   );
 });
 
