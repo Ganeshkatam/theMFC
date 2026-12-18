@@ -16,6 +16,7 @@ export async function runMigrationsAndSeed() {
   const pool = getPool();
   const schemaSql = await fs.readFile(SCHEMA_PATH, "utf-8");
   await pool.query(schemaSql);
+  await pool.query("ALTER TABLE branches ADD COLUMN IF NOT EXISTS image_url TEXT;");
 
   // Seed initial store data only if branches table is empty
   const { rows: existingBranches } = await pool.query(

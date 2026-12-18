@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS branches (
   floors JSONB NOT NULL DEFAULT '[]'::jsonb,
   ratings_summary TEXT NOT NULL,
   google_maps_query TEXT NOT NULL,
+  image_url TEXT,
   note TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

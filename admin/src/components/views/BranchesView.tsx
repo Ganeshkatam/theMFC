@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Pencil, Save, X } from "lucide-react";
+import { Building2, Pencil, Save, Upload, X } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import { SurfaceCard, WidgetHeader } from "@/components/ui/SurfaceCard";
 import { apiFetch, Branch } from "@/lib/api";
@@ -11,6 +11,8 @@ export function BranchesView() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [hoursDraft, setHoursDraft] = useState("");
   const [verifiedDraft, setVerifiedDraft] = useState(false);
+  const [imageUrlDraft, setImageUrlDraft] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   const visibleBranches =
     user.role === "manager" && user.branchId
@@ -21,6 +23,34 @@ export function BranchesView() {
     setEditingId(b.id);
     setHoursDraft(b.hoursSummary);
     setVerifiedDraft(b.isHoursVerified);
+    setImageUrlDraft(b.imageUrl || "");
+  };
+
+  const uploadBranchImage = async (file: File) => {
+    setUploadingImage(true);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Could not read image file."));
+        reader.readAsDataURL(file);
+      });
+      const data = await apiFetch<{ url: string }>("/admin/upload-image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          filename: file.name,
+          contentType: file.type,
+          base64,
+        }),
+      });
+      setImageUrlDraft(data.url);
+      setStatusMsg("Branch image uploaded.");
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Image upload failed.");
+    } finally {
+      setUploadingImage(false);
+    }
   };
 
   const saveBranch = async (id: string) => {
@@ -32,6 +62,7 @@ export function BranchesView() {
           id,
           hoursSummary: hoursDraft,
           isHoursVerified: verifiedDraft,
+          imageUrl: imageUrlDraft.trim(),
         }),
       });
       await refreshBranches();
@@ -47,15 +78,35 @@ export function BranchesView() {
       <div>
         <h1 className="text-[26px] font-bold tracking-tight text-ink">Branches</h1>
         <p className="text-sm text-muted">
-          Review operating hours and click Edit to update a branch.
+          Manage branch photos, operating hours, and verification status.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
         {visibleBranches.map((b) => {
           const isEditing = editingId === b.id;
+          const previewUrl = isEditing ? imageUrlDraft.trim() : b.imageUrl;
+
           return (
             <SurfaceCard key={b.id}>
+              <div className="relative mb-4 aspect-[16/9] overflow-hidden rounded-2xl border border-border bg-subtle/60">
+                {previewUrl ? (
+                  <img
+                    src={previewUrl}
+                    alt={`${b.shortName} branch`}
+                    className="h-full w-full object-cover"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-muted">
+                    <Building2 className="h-7 w-7 text-brand/60" aria-hidden="true" />
+                    <span className="text-[11px] font-medium">
+                      Using default storefront visual
+                    </span>
+                  </div>
+                )}
+              </div>
+
               <WidgetHeader
                 title={b.shortName}
                 subtitle={b.name}
@@ -74,6 +125,36 @@ export function BranchesView() {
 
               {isEditing ? (
                 <div className="space-y-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-ink">
+                      Branch Image URL
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={imageUrlDraft}
+                        onChange={(e) => setImageUrlDraft(e.target.value)}
+                        placeholder="Leave blank for default storefront image"
+                        className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-ink outline-none focus:border-brand"
+                      />
+                      <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-border bg-subtle px-3 py-2 text-xs font-semibold text-ink hover:bg-brand-soft hover:text-brand">
+                        <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                        {uploadingImage ? "…" : "Upload"}
+                        <input
+                          type="file"
+                          accept="image/webp,image/png,image/jpeg"
+                          disabled={uploadingImage}
+                          className="sr-only"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) void uploadBranchImage(f);
+                            e.currentTarget.value = "";
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-ink">
                       Operating Hours Summary
@@ -99,8 +180,9 @@ export function BranchesView() {
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <button
                       type="button"
+                      disabled={uploadingImage}
                       onClick={() => void saveBranch(b.id)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
                     >
                       <Save className="h-3.5 w-3.5" aria-hidden="true" />
                       Save
@@ -128,7 +210,7 @@ export function BranchesView() {
                     className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-1.5 text-xs font-semibold text-ink transition hover:bg-subtle"
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                    Edit Hours
+                    Edit Branch
                   </button>
                 </div>
               )}

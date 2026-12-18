@@ -140,7 +140,16 @@ export function BranchesSwitcherSection({
             </div>
 
             {/* Right Phone Routing & One-Tap Actions */}
-            <div className="flex flex-col justify-between rounded-xl border border-border-warm bg-parchment/70 p-6 lg:col-span-5">
+            <div className="flex flex-col justify-between gap-5 rounded-xl border border-border-warm bg-parchment/70 p-6 lg:col-span-5">
+              <div className="overflow-hidden rounded-lg border border-border-warm bg-surface">
+                <img
+                  src={active.imageUrl || "/images/hero-spread.webp"}
+                  alt={active.name}
+                  loading="lazy"
+                  className="h-40 w-full object-cover"
+                />
+              </div>
+
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-cocoa">
                   Verified Phone Routing

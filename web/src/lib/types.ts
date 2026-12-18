@@ -56,6 +56,7 @@ export interface Branch {
   floors: string[];
   ratingsSummary: string;
   googleMapsQuery: string;
+  imageUrl?: string;
   note?: string;
   liveStatus?: {
     isOpen: boolean;

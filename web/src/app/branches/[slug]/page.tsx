@@ -46,7 +46,15 @@ export default async function BranchDetailPage({
         All Branches
       </Link>
 
-      <div className="mfc-card-shadow mt-6 rounded-[16px] border border-border-warm bg-surface p-6 sm:p-8">
+      <div className="mfc-card-shadow mt-6 overflow-hidden rounded-[16px] border border-border-warm bg-surface">
+        <div className="aspect-[21/9] w-full overflow-hidden border-b border-border-warm bg-parchment">
+          <img
+            src={branch.imageUrl || "/images/hero-spread.webp"}
+            alt={branch.name}
+            className="h-full w-full object-cover"
+          />
+        </div>
+        <div className="p-6 sm:p-8">
         <div className="flex flex-wrap items-center gap-3">
           <span className="rounded-[4px] border border-gold/50 bg-parchment px-3 py-1 text-xs font-semibold text-maroon">
             {branch.badge}
@@ -138,6 +146,7 @@ export default async function BranchDetailPage({
             <QrCode className="h-4 w-4" />
             Open Branch QR Menu
           </Link>
+        </div>
         </div>
       </div>
     </div>

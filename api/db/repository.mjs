@@ -64,6 +64,7 @@ function mapBranchRow(r) {
     floors: r.floors ?? [],
     ratingsSummary: r.ratings_summary,
     googleMapsQuery: r.google_maps_query,
+    ...(r.image_url ? { imageUrl: r.image_url } : {}),
     ...(r.note ? { note: r.note } : {}),
   };
 }
@@ -246,6 +247,14 @@ export async function updateBranch(id, patch) {
         ? { isHoursVerified: patch.isHoursVerified }
         : {}),
       ...(patch.primaryPhone !== undefined ? { primaryPhone: patch.primaryPhone } : {}),
+      ...(patch.imageUrl !== undefined
+        ? {
+            imageUrl:
+              typeof patch.imageUrl === "string" && patch.imageUrl.trim()
+                ? patch.imageUrl.trim()
+                : undefined,
+          }
+        : {}),
     };
     store.updatedAt = new Date().toISOString();
     await writeJson(STORE_PATH, store);
@@ -256,9 +265,15 @@ export async function updateBranch(id, patch) {
   const existing = await pool.query("SELECT * FROM branches WHERE id = $1", [id]);
   if (existing.rows.length === 0) return null;
   const cur = existing.rows[0];
+  const nextImageUrl =
+    patch.imageUrl !== undefined
+      ? typeof patch.imageUrl === "string" && patch.imageUrl.trim()
+        ? patch.imageUrl.trim()
+        : null
+      : cur.image_url;
   const { rows } = await pool.query(
     `UPDATE branches
-     SET hours_summary = $2, hours_detail = $3, is_hours_verified = $4, primary_phone = $5, updated_at = NOW()
+     SET hours_summary = $2, hours_detail = $3, is_hours_verified = $4, primary_phone = $5, image_url = $6, updated_at = NOW()
      WHERE id = $1
      RETURNING *`,
     [
@@ -269,6 +284,7 @@ export async function updateBranch(id, patch) {
         ? patch.isHoursVerified
         : cur.is_hours_verified,
       patch.primaryPhone !== undefined ? patch.primaryPhone : cur.primary_phone,
+      nextImageUrl,
     ]
   );
   return { branch: mapBranchRow(rows[0]), updatedAt: new Date().toISOString() };

@@ -32,7 +32,16 @@ export default async function BranchesPage() {
             key={branch.id}
             className="grid gap-6 rounded-2xl border border-espresso/15 bg-parchment/55 p-6 sm:p-8 lg:grid-cols-12"
           >
-            <div className="space-y-3 lg:col-span-8">
+            <div className="overflow-hidden rounded-xl border border-espresso/10 bg-ivory lg:col-span-3">
+              <img
+                src={branch.imageUrl || "/images/hero-spread.webp"}
+                alt={branch.name}
+                loading="lazy"
+                className="h-48 w-full object-cover lg:h-full"
+              />
+            </div>
+
+            <div className="space-y-3 lg:col-span-5">
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="rounded-full border border-turmeric/60 bg-ivory px-3 py-0.5 text-xs font-semibold uppercase tracking-wider text-maroon">
                   {branch.badge}

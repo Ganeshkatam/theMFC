@@ -942,6 +942,7 @@ const server = http.createServer(async (req, res) => {
         hoursDetail: body.hoursDetail,
         isHoursVerified: body.isHoursVerified,
         primaryPhone: body.primaryPhone,
+        imageUrl: body.imageUrl,
       });
       if (!updated) return sendJson(req, res, 404, { error: "Branch not found." });
 

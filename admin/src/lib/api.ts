@@ -31,6 +31,7 @@ export interface Branch {
   shortName: string;
   hoursSummary: string;
   isHoursVerified: boolean;
+  imageUrl?: string;
 }
 
 export interface OrderRecord {
