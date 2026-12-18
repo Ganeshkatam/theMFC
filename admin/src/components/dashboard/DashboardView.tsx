@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Calendar, UtensilsCrossed } from "lucide-react";
+import { UtensilsCrossed } from "lucide-react";
+import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { useAdmin } from "@/components/AdminProvider";
 import { MetricCard } from "@/components/ui/MetricCard";
 import {
@@ -143,8 +144,8 @@ export function DashboardView() {
   return (
     <div className="space-y-6">
       {/* Widget 1: Welcome Header & Period Selector */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
+      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+        <div className="min-w-0">
           <h1 className="text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">
             Welcome back, {formatFirstName(user.name)}
           </h1>
@@ -153,18 +154,32 @@ export function DashboardView() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
           <div
             role="group"
             aria-label="Reporting period"
-            className="inline-flex items-center gap-1 rounded-full border border-border bg-card p-1"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-card p-1"
           >
             {PERIOD_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setPeriod(opt.id)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                onClick={() => {
+                  if (opt.id === "custom" && (!startDate || !endDate)) {
+                    const end = new Date();
+                    const start = new Date();
+                    start.setDate(end.getDate() - 6);
+                    const fmt = (d: Date) =>
+                      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
+                        2,
+                        "0"
+                      )}-${String(d.getDate()).padStart(2, "0")}`;
+                    setStartDate(fmt(start));
+                    setEndDate(fmt(end));
+                  }
+                  setPeriod(opt.id);
+                }}
+                className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                   period === opt.id
                     ? "bg-brand text-white"
                     : "text-muted hover:bg-subtle hover:text-ink"
@@ -176,24 +191,14 @@ export function DashboardView() {
           </div>
 
           {period === "custom" && (
-            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-3 py-1.5">
-              <Calendar className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
-              <input
-                type="date"
-                aria-label="Start date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="text-xs text-ink outline-none"
-              />
-              <span className="text-xs text-muted">to</span>
-              <input
-                type="date"
-                aria-label="End date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="text-xs text-ink outline-none"
-              />
-            </div>
+            <DateRangePicker
+              startDate={startDate}
+              endDate={endDate}
+              onApply={(s, e) => {
+                setStartDate(s);
+                setEndDate(e);
+              }}
+            />
           )}
         </div>
       </div>
