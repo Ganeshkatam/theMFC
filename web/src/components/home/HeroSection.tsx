@@ -110,30 +110,15 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
         className="object-cover object-right lg:object-[72%_center]"
       />
 
-      {/* Smooth Warm-Espresso Scrim for High-Contrast Readability */}
+      {/* Directional Warm-Espresso Scrim: strong left behind text, natural bright food on right */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(36,22,13,0.95)_0%,rgba(46,29,17,0.88)_36%,rgba(46,29,17,0.42)_60%,rgba(36,22,13,0.12)_100%)]"
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(36,22,13,0.92)_0%,rgba(42,26,15,0.78)_32%,rgba(42,26,15,0.22)_52%,rgba(36,22,13,0)_70%)]"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-black/55 via-black/20 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-black/45 via-black/15 to-transparent"
       />
-
-      {/* Subtle Minimal Curved Orange Accent Arc */}
-      <svg
-        viewBox="0 0 160 120"
-        fill="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute left-[38%] top-[24%] hidden h-28 w-40 opacity-85 lg:block xl:left-[40%]"
-      >
-        <path
-          d="M6 108 C 58 96, 112 60, 152 8"
-          stroke="#F97316"
-          strokeWidth="3.5"
-          strokeLinecap="round"
-        />
-      </svg>
 
       {/* Foreground Content */}
       <div className="relative z-10 mx-auto w-full max-w-[1440px] px-5 pb-14 pt-28 sm:px-8 lg:px-10 lg:pb-16 lg:pt-32">
