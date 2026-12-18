@@ -5,7 +5,8 @@ export function PageSkeleton() {
     <div
       role="status"
       aria-live="polite"
-      className="relative flex min-h-[78vh] w-full flex-col items-center justify-center overflow-hidden bg-white px-6 py-16 text-charcoal"
+      aria-label="Loading page"
+      className="fixed inset-0 z-[100] flex w-full flex-col items-center justify-center overflow-hidden bg-white px-6 py-16 text-charcoal"
     >
       {/* Subtle bottom orange wave backdrop */}
       <svg
@@ -66,7 +67,7 @@ export function PageSkeleton() {
         <div className="relative mt-8 flex h-28 w-28 items-center justify-center">
           <svg
             viewBox="0 0 100 100"
-            className="h-28 w-28 animate-spin"
+            className="h-28 w-28 animate-spin motion-reduce:animate-none"
             style={{ animationDuration: "1.6s" }}
             aria-hidden="true"
           >

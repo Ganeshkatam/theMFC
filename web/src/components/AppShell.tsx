@@ -9,6 +9,7 @@ import { CookieBanner } from "./CookieBanner";
 import { DeploymentNotifier } from "./DeploymentNotifier";
 import { MobileStickyBar } from "./MobileStickyBar";
 import { PageSkeleton } from "./feedback/PageSkeleton";
+import { RouteTransitionLoader } from "./feedback/RouteTransitionLoader";
 import type { Branch, BrandInfo } from "@/lib/types";
 
 export function AppShell({
@@ -63,6 +64,9 @@ export function AppShell({
       <CartProvider>
         <div className="flex min-h-screen flex-col">
           <SiteHeader brand={brand} branches={branches} />
+          <Suspense fallback={null}>
+            <RouteTransitionLoader />
+          </Suspense>
           <main className="min-h-[75vh] flex-1">
             <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
           </main>
