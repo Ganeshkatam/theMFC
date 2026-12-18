@@ -184,23 +184,30 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
         </div>
       </div>
 
-      {/* Organic Wave Transition into Categories (#FDF7F0) */}
+      {/* Swooping Multi-Layered Orange & Peach Wave Emerging into Categories (#FDF7F0) */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 bottom-0 z-20 overflow-hidden leading-none"
       >
         <svg
-          viewBox="0 0 1440 90"
+          viewBox="0 0 1440 150"
           preserveAspectRatio="none"
-          className="block h-12 w-full sm:h-16 lg:h-20"
+          className="block h-16 w-full sm:h-24 lg:h-28"
         >
+          {/* Outer warm orange ribbon */}
           <path
-            d="M0,48 C280,92 560,12 900,46 C1140,70 1320,24 1440,38 L1440,90 L0,90 Z"
-            fill="#FBE5D0"
-            fillOpacity="0.35"
+            d="M0,36 C360,126 780,108 1180,26 C1300,2 1385,-2 1440,6 L1440,150 L0,150 Z"
+            fill="#F39A52"
+            fillOpacity="0.88"
           />
+          {/* Middle soft peach ribbon */}
           <path
-            d="M0,62 C320,96 680,22 1040,56 C1240,74 1360,44 1440,52 L1440,90 L0,90 Z"
+            d="M0,54 C360,136 785,118 1195,42 C1310,20 1390,14 1440,22 L1440,150 L0,150 Z"
+            fill="#FBD7B8"
+          />
+          {/* Foreground cream wave matching TwoFloorSection (#FDF7F0) */}
+          <path
+            d="M0,74 C365,146 800,130 1215,58 C1325,38 1395,32 1440,38 L1440,150 L0,150 Z"
             fill="#FDF7F0"
           />
         </svg>
