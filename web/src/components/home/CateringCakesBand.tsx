@@ -50,7 +50,7 @@ export function CateringCakesBand({ branches }: { branches: Branch[] }) {
   };
 
   return (
-    <section className="border-b border-border-warm bg-white py-12 sm:py-16">
+    <section className="relative overflow-hidden bg-white pb-20 pt-12 sm:pb-24 sm:pt-16">
       <div className="mx-auto grid max-w-[1440px] items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-10">
         {/* Left Editorial Column */}
         <div className="lg:col-span-6">
@@ -264,6 +264,23 @@ export function CateringCakesBand({ branches }: { branches: Branch[] }) {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Organic Wave Transition into Heritage Strip */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden leading-none text-parchment"
+      >
+        <svg
+          viewBox="0 0 1440 80"
+          preserveAspectRatio="none"
+          className="block h-12 w-full sm:h-16"
+        >
+          <path
+            d="M0,44 C360,82 720,8 1080,42 C1260,58 1360,34 1440,24 L1440,80 L0,80 Z"
+            fill="currentColor"
+          />
+        </svg>
       </div>
     </section>
   );

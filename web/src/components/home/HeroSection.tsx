@@ -98,7 +98,7 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
   return (
     <section
       aria-label="MFC Hero Banner"
-      className="relative flex min-h-[100svh] w-full items-center overflow-hidden bg-[#24160D]"
+      className="relative flex min-h-[100svh] w-full items-center overflow-hidden bg-[#24160D] pb-10 sm:pb-14"
     >
       {/* Full-Bleed Background Food Spread */}
       <Image
@@ -182,6 +182,28 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
             ))}
           </div>
         </div>
+      </div>
+
+      {/* Organic Wave Transition into Categories (#FDF7F0) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-20 overflow-hidden leading-none"
+      >
+        <svg
+          viewBox="0 0 1440 90"
+          preserveAspectRatio="none"
+          className="block h-12 w-full sm:h-16 lg:h-20"
+        >
+          <path
+            d="M0,48 C280,92 560,12 900,46 C1140,70 1320,24 1440,38 L1440,90 L0,90 Z"
+            fill="#FBE5D0"
+            fillOpacity="0.35"
+          />
+          <path
+            d="M0,62 C320,96 680,22 1040,56 C1240,74 1360,44 1440,52 L1440,90 L0,90 Z"
+            fill="#FDF7F0"
+          />
+        </svg>
       </div>
     </section>
   );

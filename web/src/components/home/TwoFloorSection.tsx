@@ -64,7 +64,7 @@ export function TwoFloorSection({
     <section
       id="floors"
       aria-label="Explore our categories"
-      className="border-b border-[#EFE3D7] bg-[#FDF7F0] py-14 sm:py-16"
+      className="relative overflow-hidden bg-[#FDF7F0] pb-20 pt-10 sm:pb-24 sm:pt-14"
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         {/* Centered Editorial Header */}
@@ -132,6 +132,28 @@ export function TwoFloorSection({
             );
           })}
         </div>
+      </div>
+
+      {/* Layered Peach/White Wave Emerging into Menu Section */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden leading-none"
+      >
+        <svg
+          viewBox="0 0 1440 96"
+          preserveAspectRatio="none"
+          className="block h-14 w-full sm:h-18 lg:h-22"
+        >
+          <path
+            d="M0,34 C340,86 680,10 1060,52 C1240,72 1360,36 1440,26 L1440,96 L0,96 Z"
+            fill="#F7C9A2"
+            fillOpacity="0.45"
+          />
+          <path
+            d="M0,56 C380,92 760,24 1140,60 C1280,74 1375,52 1440,46 L1440,96 L0,96 Z"
+            fill="#FFFFFF"
+          />
+        </svg>
       </div>
     </section>
   );

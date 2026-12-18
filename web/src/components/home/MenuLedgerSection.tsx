@@ -36,7 +36,7 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
   const displayedItems = filteredItems.slice(0, 12);
 
   return (
-    <section id="menu" className="border-b border-border-warm bg-white py-12 sm:py-16">
+    <section id="menu" className="bg-white py-12 sm:py-16">
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
