@@ -11,29 +11,49 @@ import {
 import type { Branch } from "@/lib/types";
 
 const CAKE_OCCASIONS = [
-  { label: "Birthdays", Icon: Cake, desktopPos: "md:left-[6%] md:top-[40%] lg:left-[12%] lg:top-[36%]" },
-  { label: "Anniversaries", Icon: Gem, desktopPos: "md:left-[20%] md:top-[10%] lg:left-[25%] lg:top-[8%]" },
-  { label: "Milestones", Icon: GraduationCap, desktopPos: "md:right-[20%] md:top-[10%] lg:right-[25%] lg:top-[8%]" },
-  { label: "Special Occasions", Icon: Gift, desktopPos: "md:right-[6%] md:top-[40%] lg:right-[12%] lg:top-[36%]" },
+  {
+    label: "Birthdays",
+    Icon: Cake,
+    desktopPos: "md:left-[2%] md:top-[44%] lg:left-[10%] lg:top-[42%]",
+  },
+  {
+    label: "Anniversaries",
+    Icon: Gem,
+    desktopPos: "md:left-[16%] md:top-[4%] lg:left-[23%] lg:top-[4%]",
+  },
+  {
+    label: "Milestones",
+    Icon: GraduationCap,
+    desktopPos: "md:right-[16%] md:top-[4%] lg:right-[23%] lg:top-[4%]",
+  },
+  {
+    label: "Special Occasions",
+    Icon: Gift,
+    desktopPos: "md:right-[2%] md:top-[44%] lg:right-[10%] lg:top-[42%]",
+  },
 ] as const;
 
 export function CustomCakesSection({ branches }: { branches: Branch[] }) {
   const activeBranch = branches[0];
-  const whatsappPhone = activeBranch?.whatsappPhone || "918083444888";
-  const inquiryText = encodeURIComponent(
-    `Namaskaram Sri Manikanta Bakery! I would like to order a Custom Celebration Cake from ${
-      activeBranch?.shortName || "Thagarapuvalasa"
-    }.`
-  );
-  const whatsappUrl = `https://wa.me/${whatsappPhone}?text=${inquiryText}`;
+  const whatsappUrl = activeBranch?.whatsappPhone
+    ? `https://wa.me/${activeBranch.whatsappPhone}?text=${encodeURIComponent(
+        `Namaskaram Sri Manikanta Bakery! I would like to order a Custom Celebration Cake from ${activeBranch.shortName}.`
+      )}`
+    : null;
 
   return (
     <section
       id="custom-cakes"
       aria-label="Custom Cakes for Every Celebration"
-      className="relative overflow-hidden bg-[linear-gradient(180deg,#FDF2EA_0%,#FDECE2_60%,#F9E7DB_100%)] pt-12 sm:pt-16"
+      className="relative overflow-hidden bg-[linear-gradient(180deg,#FDF2EA_0%,#FDECE2_65%,#F8E7DA_100%)] py-14 sm:py-16 lg:py-20"
     >
-      {/* Centered Header */}
+      {/* Layer 2: Subtle Tabletop Band at Base */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-28 border-t border-[#EED9C4]/70 bg-[#FFF9F3]/85 sm:h-32"
+      />
+
+      {/* Layer 3: Centered Heading & Description */}
       <div className="relative z-20 mx-auto max-w-3xl px-5 text-center sm:px-8">
         <div className="inline-flex flex-col items-center">
           <Cake
@@ -42,11 +62,17 @@ export function CustomCakesSection({ branches }: { branches: Branch[] }) {
             aria-hidden="true"
           />
           <div className="mt-1.5 flex items-center gap-3">
-            <span className="h-[1px] w-10 bg-[#D99B62]/65 sm:w-14" aria-hidden="true" />
+            <span
+              className="h-[1px] w-10 bg-[#D99B62]/65 sm:w-14"
+              aria-hidden="true"
+            />
             <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#D95B16] sm:text-xs">
               Custom Cakes
             </span>
-            <span className="h-[1px] w-10 bg-[#D99B62]/65 sm:w-14" aria-hidden="true" />
+            <span
+              className="h-[1px] w-10 bg-[#D99B62]/65 sm:w-14"
+              aria-hidden="true"
+            />
           </div>
         </div>
 
@@ -77,14 +103,67 @@ export function CustomCakesSection({ branches }: { branches: Branch[] }) {
         </p>
       </div>
 
-      {/* Centerpiece Stage + Orbiting Medallions */}
-      <div className="relative mx-auto mt-6 max-w-[1440px]">
-        {/* Mobile 2x2 Medallion Grid */}
-        <div className="grid grid-cols-2 gap-3 px-5 pb-4 md:hidden">
-          {CAKE_OCCASIONS.map(({ label, Icon }) => (
-            <div
+      {/* Stage Container: Backdrop Arch + Isolated Cake + Category Arc */}
+      <div className="relative mx-auto mt-10 max-w-[1200px] px-5 sm:mt-12 sm:px-8">
+        <div className="relative flex min-h-[260px] flex-col items-center justify-end md:min-h-[340px] lg:min-h-[370px]">
+          {/* Layer 2: Soft Blush Arch Backdrop Behind Cake */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-1/2 z-0 h-[230px] w-[260px] -translate-x-1/2 rounded-t-full border border-b-0 border-[#EBCBB2]/80 bg-[#F8D8C6]/55 sm:h-[270px] sm:w-[320px] lg:h-[310px] lg:w-[360px]"
+          />
+
+          {/* Layer 2: Desktop/Tablet Gold Arc Connecting Category Medallions (Behind Medallions & Cake) */}
+          <svg
+            viewBox="0 0 1200 320"
+            preserveAspectRatio="none"
+            fill="none"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-6 z-10 hidden h-[250px] w-full md:block"
+          >
+            <path
+              d="M95,210 C275,18 925,18 1105,210"
+              stroke="#D99B62"
+              strokeWidth="1.5"
+              strokeOpacity="0.65"
+            />
+          </svg>
+
+          {/* Layer 4: Isolated Cake Image */}
+          <img
+            src="/images/fullcake.webp"
+            alt="MFC chocolate drip celebration cake on a burgundy and gold pedestal"
+            width={640}
+            height={640}
+            loading="lazy"
+            className="relative z-20 h-56 w-56 object-contain drop-shadow-[0_18px_28px_rgba(74,14,20,0.16)] sm:h-64 sm:w-64 lg:h-72 lg:w-72"
+          />
+
+          {/* Layer 5: Desktop/Tablet Orbiting Category Controls */}
+          {CAKE_OCCASIONS.map(({ label, Icon, desktopPos }) => (
+            <Link
               key={label}
-              className="flex items-center gap-2.5 rounded-2xl border border-[#EAD3B8] bg-[#FFF8EE]/95 px-3.5 py-2.5 shadow-xs"
+              href="/bakery"
+              className={`group absolute z-30 hidden h-28 w-28 flex-col items-center justify-center rounded-full border border-[#E6C7A3] bg-[#FFF9F0]/95 p-3 text-center shadow-[0_8px_22px_rgba(74,14,20,0.08)] transition hover:-translate-y-0.5 hover:border-[#D95B16] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron md:flex lg:h-30 lg:w-30 ${desktopPos}`}
+            >
+              <Icon
+                className="h-6 w-6 text-[#D95B16]"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <span className="mt-1.5 text-xs font-bold leading-tight text-[#2A1810] group-hover:text-[#D95B16]">
+                {label}
+              </span>
+            </Link>
+          ))}
+        </div>
+
+        {/* Layer 5: Mobile 2-Column Category Grid */}
+        <div className="relative z-30 mt-6 grid grid-cols-2 gap-3 md:hidden">
+          {CAKE_OCCASIONS.map(({ label, Icon }) => (
+            <Link
+              key={label}
+              href="/bakery"
+              className="flex items-center gap-2.5 rounded-2xl border border-[#EAD3B8] bg-[#FFF8EE]/95 px-3.5 py-3 shadow-xs transition hover:border-[#D95B16]"
             >
               <Icon
                 className="h-5 w-5 shrink-0 text-[#D95B16]"
@@ -92,79 +171,31 @@ export function CustomCakesSection({ branches }: { branches: Branch[] }) {
                 aria-hidden="true"
               />
               <span className="text-xs font-bold text-[#2A1810]">{label}</span>
-            </div>
+            </Link>
           ))}
         </div>
 
-        <div className="relative">
-          {/* Desktop/Tablet Subtle Orbit Arc */}
-          <svg
-            viewBox="0 0 1200 320"
-            fill="none"
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 z-10 hidden h-full w-full md:block"
+        {/* Layer 6: CTA Controls (Cleanly Below Stage, No Overlap) */}
+        <div className="relative z-30 mt-8 flex flex-col items-center justify-center gap-3.5 sm:mt-10 sm:flex-row">
+          <Link
+            href="/bakery"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#D95B16] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#BF4B0E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:w-auto"
           >
-            <path
-              d="M120,250 C260,30 940,30 1080,250"
-              stroke="#D99B62"
-              strokeWidth="1.5"
-              strokeOpacity="0.65"
-            />
-          </svg>
+            <span>Order a Custom Cake</span>
+            <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </Link>
 
-          {/* Desktop/Tablet Orbiting Medallions */}
-          {CAKE_OCCASIONS.map(({ label, Icon, desktopPos }) => (
-            <div
-              key={label}
-              className={`absolute z-20 hidden h-28 w-28 flex-col items-center justify-center rounded-full border border-[#E6C7A3] bg-[#FFF9F0]/95 p-3 text-center shadow-[0_8px_22px_rgba(74,14,20,0.08)] md:flex lg:h-32 lg:w-32 ${desktopPos}`}
-            >
-              <Icon
-                className="h-6 w-6 text-[#D95B16]"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              <span className="mt-1.5 text-xs font-bold leading-tight text-[#2A1810]">
-                {label}
-              </span>
-            </div>
-          ))}
-
-          {/* Centerpiece Cake Stage Image */}
-          <img
-            src="/images/custom-cake-stage.webp"
-            alt="MFC chocolate celebration cake on a marble pedestal with strawberries and chocolate curls"
-            width={1600}
-            height={580}
-            loading="lazy"
-            className="mx-auto h-[280px] w-full object-cover object-center sm:h-[360px] lg:h-[430px]"
-          />
-
-          {/* Top Feather Blend into Section Background */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-[#FDECE2] to-transparent"
-          />
-
-          {/* Bottom Pill CTAs */}
-          <div className="relative z-20 -mt-12 flex flex-wrap items-center justify-center gap-3.5 px-5 pb-8 sm:pb-10">
-            <Link
-              href="/bakery"
-              className="inline-flex items-center gap-2 rounded-full bg-[#D95B16] px-6 py-3 text-sm font-semibold text-white shadow-md transition-colors hover:bg-[#BF4B0E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
-            >
-              <span>Order a Custom Cake</span>
-              <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-            </Link>
-
+          {whatsappUrl && (
             <a
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-full border border-[#D95B16]/80 bg-white/95 px-6 py-3 text-sm font-semibold text-[#D95B16] shadow-sm transition-colors hover:bg-[#D95B16] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#D95B16]/80 bg-white/95 px-6 py-3 text-sm font-semibold text-[#D95B16] shadow-xs transition-colors hover:bg-[#D95B16] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:w-auto"
             >
               <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Enquire on WhatsApp</span>
             </a>
-          </div>
+          )}
         </div>
       </div>
     </section>
