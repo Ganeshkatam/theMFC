@@ -34,7 +34,7 @@ export function HeritageStrip({ brand }: { brand: BrandInfo }) {
       id="our-story"
       ref={sectionRef}
       aria-label="Heritage and verified trust strip"
-      className="relative overflow-hidden bg-parchment pb-20 pt-10 sm:pb-24 sm:pt-12"
+      className="bg-parchment py-12"
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -91,23 +91,6 @@ export function HeritageStrip({ brand }: { brand: BrandInfo }) {
             </a>
           </div>
         </div>
-      </div>
-
-      {/* Organic Wave Transition into Branches Switcher */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden leading-none text-ivory"
-      >
-        <svg
-          viewBox="0 0 1440 80"
-          preserveAspectRatio="none"
-          className="block h-12 w-full sm:h-16"
-        >
-          <path
-            d="M0,30 C320,76 760,10 1120,48 C1280,64 1380,42 1440,34 L1440,80 L0,80 Z"
-            fill="currentColor"
-          />
-        </svg>
       </div>
     </section>
   );

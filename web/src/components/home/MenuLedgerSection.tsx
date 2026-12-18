@@ -93,7 +93,7 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
     <section
       id="menu"
       aria-label="Popular menu showcase"
-      className="relative overflow-hidden bg-[#FAF2EA] pb-16 pt-10 sm:pb-20 sm:pt-12"
+      className="bg-[#FAF2EA] py-12 sm:py-16"
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-8">
@@ -297,28 +297,6 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
             )}
           </div>
         </div>
-      </div>
-
-      {/* Organic Wave Emerging into Food Experiences (#460D0B) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden leading-none"
-      >
-        <svg
-          viewBox="0 0 1440 76"
-          preserveAspectRatio="none"
-          className="block h-10 w-full sm:h-14"
-        >
-          <path
-            d="M0,42 C340,10 720,72 1080,32 C1260,12 1360,30 1440,38 L1440,76 L0,76 Z"
-            fill="#8E3D2E"
-            fillOpacity="0.35"
-          />
-          <path
-            d="M0,52 C360,22 740,76 1120,42 C1280,28 1380,40 1440,46 L1440,76 L0,76 Z"
-            fill="#460D0B"
-          />
-        </svg>
       </div>
     </section>
   );

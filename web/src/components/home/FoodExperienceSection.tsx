@@ -123,28 +123,6 @@ export function FoodExperienceSection() {
           </svg>
         </div>
       </div>
-
-      {/* Bottom Organic Wave Transition into Catering & Celebrations (White) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-20 overflow-hidden leading-none"
-      >
-        <svg
-          viewBox="0 0 1440 84"
-          preserveAspectRatio="none"
-          className="block h-10 w-full sm:h-14"
-        >
-          <path
-            d="M0,26 C380,82 880,68 1440,14 L1440,84 L0,84 Z"
-            fill="#8D3B2B"
-            fillOpacity="0.35"
-          />
-          <path
-            d="M0,44 C420,86 960,74 1440,28 L1440,84 L0,84 Z"
-            fill="#FFFFFF"
-          />
-        </svg>
-      </div>
     </section>
   );
 }
