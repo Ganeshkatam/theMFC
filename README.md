@@ -1,36 +1,87 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# theMFC — Manikanta Food Court, Sweets & Bakery
 
-## Getting Started
+Monorepo for **MFC (Manikanta Food Court · Sri Manikanta Sweets & Bakery)** containing the customer storefront, admin portal, backend API, and product/engineering documentation.
 
-First, run the development server:
+## Repository Structure
+
+| Directory | Description | Stack | Default Port |
+| --- | --- | --- | --- |
+| [`web/`](web) | Customer-facing storefront (menu, cart, checkout, branches, catering, QR ordering) | Next.js 16.5.1, React 19, Tailwind CSS 4, TypeScript | `3000` |
+| [`admin/`](admin) | Admin & operations dashboard (analytics, orders, catalog, branches, staff, audit, settings) | Next.js 16.5.1, React 19, Tailwind CSS 4, TypeScript | `3001` |
+| [`api/`](api) | Backend HTTP API, PostgreSQL persistence, migrations, and auth | Node.js (>= 20), ESM, `pg` (PostgreSQL / Supabase) | `4000` |
+| [`docs/`](docs/README.md) | Product requirements, architecture specs, and flow diagrams | Markdown & Mermaid | — |
+| [`assets/`](assets) | Shared brand and media assets | — | — |
+
+## Prerequisites
+
+- **Node.js** `>= 20.0.0`
+- **npm**
+- **PostgreSQL** database (e.g. Supabase)
+
+## Environment Setup
+
+Copy the example environment file in each app and fill in your values:
+
+- **`api/.env`** (from [`api/.env.example`](api/.env.example)):
+  - `DATABASE_URL` — PostgreSQL connection string
+  - `PORT` — API server port (default `4000`)
+  - `CORS_ORIGIN` — Comma-separated allowed origins (e.g. `http://localhost:3000,http://localhost:3001`)
+- **`web/.env.local`** (from [`web/.env.example`](web/.env.example)):
+  - `MFC_API_URL` — Backend API URL for server requests
+  - `NEXT_PUBLIC_MFC_API_URL` — Backend API URL for client requests
+  - `MFC_MANAGER_PIN` — Passcode for `/manager` rate & stock updates
+- **`admin/.env.local`** (from [`admin/.env.example`](admin/.env.example)):
+  - `NEXT_PUBLIC_MFC_API_URL` — Backend API URL
+
+## Running Locally
+
+Install dependencies inside each directory (`api/`, `web/`, `admin/`):
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm --prefix api install
+npm --prefix web install
+npm --prefix admin install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Run database migrations (and optionally create an admin user) before starting the API:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm --prefix api run migrate
+npm --prefix api run create-user
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Start each service in a separate terminal:
 
-## Learn More
+```bash
+# 1. Backend API (http://localhost:4000)
+npm --prefix api run dev
 
-To learn more about Next.js, take a look at the following resources:
+# 2. Customer Storefront (http://localhost:3000)
+npm --prefix web run dev
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+# 3. Admin Portal (http://localhost:3001)
+npm --prefix admin run dev
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Verification & Scripts
 
-## Deploy on Vercel
+### `api/`
+- `npm --prefix api run build` — Syntax-checks server, repository, analytics, migration, and user scripts
+- `npm --prefix api test` — Runs `node --test tests/*.test.mjs`
+- `npm --prefix api start` — Starts the production API server
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### `web/`
+- `npm --prefix web run build` — Builds the Next.js production bundle
+- `npm --prefix web run lint` — Runs ESLint
+- `npm --prefix web start` — Starts the production storefront server
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### `admin/`
+- `npm --prefix admin run build` — Builds the Next.js production bundle
+- `npm --prefix admin run lint` — Runs ESLint
+- `npm --prefix admin start` — Starts the production admin server (port `3001`)
+
+## Deployment Notes
+
+- `web/` and `admin/` are independent Next.js apps and can be deployed as separate Vercel projects with their respective Root Directory (`web` or `admin`).
+- `api/` runs as a standalone Node.js service connected to PostgreSQL.
+- See [`docs/README.md`](docs/README.md) for architecture, commerce flows, and specifications.
