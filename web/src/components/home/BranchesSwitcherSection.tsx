@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import { Clock, MapPin, Navigation, Phone, ShieldCheck } from "lucide-react";
+import { BranchMap } from "@/components/BranchMap";
 import { gsap, useGSAP } from "@/lib/gsap";
 import type { Branch } from "@/lib/types";
 
@@ -202,6 +203,14 @@ export function BranchesSwitcherSection({
                 </a>
               </div>
             </div>
+        </div>
+
+        <div className="mt-6">
+          <BranchMap
+            branches={branches}
+            selectedBranchId={active.id}
+            heightClass="h-[280px]"
+          />
         </div>
       </div>
     </section>

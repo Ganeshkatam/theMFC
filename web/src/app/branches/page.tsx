@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Clock, Factory, MapPin, Navigation, Phone } from "lucide-react";
+import { BranchMap } from "@/components/BranchMap";
 import { readStore } from "@/lib/store";
 
 export const metadata: Metadata = {
@@ -25,6 +26,10 @@ export default async function BranchesPage() {
           Three verified outlets serving Bheemunipatnam, Thagarapuvalasa, Sangivalasa, and Pydibhimavaram, backed by our local manufacturing unit.
         </p>
       </header>
+
+      <div className="mb-8">
+        <BranchMap branches={branches} heightClass="h-[340px]" />
+      </div>
 
       <div className="space-y-6">
         {branches.map((branch) => (

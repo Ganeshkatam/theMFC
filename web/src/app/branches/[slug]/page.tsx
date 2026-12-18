@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Clock, MapPin, Navigation, Phone, QrCode } from "lucide-react";
+import { BranchMap } from "@/components/BranchMap";
 import { getBranchBySlug } from "@/features/branches/queries";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 
@@ -146,6 +147,14 @@ export default async function BranchDetailPage({
             <QrCode className="h-4 w-4" />
             Open Branch QR Menu
           </Link>
+        </div>
+
+        <div className="mt-6">
+          <BranchMap
+            branches={[branch]}
+            selectedBranchId={branch.id}
+            heightClass="h-[280px]"
+          />
         </div>
         </div>
       </div>
