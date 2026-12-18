@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Minus, Plus, Star } from "lucide-react";
 import type { MenuCategory, MenuItem } from "@/lib/types";
 import { useCart } from "@/components/CartContext";
 import { formatMenuItemRate } from "@/lib/format";
@@ -13,182 +13,275 @@ interface MenuLedgerSectionProps {
   items: MenuItem[];
 }
 
-type QuickFilter = "all" | "veg" | "non-veg" | "under_250" | "featured";
-
 export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps) {
-  const { addItem } = useCart();
-  const [activeCategory, setActiveCategory] = useState<string>("all");
-  const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
+  const { entries, addItem, updateQty } = useCart();
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [activePage, setActivePage] = useState(0);
 
-  const filteredItems = useMemo(() => {
-    return items.filter((item) => {
-      if (activeCategory !== "all" && item.category !== activeCategory) return false;
-      if (quickFilter === "veg" && item.dietary !== "veg") return false;
-      if (quickFilter === "non-veg" && item.dietary !== "non-veg") return false;
-      if (quickFilter === "featured" && !item.featured) return false;
-      if (quickFilter === "under_250" && (item.rate === null || item.rate >= 250)) {
-        return false;
-      }
-      return true;
+  const categoryLabels = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const cat of categories) {
+      map.set(cat.id, cat.label);
+    }
+    return map;
+  }, [categories]);
+
+  const showcaseItems = useMemo(() => {
+    const available = items.filter((item) => item.available);
+    const prioritized = [...available].sort((a, b) => {
+      const aScore = (a.featured ? 2 : 0) + (a.rate !== null ? 1 : 0);
+      const bScore = (b.featured ? 2 : 0) + (b.rate !== null ? 1 : 0);
+      return bScore - aScore;
     });
-  }, [items, activeCategory, quickFilter]);
+    return prioritized.slice(0, 9);
+  }, [items]);
 
-  const displayedItems = filteredItems.slice(0, 12);
+  const totalPages = Math.max(1, Math.ceil(showcaseItems.length / 3));
+
+  const scrollToPage = (pageIndex: number) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(totalPages - 1, pageIndex));
+    setActivePage(clamped);
+    el.scrollTo({
+      left: clamped * el.clientWidth,
+      behavior: "smooth",
+    });
+  };
+
+  const handleTrackScroll = () => {
+    const el = trackRef.current;
+    if (!el || el.clientWidth === 0) return;
+    const next = Math.round(el.scrollLeft / el.clientWidth);
+    if (next !== activePage) {
+      setActivePage(Math.max(0, Math.min(totalPages - 1, next)));
+    }
+  };
+
+  const getItemQuantity = (id: string) => {
+    return entries.find((entry) => entry.item.id === id)?.quantity ?? 0;
+  };
 
   return (
-    <section id="menu" className="bg-white py-12 sm:py-16">
+    <section
+      id="menu"
+      aria-label="Popular menu showcase"
+      className="relative overflow-hidden bg-[#FAF2EA] pb-20 pt-12 sm:pb-24 sm:pt-16"
+    >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 className="text-2xl font-extrabold tracking-tight text-charcoal sm:text-3xl">
-              Trending &amp; Menu Picks
+        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-8">
+          {/* Left Editorial Column */}
+          <div className="lg:col-span-4">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#D95B16] sm:text-xs">
+              Customer Favorites
+            </p>
+            <h2 className="mt-3 font-serif text-4xl font-bold leading-[1.08] tracking-tight text-[#2A1810] sm:text-[44px]">
+              Popular
+              <br />
+              This Week
             </h2>
-            <p className="mt-1 text-sm text-grey">
-              Live availability and confirmed rates from our catalog.
+            <p className="mt-4 max-w-xs text-sm leading-relaxed text-[#4B3A32] sm:text-[15.5px]">
+              The most loved picks from our sweets, bakery and restaurant.
             </p>
+
+            <Link
+              href="/menu"
+              className="mt-7 inline-flex items-center gap-2.5 rounded-xl bg-[#D95B16] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#BF4B0E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+            >
+              <span>View Full Menu</span>
+              <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+            </Link>
           </div>
 
-          <Link
-            href="/menu"
-            className="rounded-full border border-border-warm bg-surface px-4 py-2 text-xs font-bold text-charcoal transition hover:border-saffron/40 hover:text-saffron"
-          >
-            Browse All ({items.length})
-          </Link>
-        </div>
-
-        {/* Category Pills */}
-        <div className="mt-6 flex items-center gap-2 overflow-x-auto pb-1">
-          <button
-            type="button"
-            onClick={() => setActiveCategory("all")}
-            className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${
-              activeCategory === "all"
-                ? "bg-saffron text-white"
-                : "bg-surface text-charcoal hover:bg-border-warm/50"
-            }`}
-          >
-            All Categories
-          </button>
-          {categories.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => setActiveCategory(cat.id)}
-              className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${
-                activeCategory === cat.id
-                  ? "bg-saffron text-white"
-                  : "bg-surface text-charcoal hover:bg-border-warm/50"
-              }`}
-            >
-              {cat.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Quick Narrowing Filters */}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {(
-            [
-              { id: "all", label: "All" },
-              { id: "veg", label: "Veg Only" },
-              { id: "non-veg", label: "Non-Veg" },
-              { id: "featured", label: "Featured" },
-              { id: "under_250", label: "Under ₹250" },
-            ] as const
-          ).map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setQuickFilter(f.id)}
-              className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                quickFilter === f.id
-                  ? "border-saffron bg-saffron/10 text-saffron-deep"
-                  : "border-border-warm bg-white text-grey hover:text-charcoal"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-
-        {/* 4-Column Product Grid */}
-        {displayedItems.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-dashed border-border-warm bg-surface px-6 py-10 text-center">
-            <p className="text-sm font-bold text-charcoal">No matching items</p>
-            <p className="mt-1 text-xs text-grey">
-              Try another category or reset your quick filters.
-            </p>
-          </div>
-        ) : (
-          <div className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {displayedItems.map((item) => {
-              const thumb = getMenuItemImage(item);
-              return (
-                <article
-                  key={item.id}
-                  className="flex flex-col justify-between rounded-2xl border border-border-warm bg-white p-4 shadow-xs transition hover:border-saffron/40 hover:shadow-md"
+          {/* Right Horizontal Product Carousel */}
+          <div className="relative lg:col-span-8">
+            <div className="flex items-center gap-3">
+              {showcaseItems.length === 0 ? (
+                <div className="w-full rounded-2xl border border-dashed border-[#E6D5C5] bg-white/80 px-6 py-12 text-center">
+                  <p className="text-sm font-bold text-[#2A1810]">
+                    Menu items are being updated
+                  </p>
+                  <p className="mt-1 text-xs text-[#5C4940]">
+                    Explore the full menu page for live branch availability.
+                  </p>
+                </div>
+              ) : (
+                <div
+                  ref={trackRef}
+                  onScroll={handleTrackScroll}
+                  className="no-scrollbar flex w-full snap-x snap-mandatory gap-5 overflow-x-auto pb-2 scroll-smooth"
                 >
-                  <div>
-                    <div className="relative flex h-40 items-center justify-center rounded-xl bg-surface p-3">
-                      <img
-                        src={thumb}
-                        alt={item.name}
-                        width={160}
-                        height={130}
-                        className="h-32 w-auto object-contain"
-                      />
-                      <span
-                        className={`absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold shadow-xs ${
-                          item.dietary === "veg" ? "text-success" : "text-error"
-                        }`}
+                  {showcaseItems.map((item) => {
+                    const thumb = getMenuItemImage(item);
+                    const qty = getItemQuantity(item.id);
+                    const categoryLabel =
+                      categoryLabels.get(item.category) ?? item.category;
+
+                    return (
+                      <article
+                        key={item.id}
+                        className="flex w-[260px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-[#EFE3D7] bg-white shadow-[0_8px_24px_rgba(42,24,16,0.06)] transition hover:border-[#D95B16]/45 sm:w-[calc((100%-20px)/2)] xl:w-[calc((100%-40px)/3)]"
                       >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            item.dietary === "veg" ? "bg-success" : "bg-error"
-                          }`}
-                        />
-                        {item.dietary === "veg" ? "Veg" : "Non-Veg"}
-                      </span>
-                      {item.featured && (
-                        <span className="absolute right-2.5 top-2.5 rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                          Signature
-                        </span>
-                      )}
-                    </div>
+                        <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#F6ECE2]">
+                          <img
+                            src={thumb}
+                            alt={item.name}
+                            loading="lazy"
+                            className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
+                          />
+                          {item.featured && (
+                            <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#D95B16] px-2.5 py-1 text-[11px] font-bold text-white shadow-xs">
+                              <Star className="h-3 w-3 fill-white" aria-hidden="true" />
+                              Bestseller
+                            </span>
+                          )}
+                        </div>
 
-                    <h3 className="mt-3 text-base font-bold text-charcoal">
-                      {item.name}
-                    </h3>
-                    <p className="mt-1 line-clamp-2 text-xs text-grey">
-                      {item.note || `${item.floor === "ground" ? "Ground Floor" : "First Floor"} · ${item.unit}`}
-                    </p>
-                  </div>
+                        <div className="flex flex-1 flex-col justify-between p-4">
+                          <div>
+                            <h3 className="line-clamp-1 font-serif text-[17px] font-bold text-[#2A1810]">
+                              {item.name}
+                            </h3>
+                            <p className="mt-0.5 line-clamp-1 text-xs font-medium text-[#6B5A52]">
+                              {categoryLabel}
+                            </p>
+                          </div>
 
-                  <div className="mt-4 flex items-center justify-between border-t border-border-warm pt-3">
-                    <span className="text-sm font-extrabold tabular-nums text-charcoal">
-                      {formatMenuItemRate(item)}
-                    </span>
+                          <div className="mt-4 flex items-center justify-between gap-2 pt-1">
+                            <div className="flex items-baseline gap-1 tabular-nums">
+                              {item.rate !== null ? (
+                                <>
+                                  <span className="text-lg font-extrabold text-[#2A1810]">
+                                    ₹{item.rate}
+                                  </span>
+                                  {item.unit && item.unit !== "plate" && item.unit !== "piece" && (
+                                    <span className="text-xs font-medium text-[#6B5A52]">
+                                      / {item.unit}
+                                    </span>
+                                  )}
+                                </>
+                              ) : (
+                                <span className="text-xs font-bold text-[#6B5A52]">
+                                  {formatMenuItemRate(item)}
+                                </span>
+                              )}
+                            </div>
 
-                    {item.available ? (
-                      <button
-                        type="button"
-                        onClick={() => addItem(item)}
-                        className="inline-flex items-center gap-1 rounded-full bg-saffron px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-saffron-deep"
-                      >
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        Add
-                      </button>
-                    ) : (
-                      <span className="rounded-full bg-surface px-3 py-1 text-xs font-semibold text-grey">
-                        Sold Out
-                      </span>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
+                            {!item.available ? (
+                              <span className="rounded-full bg-[#F5ECE4] px-3 py-1 text-xs font-semibold text-[#6B5A52]">
+                                Sold Out
+                              </span>
+                            ) : qty > 0 ? (
+                              <div className="inline-flex items-center gap-2 rounded-full border border-[#D95B16] bg-[#FFF7F0] px-2 py-1 text-xs font-bold text-[#D95B16]">
+                                <button
+                                  type="button"
+                                  aria-label={`Decrease quantity of ${item.name}`}
+                                  onClick={() => updateQty(item.id, qty - 1)}
+                                  className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-[#D95B16] hover:text-white"
+                                >
+                                  <Minus className="h-3 w-3" aria-hidden="true" />
+                                </button>
+                                <span className="min-w-[14px] text-center tabular-nums">
+                                  {qty}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`Increase quantity of ${item.name}`}
+                                  onClick={() => updateQty(item.id, qty + 1)}
+                                  className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-[#D95B16] hover:text-white"
+                                >
+                                  <Plus className="h-3 w-3" aria-hidden="true" />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => addItem(item)}
+                                className="inline-flex items-center gap-1 rounded-full border border-[#D95B16]/80 bg-white px-3.5 py-1.5 text-xs font-bold text-[#D95B16] transition-colors hover:bg-[#D95B16] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                              >
+                                <span>Add</span>
+                                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Carousel Arrow Controls (Desktop) */}
+              {totalPages > 1 && (
+                <div className="hidden shrink-0 flex-col gap-2.5 sm:flex">
+                  <button
+                    type="button"
+                    aria-label="Previous popular items"
+                    onClick={() => scrollToPage(activePage - 1)}
+                    disabled={activePage === 0}
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E6D5C5] bg-white text-[#2A1810] shadow-xs transition hover:border-[#D95B16] hover:text-[#D95B16] disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next popular items"
+                    onClick={() => scrollToPage(activePage + 1)}
+                    disabled={activePage >= totalPages - 1}
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-[#D95B16] text-white shadow-xs transition hover:bg-[#BF4B0E] disabled:opacity-40"
+                  >
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Pagination Dots */}
+            {totalPages > 1 && (
+              <div className="mt-5 flex items-center justify-center gap-2 sm:pr-12">
+                {Array.from({ length: totalPages }).map((_, idx) => {
+                  const isCurrent = idx === activePage;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      aria-label={`Go to slide ${idx + 1}`}
+                      aria-current={isCurrent ? "true" : undefined}
+                      onClick={() => scrollToPage(idx)}
+                      className={`h-2 rounded-full transition-all ${
+                        isCurrent
+                          ? "w-2.5 bg-[#D95B16]"
+                          : "w-2 bg-[#E5C7AE] hover:bg-[#D95B16]/60"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
+        </div>
+      </div>
+
+      {/* Organic Wave Emerging into Catering & Celebrations (White) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden leading-none"
+      >
+        <svg
+          viewBox="0 0 1440 86"
+          preserveAspectRatio="none"
+          className="block h-12 w-full sm:h-16"
+        >
+          <path
+            d="M0,48 C340,12 720,80 1080,36 C1260,14 1360,34 1440,42 L1440,86 L0,86 Z"
+            fill="#F7D5B8"
+            fillOpacity="0.45"
+          />
+          <path
+            d="M0,58 C360,26 740,86 1120,48 C1280,32 1380,46 1440,52 L1440,86 L0,86 Z"
+            fill="#FFFFFF"
+          />
+        </svg>
       </div>
     </section>
   );

@@ -151,7 +151,7 @@ export function TwoFloorSection({
           />
           <path
             d="M0,56 C380,92 760,24 1140,60 C1280,74 1375,52 1440,46 L1440,96 L0,96 Z"
-            fill="#FFFFFF"
+            fill="#FAF2EA"
           />
         </svg>
       </div>
