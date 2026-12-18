@@ -3,6 +3,7 @@ import { readStore } from "@/lib/store";
 import { HeroSection } from "@/components/home/HeroSection";
 import { TwoFloorSection } from "@/components/home/TwoFloorSection";
 import { MenuLedgerSection } from "@/components/home/MenuLedgerSection";
+import { FoodExperienceSection } from "@/components/home/FoodExperienceSection";
 import { CateringCakesBand } from "@/components/home/CateringCakesBand";
 import { HeritageStrip } from "@/components/home/HeritageStrip";
 import { BranchesSwitcherSection } from "@/components/home/BranchesSwitcherSection";
@@ -19,6 +20,7 @@ export default async function HomePage() {
         categories={store.categories}
       />
       <MenuLedgerSection categories={store.categories} items={store.menu} />
+      <FoodExperienceSection />
       <CateringCakesBand branches={store.branches} />
       <HeritageStrip brand={store.brand} />
       <BranchesSwitcherSection branches={store.branches} />
