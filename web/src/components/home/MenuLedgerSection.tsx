@@ -107,11 +107,6 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
               <br />
               This Week
             </h2>
-            <div className="mt-3 flex items-center gap-2 text-[#D99B62]" aria-hidden="true">
-              <span className="h-[1px] w-10 bg-[#D99B62]/60" />
-              <span className="h-1.5 w-1.5 rotate-45 border border-[#D99B62]" />
-              <span className="h-[1px] w-10 bg-[#D99B62]/60" />
-            </div>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-[#4B3A32] sm:text-[15px]">
               The most loved picks from our sweets, bakery and restaurant.
             </p>
