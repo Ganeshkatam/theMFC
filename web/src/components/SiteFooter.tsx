@@ -262,7 +262,7 @@ export function SiteFooter({
           src="/images/footervillage.webp"
           alt=""
           width={1600}
-          height={411}
+          height={235}
           loading="lazy"
           className="mx-auto block h-auto w-full max-w-[1600px] select-none object-contain object-bottom"
         />
