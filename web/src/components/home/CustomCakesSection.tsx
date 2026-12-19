@@ -78,10 +78,43 @@ export function CustomCakesSection({ branches }: { branches: Branch[] }) {
         className="pointer-events-none absolute -right-12 top-0 z-0 hidden h-[82%] w-[210px] rounded-tl-[160px] rounded-tr-[160px] border-l-[3px] border-t-[3px] border-[#D9A45A] bg-[repeating-linear-gradient(90deg,#FBE2D7_0px,#FBE2D7_10px,#F3CEBF_10px,#F3CEBF_18px)] opacity-75 lg:block xl:-right-8 xl:w-[250px]"
       />
 
+      {/* Layer 1: Top-Left Standalone Blush Floral Branch */}
+      <img
+        src="/images/cakes-floral-branch.webp"
+        alt=""
+        aria-hidden="true"
+        width={460}
+        height={460}
+        loading="lazy"
+        className="pointer-events-none absolute -left-4 -top-4 z-0 w-36 select-none object-contain opacity-90 sm:w-48 lg:w-56"
+      />
+
       {/* Layer 2: Wide Marble Counter Surface Band at Base */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[132px] border-t border-[#F0D9C8] bg-[linear-gradient(180deg,#FFFBF6_0%,#F6E6D9_58%,#EFE0D3_100%)] sm:h-[144px]"
+      />
+
+      {/* Layer 2: Bottom-Left Standalone Cake Slice Plate (Desktop/Tablet) */}
+      <img
+        src="/images/cakes-slice-plate.webp"
+        alt=""
+        aria-hidden="true"
+        width={420}
+        height={317}
+        loading="lazy"
+        className="pointer-events-none absolute bottom-3 left-3 z-10 hidden w-40 select-none object-contain drop-shadow-[0_12px_20px_rgba(74,14,20,0.14)] md:block lg:left-[4%] lg:w-48 xl:left-[7%] xl:w-52"
+      />
+
+      {/* Layer 2: Bottom-Right Standalone Gold Whisk & Rose Napkin (Desktop/Tablet) */}
+      <img
+        src="/images/cakes-whisk-cloth.webp"
+        alt=""
+        aria-hidden="true"
+        width={460}
+        height={379}
+        loading="lazy"
+        className="pointer-events-none absolute bottom-2 right-2 z-10 hidden w-44 select-none object-contain drop-shadow-[0_10px_18px_rgba(74,14,20,0.1)] md:block lg:right-[3%] lg:w-52 xl:right-[5%] xl:w-60"
       />
 
       {/* Layer 3: Centered Heading & Description */}
