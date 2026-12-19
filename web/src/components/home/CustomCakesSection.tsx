@@ -1,62 +1,30 @@
 import React from "react";
 import Link from "next/link";
-import {
-  ArrowRight,
-  Cake,
-  Gem,
-  Gift,
-  GraduationCap,
-  MessageCircle,
-} from "lucide-react";
+import { ArrowRight, Cake, MessageCircle } from "lucide-react";
 import type { Branch } from "@/lib/types";
 
-const CAKE_OCCASIONS = [
+const CAKE_STONES = [
   {
     label: "Birthdays",
-    Icon: Cake,
-    desktopPos: "md:left-[4%] md:top-[42%] lg:left-[11%] lg:top-[38%]",
+    src: "/images/customcake/stone1.webp",
+    desktopPos: "md:left-[2%] md:top-[46%] lg:left-[8%] lg:top-[42%]",
   },
   {
     label: "Anniversaries",
-    Icon: Gem,
-    desktopPos: "md:left-[18%] md:top-[4%] lg:left-[23%] lg:top-[2%]",
+    src: "/images/customcake/stone2.webp",
+    desktopPos: "md:left-[17%] md:top-[8%] lg:left-[22%] lg:top-[4%]",
   },
   {
     label: "Milestones",
-    Icon: GraduationCap,
-    desktopPos: "md:right-[18%] md:top-[4%] lg:right-[23%] lg:top-[2%]",
+    src: "/images/customcake/stone3.webp",
+    desktopPos: "md:right-[17%] md:top-[8%] lg:right-[22%] lg:top-[4%]",
   },
   {
     label: "Special Occasions",
-    Icon: Gift,
-    desktopPos: "md:right-[4%] md:top-[42%] lg:right-[11%] lg:top-[38%]",
+    src: "/images/customcake/stone4.webp",
+    desktopPos: "md:right-[2%] md:top-[46%] lg:right-[8%] lg:top-[42%]",
   },
 ] as const;
-
-function ScallopedBadgeBg() {
-  return (
-    <svg
-      viewBox="0 0 140 140"
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 h-full w-full drop-shadow-[0_8px_18px_rgba(74,14,20,0.08)]"
-    >
-      <path
-        d="M70,4
-           C76,4 80,10 86,11 C92,12 98,8 103,12 C108,16 109,23 114,27
-           C119,31 126,30 129,36 C132,42 129,48 131,54 C133,60 138,64 136,70
-           C136,76 131,80 130,86 C129,92 132,98 128,103 C124,108 117,109 113,114
-           C109,119 110,126 104,129 C98,132 92,129 86,131 C80,133 76,138 70,136
-           C64,136 60,131 54,130 C48,129 42,132 37,128 C32,124 31,117 26,113
-           C21,109 14,110 11,104 C8,98 11,92 9,86 C7,80 2,76 4,70
-           C4,64 9,60 10,54 C11,48 8,42 12,37 C16,32 23,31 27,26
-           C31,21 30,14 36,11 C42,8 48,11 54,9 C60,7 64,2 70,4 Z"
-        fill="#FFF8EE"
-        stroke="#E4B484"
-        strokeWidth="1.6"
-      />
-    </svg>
-  );
-}
 
 export function CustomCakesSection({ branches }: { branches: Branch[] }) {
   const activeBranch = branches[0];
@@ -72,13 +40,13 @@ export function CustomCakesSection({ branches }: { branches: Branch[] }) {
       aria-label="Custom Cakes for Every Celebration"
       className="relative overflow-hidden bg-[linear-gradient(180deg,#FDF2EA_0%,#FDECE3_62%,#F9E7DB_100%)] pt-10 sm:pt-12 lg:pt-14"
     >
-      {/* Layer 1: Subtle Right-Side Fluted Blush Arch with Gold Rim (Desktop) */}
+      {/* Layer 1: Right-Side Fluted Blush Arch with Gold Rim (Desktop) */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -right-12 top-0 z-0 hidden h-[82%] w-[210px] rounded-tl-[160px] rounded-tr-[160px] border-l-[3px] border-t-[3px] border-[#D9A45A] bg-[repeating-linear-gradient(90deg,#FBE2D7_0px,#FBE2D7_10px,#F3CEBF_10px,#F3CEBF_18px)] opacity-75 lg:block xl:-right-8 xl:w-[250px]"
       />
 
-      {/* Layer 1: Top-Left Standalone Blush Floral Branch */}
+      {/* Layer 1: Top-Left Blush Floral Branch */}
       <img
         src="/images/cakes-floral-branch.webp"
         alt=""
@@ -95,26 +63,26 @@ export function CustomCakesSection({ branches }: { branches: Branch[] }) {
         className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[132px] border-t border-[#F0D9C8] bg-[linear-gradient(180deg,#FFFBF6_0%,#F6E6D9_58%,#EFE0D3_100%)] sm:h-[144px]"
       />
 
-      {/* Layer 2: Bottom-Left Standalone Cake Slice Plate (Desktop/Tablet) */}
+      {/* Layer 2: Bottom-Left Cake Slice Prop (Desktop/Tablet) */}
       <img
-        src="/images/cakes-slice-plate.webp"
+        src="/images/customcake/cakeslice.webp"
         alt=""
         aria-hidden="true"
-        width={420}
-        height={317}
+        width={480}
+        height={246}
         loading="lazy"
-        className="pointer-events-none absolute bottom-3 left-3 z-10 hidden w-40 select-none object-contain drop-shadow-[0_12px_20px_rgba(74,14,20,0.14)] md:block lg:left-[4%] lg:w-48 xl:left-[7%] xl:w-52"
+        className="pointer-events-none absolute bottom-3 left-3 z-10 hidden w-44 select-none object-contain drop-shadow-[0_12px_20px_rgba(74,14,20,0.14)] md:block lg:left-[4%] lg:w-56 xl:left-[6%] xl:w-60"
       />
 
-      {/* Layer 2: Bottom-Right Standalone Gold Whisk & Rose Napkin (Desktop/Tablet) */}
+      {/* Layer 2: Bottom-Right Gold Whisk / Mixer Prop (Desktop/Tablet) */}
       <img
-        src="/images/cakes-whisk-cloth.webp"
+        src="/images/customcake/mixer.webp"
         alt=""
         aria-hidden="true"
-        width={460}
-        height={379}
+        width={520}
+        height={291}
         loading="lazy"
-        className="pointer-events-none absolute bottom-2 right-2 z-10 hidden w-44 select-none object-contain drop-shadow-[0_10px_18px_rgba(74,14,20,0.1)] md:block lg:right-[3%] lg:w-52 xl:right-[5%] xl:w-60"
+        className="pointer-events-none absolute bottom-2 right-2 z-10 hidden w-48 select-none object-contain drop-shadow-[0_10px_18px_rgba(74,14,20,0.1)] md:block lg:right-[3%] lg:w-56 xl:right-[5%] xl:w-64"
       />
 
       {/* Layer 3: Centered Heading & Description */}
@@ -169,13 +137,13 @@ export function CustomCakesSection({ branches }: { branches: Branch[] }) {
 
       {/* Main Showcase Stage */}
       <div className="relative mx-auto mt-4 max-w-[1240px] px-4 sm:mt-5 sm:px-8">
-        <div className="relative flex min-h-[280px] flex-col items-center justify-end md:min-h-[360px] lg:min-h-[410px]">
+        <div className="relative flex min-h-[260px] flex-col items-center justify-end md:min-h-[360px] lg:min-h-[410px]">
           {/* Layer 2: Triple-Lobed Layered Blush Backdrop Behind Cake */}
           <svg
             viewBox="0 0 760 320"
             preserveAspectRatio="xMidYMax meet"
             aria-hidden="true"
-            className="pointer-events-none absolute bottom-10 left-1/2 z-0 h-[220px] w-[320px] -translate-x-1/2 sm:h-[270px] sm:w-[540px] md:h-[300px] md:w-[680px] lg:h-[340px] lg:w-[780px]"
+            className="pointer-events-none absolute bottom-10 left-1/2 z-0 h-[210px] w-[320px] -translate-x-1/2 sm:h-[270px] sm:w-[540px] md:h-[300px] md:w-[680px] lg:h-[340px] lg:w-[780px]"
           >
             <path
               d="M20,320 C40,245 120,215 190,235 C220,105 315,28 380,28 C445,28 540,105 570,235 C640,215 720,245 740,320 Z"
@@ -189,76 +157,70 @@ export function CustomCakesSection({ branches }: { branches: Branch[] }) {
             />
           </svg>
 
-          {/* Layer 2: Gold Connecting Arc with Orange Dot Nodes */}
-          <svg
-            viewBox="0 0 1240 340"
-            preserveAspectRatio="none"
-            fill="none"
+          {/* Layer 2: User-Supplied Arc with Nodes */}
+          <img
+            src="/images/customcake/arc-with-nodes.webp"
+            alt=""
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-2 z-10 hidden h-[300px] w-full md:block lg:h-[340px]"
-          >
-            <path
-              d="M110,295 C250,-42 990,-42 1130,295"
-              stroke="#E29B63"
-              strokeWidth="1.75"
-              strokeOpacity="0.82"
-            />
-            <circle cx="218" cy="159" r="4.5" fill="#E67A35" />
-            <circle cx="414" cy="68" r="4.5" fill="#E67A35" />
-            <circle cx="826" cy="68" r="4.5" fill="#E67A35" />
-            <circle cx="1022" cy="159" r="4.5" fill="#E67A35" />
-          </svg>
+            width={1200}
+            height={400}
+            loading="lazy"
+            className="pointer-events-none absolute inset-x-0 top-0 z-10 mx-auto hidden h-auto w-full max-w-[1120px] select-none object-contain md:block"
+          />
 
-          {/* Layer 3: Substantial Luminous Marble Oval Pedestal Plinth */}
+          {/* Layer 3: Luminous Marble Oval Pedestal Plinth */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute bottom-1 left-1/2 z-10 h-14 w-[310px] -translate-x-1/2 rounded-[50%] border border-[#EAD6C3] bg-[linear-gradient(180deg,#FFFFFF_0%,#F6EAE0_75%,#E8D4C2_100%)] shadow-[0_14px_26px_rgba(74,14,20,0.12)] sm:h-16 sm:w-[440px] lg:h-[72px] lg:w-[540px]"
           />
 
-          {/* Layer 4: Dominant High-Res Isolated Cake Image */}
+          {/* Layer 4: Dominant User-Supplied Cake Image */}
           <img
-            src="/images/fullcake.webp"
-            alt="MFC chocolate drip celebration cake on a burgundy and gold pedestal"
+            src="/images/customcake/cake.webp"
+            alt="MFC chocolate drip celebration cake on a marble pedestal"
             width={960}
-            height={960}
+            height={515}
             loading="lazy"
-            className="relative z-20 mb-4 h-auto w-[280px] max-w-full object-contain drop-shadow-[0_16px_24px_rgba(52,18,14,0.22)] sm:mb-5 sm:w-[330px] md:w-[355px] lg:mb-6 lg:w-[410px]"
+            className="relative z-20 mb-4 h-auto w-[310px] max-w-full object-contain drop-shadow-[0_16px_26px_rgba(52,18,14,0.2)] sm:mb-5 sm:w-[400px] md:w-[440px] lg:mb-6 lg:w-[520px]"
           />
 
-          {/* Layer 5: Desktop/Tablet 4 Scalloped Category Medallions */}
-          {CAKE_OCCASIONS.map(({ label, Icon, desktopPos }) => (
+          {/* Layer 5: Desktop/Tablet 4 User-Supplied Stone Medallions */}
+          {CAKE_STONES.map((stone) => (
             <Link
-              key={label}
+              key={stone.label}
               href="/bakery"
-              className={`group absolute z-30 hidden h-[112px] w-[112px] flex-col items-center justify-center p-3 text-center transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron md:flex lg:h-[132px] lg:w-[132px] ${desktopPos}`}
+              aria-label={stone.label}
+              className={`absolute z-30 hidden h-[116px] w-[116px] transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron md:block lg:h-[138px] lg:w-[138px] ${stone.desktopPos}`}
             >
-              <ScallopedBadgeBg />
-              <Icon
-                className="relative z-10 h-6 w-6 text-[#D95B16] lg:h-7 lg:w-7"
-                strokeWidth={1.7}
-                aria-hidden="true"
+              <img
+                src={stone.src}
+                alt={stone.label}
+                width={360}
+                height={360}
+                loading="lazy"
+                className="h-full w-full object-contain drop-shadow-[0_8px_18px_rgba(74,14,20,0.08)]"
               />
-              <span className="relative z-10 mt-1.5 text-[11px] font-bold leading-tight text-[#2A1810] group-hover:text-[#D95B16] lg:text-[12.5px]">
-                {label}
-              </span>
             </Link>
           ))}
         </div>
 
-        {/* Layer 5: Mobile 2-Column Category Grid */}
-        <div className="relative z-30 mt-5 grid grid-cols-2 gap-3 md:hidden">
-          {CAKE_OCCASIONS.map(({ label, Icon }) => (
+        {/* Layer 5: Mobile 2x2 Stone Grid */}
+        <div className="relative z-30 mt-5 grid grid-cols-2 place-items-center gap-3 md:hidden">
+          {CAKE_STONES.map((stone) => (
             <Link
-              key={label}
+              key={stone.label}
               href="/bakery"
-              className="flex items-center gap-2.5 rounded-2xl border border-[#E4B484]/80 bg-[#FFF8EE]/95 px-3.5 py-2.5 shadow-xs transition hover:border-[#D95B16]"
+              aria-label={stone.label}
+              className="w-28 transition hover:-translate-y-0.5"
             >
-              <Icon
-                className="h-5 w-5 shrink-0 text-[#D95B16]"
-                strokeWidth={1.75}
-                aria-hidden="true"
+              <img
+                src={stone.src}
+                alt={stone.label}
+                width={360}
+                height={360}
+                loading="lazy"
+                className="h-auto w-full object-contain drop-shadow-[0_6px_14px_rgba(74,14,20,0.08)]"
               />
-              <span className="text-xs font-bold text-[#2A1810]">{label}</span>
             </Link>
           ))}
         </div>
