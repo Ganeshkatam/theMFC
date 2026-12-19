@@ -256,7 +256,7 @@ export function SiteFooter({
       {/* Indian Architectural Skyline in Ivory Line Art */}
       <div
         aria-hidden="true"
-        className="pointer-events-none relative w-full overflow-hidden leading-none"
+        className="pointer-events-none relative w-full overflow-hidden pt-2 leading-none"
       >
         <img
           src="/images/footervillage.webp"
@@ -264,7 +264,7 @@ export function SiteFooter({
           width={1600}
           height={235}
           loading="lazy"
-          className="block h-[96px] w-full select-none object-cover object-bottom sm:h-[124px] lg:h-[140px]"
+          className="mx-auto block h-auto w-full max-w-[1600px] select-none object-contain object-bottom"
         />
       </div>
 
