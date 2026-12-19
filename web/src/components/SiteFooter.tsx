@@ -264,7 +264,7 @@ export function SiteFooter({
           width={1600}
           height={235}
           loading="lazy"
-          className="mx-auto block h-auto max-h-[110px] w-full max-w-[1080px] select-none object-contain object-bottom sm:max-h-[130px]"
+          className="block h-[96px] w-full select-none object-cover object-bottom sm:h-[124px] lg:h-[140px]"
         />
       </div>
 
