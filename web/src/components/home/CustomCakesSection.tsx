@@ -177,18 +177,18 @@ export function CustomCakesSection({ branches }: { branches: Branch[] }) {
             preserveAspectRatio="none"
             fill="none"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-6 z-10 hidden h-[280px] w-full md:block lg:h-[320px]"
+            className="pointer-events-none absolute inset-x-0 top-2 z-10 hidden h-[300px] w-full md:block lg:h-[340px]"
           >
             <path
-              d="M100,265 C295,12 945,12 1140,265"
+              d="M110,295 C250,-42 990,-42 1130,295"
               stroke="#E29B63"
-              strokeWidth="1.6"
-              strokeOpacity="0.78"
+              strokeWidth="1.75"
+              strokeOpacity="0.82"
             />
-            <circle cx="235" cy="138" r="4.5" fill="#E67A35" />
-            <circle cx="430" cy="48" r="4.5" fill="#E67A35" />
-            <circle cx="810" cy="48" r="4.5" fill="#E67A35" />
-            <circle cx="1005" cy="138" r="4.5" fill="#E67A35" />
+            <circle cx="218" cy="159" r="4.5" fill="#E67A35" />
+            <circle cx="414" cy="68" r="4.5" fill="#E67A35" />
+            <circle cx="826" cy="68" r="4.5" fill="#E67A35" />
+            <circle cx="1022" cy="159" r="4.5" fill="#E67A35" />
           </svg>
 
           {/* Layer 3: Substantial Luminous Marble Oval Pedestal Plinth */}
