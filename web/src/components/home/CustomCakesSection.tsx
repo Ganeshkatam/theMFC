@@ -78,25 +78,37 @@ export function CustomCakesSection({ branches }: { branches: Branch[] }) {
         className="pointer-events-none absolute -right-12 top-0 z-0 hidden h-[82%] w-[210px] rounded-tl-[160px] rounded-tr-[160px] border-l-[3px] border-t-[3px] border-[#D9A45A] bg-[repeating-linear-gradient(90deg,#FBE2D7_0px,#FBE2D7_10px,#F3CEBF_10px,#F3CEBF_18px)] opacity-75 lg:block xl:-right-8 xl:w-[250px]"
       />
 
-      {/* Layer 1: Subtle Top-Left Botanical Accent */}
-      <svg
-        viewBox="0 0 180 140"
-        fill="none"
+      {/* Layer 1: Top-Left Isolated Blush Floral Branch */}
+      <img
+        src="/images/cakes-floral-branch.webp"
+        alt=""
         aria-hidden="true"
-        className="pointer-events-none absolute left-0 top-0 z-0 h-28 w-36 opacity-45 sm:h-36 sm:w-44"
-      >
-        <g stroke="#D99B62" strokeWidth="1.4" strokeLinecap="round">
-          <path d="M-8,12 C34,26 68,46 106,82" />
-          <path d="M22,22 C10,32 10,48 26,50 C34,38 30,28 22,22 Z" fill="#F6CFC0" fillOpacity="0.4" />
-          <path d="M46,36 C58,24 76,26 74,42 C62,48 52,44 46,36 Z" fill="#F6CFC0" fillOpacity="0.4" />
-          <path d="M68,54 C54,66 56,82 72,82 C80,70 76,60 68,54 Z" fill="#F6CFC0" fillOpacity="0.4" />
-        </g>
-      </svg>
+        loading="lazy"
+        className="pointer-events-none absolute left-0 top-0 z-0 w-36 select-none object-contain sm:w-48 lg:w-60"
+      />
 
       {/* Layer 2: Wide Marble Counter Surface Band at Base */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[132px] border-t border-[#F0D9C8] bg-[linear-gradient(180deg,#FFFBF6_0%,#F6E6D9_58%,#EFE0D3_100%)] sm:h-[144px]"
+      />
+
+      {/* Layer 2: Bottom-Left Isolated Cake Slice Plate (Desktop/Tablet) */}
+      <img
+        src="/images/cakes-slice-plate.webp"
+        alt=""
+        aria-hidden="true"
+        loading="lazy"
+        className="pointer-events-none absolute bottom-3 left-2 z-10 hidden w-44 select-none object-contain drop-shadow-[0_10px_18px_rgba(74,14,20,0.12)] md:block lg:left-[4%] lg:w-56 xl:left-[6%] xl:w-64"
+      />
+
+      {/* Layer 2: Bottom-Right Isolated Gold Whisk & Rose Cloth (Desktop/Tablet) */}
+      <img
+        src="/images/cakes-whisk-cloth.webp"
+        alt=""
+        aria-hidden="true"
+        loading="lazy"
+        className="pointer-events-none absolute bottom-2 right-0 z-10 hidden w-48 select-none object-contain md:block lg:w-60 xl:w-72"
       />
 
       {/* Layer 3: Centered Heading & Description */}
