@@ -256,55 +256,16 @@ export function SiteFooter({
       {/* Indian Architectural Skyline in Ivory Line Art */}
       <div
         aria-hidden="true"
-        className="pointer-events-none relative w-full overflow-hidden pt-4 leading-none"
+        className="pointer-events-none relative w-full overflow-hidden pt-2 leading-none"
       >
-        <svg
-          viewBox="0 0 1440 110"
-          preserveAspectRatio="xMidYMax slice"
-          className="block h-20 w-full sm:h-24 lg:h-28"
-          fill="none"
-        >
-          <g stroke="#FCE2B8" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" opacity="0.72">
-            {/* Horizon */}
-            <path d="M0,96 Q360,84 720,96 T1440,94" />
-            {/* Left Heritage Buildings & Trees */}
-            <circle cx="110" cy="68" r="18" />
-            <line x1="110" y1="86" x2="110" y2="96" />
-            <rect x="165" y="60" width="90" height="35" />
-            <path d="M158,60 L210,44 L262,60" />
-            <rect x="180" y="72" width="12" height="16" rx="6" />
-            <rect x="204" y="72" width="12" height="16" rx="6" />
-            <rect x="228" y="72" width="12" height="16" rx="6" />
-            <circle cx="320" cy="66" r="20" />
-            <line x1="320" y1="86" x2="320" y2="96" />
-            <rect x="380" y="64" width="76" height="31" />
-            <rect x="394" y="74" width="12" height="14" rx="5" />
-            <rect x="418" y="74" width="12" height="14" rx="5" />
-            {/* Central South Indian Temple Gopuram */}
-            <rect x="654" y="72" width="132" height="24" />
-            <rect x="668" y="54" width="104" height="18" />
-            <rect x="682" y="38" width="76" height="16" />
-            <rect x="696" y="24" width="48" height="14" />
-            <path d="M704,24 L720,10 L736,24" />
-            <line x1="720" y1="4" x2="720" y2="10" />
-            <rect x="708" y="76" width="24" height="20" rx="10" />
-            <rect x="676" y="78" width="12" height="12" rx="4" />
-            <rect x="752" y="78" width="12" height="12" rx="4" />
-            {/* Right Heritage Buildings & Trees */}
-            <rect x="960" y="62" width="84" height="33" />
-            <path d="M954,62 L1002,46 L1050,62" />
-            <rect x="976" y="72" width="12" height="15" rx="5" />
-            <rect x="1000" y="72" width="12" height="15" rx="5" />
-            <rect x="1024" y="72" width="12" height="15" rx="5" />
-            <circle cx="1115" cy="66" r="19" />
-            <line x1="1115" y1="85" x2="1115" y2="96" />
-            <rect x="1175" y="60" width="96" height="35" />
-            <rect x="1194" y="72" width="14" height="16" rx="6" />
-            <rect x="1220" y="72" width="14" height="16" rx="6" />
-            <circle cx="1335" cy="68" r="18" />
-            <line x1="1335" y1="86" x2="1335" y2="96" />
-          </g>
-        </svg>
+        <img
+          src="/images/footervillage.webp"
+          alt=""
+          width={1600}
+          height={411}
+          loading="lazy"
+          className="mx-auto block h-auto w-full max-w-[1600px] select-none object-contain object-bottom"
+        />
       </div>
 
       {/* Bottom Copyright & Legal Bar */}
