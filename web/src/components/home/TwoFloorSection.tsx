@@ -41,6 +41,11 @@ const CATEGORY_VISUALS: Record<
     shortSubtitle: "Celebration & Custom Cakes",
     Icon: CakeSlice,
   },
+  pastries: {
+    image: "/images/fullcake.webp",
+    shortSubtitle: "Fresh Sliced Pastries",
+    Icon: CakeSlice,
+  },
   biryani: {
     image: "/images/biryaniplate.webp",
     shortSubtitle: "Single & Family Buckets",
@@ -48,27 +53,57 @@ const CATEGORY_VISUALS: Record<
   },
   curries: {
     image: "/images/dish.webp",
-    shortSubtitle: "North Indian Curries & Meals",
+    shortSubtitle: "Veg, Chicken & Seafood",
     Icon: UtensilsCrossed,
   },
-  tandoori: {
+  "roti-naans": {
     image: "/images/dish.webp",
-    shortSubtitle: "Tandoori & Mughlai",
+    shortSubtitle: "Roti, Naans & Kulchas",
+    Icon: UtensilsCrossed,
+  },
+  kababs: {
+    image: "/images/dish.webp",
+    shortSubtitle: "Tandoori & Charcoal Grill",
     Icon: Flame,
   },
-  "indo-chinese": {
+  starters: {
     image: "/images/dish.webp",
-    shortSubtitle: "Fried Rice, Noodles & Wok",
+    shortSubtitle: "MFC Special Starters",
     Icon: Flame,
   },
-  "fast-food": {
+  "fried-chicken": {
     image: "/images/combo.webp",
-    shortSubtitle: "Pizza, Burgers & Chaat",
+    shortSubtitle: "Buckets, Wings & Strips",
+    Icon: Flame,
+  },
+  noodles: {
+    image: "/images/dish.webp",
+    shortSubtitle: "Mini & Big Portions",
+    Icon: Flame,
+  },
+  "fried-rice": {
+    image: "/images/biryaniplate.webp",
+    shortSubtitle: "Mini & Big Wok Rice",
     Icon: UtensilsCrossed,
+  },
+  burgers: {
+    image: "/images/combo.webp",
+    shortSubtitle: "Veg & Chicken Burgers",
+    Icon: UtensilsCrossed,
+  },
+  mocktails: {
+    image: "/images/combo.webp",
+    shortSubtitle: "Chilled Fruit Mocktails",
+    Icon: Coffee,
+  },
+  milkshakes: {
+    image: "/images/combo.webp",
+    shortSubtitle: "Thin & Thick Shakes",
+    Icon: Coffee,
   },
   beverages: {
     image: "/images/combo.webp",
-    shortSubtitle: "Rose Milk & Coolers",
+    shortSubtitle: "Rose Milk & Cold Drinks",
     Icon: Coffee,
   },
 };
@@ -105,8 +140,8 @@ export function TwoFloorSection({
           </p>
         </div>
 
-        {/* Authoritative Catalogue Category Cards (2 balanced rows of 5 on desktop) */}
-        <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
+        {/* Authoritative Catalogue Category Cards */}
+        <div className="mt-10 grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
           {categories.map((cat) => {
             const visual = CATEGORY_VISUALS[cat.id];
             const Icon = visual?.Icon ?? UtensilsCrossed;

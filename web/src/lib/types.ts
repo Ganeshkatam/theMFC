@@ -7,11 +7,18 @@ export type MenuCategoryId =
   | "namkeen"
   | "bakery"
   | "cakes"
+  | "pastries"
   | "biryani"
   | "curries"
-  | "tandoori"
-  | "indo-chinese"
-  | "fast-food"
+  | "roti-naans"
+  | "kababs"
+  | "starters"
+  | "fried-chicken"
+  | "noodles"
+  | "fried-rice"
+  | "burgers"
+  | "mocktails"
+  | "milkshakes"
   | "beverages";
 
 export type RateSource = "indiamart-ref" | "in-store-confirmed" | "unlisted";
