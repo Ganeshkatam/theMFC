@@ -4,6 +4,7 @@ import { resolveBranchScope } from "../db/analytics.mjs";
 import {
   ALLOWED_ORDER_TRANSITIONS,
   computeOrderFingerprint,
+  generateUniqueOrderId,
 } from "../db/repository.mjs";
 
 test("resolveBranchScope fails closed for managers without assigned branch", () => {
@@ -87,4 +88,14 @@ test("computeOrderFingerprint is stable across item order and sensitive to paylo
       ],
     })
   );
+});
+
+test("generateUniqueOrderId produces collision-free MFC order IDs under burst", () => {
+  const ids = new Set();
+  for (let i = 0; i < 1000; i++) {
+    const id = generateUniqueOrderId();
+    assert.match(id, /^MFC-[A-Z0-9]+-[A-F0-9]{8}$/);
+    ids.add(id);
+  }
+  assert.equal(ids.size, 1000);
 });

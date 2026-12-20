@@ -24,6 +24,7 @@ import {
   deleteSessionByHash,
   findActiveSessionUser,
   findUserByEmail,
+  generateUniqueOrderId,
   getDefaultCategoryImage,
   getFreshStore,
   getOrderAccessHash,
@@ -915,7 +916,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       const now = new Date().toISOString();
-      const orderId = `MFC-${Date.now().toString(36).toUpperCase()}`;
+      const orderId = generateUniqueOrderId();
       const order = {
         id: orderId,
         branchId: branch.id,
