@@ -20,19 +20,16 @@ import { useCart } from "./CartContext";
 
 type ModalTab = "about" | "ordering";
 
-const WEIGHT_OPTIONS = [
-  { id: "250g", label: "250 g", multiplier: 0.25 },
-  { id: "500g", label: "500 g", multiplier: 0.5 },
-  { id: "1kg", label: "1 kg", multiplier: 1 },
-] as const;
-
 const BAKERY_PACK_CATEGORIES = new Set(["sweets", "namkeen", "bakery", "cakes", "pastries"]);
 
-function isWeightSelectable(item: MenuItem): boolean {
-  return (
-    BAKERY_PACK_CATEGORIES.has(item.category) &&
-    item.unit.trim().toLowerCase() === "per kg"
-  );
+function getVariantPrice(
+  item: MenuItem,
+  variant: { multiplier: number; overrideRate?: number }
+): number | null {
+  if (variant.overrideRate !== undefined && variant.overrideRate !== null) {
+    return variant.overrideRate;
+  }
+  return item.rate !== null ? Math.round(item.rate * variant.multiplier) : null;
 }
 
 export function ProductDetailModal({
@@ -46,25 +43,31 @@ export function ProductDetailModal({
 }) {
   const { addItem } = useCart();
   const [quantity, setQuantity] = useState(1);
-  const [weightIdx, setWeightIdx] = useState<number>(2); // Default: 1 kg (matches DB rate)
+  const [weightIdx, setWeightIdx] = useState<number>(0);
   const [tab, setTab] = useState<ModalTab>("about");
   const [justAdded, setJustAdded] = useState(false);
 
+  const variants = item && Array.isArray(item.variants) ? item.variants : [];
+  const supportsWeight = variants.length > 0;
+
   useEffect(() => {
     setQuantity(1);
-    setWeightIdx(2);
+    const list = item && Array.isArray(item.variants) ? item.variants : [];
+    const defaultIdx = Math.max(
+      0,
+      list.findIndex((v) => v.multiplier === 1)
+    );
+    setWeightIdx(defaultIdx);
     setTab("about");
     setJustAdded(false);
-  }, [item?.id]);
+  }, [item?.id, item?.variants]);
 
-  const supportsWeight = item ? isWeightSelectable(item) : false;
-  const activeWeight = supportsWeight ? WEIGHT_OPTIONS[weightIdx] : null;
-  const unitPrice =
-    item && item.rate !== null
-      ? activeWeight
-        ? Math.round(item.rate * activeWeight.multiplier)
-        : item.rate
-      : null;
+  const activeWeight = supportsWeight ? variants[weightIdx] ?? variants[0] : null;
+  const unitPrice = item
+    ? activeWeight
+      ? getVariantPrice(item, activeWeight)
+      : item.rate
+    : null;
   const displayUnit = activeWeight ? activeWeight.label : item?.unit ?? "";
 
   useEffect(() => {
@@ -236,15 +239,12 @@ export function ProductDetailModal({
                         aria-label="Select weight"
                         className="mt-2 grid grid-cols-3 gap-2.5"
                       >
-                        {WEIGHT_OPTIONS.map((opt, idx) => {
+                        {variants.map((opt, idx) => {
                           const selected = idx === weightIdx;
-                          const optPrice =
-                            item.rate !== null
-                              ? Math.round(item.rate * opt.multiplier)
-                              : null;
+                          const optPrice = getVariantPrice(item, opt);
                           return (
                             <button
-                              key={opt.id}
+                              key={opt.label}
                               type="button"
                               role="radio"
                               aria-checked={selected}

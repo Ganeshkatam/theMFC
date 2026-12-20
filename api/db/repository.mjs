@@ -63,7 +63,7 @@ function mapBranchRow(r) {
   };
 }
 
-function mapMenuRow(r) {
+function mapMenuRow(r, variants = []) {
   return {
     id: r.id,
     name: r.name,
@@ -77,6 +77,7 @@ function mapMenuRow(r) {
     featured: r.featured,
     imageUrl: r.image_url,
     ...(r.note ? { note: r.note } : {}),
+    ...(variants.length > 0 ? { variants } : {}),
   };
 }
 
@@ -118,7 +119,7 @@ export async function getFreshStore() {
 
 async function fetchStoreFromDb() {
   const pool = getPool();
-  const [brandRes, branchRes, catRes, menuRes, versionRes] = await Promise.all([
+  const [brandRes, branchRes, catRes, menuRes, variantRes, versionRes] = await Promise.all([
     pool.query("SELECT data FROM brand_settings WHERE id = 'default'"),
     pool.query(
       `SELECT id, slug, name, short_name, badge, address, pin,
@@ -137,6 +138,12 @@ async function fetchStoreFromDb() {
        FROM menu_items
        ORDER BY created_at ASC, id ASC`
     ),
+    pool.query(
+      `SELECT menu_item_id, label, short_label, multiplier, override_rate, available, sort_order
+       FROM menu_item_variants
+       WHERE available = TRUE
+       ORDER BY menu_item_id ASC, sort_order ASC, id ASC`
+    ),
     pool.query(`
       SELECT GREATEST(
         COALESCE((SELECT updated_at FROM brand_settings WHERE id = 'default'), 'epoch'::timestamptz),
@@ -145,6 +152,18 @@ async function fetchStoreFromDb() {
       ) AS updated_at
     `),
   ]);
+
+  const variantsByItem = new Map();
+  for (const v of variantRes.rows) {
+    const list = variantsByItem.get(v.menu_item_id) || [];
+    list.push({
+      label: v.label,
+      shortLabel: v.short_label,
+      multiplier: Number(v.multiplier),
+      ...(v.override_rate !== null ? { overrideRate: Number(v.override_rate) } : {}),
+    });
+    variantsByItem.set(v.menu_item_id, list);
+  }
 
   const settings = brandRes.rows[0]?.data ?? {};
   const val = versionRes.rows[0]?.updated_at;
@@ -157,7 +176,7 @@ async function fetchStoreFromDb() {
     fulfillmentRules: settings.fulfillmentRules ?? {},
     categories: catRes.rows,
     branches: branchRes.rows.map(mapBranchRow),
-    menu: menuRes.rows.map(mapMenuRow),
+    menu: menuRes.rows.map((r) => mapMenuRow(r, variantsByItem.get(r.id) || [])),
     updatedAt: versionIso,
   };
 }

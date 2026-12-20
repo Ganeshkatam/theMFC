@@ -23,6 +23,13 @@ export type MenuCategoryId =
 
 export type RateSource = "indiamart-ref" | "in-store-confirmed" | "unlisted";
 
+export interface MenuItemVariant {
+  label: string;
+  shortLabel: string;
+  multiplier: number;
+  overrideRate?: number;
+}
+
 export interface MenuItem {
   id: string;
   name: string;
@@ -37,6 +44,7 @@ export interface MenuItem {
   featured?: boolean;
   note?: string;
   imageUrl?: string;
+  variants?: MenuItemVariant[];
 }
 
 export interface MenuCategory {

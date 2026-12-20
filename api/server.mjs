@@ -249,31 +249,30 @@ function checkRateLimit(ip) {
   return true;
 }
 
-const ALLOWED_KG_PACKS = new Map([
-  [0.25, "250 g"],
-  [0.5, "500 g"],
-  [1, "1 kg"],
-]);
-
 function resolveOrderLinePack(menuItem, reqItem) {
   const raw = reqItem?.packMultiplier;
   if (raw === undefined || raw === null || raw === 1) {
     return { ok: true, unitRate: menuItem.rate, unit: menuItem.unit, multiplier: 1 };
   }
-  const isPerKg = String(menuItem.unit || "").trim().toLowerCase() === "per kg";
   const mult = Number(raw);
-  if (!isPerKg || !ALLOWED_KG_PACKS.has(mult)) {
+  const variants = Array.isArray(menuItem.variants) ? menuItem.variants : [];
+  const matched = variants.find((v) => Number(v.multiplier) === mult);
+  if (!matched) {
     return {
       ok: false,
       error: `Invalid pack size selected for ${menuItem.name}.`,
     };
   }
   const unitRate =
-    menuItem.rate !== null ? Math.round(menuItem.rate * mult) : null;
+    matched.overrideRate !== undefined && matched.overrideRate !== null
+      ? Number(matched.overrideRate)
+      : menuItem.rate !== null
+        ? Math.round(menuItem.rate * mult)
+        : null;
   return {
     ok: true,
     unitRate,
-    unit: ALLOWED_KG_PACKS.get(mult),
+    unit: matched.label,
     multiplier: mult,
   };
 }

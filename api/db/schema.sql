@@ -65,6 +65,20 @@ CREATE TABLE IF NOT EXISTS menu_items (
 CREATE INDEX IF NOT EXISTS idx_menu_items_category ON menu_items(category_id);
 CREATE INDEX IF NOT EXISTS idx_menu_items_available ON menu_items(available);
 
+CREATE TABLE IF NOT EXISTS menu_item_variants (
+  id BIGSERIAL PRIMARY KEY,
+  menu_item_id TEXT NOT NULL REFERENCES menu_items(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  short_label TEXT NOT NULL,
+  multiplier DOUBLE PRECISION NOT NULL CHECK (multiplier > 0 AND multiplier <= 20),
+  override_rate INTEGER CHECK (override_rate IS NULL OR override_rate >= 0),
+  available BOOLEAN NOT NULL DEFAULT TRUE,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (menu_item_id, label)
+);
+
+CREATE INDEX IF NOT EXISTS idx_menu_item_variants_item ON menu_item_variants(menu_item_id, sort_order ASC);
+
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -162,6 +176,7 @@ ALTER TABLE brand_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE branches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE menu_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE menu_item_variants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE orders ENABLE ROW LEVEL SECURITY;

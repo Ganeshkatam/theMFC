@@ -27,6 +27,13 @@ export const RateSourceSchema = z.enum([
   "unlisted",
 ]);
 
+export const MenuItemVariantSchema = z.object({
+  label: z.string(),
+  shortLabel: z.string(),
+  multiplier: z.number(),
+  overrideRate: z.number().optional(),
+});
+
 export const MenuItemSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -41,6 +48,7 @@ export const MenuItemSchema = z.object({
   featured: z.boolean().optional(),
   note: z.string().optional(),
   imageUrl: z.string().optional(),
+  variants: z.array(MenuItemVariantSchema).optional(),
 });
 
 export const MenuCategorySchema = z.object({

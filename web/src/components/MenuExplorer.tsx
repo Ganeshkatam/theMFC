@@ -34,19 +34,18 @@ const SORT_LABELS: Record<SortMode, string> = {
   "name-asc": "Name: A–Z",
 };
 
-const WEIGHT_PACKS = [
-  { label: "250g", full: "250 g", multiplier: 0.25 },
-  { label: "500g", full: "500 g", multiplier: 0.5 },
-  { label: "1kg", full: "1 kg", multiplier: 1 },
-] as const;
+function getItemVariants(item: MenuItem) {
+  return Array.isArray(item.variants) ? item.variants : [];
+}
 
-const WEIGHT_CATS = new Set(["sweets", "namkeen", "bakery", "cakes", "pastries"]);
-
-function supportsWeightPacks(item: MenuItem): boolean {
-  return (
-    WEIGHT_CATS.has(item.category) &&
-    item.unit.trim().toLowerCase() === "per kg"
-  );
+function getVariantPrice(
+  item: MenuItem,
+  variant: { multiplier: number; overrideRate?: number }
+): number | null {
+  if (variant.overrideRate !== undefined && variant.overrideRate !== null) {
+    return variant.overrideRate;
+  }
+  return item.rate !== null ? Math.round(item.rate * variant.multiplier) : null;
 }
 
 const CATEGORY_PREVIEW_IMAGES: Record<string, string> = {
@@ -195,21 +194,25 @@ export function MenuExplorer({
 
   const handleAdd = (item: MenuItem) => {
     const qty = getQty(item.id);
-    if (supportsWeightPacks(item)) {
-      const pIdx = packIdxById[item.id] ?? 2;
-      const pack = WEIGHT_PACKS[pIdx];
-      const adjustedRate =
-        item.rate !== null ? Math.round(item.rate * pack.multiplier) : null;
+    const variants = getItemVariants(item);
+    if (variants.length > 0) {
+      const defaultIdx = Math.max(
+        0,
+        variants.findIndex((v) => v.multiplier === 1)
+      );
+      const vIdx = packIdxById[item.id] ?? defaultIdx;
+      const variant = variants[vIdx] ?? variants[0];
+      const adjustedRate = getVariantPrice(item, variant);
       addItem(
-        pack.multiplier === 1
+        variant.multiplier === 1
           ? item
           : {
               ...item,
-              unit: pack.full,
+              unit: variant.label,
               rate: adjustedRate,
             },
         qty,
-        pack.multiplier
+        variant.multiplier
       );
     } else {
       addItem(item, qty);
@@ -565,17 +568,25 @@ export function MenuExplorer({
                     </button>
                     <p className="mt-1 text-sm font-bold text-[#2A1810] tabular-nums">
                       {(() => {
-                        const hasPacks = supportsWeightPacks(item);
-                        const pack = hasPacks
-                          ? WEIGHT_PACKS[packIdxById[item.id] ?? 2]
-                          : null;
-                        const displayRate =
-                          item.rate !== null
-                            ? pack
-                              ? Math.round(item.rate * pack.multiplier)
-                              : item.rate
+                        const variants = getItemVariants(item);
+                        const defaultIdx =
+                          variants.length > 0
+                            ? Math.max(
+                                0,
+                                variants.findIndex((v) => v.multiplier === 1)
+                              )
+                            : 0;
+                        const activeVariant =
+                          variants.length > 0
+                            ? variants[packIdxById[item.id] ?? defaultIdx] ??
+                              variants[0]
                             : null;
-                        const displayUnit = pack ? pack.full : item.unit;
+                        const displayRate = activeVariant
+                          ? getVariantPrice(item, activeVariant)
+                          : item.rate;
+                        const displayUnit = activeVariant
+                          ? activeVariant.label
+                          : item.unit;
                         return displayRate !== null ? (
                           <>
                             ₹{displayRate}{" "}
@@ -591,17 +602,22 @@ export function MenuExplorer({
                       })()}
                     </p>
 
-                    {supportsWeightPacks(item) && (
+                    {getItemVariants(item).length > 0 && (
                       <div
                         role="group"
                         aria-label={`Select pack weight for ${item.name}`}
                         className="mt-2 grid grid-cols-3 gap-1"
                       >
-                        {WEIGHT_PACKS.map((pack, idx) => {
-                          const selected = (packIdxById[item.id] ?? 2) === idx;
+                        {getItemVariants(item).map((variant, idx, arr) => {
+                          const defaultIdx = Math.max(
+                            0,
+                            arr.findIndex((v) => v.multiplier === 1)
+                          );
+                          const selected =
+                            (packIdxById[item.id] ?? defaultIdx) === idx;
                           return (
                             <button
-                              key={pack.label}
+                              key={variant.label}
                               type="button"
                               onClick={() =>
                                 setPackIdxById((prev) => ({
@@ -615,7 +631,7 @@ export function MenuExplorer({
                                   : "border-[#E5D5C5] bg-white text-[#6B5A50] hover:border-[#C84E10]/50"
                               }`}
                             >
-                              {pack.label}
+                              {variant.shortLabel}
                             </button>
                           );
                         })}
