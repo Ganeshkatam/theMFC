@@ -36,7 +36,7 @@ interface CartContextValue {
   isOpen: boolean;
   openCart: () => void;
   closeCart: () => void;
-  addItem: (item: MenuItem) => void;
+  addItem: (item: MenuItem, quantity?: number) => void;
   removeItem: (id: string) => void;
   updateQty: (id: string, qty: number) => void;
   clearCart: () => void;
@@ -85,6 +85,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [toastItem, setToastItem] = useState<string | null>(null);
   const [pendingAddition, setPendingAddition] = useState<{
     item: MenuItem;
+    quantity: number;
     groupLabel: string;
   } | null>(null);
   const toastTimerRef = React.useRef<number | null>(null);
@@ -150,16 +151,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const commitAddItem = useCallback(
-    (item: MenuItem) => {
+    (item: MenuItem, quantity = 1) => {
+      const safeQty = Math.max(1, Math.round(quantity));
       const existing = entries.find((e) => e.item.id === item.id);
       const next = existing
         ? entries.map((e) =>
-            e.item.id === item.id ? { ...e, quantity: e.quantity + 1 } : e
+            e.item.id === item.id
+              ? { ...e, quantity: e.quantity + safeQty }
+              : e
           )
-        : [...entries, { item, quantity: 1 }];
+        : [...entries, { item, quantity: safeQty }];
       persistCart(next, selectedBranchId, fulfillmentMode);
 
-      setToastItem(item.name);
+      setToastItem(safeQty > 1 ? `${safeQty} × ${item.name}` : item.name);
       if (toastTimerRef.current) {
         window.clearTimeout(toastTimerRef.current);
       }
@@ -171,21 +175,21 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addItem = useCallback(
-    (item: MenuItem) => {
+    (item: MenuItem, quantity = 1) => {
       if (wouldCreateNewGroup(entries, item)) {
         const meta = getGroupDisplayMeta(resolveItemGroupKey(item));
         // Never mutate the cart before explicit customer confirmation
-        setPendingAddition({ item, groupLabel: meta.label });
+        setPendingAddition({ item, quantity, groupLabel: meta.label });
         return;
       }
-      commitAddItem(item);
+      commitAddItem(item, quantity);
     },
     [entries, commitAddItem]
   );
 
   const confirmPendingAddition = useCallback(() => {
     if (!pendingAddition) return;
-    commitAddItem(pendingAddition.item);
+    commitAddItem(pendingAddition.item, pendingAddition.quantity);
     setPendingAddition(null);
   }, [pendingAddition, commitAddItem]);
 

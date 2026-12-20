@@ -1,7 +1,18 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { Check, Plus, Search } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Check,
+  ChevronDown,
+  LayoutGrid,
+  Minus,
+  Plus,
+  Search,
+  ShoppingCart,
+  SlidersHorizontal,
+  Star,
+  X,
+} from "lucide-react";
 import type {
   DietaryType,
   FloorType,
@@ -12,6 +23,35 @@ import type {
 import { formatMenuItemRate } from "@/lib/format";
 import { getMenuItemImage } from "@/lib/images";
 import { useCart } from "./CartContext";
+
+type SortMode = "popular" | "price-asc" | "price-desc" | "name-asc";
+
+const SORT_LABELS: Record<SortMode, string> = {
+  popular: "Featured",
+  "price-asc": "Price: Low to High",
+  "price-desc": "Price: High to Low",
+  "name-asc": "Name: A–Z",
+};
+
+const CATEGORY_PREVIEW_IMAGES: Record<string, string> = {
+  sweets: "/images/gulab-jamun.webp",
+  namkeen: "/images/snacks.webp",
+  bakery: "/images/fullcake.webp",
+  cakes: "/images/fullcake.webp",
+  pastries: "/images/fullcake.webp",
+  biryani: "/images/biryaniplate.webp",
+  curries: "/images/dish.webp",
+  "roti-naans": "/images/dish.webp",
+  kababs: "/images/dish.webp",
+  starters: "/images/dish.webp",
+  "fried-chicken": "/images/combo.webp",
+  noodles: "/images/dish.webp",
+  "fried-rice": "/images/biryaniplate.webp",
+  burgers: "/images/combo.webp",
+  mocktails: "/images/combo.webp",
+  milkshakes: "/images/combo.webp",
+  beverages: "/images/combo.webp",
+};
 
 export function MenuExplorer({
   categories,
@@ -27,226 +67,528 @@ export function MenuExplorer({
   compact?: boolean;
 }) {
   const [query, setQuery] = useState("");
-  const [floor, setFloor] = useState<"all" | FloorType>(defaultFloor);
+  const [selectedCat, setSelectedCat] = useState<"all" | MenuCategoryId>(
+    defaultCategory ?? "all"
+  );
   const [diet, setDiet] = useState<"all" | DietaryType>("all");
+  const [featuredOnly, setFeaturedOnly] = useState(false);
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<SortMode>("popular");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [addedId, setAddedId] = useState<string | null>(null);
+
+  const filterRef = useRef<HTMLDivElement>(null);
+  const sortRef = useRef<HTMLDivElement>(null);
   const { addItem } = useCart();
 
-  const visibleCategories = useMemo(() => {
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
+        setFilterOpen(false);
+      }
+      if (sortRef.current && !sortRef.current.contains(e.target as Node)) {
+        setSortOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  const scopedCategories = useMemo(() => {
     return categories.filter((c) => {
       if (defaultCategory && c.id !== defaultCategory) return false;
-      if (floor !== "all" && c.floor !== floor) return false;
+      if (defaultFloor !== "all" && c.floor !== defaultFloor) return false;
       return true;
     });
-  }, [categories, floor, defaultCategory]);
+  }, [categories, defaultFloor, defaultCategory]);
 
-  const filteredByCat = useMemo(() => {
+  const scopedCatIds = useMemo(
+    () => new Set(scopedCategories.map((c) => c.id)),
+    [scopedCategories]
+  );
+
+  const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return visibleCategories
-      .map((cat) => ({
-        category: cat,
-        items: items.filter((item) => {
-          if (item.category !== cat.id) return false;
-          if (diet !== "all" && item.dietary !== diet) return false;
-          if (q && !item.name.toLowerCase().includes(q) && !(item.note ?? "").toLowerCase().includes(q)) {
-            return false;
-          }
-          return true;
-        }),
-      }))
-      .filter((group) => group.items.length > 0);
-  }, [visibleCategories, items, diet, query]);
+    const list = items.filter((item) => {
+      if (!scopedCatIds.has(item.category)) return false;
+      if (selectedCat !== "all" && item.category !== selectedCat) return false;
+      if (diet !== "all" && item.dietary !== diet) return false;
+      if (featuredOnly && !item.featured) return false;
+      if (availableOnly && !item.available) return false;
+      if (
+        q &&
+        !item.name.toLowerCase().includes(q) &&
+        !(item.note ?? "").toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === "popular") {
+        const featDiff = Number(Boolean(b.featured)) - Number(Boolean(a.featured));
+        if (featDiff !== 0) return featDiff;
+        return Number(Boolean(b.available)) - Number(Boolean(a.available));
+      }
+      if (sortBy === "price-asc") {
+        const pa = a.rate ?? Number.MAX_SAFE_INTEGER;
+        const pb = b.rate ?? Number.MAX_SAFE_INTEGER;
+        return pa - pb;
+      }
+      if (sortBy === "price-desc") {
+        const pa = a.rate ?? -1;
+        const pb = b.rate ?? -1;
+        return pb - pa;
+      }
+      return a.name.localeCompare(b.name);
+    });
+  }, [
+    items,
+    scopedCatIds,
+    selectedCat,
+    diet,
+    featuredOnly,
+    availableOnly,
+    query,
+    sortBy,
+  ]);
+
+  const activeFilterCount =
+    (diet !== "all" ? 1 : 0) +
+    (featuredOnly ? 1 : 0) +
+    (availableOnly ? 1 : 0);
+
+  const activeCategoryLabel =
+    selectedCat === "all"
+      ? "All Items"
+      : scopedCategories.find((c) => c.id === selectedCat)?.label || "Items";
+
+  const getQty = (id: string) => quantities[id] ?? 1;
+
+  const setQty = (id: string, next: number) => {
+    setQuantities((prev) => ({
+      ...prev,
+      [id]: Math.max(1, Math.min(20, next)),
+    }));
+  };
 
   const handleAdd = (item: MenuItem) => {
-    addItem(item);
+    const qty = getQty(item.id);
+    addItem(item, qty);
     setAddedId(item.id);
-    setTimeout(() => setAddedId((p) => (p === item.id ? null : p)), 1000);
+    setQuantities((prev) => ({ ...prev, [item.id]: 1 }));
+    window.setTimeout(
+      () => setAddedId((p) => (p === item.id ? null : p)),
+      1100
+    );
+  };
+
+  const clearAllFilters = () => {
+    setDiet("all");
+    setFeaturedOnly(false);
+    setAvailableOnly(false);
+    setQuery("");
   };
 
   return (
     <div className="space-y-6">
-      {/* Filter Controls */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-espresso/15 bg-parchment/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-cocoa" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search sweets, biryani, namkeen, cakes..."
-            aria-label="Search menu items"
-            className="w-full rounded-full border border-espresso/15 bg-ivory py-2 pl-10 pr-4 text-sm text-espresso placeholder:text-cocoa/60 focus:border-maroon focus:outline-none"
-          />
-        </div>
+      {/* Visual Horizontal Category Card Strip */}
+      {!compact && !defaultCategory && scopedCategories.length > 1 && (
+        <div
+          role="tablist"
+          aria-label="Menu categories"
+          className="flex gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedCat === "all"}
+            onClick={() => setSelectedCat("all")}
+            className={`flex min-w-[116px] shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border px-4 py-3.5 text-center transition ${
+              selectedCat === "all"
+                ? "border-[#D95B16] bg-[#FDEEE2] shadow-[0_6px_18px_rgba(217,91,22,0.14)]"
+                : "border-[#EFE3D7] bg-white hover:border-[#D95B16]/50"
+            }`}
+          >
+            <LayoutGrid
+              className="h-7 w-7 text-[#D95B16]"
+              aria-hidden="true"
+            />
+            <span className="text-xs font-bold text-[#2A1810]">All Items</span>
+          </button>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {!compact && !defaultCategory && (
-            <div className="inline-flex rounded-full border border-espresso/15 bg-ivory p-0.5 text-xs font-semibold">
-              {(
-                [
-                  { id: "all", label: "All Floors" },
-                  { id: "ground", label: "Ground (Sweets/Bakery)" },
-                  { id: "first", label: "First (Dining)" },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setFloor(f.id)}
-                  className={`rounded-full px-3 py-1.5 transition-colors ${
-                    floor === f.id
-                      ? "bg-espresso text-ivory"
-                      : "text-cocoa hover:text-espresso"
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="inline-flex rounded-full border border-espresso/15 bg-ivory p-0.5 text-xs font-semibold">
-            {(
-              [
-                { id: "all", label: "All" },
-                { id: "veg", label: "Veg" },
-                { id: "non-veg", label: "Non-Veg" },
-              ] as const
-            ).map((d) => (
+          {scopedCategories.map((cat) => {
+            const active = selectedCat === cat.id;
+            return (
               <button
-                key={d.id}
+                key={cat.id}
                 type="button"
-                onClick={() => setDiet(d.id)}
-                className={`rounded-full px-3 py-1.5 transition-colors ${
-                  diet === d.id
-                    ? "bg-maroon text-ivory"
-                    : "text-cocoa hover:text-espresso"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSelectedCat(cat.id)}
+                className={`flex min-w-[120px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border px-3 py-2.5 text-center transition ${
+                  active
+                    ? "border-[#D95B16] bg-[#FDEEE2] shadow-[0_6px_18px_rgba(217,91,22,0.14)]"
+                    : "border-[#EFE3D7] bg-white hover:border-[#D95B16]/50"
                 }`}
               >
-                {d.label}
+                <div className="h-11 w-14 overflow-hidden rounded-lg bg-[#FDF7F0]">
+                  <img
+                    src={
+                      CATEGORY_PREVIEW_IMAGES[cat.id] ||
+                      "/images/sweet.webp"
+                    }
+                    alt=""
+                    aria-hidden="true"
+                    className="h-full w-full object-cover"
+                    loading="lazy"
+                  />
+                </div>
+                <span className="whitespace-nowrap text-xs font-bold text-[#2A1810]">
+                  {cat.label}
+                </span>
               </button>
-            ))}
+            );
+          })}
+        </div>
+      )}
+
+      {/* Toolbar: Count + Search + Filter + Sort */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-baseline gap-2">
+          <h2 className="font-serif text-2xl font-bold text-[#2A1810]">
+            {activeCategoryLabel}
+          </h2>
+          <span className="text-sm font-semibold text-[#6B5A50] tabular-nums">
+            ({filteredItems.length})
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Search Input */}
+          <div className="relative min-w-[220px] flex-1 sm:w-72 sm:flex-none">
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7A685E]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search for dishes, sweets, cakes..."
+              aria-label="Search menu items"
+              className="h-10 w-full rounded-full border border-[#E5D5C5] bg-white pl-10 pr-4 text-sm text-[#2A1810] placeholder:text-[#8E7D73] focus:border-[#D95B16] focus:outline-none"
+            />
+          </div>
+
+          {/* Filter Dropdown */}
+          <div className="relative" ref={filterRef}>
+            <button
+              type="button"
+              onClick={() => {
+                setFilterOpen((v) => !v);
+                setSortOpen(false);
+              }}
+              aria-expanded={filterOpen}
+              className="relative inline-flex h-10 items-center gap-2 rounded-full border border-[#E5D5C5] bg-white px-4 text-xs font-bold text-[#2A1810] transition hover:border-[#D95B16]"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Filter</span>
+              {activeFilterCount > 0 && (
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[#D95B16] px-1 text-[10px] font-bold text-white">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+
+            {filterOpen && (
+              <div className="absolute right-0 z-30 mt-2 w-60 space-y-3 rounded-2xl border border-[#EFE3D7] bg-white p-4 shadow-xl">
+                <div>
+                  <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#7A685E]">
+                    Dietary
+                  </p>
+                  <div className="flex gap-1.5">
+                    {(
+                      [
+                        { id: "all", label: "All" },
+                        { id: "veg", label: "Veg" },
+                        { id: "non-veg", label: "Non-Veg" },
+                      ] as const
+                    ).map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => setDiet(d.id)}
+                        className={`flex-1 rounded-lg py-1.5 text-xs font-semibold ${
+                          diet === d.id
+                            ? "bg-[#C84E10] text-white"
+                            : "bg-[#FDF7F0] text-[#4B3A32]"
+                        }`}
+                      >
+                        {d.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2 border-t border-[#EFE3D7] pt-2.5 text-xs">
+                  <label className="flex cursor-pointer items-center gap-2 font-medium text-[#2A1810]">
+                    <input
+                      type="checkbox"
+                      checked={featuredOnly}
+                      onChange={(e) => setFeaturedOnly(e.target.checked)}
+                      className="accent-[#C84E10]"
+                    />
+                    Featured items only
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 font-medium text-[#2A1810]">
+                    <input
+                      type="checkbox"
+                      checked={availableOnly}
+                      onChange={(e) => setAvailableOnly(e.target.checked)}
+                      className="accent-[#C84E10]"
+                    />
+                    Available now only
+                  </label>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Sort Dropdown */}
+          <div className="relative" ref={sortRef}>
+            <button
+              type="button"
+              onClick={() => {
+                setSortOpen((v) => !v);
+                setFilterOpen(false);
+              }}
+              aria-expanded={sortOpen}
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#E5D5C5] bg-white px-4 text-xs font-bold text-[#2A1810] transition hover:border-[#D95B16]"
+            >
+              <span className="text-[#6B5A50]">Sort by:</span>
+              <span>{SORT_LABELS[sortBy]}</span>
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+
+            {sortOpen && (
+              <div className="absolute right-0 z-30 mt-2 w-48 rounded-2xl border border-[#EFE3D7] bg-white p-1.5 shadow-xl">
+                {(Object.keys(SORT_LABELS) as SortMode[]).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      setSortBy(mode);
+                      setSortOpen(false);
+                    }}
+                    className={`block w-full rounded-xl px-3 py-2 text-left text-xs font-semibold ${
+                      sortBy === mode
+                        ? "bg-[#FDEEE2] text-[#C84E10]"
+                        : "text-[#2A1810] hover:bg-[#FDF7F0]"
+                    }`}
+                  >
+                    {SORT_LABELS[mode]}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Quick Category Jump Pills (especially handy in QR mode) */}
-      {filteredByCat.length > 1 && (
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {filteredByCat.map(({ category }) => (
-            <a
-              key={category.id}
-              href={`#cat-${category.id}`}
-              className="shrink-0 rounded-full border border-espresso/15 bg-parchment px-3.5 py-1.5 text-xs font-semibold text-espresso hover:border-maroon hover:text-maroon"
+      {/* Active Filter Chips */}
+      {(activeFilterCount > 0 || query.trim() !== "") && (
+        <div className="flex flex-wrap items-center gap-2">
+          {diet !== "all" && (
+            <button
+              type="button"
+              onClick={() => setDiet("all")}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E5D5C5] bg-white px-3 py-1 text-xs font-semibold text-[#2A1810]"
             >
-              {category.label}
-            </a>
-          ))}
+              {diet === "veg" ? "Vegetarian" : "Non-Vegetarian"}
+              <X className="h-3 w-3" />
+            </button>
+          )}
+          {featuredOnly && (
+            <button
+              type="button"
+              onClick={() => setFeaturedOnly(false)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E5D5C5] bg-white px-3 py-1 text-xs font-semibold text-[#2A1810]"
+            >
+              Featured
+              <X className="h-3 w-3" />
+            </button>
+          )}
+          {availableOnly && (
+            <button
+              type="button"
+              onClick={() => setAvailableOnly(false)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E5D5C5] bg-white px-3 py-1 text-xs font-semibold text-[#2A1810]"
+            >
+              Available Only
+              <X className="h-3 w-3" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={clearAllFilters}
+            className="text-xs font-bold text-[#C84E10] underline underline-offset-2"
+          >
+            Clear All
+          </button>
         </div>
       )}
 
-      {/* Grouped Ledger */}
-      {filteredByCat.length === 0 ? (
-        <div className="rounded-2xl border border-espresso/15 bg-parchment/40 p-10 text-center text-sm text-cocoa">
-          No menu items matched your search or filter.
+      {/* 4-Column Product Card Grid */}
+      {filteredItems.length === 0 ? (
+        <div className="rounded-2xl border border-[#EFE3D7] bg-white p-12 text-center">
+          <p className="font-serif text-xl font-bold text-[#2A1810]">
+            No items match your filters
+          </p>
+          <p className="mt-1 text-sm text-[#6B5A50]">
+            Try clearing your search or switching categories.
+          </p>
+          <button
+            type="button"
+            onClick={clearAllFilters}
+            className="mt-4 inline-flex h-10 items-center rounded-xl bg-[#C84E10] px-5 text-xs font-bold text-white"
+          >
+            Reset Filters
+          </button>
         </div>
       ) : (
-        <div className="space-y-8">
-          {filteredByCat.map(({ category, items: catItems }) => (
-            <section
-              key={category.id}
-              id={`cat-${category.id}`}
-              className="scroll-mt-24 rounded-2xl border border-espresso/15 bg-parchment/40 p-5 sm:p-6"
-            >
-              <div className="mb-4 border-b border-espresso/10 pb-3">
-                <h2 className="font-serif text-2xl font-semibold text-espresso">
-                  {category.label}
-                </h2>
-                <p className="text-xs text-cocoa">{category.subtitle}</p>
-              </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {filteredItems.map((item) => {
+            const isAdded = addedId === item.id;
+            const qty = getQty(item.id);
+            return (
+              <article
+                key={item.id}
+                className="group flex flex-col overflow-hidden rounded-2xl border border-[#EFE3D7] bg-white shadow-[0_6px_22px_rgba(42,24,16,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-[#D95B16]/40 hover:shadow-[0_12px_28px_rgba(42,24,16,0.09)]"
+              >
+                {/* Product Image Area */}
+                <div className="relative aspect-[4/3] overflow-hidden bg-[#FDF7F0]">
+                  <img
+                    src={getMenuItemImage(item)}
+                    alt={item.name}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                  />
 
-              <ul className="divide-y divide-espresso/10">
-                {catItems.map((item) => {
-                  const isAdded = addedId === item.id;
-                  return (
-                    <li
-                      key={item.id}
-                      className="flex items-center justify-between gap-4 py-3"
+                  {item.featured && (
+                    <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#FBE7C6] px-2.5 py-0.5 text-[11px] font-bold text-[#8A4A0B] shadow-xs">
+                      <Star className="h-3 w-3 fill-[#D95B16] text-[#D95B16]" />
+                      Featured
+                    </span>
+                  )}
+
+                  {!item.available && (
+                    <span className="absolute right-2.5 top-2.5 rounded-full bg-[#2A1810]/85 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                      Unavailable
+                    </span>
+                  )}
+
+                  <span
+                    aria-label={
+                      item.dietary === "veg"
+                        ? "Vegetarian"
+                        : "Non-vegetarian"
+                    }
+                    className={`absolute bottom-2.5 left-2.5 inline-flex h-4 w-4 items-center justify-center rounded-[3px] border bg-white/95 ${
+                      item.dietary === "veg"
+                        ? "border-leaf"
+                        : "border-maroon"
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        item.dietary === "veg" ? "bg-leaf" : "bg-maroon"
+                      }`}
+                    />
+                  </span>
+                </div>
+
+                {/* Card Body */}
+                <div className="flex flex-1 flex-col justify-between p-3.5">
+                  <div>
+                    <h3
+                      className="line-clamp-1 text-sm font-bold text-[#2A1810] sm:text-[15px]"
+                      title={item.name}
                     >
-                      <div className="flex min-w-0 flex-1 items-center gap-3">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border-warm bg-white p-1">
-                          <img
-                            src={getMenuItemImage(item)}
-                            alt={item.name}
-                            width={48}
-                            height={48}
-                            className="h-full w-full object-contain"
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span
-                              aria-label={
-                                item.dietary === "veg" ? "Vegetarian" : "Non-vegetarian"
-                              }
-                              className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-xs border ${
-                                item.dietary === "veg" ? "border-leaf" : "border-maroon"
-                              }`}
-                            >
-                              <span
-                                className={`h-1.5 w-1.5 rounded-full ${
-                                  item.dietary === "veg" ? "bg-leaf" : "bg-maroon"
-                                }`}
-                              />
-                            </span>
-                            <span className="truncate text-sm font-semibold text-espresso sm:text-base">
-                              {item.name}
-                            </span>
-                            {!item.available && (
-                              <span className="rounded-full bg-espresso/10 px-2 py-0.5 text-[11px] font-medium text-cocoa">
-                                Unavailable
-                              </span>
-                            )}
-                          </div>
-                          {item.note && (
-                            <p className="mt-0.5 pl-5 text-xs text-cocoa">{item.note}</p>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-3">
-                        <span className="text-xs font-semibold text-espresso tabular-nums sm:text-sm">
+                      {item.name}
+                    </h3>
+                    <p className="mt-1 text-sm font-bold text-[#2A1810] tabular-nums">
+                      {item.rate !== null ? (
+                        <>
+                          ₹{item.rate}{" "}
+                          <span className="text-xs font-medium text-[#7A685E]">
+                            / {item.unit}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-xs font-semibold text-[#6B5A50]">
                           {formatMenuItemRate(item)}
                         </span>
-                        <button
-                          type="button"
-                          disabled={!item.available}
-                          onClick={() => handleAdd(item)}
-                          className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-40 ${
-                            isAdded
-                              ? "border-leaf bg-leaf text-ivory"
-                              : "border-maroon/30 bg-ivory text-maroon hover:bg-maroon hover:text-ivory"
-                          }`}
-                        >
-                          {isAdded ? (
-                            <>
-                              <Check className="h-3.5 w-3.5" />
-                              Added
-                            </>
-                          ) : (
-                            <>
-                              <Plus className="h-3.5 w-3.5" />
-                              Add
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
+                      )}
+                    </p>
+                  </div>
+
+                  {/* Stepper + Add to Cart */}
+                  <div className="mt-3.5 flex items-center gap-2">
+                    <div className="inline-flex h-9 items-center rounded-lg border border-[#E5D5C5] bg-[#FDF7F0]">
+                      <button
+                        type="button"
+                        disabled={!item.available}
+                        onClick={() => setQty(item.id, qty - 1)}
+                        aria-label={`Decrease quantity for ${item.name}`}
+                        className="px-2 text-[#2A1810] hover:text-[#C84E10] disabled:opacity-40"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="min-w-5 text-center text-xs font-bold tabular-nums">
+                        {qty}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!item.available}
+                        onClick={() => setQty(item.id, qty + 1)}
+                        aria-label={`Increase quantity for ${item.name}`}
+                        className="px-2 text-[#2A1810] hover:text-[#C84E10] disabled:opacity-40"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!item.available}
+                      onClick={() => handleAdd(item)}
+                      className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                        isAdded
+                          ? "bg-leaf"
+                          : "bg-[#C84E10] hover:bg-[#A93F0A]"
+                      }`}
+                    >
+                      {isAdded ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" />
+                          Added
+                        </>
+                      ) : (
+                        <>
+                          <ShoppingCart className="h-3.5 w-3.5" />
+                          Add to Cart
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
     </div>
