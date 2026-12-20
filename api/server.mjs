@@ -1,6 +1,7 @@
 import http from "node:http";
 import crypto from "node:crypto";
 import { publicCache } from "./lib/cache.mjs";
+import { closeRedis, initRedis } from "./lib/redisClient.mjs";
 import {
   hasDatabase,
   isHostedDeployment,
@@ -269,6 +270,7 @@ function formatMenuItemRate(item) {
 }
 
 await initRepository();
+await initRedis();
 
 const server = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") {
@@ -295,8 +297,13 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, {
         ok: true,
         cache: {
+          enabled: cacheStats.enabled,
           mode: cacheStats.mode,
+          redisReady: cacheStats.redisReady,
           hitRatio: cacheStats.hitRatio,
+          invalidationFailures: cacheStats.invalidationFailures,
+          pendingInvalidations: cacheStats.pendingInvalidations,
+          avgRedisLatencyMs: cacheStats.avgRedisLatencyMs,
         },
       });
     }
@@ -509,8 +516,13 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, {
         ok: true,
         cache: {
+          enabled: cacheStats.enabled,
           mode: cacheStats.mode,
+          redisReady: cacheStats.redisReady,
           hitRatio: cacheStats.hitRatio,
+          invalidationFailures: cacheStats.invalidationFailures,
+          pendingInvalidations: cacheStats.pendingInvalidations,
+          avgRedisLatencyMs: cacheStats.avgRedisLatencyMs,
         },
       });
     }
@@ -1344,8 +1356,19 @@ process.on("unhandledRejection", (reason) => {
   console.error("Unhandled promise rejection:", reason);
 });
 
+let shuttingDown = false;
 for (const sig of ["SIGTERM", "SIGINT"]) {
   process.on(sig, () => {
-    server.close(() => process.exit(0));
+    if (shuttingDown) return;
+    shuttingDown = true;
+    server.close(async () => {
+      await closeRedis();
+      process.exit(0);
+    });
+    // Hard safety exit so orchestrator isn't blocked on hung keep-alive sockets
+    setTimeout(async () => {
+      await closeRedis();
+      process.exit(0);
+    }, 8000).unref();
   });
 }

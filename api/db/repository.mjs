@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { getPool } from "./client.mjs";
 import { runMigrationsAndSeed } from "./migrate.mjs";
-import { publicCache } from "../lib/cache.mjs";
+import { publicCache, DOMAIN_TTL_SECONDS } from "../lib/cache.mjs";
 
 const SUPABASE_PUBLIC_BUCKET =
   "https://iufrorvgbxundoxeoome.supabase.co/storage/v1/object/public/menu-images";
@@ -103,11 +103,8 @@ export async function hasAnyUser() {
   return rows[0].count > 0;
 }
 
-const STORE_CACHE_KEY = "store";
-const STORE_CACHE_TTL_SECONDS = 30;
-
 export function invalidateStoreCache() {
-  void publicCache.invalidate(STORE_CACHE_KEY);
+  void publicCache.invalidateHomepage();
 }
 
 export async function getStoreVersion() {
@@ -165,8 +162,9 @@ async function fetchStoreFromDb() {
 }
 
 export async function getStore() {
-  return publicCache.getOrSet(STORE_CACHE_KEY, fetchStoreFromDb, {
-    ttlSeconds: STORE_CACHE_TTL_SECONDS,
+  return publicCache.getOrSet("store", "default", fetchStoreFromDb, {
+    ttlSeconds: DOMAIN_TTL_SECONDS.store,
+    hotKey: true,
   });
 }
 
@@ -199,8 +197,9 @@ export async function updateMenuItem(id, patch) {
     ]
   );
 
-  invalidateStoreCache();
-  return { item: mapMenuRow(rows[0]), updatedAt: new Date().toISOString() };
+  const updatedItem = mapMenuRow(rows[0]);
+  await publicCache.invalidateProduct(updatedItem.id, updatedItem.category);
+  return { item: updatedItem, updatedAt: new Date().toISOString() };
 }
 
 export async function createMenuItem(newItem) {
@@ -225,8 +224,9 @@ export async function createMenuItem(newItem) {
       newItem.imageUrl ?? null,
     ]
   );
-  invalidateStoreCache();
-  return { item: mapMenuRow(rows[0]), updatedAt: new Date().toISOString() };
+  const createdItem = mapMenuRow(rows[0]);
+  await publicCache.invalidateProduct(createdItem.id, createdItem.category);
+  return { item: createdItem, updatedAt: new Date().toISOString() };
 }
 
 export async function updateBranch(id, patch) {
@@ -270,8 +270,9 @@ export async function updateBranch(id, patch) {
       nextLongitude,
     ]
   );
-  invalidateStoreCache();
-  return { branch: mapBranchRow(rows[0]), updatedAt: new Date().toISOString() };
+  const updatedBranch = mapBranchRow(rows[0]);
+  await publicCache.invalidateBranch(updatedBranch.id);
+  return { branch: updatedBranch, updatedAt: new Date().toISOString() };
 }
 
 export const ALLOWED_ORDER_TRANSITIONS = {
@@ -721,7 +722,7 @@ export async function updateBrandSettings(patch) {
     upserted[0]?.updated_at instanceof Date
       ? upserted[0].updated_at.toISOString()
       : new Date().toISOString();
-  invalidateStoreCache();
+  await publicCache.invalidateHomepage();
   return { brand: updatedBrand, updatedAt };
 }
 

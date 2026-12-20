@@ -3,160 +3,301 @@ import test from "node:test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createCacheClient } from "../lib/cache.mjs";
+import {
+  buildFilterHash,
+  createCacheService,
+  DOMAIN_TTL_SECONDS,
+} from "../lib/cache.mjs";
+import { getCacheConfig } from "../lib/redisClient.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-test("L1 cache-aside serves hits without re-running loader and tracks hitRatio", async () => {
-  const cache = createCacheClient({ redisUrl: "", redisToken: "" });
-  let loads = 0;
+function createMockRedis({ latencyMs = 0, shouldFail = false } = {}) {
+  const store = new Map();
+  const ttls = new Map();
+  let ready = true;
+  let calls = 0;
 
-  const first = await cache.getOrSet("store", async () => {
-    loads += 1;
-    return { updatedAt: "v1", count: 212 };
-  }, { ttlSeconds: 30 });
+  const maybeDelayAndFail = async () => {
+    calls += 1;
+    if (latencyMs > 0) await new Promise((r) => setTimeout(r, latencyMs));
+    if (shouldFail) throw new Error("Simulated Redis error");
+  };
 
-  const second = await cache.getOrSet("store", async () => {
-    loads += 1;
-    return { updatedAt: "v2", count: 213 };
-  }, { ttlSeconds: 30 });
+  return {
+    store,
+    ttls,
+    get calls() {
+      return calls;
+    },
+    setReady(v) {
+      ready = v;
+    },
+    setFail(v) {
+      shouldFail = v;
+    },
+    client: {
+      get isReady() {
+        return ready;
+      },
+      async get(key) {
+        await maybeDelayAndFail();
+        return store.has(key) ? store.get(key) : null;
+      },
+      async set(key, value, opts = {}) {
+        await maybeDelayAndFail();
+        if (opts.NX && store.has(key)) return null;
+        store.set(key, value);
+        if (opts.EX !== undefined) ttls.set(key, opts.EX);
+        return "OK";
+      },
+      async del(key) {
+        await maybeDelayAndFail();
+        store.delete(key);
+        ttls.delete(key);
+        return 1;
+      },
+    },
+  };
+}
 
-  assert.equal(loads, 1);
+function makeService(mock, extra = {}) {
+  return createCacheService({
+    getClient: () => mock?.client ?? null,
+    isReady: () => Boolean(mock?.client?.isReady),
+    getConfig: () => ({
+      enabled: true,
+      namespace: "mfc",
+      version: "v1",
+      ...(extra.config || {}),
+    }),
+    opTimeoutMs: extra.opTimeoutMs ?? 200,
+    jitterRatio: extra.jitterRatio ?? 0,
+    rand: extra.rand ?? (() => 0.5),
+  });
+}
+
+test("1 & 2. Cold cache causes 1 DB read; warm cache avoids DB read", async () => {
+  const mock = createMockRedis();
+  const cache = makeService(mock);
+  let dbReads = 0;
+
+  const first = await cache.getOrSet("categories", "all", async () => {
+    dbReads += 1;
+    return [{ id: "sweets" }];
+  });
+  const second = await cache.getOrSet("categories", "all", async () => {
+    dbReads += 1;
+    return [{ id: "mutated" }];
+  });
+
+  assert.equal(dbReads, 1);
   assert.deepEqual(first, second);
-  const stats = cache.getStats();
-  assert.equal(stats.mode, "l1-memory");
-  assert.equal(stats.l1Hits, 1);
-  assert.equal(stats.dbLoads, 1);
-  assert.equal(stats.hitRatio, 0.5);
+  assert.equal(cache.getStats().hits, 1);
+  assert.equal(cache.getStats().misses, 1);
+  assert.equal(cache.getStats().hitRatio, 0.5);
 });
 
-test("single-flight stampede protection coalesces 25 concurrent misses into 1 loader call", async () => {
-  const cache = createCacheClient({ redisUrl: "", redisToken: "" });
-  let loads = 0;
+test("3. High concurrent identical reads are deduplicated via single-flight", async () => {
+  const mock = createMockRedis();
+  const cache = makeService(mock);
+  let dbReads = 0;
 
   const results = await Promise.all(
-    Array.from({ length: 25 }, () =>
-      cache.getOrSet("store", async () => {
-        loads += 1;
-        await new Promise((r) => setTimeout(r, 25));
-        return { version: loads };
-      })
+    Array.from({ length: 50 }, () =>
+      cache.getOrSet(
+        "store",
+        "default",
+        async () => {
+          dbReads += 1;
+          await new Promise((r) => setTimeout(r, 20));
+          return { count: 212 };
+        },
+        { hotKey: true }
+      )
     )
   );
 
-  assert.equal(loads, 1);
-  assert.ok(results.every((r) => r.version === 1));
-  assert.equal(cache.getStats().coalescedMisses, 24);
+  assert.equal(dbReads, 1);
+  assert.ok(results.every((r) => r.count === 212));
+  assert.equal(cache.getStats().coalescedMisses, 49);
 });
 
-test("TTL expiration and invalidation reload authoritative data", async () => {
-  let fakeNow = 1_000_000;
-  const cache = createCacheClient({
-    redisUrl: "",
-    redisToken: "",
-    now: () => fakeNow,
-  });
+test("4. Expired / deleted cache entry reloads authoritative data", async () => {
+  const mock = createMockRedis();
+  const cache = makeService(mock);
   let seq = 0;
 
-  const v1 = await cache.getOrSet("store", async () => ({ v: ++seq }), { ttlSeconds: 10 });
+  const v1 = await cache.getOrSet("homepage", "default", async () => ({ v: ++seq }));
   assert.equal(v1.v, 1);
-
-  // Before TTL expires -> cached
-  fakeNow += 9_000;
-  const v1Again = await cache.getOrSet("store", async () => ({ v: ++seq }), { ttlSeconds: 10 });
-  assert.equal(v1Again.v, 1);
-
-  // After TTL expires -> reloads
-  fakeNow += 2_000;
-  const v2 = await cache.getOrSet("store", async () => ({ v: ++seq }), { ttlSeconds: 10 });
+  // Simulate Redis TTL expiration
+  mock.store.delete("mfc:v1:homepage:default");
+  const v2 = await cache.getOrSet("homepage", "default", async () => ({ v: ++seq }));
   assert.equal(v2.v, 2);
-
-  // Explicit invalidation -> reloads immediately before TTL
-  await cache.invalidate("store");
-  const v3 = await cache.getOrSet("store", async () => ({ v: ++seq }), { ttlSeconds: 60 });
-  assert.equal(v3.v, 3);
-  assert.equal(cache.getStats().invalidations, 1);
 });
 
-test("L1 cache enforces bounded maxL1Entries with LRU eviction", async () => {
-  const cache = createCacheClient({ redisUrl: "", redisToken: "", maxL1Entries: 2 });
+test("5. Redis timeout triggers controlled PostgreSQL fallback", async () => {
+  const mock = createMockRedis({ latencyMs: 120 });
+  const cache = makeService(mock, { opTimeoutMs: 25 });
+  let dbReads = 0;
 
-  await cache.getOrSet("k1", async () => "a", { ttlSeconds: 60 });
-  await cache.getOrSet("k2", async () => "b", { ttlSeconds: 60 });
-  // Touch k1 so k2 becomes least-recently used
-  await cache.getOrSet("k1", async () => "a-new", { ttlSeconds: 60 });
-  await cache.getOrSet("k3", async () => "c", { ttlSeconds: 60 });
+  const res = await cache.getOrSet("menuList", "all", async () => {
+    dbReads += 1;
+    return { fallback: true };
+  });
 
-  assert.equal(cache.getStats().l1Entries, 2);
-  let k2Reloaded = false;
-  await cache.getOrSet("k2", async () => {
-    k2Reloaded = true;
-    return "b-new";
-  }, { ttlSeconds: 60 });
-  assert.equal(k2Reloaded, true);
+  assert.equal(dbReads, 1);
+  assert.deepEqual(res, { fallback: true });
+  assert.ok(cache.getStats().errors >= 1);
+  assert.ok(cache.getStats().fallbacks >= 1);
 });
 
-test("Upstash Redis L2 hits avoid loader and Redis outages fail open gracefully", async () => {
-  const redisStore = new Map();
-  let redisHealthy = true;
+test("6. Redis unavailable or disabled does not prevent database reads", async () => {
+  const disabledCache = makeService(null, { config: { enabled: false } });
+  const disabledVal = await disabledCache.getOrSet("store", "default", async () => ({ ok: true }));
+  assert.deepEqual(disabledVal, { ok: true });
+  assert.equal(disabledCache.getStats().mode, "disabled");
 
-  const mockFetch = async (_url, init) => {
-    if (!redisHealthy) {
-      throw new Error("Simulated Redis network outage");
-    }
-    const [cmd, key, val] = JSON.parse(init.body);
-    if (cmd === "GET") {
-      return new Response(JSON.stringify({ result: redisStore.get(key) ?? null }));
-    }
-    if (cmd === "SET") {
-      redisStore.set(key, val);
-      return new Response(JSON.stringify({ result: "OK" }));
-    }
-    if (cmd === "DEL") {
-      redisStore.delete(key);
-      return new Response(JSON.stringify({ result: 1 }));
-    }
-    return new Response(JSON.stringify({ result: null }));
-  };
-
-  const cache = createCacheClient({
-    redisUrl: "https://example.upstash.io",
-    redisToken: "test-token",
-    fetchImpl: mockFetch,
-  });
-
-  // Seed Redis directly to simulate warm L2 hit from another API instance
-  redisStore.set("mfc:v1:store", JSON.stringify({ source: "redis-l2" }));
-  let loads = 0;
-  const hit = await cache.getOrSet("store", async () => {
-    loads += 1;
-    return { source: "postgres" };
-  });
-  assert.equal(hit.source, "redis-l2");
-  assert.equal(loads, 0);
-  assert.equal(cache.getStats().redisHits, 1);
-
-  // Now simulate total Redis outage + invalidation -> fails open to loader
-  redisHealthy = false;
-  await cache.invalidate("store");
-  const fallback = await cache.getOrSet("store", async () => {
-    loads += 1;
-    return { source: "postgres-fallback" };
-  });
-  assert.equal(fallback.source, "postgres-fallback");
-  assert.equal(loads, 1);
-  assert.ok(cache.getStats().redisErrors >= 1);
+  const downCache = makeService(null);
+  const downVal = await downCache.getOrSet("store", "default", async () => ({ ok: "db" }));
+  assert.deepEqual(downVal, { ok: "db" });
+  assert.equal(downCache.getStats().mode, "db-fallback");
 });
 
-test("order quote and order creation endpoints bypass cache via getFreshStore()", async () => {
-  const serverSource = await fs.readFile(path.join(__dirname, "..", "server.mjs"), "utf-8");
+test("7. Domain invalidation removes product, category, menu, homepage, and branch keys", async () => {
+  const mock = createMockRedis();
+  const cache = makeService(mock);
+
+  await cache.set("productDetail", "biryani-1", { name: "Biryani" });
+  await cache.set("menuList", "all", [{ id: "biryani-1" }]);
+  await cache.set("menuList", buildFilterHash({ category: "biryani" }), [{ id: "biryani-1" }]);
+  await cache.set("store", "default", { updatedAt: "t1" });
+  await cache.set("homepage", "default", { hero: true });
+  await cache.set("branchDetail", "sangivalasa", { id: "sangivalasa" });
+  await cache.set("businessHours", "sangivalasa", { open: 9 });
+  await cache.set("branchDirectory", "all", [{ id: "sangivalasa" }]);
+
+  await cache.invalidateProduct("biryani-1", "biryani");
+  assert.equal(mock.store.has("mfc:v1:productDetail:biryani-1"), false);
+  assert.equal(mock.store.has("mfc:v1:menuList:all"), false);
+  assert.equal(mock.store.has(`mfc:v1:menuList:${buildFilterHash({ category: "biryani" })}`), false);
+  assert.equal(mock.store.has("mfc:v1:store:default"), false);
+  assert.equal(mock.store.has("mfc:v1:branchDetail:sangivalasa"), true);
+
+  await cache.invalidateBranch("sangivalasa");
+  assert.equal(mock.store.has("mfc:v1:branchDetail:sangivalasa"), false);
+  assert.equal(mock.store.has("mfc:v1:businessHours:sangivalasa"), false);
+  assert.equal(mock.store.has("mfc:v1:branchDirectory:all"), false);
+});
+
+test("8. Failed mutation does not trigger invalidation in repository", async () => {
+  const repoSource = await fs.readFile(
+    path.join(__dirname, "..", "db", "repository.mjs"),
+    "utf-8"
+  );
+  // Ensure invalidateProduct/invalidateBranch/invalidateHomepage only run AFTER query succeeds
+  const updateIdx = repoSource.indexOf("export async function updateMenuItem");
+  const updateSlice = repoSource.slice(updateIdx, updateIdx + 1200);
+  assert.ok(updateSlice.indexOf("RETURNING *") < updateSlice.indexOf("invalidateProduct"));
+});
+
+test("9. Invalidation failure is tracked, queued, and recovered on reconnect", async () => {
+  const mock = createMockRedis();
+  const cache = makeService(mock);
+
+  await cache.set("store", "default", { stale: true });
+  mock.setFail(true);
+
+  const ok = await cache.del("store", "default");
+  assert.equal(ok, false);
+  assert.equal(cache.getStats().invalidationFailures, 1);
+  assert.equal(cache.getStats().pendingInvalidations, 1);
+
+  // Recover Redis and drain retry queue
+  mock.setFail(false);
+  await cache.drainFailedInvalidations();
+  assert.equal(cache.getStats().pendingInvalidations, 0);
+  assert.equal(mock.store.has("mfc:v1:store:default"), false);
+});
+
+test("10 & 11. Different branches, filters, and pagination produce distinct keys", () => {
+  const h1 = buildFilterHash({ branch: "thagarapuvalasa", category: "sweets", page: 1 });
+  const h2 = buildFilterHash({ branch: "sangivalasa", category: "sweets", page: 1 });
+  const h3 = buildFilterHash({ branch: "thagarapuvalasa", category: "sweets", page: 2 });
+  const h1Reordered = buildFilterHash({ page: 1, category: "sweets", branch: "thagarapuvalasa" });
+
+  assert.notEqual(h1, h2);
+  assert.notEqual(h1, h3);
+  assert.notEqual(h2, h3);
+  assert.equal(h1, h1Reordered);
+});
+
+test("12, 13 & 14. Checkout bypasses cache and protected endpoints stay private", async () => {
+  const serverSource = await fs.readFile(
+    path.join(__dirname, "..", "server.mjs"),
+    "utf-8"
+  );
   const quoteIdx = serverSource.indexOf('pathname === "/orders/quote"');
   const orderIdx = serverSource.indexOf('req.method === "POST" && pathname === "/orders"');
+  assert.ok(serverSource.slice(quoteIdx, quoteIdx + 500).includes("getFreshStore()"));
+  assert.ok(serverSource.slice(orderIdx, orderIdx + 2000).includes("getFreshStore()"));
+  assert.ok(serverSource.includes("no-store, no-cache, must-revalidate, private"));
+  assert.ok(!serverSource.includes("FLUSHDB"));
+});
 
-  assert.ok(quoteIdx > -1 && orderIdx > -1);
-  const quoteSlice = serverSource.slice(quoteIdx, quoteIdx + 500);
-  const orderSlice = serverSource.slice(orderIdx, orderIdx + 2000);
+test("15. Shutdown hook closes Redis and server cleanly", async () => {
+  const serverSource = await fs.readFile(
+    path.join(__dirname, "..", "server.mjs"),
+    "utf-8"
+  );
+  assert.ok(serverSource.includes("SIGTERM"));
+  assert.ok(serverSource.includes("closeRedis()"));
+});
 
-  assert.ok(quoteSlice.includes("getFreshStore()"), "/orders/quote must call getFreshStore()");
-  assert.ok(orderSlice.includes("getFreshStore()"), "POST /orders must call getFreshStore()");
+test("Boundary values: TTL clamping, empty results, null values, invalid keys, malformed JSON, large payload", async () => {
+  const mock = createMockRedis();
+  const cache = makeService(mock);
+
+  // TTL clamped to [5, 86400]
+  await cache.set("categories", "min", "x", 0);
+  await cache.set("categories", "max", "y", 999_999);
+  assert.equal(mock.ttls.get("mfc:v1:categories:min"), 5);
+  assert.equal(mock.ttls.get("mfc:v1:categories:max"), 86_400);
+
+  // Empty array & null cached cleanly
+  const emptyVal = await cache.getOrSet("menuList", "empty", async () => []);
+  assert.deepEqual(emptyVal, []);
+  const nullVal = await cache.getOrSet("productDetail", "missing", async () => null);
+  assert.equal(nullVal, null);
+
+  // Large catalogue payload (500 items)
+  const big = Array.from({ length: 500 }, (_, i) => ({
+    id: `item-${i}`,
+    name: `Dish ${i}`,
+    rate: 100 + i,
+  }));
+  await cache.set("menuList", "big", big, DOMAIN_TTL_SECONDS.menuList);
+  const bigHit = await cache.get("menuList", "big");
+  assert.equal(bigHit.length, 500);
+
+  // Malformed JSON treated as miss + error counted
+  mock.store.set("mfc:v1:menuList:corrupt", "{bad json");
+  const corruptRead = await cache.get("menuList", "corrupt");
+  assert.equal(corruptRead, undefined);
+  assert.ok(cache.getStats().errors >= 1);
+
+  // Invalid cache key segment rejected
+  assert.throws(() => cache.buildKey("menuList", "bad\nkey"));
+  assert.throws(() => cache.buildKey("", "ok"));
+
+  // Config parser supports TLS rediss:// and CACHE_ENABLED=false
+  const cfg = getCacheConfig({
+    REDIS_URL: "rediss://default:secret@example.upstash.io:6379",
+    CACHE_ENABLED: "false",
+    CACHE_NAMESPACE: "mfc",
+    CACHE_VERSION: "v2",
+  });
+  assert.equal(cfg.isTls, true);
+  assert.equal(cfg.enabled, false);
+  assert.equal(cfg.version, "v2");
 });
