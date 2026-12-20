@@ -67,6 +67,8 @@ export interface Branch {
   floors: string[];
   ratingsSummary: string;
   googleMapsQuery: string;
+  latitude?: number;
+  longitude?: number;
   imageUrl?: string;
   note?: string;
   liveStatus?: {

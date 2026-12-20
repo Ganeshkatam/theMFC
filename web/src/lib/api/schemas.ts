@@ -73,6 +73,8 @@ export const BranchSchema = z.object({
   floors: z.array(z.string()),
   ratingsSummary: z.string(),
   googleMapsQuery: z.string(),
+  latitude: z.number().optional(),
+  longitude: z.number().optional(),
   imageUrl: z.string().optional(),
   note: z.string().optional(),
   liveStatus: z

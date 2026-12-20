@@ -3,10 +3,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { LocateFixed, MapPin, Radio, Search } from "lucide-react";
 import {
-  BRANCH_COORDS,
   formatDistanceKm,
+  getBranchCoords,
   haversineDistanceKm,
 } from "@/lib/location";
+import type { Branch } from "@/lib/types";
 import "leaflet/dist/leaflet.css";
 
 interface SearchResult {
@@ -18,11 +19,15 @@ interface SearchResult {
 
 export function AddressMapPicker({
   branchId,
+  branches,
   onSelectAddress,
 }: {
   branchId: string;
+  branches: Branch[];
   onSelectAddress: (address: string, lat: number, lng: number) => void;
 }) {
+  const selectedBranch = branches.find((b) => b.id === branchId) ?? branches[0];
+  const branchCenter = getBranchCoords(selectedBranch);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
   const markerRef = useRef<import("leaflet").Marker | null>(null);
@@ -42,9 +47,7 @@ export function AddressMapPicker({
   const [isTracking, setIsTracking] = useState(false);
   const [accuracyM, setAccuracyM] = useState<number | null>(null);
   const [locationError, setLocationError] = useState("");
-  const [coords, setCoords] = useState<[number, number]>(
-    BRANCH_COORDS[branchId] ?? BRANCH_COORDS.thagarapuvalasa
-  );
+  const [coords, setCoords] = useState<[number, number] | null>(branchCenter);
 
   const stopLiveTracking = () => {
     if (watchIdRef.current !== null && typeof navigator !== "undefined" && navigator.geolocation) {
@@ -104,7 +107,7 @@ export function AddressMapPicker({
 
   useEffect(() => {
     let mounted = true;
-    const initial = BRANCH_COORDS[branchId] ?? BRANCH_COORDS.thagarapuvalasa;
+    const initial: [number, number] = branchCenter ?? [17.9265, 83.4285];
 
     import("leaflet").then((L) => {
       if (!mounted || !mapContainerRef.current || mapRef.current) return;
@@ -162,13 +165,12 @@ export function AddressMapPicker({
 
   useEffect(() => {
     if (isTracking) return;
-    const target = BRANCH_COORDS[branchId];
-    if (target && mapRef.current && markerRef.current) {
-      mapRef.current.setView(target, 14);
-      markerRef.current.setLatLng(target);
-      setCoords(target);
+    if (branchCenter && mapRef.current && markerRef.current) {
+      mapRef.current.setView(branchCenter, 14);
+      markerRef.current.setLatLng(branchCenter);
+      setCoords(branchCenter);
     }
-  }, [branchId, isTracking]);
+  }, [branchCenter, isTracking]);
 
   const handleSearch = async () => {
     const q = searchText.trim();
@@ -250,9 +252,8 @@ export function AddressMapPicker({
     );
   };
 
-  const branchCenter =
-    BRANCH_COORDS[branchId] ?? BRANCH_COORDS.thagarapuvalasa;
-  const distanceFromBranchKm = haversineDistanceKm(coords, branchCenter);
+  const distanceFromBranchKm =
+    coords && branchCenter ? haversineDistanceKm(coords, branchCenter) : null;
 
   return (
     <div className="space-y-3 rounded-[12px] border border-border-warm bg-gray-50 p-4">
@@ -350,10 +351,10 @@ export function AddressMapPicker({
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-grey tabular-nums">
         <span>
-          Click or drag pin to adjust · {coords[0].toFixed(5)},{" "}
-          {coords[1].toFixed(5)}
+          Click or drag pin to adjust
+          {coords ? ` · ${coords[0].toFixed(5)}, ${coords[1].toFixed(5)}` : ""}
         </span>
-        {distanceFromBranchKm > 0.05 && (
+        {distanceFromBranchKm !== null && distanceFromBranchKm > 0.05 && (
           <span className="font-semibold text-charcoal">
             ~{formatDistanceKm(distanceFromBranchKm)} from branch
           </span>

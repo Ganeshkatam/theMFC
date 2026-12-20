@@ -51,6 +51,12 @@ function mapBranchRow(r) {
     floors: r.floors ?? [],
     ratingsSummary: r.ratings_summary,
     googleMapsQuery: r.google_maps_query,
+    ...(typeof r.latitude === "number" && Number.isFinite(r.latitude)
+      ? { latitude: r.latitude }
+      : {}),
+    ...(typeof r.longitude === "number" && Number.isFinite(r.longitude)
+      ? { longitude: r.longitude }
+      : {}),
     ...(r.image_url ? { imageUrl: r.image_url } : {}),
     ...(r.note ? { note: r.note } : {}),
   };
@@ -199,9 +205,21 @@ export async function updateBranch(id, patch) {
         ? patch.imageUrl.trim()
         : null
       : cur.image_url;
+  const nextLatitude =
+    patch.latitude !== undefined
+      ? typeof patch.latitude === "number" && Number.isFinite(patch.latitude)
+        ? patch.latitude
+        : null
+      : cur.latitude;
+  const nextLongitude =
+    patch.longitude !== undefined
+      ? typeof patch.longitude === "number" && Number.isFinite(patch.longitude)
+        ? patch.longitude
+        : null
+      : cur.longitude;
   const { rows } = await pool.query(
     `UPDATE branches
-     SET hours_summary = $2, hours_detail = $3, is_hours_verified = $4, primary_phone = $5, image_url = $6, updated_at = NOW()
+     SET hours_summary = $2, hours_detail = $3, is_hours_verified = $4, primary_phone = $5, image_url = $6, latitude = $7, longitude = $8, updated_at = NOW()
      WHERE id = $1
      RETURNING *`,
     [
@@ -213,6 +231,8 @@ export async function updateBranch(id, patch) {
         : cur.is_hours_verified,
       patch.primaryPhone !== undefined ? patch.primaryPhone : cur.primary_phone,
       nextImageUrl,
+      nextLatitude,
+      nextLongitude,
     ]
   );
   return { branch: mapBranchRow(rows[0]), updatedAt: new Date().toISOString() };

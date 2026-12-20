@@ -17,6 +17,16 @@ export async function runMigrationsAndSeed() {
   const schemaSql = await fs.readFile(SCHEMA_PATH, "utf-8");
   await pool.query(schemaSql);
   await pool.query("ALTER TABLE branches ADD COLUMN IF NOT EXISTS image_url TEXT;");
+  await pool.query("ALTER TABLE branches ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION;");
+  await pool.query("ALTER TABLE branches ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION;");
+  await pool.query(`
+    UPDATE branches SET latitude = 17.9265, longitude = 83.4285
+    WHERE id = 'thagarapuvalasa' AND (latitude IS NULL OR longitude IS NULL);
+    UPDATE branches SET latitude = 17.9128, longitude = 83.4045
+    WHERE id = 'sangivalasa' AND (latitude IS NULL OR longitude IS NULL);
+    UPDATE branches SET latitude = 18.1469, longitude = 83.6352
+    WHERE id = 'pydibhimavaram' AND (latitude IS NULL OR longitude IS NULL);
+  `);
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS idempotency_key TEXT;");
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS idempotency_fingerprint TEXT;");
   await pool.query(

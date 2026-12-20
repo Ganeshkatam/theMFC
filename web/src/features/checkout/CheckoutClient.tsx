@@ -239,6 +239,7 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
           <div className="space-y-4">
             <AddressMapPicker
               branchId={selectedBranchId}
+              branches={branches}
               onSelectAddress={(addr, lat, lng) => {
                 setDeliveryAddress(addr);
                 setDeliveryCoords({ lat, lng });

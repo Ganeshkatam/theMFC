@@ -1,10 +1,19 @@
 import type { Branch } from "@/lib/types";
 
-export const BRANCH_COORDS: Record<string, [number, number]> = {
-  thagarapuvalasa: [17.9265, 83.4285],
-  sangivalasa: [17.9128, 83.4045],
-  pydibhimavaram: [18.1469, 83.6352],
-};
+export function getBranchCoords(
+  branch: Pick<Branch, "latitude" | "longitude"> | undefined
+): [number, number] | null {
+  if (
+    branch &&
+    typeof branch.latitude === "number" &&
+    Number.isFinite(branch.latitude) &&
+    typeof branch.longitude === "number" &&
+    Number.isFinite(branch.longitude)
+  ) {
+    return [branch.latitude, branch.longitude];
+  }
+  return null;
+}
 
 function toRad(deg: number): number {
   return (deg * Math.PI) / 180;
@@ -39,7 +48,7 @@ export function findNearestBranch(
 ): { branch: Branch; distanceKm: number } | null {
   let best: { branch: Branch; distanceKm: number } | null = null;
   for (const branch of branches) {
-    const coords = BRANCH_COORDS[branch.id];
+    const coords = getBranchCoords(branch);
     if (!coords) continue;
     const distanceKm = haversineDistanceKm([lat, lng], coords);
     if (!best || distanceKm < best.distanceKm) {
