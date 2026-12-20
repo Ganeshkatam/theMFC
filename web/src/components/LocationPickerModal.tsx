@@ -31,7 +31,9 @@ export function LocationPickerModal() {
   const [localityInput, setLocalityInput] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
   const [tag, setTag] = useState<"Home" | "Work" | "Other">("Home");
-  const [newAddress, setNewAddress] = useState("");
+  const [newDoorNo, setNewDoorNo] = useState("");
+  const [newStreet, setNewStreet] = useState("");
+  const [newLocality, setNewLocality] = useState("");
   const [newPin, setNewPin] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [locating, setLocating] = useState(false);
@@ -149,16 +151,23 @@ export function LocationPickerModal() {
   const handleSaveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
-    const addr = newAddress.trim();
+    const door = newDoorNo.trim();
+    const street = newStreet.trim();
+    const locality = newLocality.trim();
     const pin = newPin.trim();
-    if (addr.length < 6) {
-      setErrorMsg("Enter a complete delivery address.");
+    if (!door) {
+      setErrorMsg("Enter your door or flat number.");
+      return;
+    }
+    if (street.length < 3) {
+      setErrorMsg("Enter your street, area, or nearby landmark.");
       return;
     }
     if (!/^\d{6}$/.test(pin)) {
       setErrorMsg("Enter a valid 6-digit PIN code.");
       return;
     }
+    const addr = [door, street, locality, pin].filter(Boolean).join(", ");
     const created = addSavedAddress({
       tag,
       label: `${tag} · ${pin}`,
@@ -179,7 +188,9 @@ export function LocationPickerModal() {
       setErrorMsg(result.error || "Could not validate saved address.");
       return;
     }
-    setNewAddress("");
+    setNewDoorNo("");
+    setNewStreet("");
+    setNewLocality("");
     setNewPin("");
     setShowAddForm(false);
   };
@@ -372,24 +383,45 @@ export function LocationPickerModal() {
                         </button>
                       ))}
                     </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        required
+                        value={newDoorNo}
+                        onChange={(e) => setNewDoorNo(e.target.value)}
+                        placeholder="Door / Flat No."
+                        aria-label="Door or flat number"
+                        className="h-10 w-full rounded-lg border border-[#E5D5C5] px-3 text-xs text-[#2A1810] focus:border-[#C84E10] focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        required
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={newPin}
+                        onChange={(e) =>
+                          setNewPin(e.target.value.replace(/\D/g, ""))
+                        }
+                        placeholder="6-digit PIN code"
+                        aria-label="6-digit PIN code"
+                        className="h-10 w-full rounded-lg border border-[#E5D5C5] px-3 text-xs text-[#2A1810] focus:border-[#C84E10] focus:outline-none"
+                      />
+                    </div>
                     <input
                       type="text"
                       required
-                      value={newAddress}
-                      onChange={(e) => setNewAddress(e.target.value)}
-                      placeholder="House no., street, landmark"
+                      value={newStreet}
+                      onChange={(e) => setNewStreet(e.target.value)}
+                      placeholder="Street, area, or nearby landmark"
+                      aria-label="Street, area, or nearby landmark"
                       className="h-10 w-full rounded-lg border border-[#E5D5C5] px-3 text-xs text-[#2A1810] focus:border-[#C84E10] focus:outline-none"
                     />
                     <input
                       type="text"
-                      required
-                      inputMode="numeric"
-                      maxLength={6}
-                      value={newPin}
-                      onChange={(e) =>
-                        setNewPin(e.target.value.replace(/\D/g, ""))
-                      }
-                      placeholder="6-digit PIN code"
+                      value={newLocality}
+                      onChange={(e) => setNewLocality(e.target.value)}
+                      placeholder="Village / Town / City (optional)"
+                      aria-label="Village, town, or city"
                       className="h-10 w-full rounded-lg border border-[#E5D5C5] px-3 text-xs text-[#2A1810] focus:border-[#C84E10] focus:outline-none"
                     />
                     <button
