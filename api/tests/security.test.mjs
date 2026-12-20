@@ -94,14 +94,14 @@ test("generateUniqueOrderId includes branch initial prefix and stays collision-f
   const thg = generateUniqueOrderId({ id: "thagarapuvalasa" });
   const sng = generateUniqueOrderId({ id: "sangivalasa" });
   const pyd = generateUniqueOrderId({ id: "pydibhimavaram" });
-  assert.match(thg, /^MFC-THA-[A-Z0-9]+-[A-F0-9]{8}$/);
-  assert.match(sng, /^MFC-SAN-[A-Z0-9]+-[A-F0-9]{8}$/);
-  assert.match(pyd, /^MFC-PYD-[A-Z0-9]+-[A-F0-9]{8}$/);
+  assert.match(thg, /^MFCTHA[A-Z0-9]+[A-F0-9]{8}$/);
+  assert.match(sng, /^MFCSAN[A-Z0-9]+[A-F0-9]{8}$/);
+  assert.match(pyd, /^MFCPYD[A-Z0-9]+[A-F0-9]{8}$/);
 
   const ids = new Set();
   for (let i = 0; i < 1000; i++) {
     const id = generateUniqueOrderId({ id: "thagarapuvalasa" });
-    assert.match(id, /^MFC-THA-[A-Z0-9]+-[A-F0-9]{8}$/);
+    assert.match(id, /^MFCTHA[A-Z0-9]+[A-F0-9]{8}$/);
     ids.add(id);
   }
   assert.equal(ids.size, 1000);

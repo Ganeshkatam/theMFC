@@ -299,7 +299,7 @@ export function generateUniqueOrderId(branch) {
       .padEnd(3, "X");
   const ts = Date.now().toString(36).toUpperCase();
   const rand = crypto.randomBytes(4).toString("hex").toUpperCase();
-  return `MFC-${prefix}-${ts}-${rand}`;
+  return `MFC${prefix}${ts}${rand}`;
 }
 
 export function computeOrderFingerprint({
