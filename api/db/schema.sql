@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS orders (
   )),
   customer_message TEXT NOT NULL,
   idempotency_key TEXT UNIQUE,
+  idempotency_fingerprint TEXT,
   access_token_hash TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

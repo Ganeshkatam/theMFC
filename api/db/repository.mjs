@@ -207,9 +207,38 @@ export const ALLOWED_ORDER_TRANSITIONS = {
   CANCELLED: new Set([]),
 };
 
+export function computeOrderFingerprint({
+  branchId,
+  fulfillment,
+  customerName,
+  customerPhone,
+  deliveryAddress = "",
+  instructions = "",
+  items = [],
+}) {
+  const normalizedItems = [...items]
+    .map((i) => ({
+      productId: String(i.productId || ""),
+      quantity: Number(i.quantity),
+    }))
+    .sort((a, b) => a.productId.localeCompare(b.productId));
+
+  const canonical = JSON.stringify({
+    branchId: String(branchId || ""),
+    fulfillment: String(fulfillment || ""),
+    customerName: String(customerName || "").trim(),
+    customerPhone: String(customerPhone || "").replace(/\s+/g, ""),
+    deliveryAddress: String(deliveryAddress || "").trim(),
+    instructions: String(instructions || "").trim(),
+    items: normalizedItems,
+  });
+
+  return crypto.createHash("sha256").update(canonical).digest("hex");
+}
+
 export async function createOrder(
   order,
-  { idempotencyKey = null, accessTokenHash = null } = {}
+  { idempotencyKey = null, idempotencyFingerprint = null, accessTokenHash = null } = {}
 ) {
   const pool = getPool();
   const client = await pool.connect();
@@ -220,8 +249,8 @@ export async function createOrder(
         id, branch_id, branch_name, branch_phone, fulfillment,
         customer_name, customer_phone, delivery_address, instructions,
         known_subtotal, has_unlisted_rates, status, customer_message,
-        idempotency_key, access_token_hash, created_at, updated_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+        idempotency_key, idempotency_fingerprint, access_token_hash, created_at, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
       [
         order.id,
         order.branchId,
@@ -237,6 +266,7 @@ export async function createOrder(
         order.status,
         order.customerMessage,
         idempotencyKey,
+        idempotencyFingerprint,
         accessTokenHash,
         order.createdAt,
         order.updatedAt,
@@ -337,8 +367,12 @@ export async function getOrderByIdempotencyKey(idempotencyKey) {
     "SELECT * FROM orders WHERE idempotency_key = $1 LIMIT 1",
     [idempotencyKey]
   );
+  if (rows.length === 0) return null;
   const hydrated = await hydrateOrderRows(pool, rows);
-  return hydrated[0] ?? null;
+  return {
+    order: hydrated[0] ?? null,
+    idempotencyFingerprint: rows[0].idempotency_fingerprint ?? null,
+  };
 }
 
 export async function getOrderAccessHash(orderId) {

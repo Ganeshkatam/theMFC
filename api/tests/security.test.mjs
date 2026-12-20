@@ -1,40 +1,90 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resolveBranchScope } from "../db/analytics.mjs";
-import { ALLOWED_ORDER_TRANSITIONS } from "../db/repository.mjs";
+import {
+  ALLOWED_ORDER_TRANSITIONS,
+  computeOrderFingerprint,
+} from "../db/repository.mjs";
 
 test("resolveBranchScope fails closed for managers without assigned branch", () => {
-  const unscopedManager = { role: "manager", branchId: null };
-  const result = resolveBranchScope(unscopedManager, null);
-  assert.equal(result.status, 403);
-  assert.ok(result.error);
-
-  const emptyManager = { role: "manager", branchId: "" };
-  assert.equal(resolveBranchScope(emptyManager, "thagarapuvalasa").status, 403);
+  assert.equal(resolveBranchScope({ role: "manager", branchId: null }, null).status, 403);
+  assert.equal(resolveBranchScope({ role: "manager", branchId: "" }, "thagarapuvalasa").status, 403);
+  assert.equal(resolveBranchScope({ role: "manager", branchId: null }, "thagarapuvalasa").status, 403);
 });
 
-test("resolveBranchScope enforces branch equality for assigned managers", () => {
+test("resolveBranchScope enforces branch equality for assigned managers and allows owners", () => {
   const manager = { role: "manager", branchId: "sangivalasa" };
   assert.deepEqual(resolveBranchScope(manager, null), { branchId: "sangivalasa" });
-  assert.deepEqual(resolveBranchScope(manager, "sangivalasa"), {
-    branchId: "sangivalasa",
-  });
+  assert.deepEqual(resolveBranchScope(manager, "sangivalasa"), { branchId: "sangivalasa" });
   assert.equal(resolveBranchScope(manager, "thagarapuvalasa").status, 403);
+
+  const owner = { role: "owner", branchId: null };
+  assert.deepEqual(resolveBranchScope(owner, null), { branchId: null });
+  assert.deepEqual(resolveBranchScope(owner, "pydibhimavaram"), {
+    branchId: "pydibhimavaram",
+  });
 });
 
-test("ALLOWED_ORDER_TRANSITIONS enforces valid order lifecycle state machine", () => {
-  assert.equal(ALLOWED_ORDER_TRANSITIONS.ORDER_PLACED.has("CONFIRMED"), true);
-  assert.equal(ALLOWED_ORDER_TRANSITIONS.ORDER_PLACED.has("CANCELLED"), true);
-  assert.equal(ALLOWED_ORDER_TRANSITIONS.ORDER_PLACED.has("DELIVERED"), false);
+test("ALLOWED_ORDER_TRANSITIONS enforces exhaustive 7x7 order lifecycle matrix", () => {
+  const expected = {
+    ORDER_PLACED: ["CONFIRMED", "CANCELLED"],
+    CONFIRMED: ["PREPARING", "CANCELLED"],
+    PREPARING: ["READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "CANCELLED"],
+    READY_FOR_PICKUP: ["DELIVERED", "CANCELLED"],
+    OUT_FOR_DELIVERY: ["DELIVERED", "CANCELLED"],
+    DELIVERED: [],
+    CANCELLED: [],
+  };
+  const statuses = Object.keys(expected);
 
-  assert.equal(ALLOWED_ORDER_TRANSITIONS.CONFIRMED.has("PREPARING"), true);
-  assert.equal(ALLOWED_ORDER_TRANSITIONS.PREPARING.has("READY_FOR_PICKUP"), true);
-  assert.equal(ALLOWED_ORDER_TRANSITIONS.PREPARING.has("OUT_FOR_DELIVERY"), true);
+  for (const from of statuses) {
+    for (const to of statuses) {
+      const shouldAllow = expected[from].includes(to);
+      assert.equal(
+        ALLOWED_ORDER_TRANSITIONS[from].has(to),
+        shouldAllow,
+        `Transition ${from} -> ${to} expected ${shouldAllow}`
+      );
+    }
+  }
+});
 
-  assert.equal(ALLOWED_ORDER_TRANSITIONS.READY_FOR_PICKUP.has("DELIVERED"), true);
-  assert.equal(ALLOWED_ORDER_TRANSITIONS.OUT_FOR_DELIVERY.has("DELIVERED"), true);
+test("computeOrderFingerprint is stable across item order and sensitive to payload changes", () => {
+  const base = {
+    branchId: "thagarapuvalasa",
+    fulfillment: "pickup",
+    customerName: "Asha Rao",
+    customerPhone: "9876543210",
+    deliveryAddress: "",
+    instructions: "No nuts",
+    items: [
+      { productId: "butter-murukku", quantity: 2 },
+      { productId: "dry-fruit-pootharekulu", quantity: 1 },
+    ],
+  };
 
-  // Terminal states cannot reopen
-  assert.equal(ALLOWED_ORDER_TRANSITIONS.DELIVERED.size, 0);
-  assert.equal(ALLOWED_ORDER_TRANSITIONS.CANCELLED.size, 0);
+  const reordered = {
+    ...base,
+    items: [
+      { productId: "dry-fruit-pootharekulu", quantity: 1 },
+      { productId: "butter-murukku", quantity: 2 },
+    ],
+  };
+
+  const fpBase = computeOrderFingerprint(base);
+  assert.equal(fpBase, computeOrderFingerprint(reordered));
+
+  assert.notEqual(fpBase, computeOrderFingerprint({ ...base, branchId: "sangivalasa" }));
+  assert.notEqual(fpBase, computeOrderFingerprint({ ...base, fulfillment: "delivery" }));
+  assert.notEqual(fpBase, computeOrderFingerprint({ ...base, customerPhone: "9876543211" }));
+  assert.notEqual(
+    fpBase,
+    computeOrderFingerprint({
+      ...base,
+      items: [
+        { productId: "butter-murukku", quantity: 3 },
+        { productId: "dry-fruit-pootharekulu", quantity: 1 },
+      ],
+    })
+  );
 });

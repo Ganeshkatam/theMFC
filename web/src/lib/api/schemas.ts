@@ -62,6 +62,7 @@ export const BranchSchema = z.object({
   floors: z.array(z.string()),
   ratingsSummary: z.string(),
   googleMapsQuery: z.string(),
+  imageUrl: z.string().optional(),
   note: z.string().optional(),
   liveStatus: z
     .object({
@@ -147,8 +148,8 @@ export const OrderSchema = z.object({
   branchName: z.string(),
   branchPhone: z.string(),
   fulfillment: z.enum(["pickup", "delivery"]),
-  customerName: z.string(),
-  customerPhone: z.string(),
+  customerName: z.string().optional(),
+  customerPhone: z.string().optional(),
   deliveryAddress: z.string().optional(),
   instructions: z.string().optional(),
   lines: z.array(OrderLineSchema),

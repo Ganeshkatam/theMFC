@@ -18,6 +18,7 @@ export async function runMigrationsAndSeed() {
   await pool.query(schemaSql);
   await pool.query("ALTER TABLE branches ADD COLUMN IF NOT EXISTS image_url TEXT;");
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS idempotency_key TEXT;");
+  await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS idempotency_fingerprint TEXT;");
   await pool.query(
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency_key ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL;"
   );

@@ -7,6 +7,7 @@ import {
 import {
   appendAuditLog,
   bootstrapFirstOwner,
+  computeOrderFingerprint,
   createMenuItem,
   createOrder,
   createSession,
@@ -688,17 +689,35 @@ const server = http.createServer(async (req, res) => {
           ? rawIdempotencyKey.trim().slice(0, 128)
           : null;
 
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+      const idempotencyFingerprint = computeOrderFingerprint({
+        branchId: branch.id,
+        fulfillment,
+        customerName,
+        customerPhone,
+        deliveryAddress: fulfillment === "delivery" ? deliveryAddress : "",
+        instructions,
+        items: rawItems,
+      });
+
       if (idempotencyKey) {
-        const replayOrder = await getOrderByIdempotencyKey(idempotencyKey);
-        if (replayOrder) {
+        const replay = await getOrderByIdempotencyKey(idempotencyKey);
+        if (replay?.order) {
+          if (
+            replay.idempotencyFingerprint &&
+            replay.idempotencyFingerprint !== idempotencyFingerprint
+          ) {
+            return sendJson(req, res, 409, {
+              error: "Idempotency key already used with different order details.",
+            });
+          }
           return sendJson(req, res, 200, {
-            order: replayOrder,
+            order: replay.order,
             idempotentReplay: true,
           });
         }
       }
 
-      const rawItems = Array.isArray(body.items) ? body.items : [];
       const lines = [];
       let knownSubtotal = 0;
       let hasUnlistedRates = false;
@@ -774,15 +793,24 @@ const server = http.createServer(async (req, res) => {
       try {
         const savedOrder = await createOrder(order, {
           idempotencyKey,
+          idempotencyFingerprint,
           accessTokenHash,
         });
         return sendJson(req, res, 201, { order: savedOrder, accessToken });
       } catch (err) {
         if (idempotencyKey && err?.code === "23505") {
-          const replayOrder = await getOrderByIdempotencyKey(idempotencyKey);
-          if (replayOrder) {
+          const replay = await getOrderByIdempotencyKey(idempotencyKey);
+          if (replay?.order) {
+            if (
+              replay.idempotencyFingerprint &&
+              replay.idempotencyFingerprint !== idempotencyFingerprint
+            ) {
+              return sendJson(req, res, 409, {
+                error: "Idempotency key already used with different order details.",
+              });
+            }
             return sendJson(req, res, 200, {
-              order: replayOrder,
+              order: replay.order,
               idempotentReplay: true,
             });
           }
@@ -798,9 +826,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 404, { error: "Order not found." });
       }
 
-      const providedToken = String(
-        req.headers["x-order-token"] || url.searchParams.get("token") || ""
-      ).trim();
+      const providedToken = String(req.headers["x-order-token"] || "").trim();
       const storedHash = await getOrderAccessHash(orderId);
       let authorized = false;
 

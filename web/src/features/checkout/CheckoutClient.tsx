@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MessageCircle } from "lucide-react";
 import { useCart } from "@/components/CartContext";
@@ -36,11 +36,15 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
 
   const apiBase = getPublicApiBase();
 
   useEffect(() => {
-    if (entries.length === 0) return;
+    if (entries.length === 0) {
+      setQuote(null);
+      return;
+    }
 
     let cancelled = false;
 
@@ -59,10 +63,14 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
             })),
           }),
         });
-        const data = res.ok ? ((await res.json()) as OrderQuote) : null;
-        if (!cancelled && data) setQuote(data);
+        if (!res.ok) {
+          if (!cancelled) setQuote(null);
+          return;
+        }
+        const data = (await res.json()) as OrderQuote;
+        if (!cancelled) setQuote(data);
       } catch {
-        // Keep UI responsive; WhatsApp fallback remains available
+        if (!cancelled) setQuote(null);
       } finally {
         if (!cancelled) setQuoteLoading(false);
       }
@@ -88,32 +96,50 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setErrorMsg("");
     setSubmitting(true);
+
+    const resolvedAddress =
+      deliveryCoords && fulfillment === "delivery"
+        ? `${deliveryAddress} (Pin: ${deliveryCoords.lat.toFixed(5)}, ${deliveryCoords.lng.toFixed(5)})`
+        : deliveryAddress;
+
+    const requestBody = {
+      branchId: selectedBranchId,
+      fulfillment,
+      customerName,
+      customerPhone,
+      deliveryAddress: resolvedAddress,
+      instructions,
+      items: entries.map((entry) => ({
+        productId: entry.item.id,
+        quantity: entry.quantity,
+      })),
+    };
+
+    const signature = JSON.stringify(requestBody);
+    if (!idempotencyRef.current || idempotencyRef.current.signature !== signature) {
+      const key =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `mfc-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      idempotencyRef.current = { signature, key };
+    }
 
     try {
       const res = await fetch(`${apiBase}/orders`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          branchId: selectedBranchId,
-          fulfillment,
-          customerName,
-          customerPhone,
-          deliveryAddress:
-            deliveryCoords && fulfillment === "delivery"
-              ? `${deliveryAddress} (Pin: ${deliveryCoords.lat.toFixed(5)}, ${deliveryCoords.lng.toFixed(5)})`
-              : deliveryAddress,
-          instructions,
-          items: entries.map((entry) => ({
-            productId: entry.item.id,
-            quantity: entry.quantity,
-          })),
-        }),
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyRef.current.key,
+        },
+        body: JSON.stringify(requestBody),
       });
 
       const payload = (await res.json()) as {
         order?: { id: string };
+        accessToken?: string;
         error?: string;
       };
 
@@ -123,6 +149,18 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
         return;
       }
 
+      if (payload.accessToken) {
+        try {
+          window.sessionStorage.setItem(
+            `mfc_order_token_${payload.order.id}`,
+            payload.accessToken
+          );
+        } catch {
+          // Ignore storage restrictions
+        }
+      }
+
+      idempotencyRef.current = null;
       clearCart();
       router.push(`/orders/${payload.order.id}`);
     } catch {
