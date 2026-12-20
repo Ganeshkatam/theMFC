@@ -9,7 +9,15 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import Link from "next/link";
-import { CheckCircle2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, X } from "lucide-react";
+import { getMenuItemImage } from "@/lib/images";
+import {
+  getGroupDisplayMeta,
+  groupCartEntries,
+  resolveItemGroupKey,
+  wouldCreateNewGroup,
+  type CartFulfillmentGroup,
+} from "@/lib/cartGroups";
 import type { Branch, MenuItem } from "@/lib/types";
 
 export interface CartEntry {
@@ -21,6 +29,7 @@ export type FulfillmentMode = "delivery" | "pickup";
 
 interface CartContextValue {
   entries: CartEntry[];
+  groups: CartFulfillmentGroup[];
   totalCount: number;
   knownSubtotal: number;
   hasUnlistedRates: boolean;
@@ -74,6 +83,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
   const [isOpen, setIsOpen] = useState(false);
   const [toastItem, setToastItem] = useState<string | null>(null);
+  const [pendingAddition, setPendingAddition] = useState<{
+    item: MenuItem;
+    groupLabel: string;
+  } | null>(null);
   const toastTimerRef = React.useRef<number | null>(null);
 
   const { entries, selectedBranchId, fulfillmentMode } = useMemo(() => {
@@ -136,7 +149,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     [entries, fulfillmentMode, persistCart]
   );
 
-  const addItem = useCallback(
+  const commitAddItem = useCallback(
     (item: MenuItem) => {
       const existing = entries.find((e) => e.item.id === item.id);
       const next = existing
@@ -156,6 +169,29 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     },
     [entries, selectedBranchId, fulfillmentMode, persistCart]
   );
+
+  const addItem = useCallback(
+    (item: MenuItem) => {
+      if (wouldCreateNewGroup(entries, item)) {
+        const meta = getGroupDisplayMeta(resolveItemGroupKey(item));
+        // Never mutate the cart before explicit customer confirmation
+        setPendingAddition({ item, groupLabel: meta.label });
+        return;
+      }
+      commitAddItem(item);
+    },
+    [entries, commitAddItem]
+  );
+
+  const confirmPendingAddition = useCallback(() => {
+    if (!pendingAddition) return;
+    commitAddItem(pendingAddition.item);
+    setPendingAddition(null);
+  }, [pendingAddition, commitAddItem]);
+
+  const cancelPendingAddition = useCallback(() => {
+    setPendingAddition(null);
+  }, []);
 
   const removeItem = useCallback(
     (id: string) => {
@@ -184,6 +220,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const clearCart = useCallback(() => {
     persistCart([], selectedBranchId);
   }, [selectedBranchId, persistCart]);
+
+  const groups = useMemo(
+    () => groupCartEntries(entries, fulfillmentMode),
+    [entries, fulfillmentMode]
+  );
 
   const stats = useMemo(() => {
     let totalCount = 0;
@@ -238,6 +279,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     <CartContext.Provider
       value={{
         entries,
+        groups,
         totalCount: stats.totalCount,
         knownSubtotal: stats.knownSubtotal,
         hasUnlistedRates: stats.hasUnlistedRates,
@@ -256,7 +298,92 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-      {toastItem && !isOpen && (
+      {pendingAddition && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="multi-location-title"
+        >
+          <div
+            onClick={cancelPendingAddition}
+            className="fixed inset-0 bg-[#2A1810]/60"
+          />
+          <div className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-[#EFE3D7] bg-[#FFFBF7] shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-[#EFE3D7] bg-white px-5 py-4">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FDEEE2] text-[#C84E10]">
+                  <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <h2
+                  id="multi-location-title"
+                  className="font-serif text-lg font-bold text-[#2A1810]"
+                >
+                  Separate Fulfilment Location
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={cancelPendingAddition}
+                aria-label="Cancel adding item"
+                className="rounded-full p-1 text-[#7A685E] hover:bg-[#FDF7F0]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-5">
+              <div className="flex items-center gap-3 rounded-xl border border-[#EFE3D7] bg-white p-3">
+                <div className="h-14 w-16 shrink-0 overflow-hidden rounded-lg border border-[#EFE3D7] bg-[#FDF7F0]">
+                  <img
+                    src={getMenuItemImage(pendingAddition.item)}
+                    alt={pendingAddition.item.name}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#2A1810]">
+                    {pendingAddition.item.name}
+                  </p>
+                  <p className="text-xs text-[#6B5A50]">
+                    Fulfilled via {pendingAddition.groupLabel}
+                  </p>
+                </div>
+              </div>
+
+              <ul className="space-y-1.5 text-xs leading-relaxed text-[#4B3A32]">
+                <li>
+                  • This item is fulfilled from a different location than the items already in your cart.
+                </li>
+                <li>
+                  • Adding it will create a separate delivery group that may arrive separately.
+                </li>
+                <li>
+                  • Additional delivery charges and different delivery estimates may apply.
+                </li>
+              </ul>
+
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={cancelPendingAddition}
+                  className="min-h-[44px] rounded-xl border border-[#E5D5C5] bg-white px-4 text-sm font-bold text-[#4B3A32] hover:border-[#C84E10]/50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmPendingAddition}
+                  className="min-h-[44px] rounded-xl bg-[#C84E10] px-4 text-sm font-bold text-white hover:bg-[#A93F0A]"
+                >
+                  Add Anyway
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {toastItem && !isOpen && !pendingAddition && (
         <div
           role="status"
           aria-live="polite"

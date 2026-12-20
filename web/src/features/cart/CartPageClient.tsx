@@ -33,6 +33,7 @@ function formatCategoryName(categoryId: string): string {
 export function CartPageClient({ branches }: { branches: Branch[] }) {
   const {
     entries,
+    groups,
     totalCount,
     knownSubtotal,
     hasUnlistedRates,
@@ -140,102 +141,139 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
           </div>
         </div>
 
-        {/* Item Rows */}
-        <ul className="divide-y divide-[#EFE3D7]">
-          {entries.map(({ item, quantity }) => {
-            const lineTotal =
-              item.rate !== null ? `₹${item.rate * quantity}` : "On call";
-
-            return (
-              <li
-                key={item.id}
-                className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-4">
-                  <div className="h-18 w-24 shrink-0 overflow-hidden rounded-xl border border-[#EFE3D7] bg-[#FDF7F0]">
-                    <img
-                      src={getMenuItemImage(item)}
-                      alt={item.name}
-                      className="h-full w-full object-cover"
-                      loading="lazy"
-                    />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span
-                        aria-label={
-                          item.dietary === "veg"
-                            ? "Vegetarian"
-                            : "Non-vegetarian"
-                        }
-                        className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[2px] border ${
-                          item.dietary === "veg"
-                            ? "border-leaf"
-                            : "border-maroon"
-                        }`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            item.dietary === "veg" ? "bg-leaf" : "bg-maroon"
-                          }`}
-                        />
-                      </span>
-                      <p className="truncate text-base font-bold text-[#2A1810]">
-                        {item.name}
-                      </p>
-                    </div>
-                    <p className="mt-0.5 text-xs text-[#7A685E]">
-                      {formatCategoryName(item.category)} • {item.unit}
-                    </p>
-                    <p className="mt-1 text-sm font-bold text-[#2A1810] tabular-nums">
-                      {item.rate !== null
-                        ? `₹${item.rate}`
-                        : formatMenuItemRate(item)}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-4 sm:justify-end">
-                  <div className="inline-flex items-center rounded-xl border border-[#E5D5C5] bg-white">
-                    <button
-                      type="button"
-                      onClick={() => updateQty(item.id, quantity - 1)}
-                      aria-label={`Decrease ${item.name} quantity`}
-                      className="p-2.5 text-[#2A1810] hover:text-[#C84E10]"
-                    >
-                      <Minus className="h-3.5 w-3.5" />
-                    </button>
-                    <span className="min-w-7 text-center text-sm font-bold tabular-nums">
-                      {quantity}
+        {/* Grouped Item Rows */}
+        <div className="space-y-4">
+          {groups.map((group, idx) => (
+            <div
+              key={group.groupId}
+              className={
+                groups.length > 1
+                  ? "rounded-xl border border-[#EFE3D7] bg-white p-4"
+                  : ""
+              }
+            >
+              {groups.length > 1 && (
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#EFE3D7] pb-2.5 text-xs">
+                  <div>
+                    <span className="font-bold text-[#2A1810]">
+                      {fulfillmentMode === "delivery"
+                        ? `Delivery ${idx + 1} of ${groups.length}`
+                        : `Pickup ${idx + 1} of ${groups.length}`}{" "}
+                      · {group.label}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => updateQty(item.id, quantity + 1)}
-                      aria-label={`Increase ${item.name} quantity`}
-                      className="p-2.5 text-[#2A1810] hover:text-[#C84E10]"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
+                    <span className="ml-2 text-[#7A685E]">
+                      ({group.estimateLabel})
+                    </span>
                   </div>
-
-                  <span className="min-w-16 text-right text-base font-extrabold text-[#2A1810] tabular-nums">
-                    {lineTotal}
+                  <span className="font-bold text-[#C84E10] tabular-nums">
+                    Group subtotal:{" "}
+                    {group.knownSubtotal > 0
+                      ? `₹${group.knownSubtotal}`
+                      : "On call"}
                   </span>
-
-                  <button
-                    type="button"
-                    onClick={() => removeItem(item.id)}
-                    aria-label={`Remove ${item.name}`}
-                    className="rounded-xl border border-[#EFE3D7] bg-white p-2.5 text-[#7A685E] transition-colors hover:border-[#C84E10]/40 hover:text-[#C84E10]"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
                 </div>
-              </li>
-            );
-          })}
-        </ul>
+              )}
+
+              <ul className="divide-y divide-[#EFE3D7]">
+                {group.entries.map(({ item, quantity }) => {
+                  const lineTotal =
+                    item.rate !== null ? `₹${item.rate * quantity}` : "On call";
+
+                  return (
+                    <li
+                      key={item.id}
+                      className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-4">
+                        <div className="h-18 w-24 shrink-0 overflow-hidden rounded-xl border border-[#EFE3D7] bg-[#FDF7F0]">
+                          <img
+                            src={getMenuItemImage(item)}
+                            alt={item.name}
+                            className="h-full w-full object-cover"
+                            loading="lazy"
+                          />
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span
+                              aria-label={
+                                item.dietary === "veg"
+                                  ? "Vegetarian"
+                                  : "Non-vegetarian"
+                              }
+                              className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[2px] border ${
+                                item.dietary === "veg"
+                                  ? "border-leaf"
+                                  : "border-maroon"
+                              }`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  item.dietary === "veg"
+                                    ? "bg-leaf"
+                                    : "bg-maroon"
+                                }`}
+                              />
+                            </span>
+                            <p className="truncate text-base font-bold text-[#2A1810]">
+                              {item.name}
+                            </p>
+                          </div>
+                          <p className="mt-0.5 text-xs text-[#7A685E]">
+                            {formatCategoryName(item.category)} • {item.unit}
+                          </p>
+                          <p className="mt-1 text-sm font-bold text-[#2A1810] tabular-nums">
+                            {item.rate !== null
+                              ? `₹${item.rate}`
+                              : formatMenuItemRate(item)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4 sm:justify-end">
+                        <div className="inline-flex items-center rounded-xl border border-[#E5D5C5] bg-white">
+                          <button
+                            type="button"
+                            onClick={() => updateQty(item.id, quantity - 1)}
+                            aria-label={`Decrease ${item.name} quantity`}
+                            className="p-2.5 text-[#2A1810] hover:text-[#C84E10]"
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="min-w-7 text-center text-sm font-bold tabular-nums">
+                            {quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateQty(item.id, quantity + 1)}
+                            aria-label={`Increase ${item.name} quantity`}
+                            className="p-2.5 text-[#2A1810] hover:text-[#C84E10]"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+
+                        <span className="min-w-16 text-right text-base font-extrabold text-[#2A1810] tabular-nums">
+                          {lineTotal}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => removeItem(item.id)}
+                          aria-label={`Remove ${item.name}`}
+                          className="rounded-xl border border-[#EFE3D7] bg-white p-2.5 text-[#7A685E] transition-colors hover:border-[#C84E10]/40 hover:text-[#C84E10]"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
 
         {/* Custom Cake Request Separate Enquiry Card */}
         <div className="mt-4 flex flex-col gap-3 rounded-xl border border-[#F0D5C2] bg-[#FDEEE2] p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -298,6 +336,24 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
         </h2>
 
         <div className="mt-5 space-y-3 text-sm">
+          {groups.length > 1 && (
+            <div className="space-y-1.5 rounded-xl bg-[#FDF7F0] p-3 text-xs">
+              {groups.map((g, idx) => (
+                <div key={g.groupId} className="flex items-center justify-between">
+                  <span className="text-[#4B3A32]">
+                    {fulfillmentMode === "delivery"
+                      ? `Delivery ${idx + 1}`
+                      : `Pickup ${idx + 1}`}{" "}
+                    ({g.label})
+                  </span>
+                  <span className="font-bold text-[#2A1810] tabular-nums">
+                    {g.knownSubtotal > 0 ? `₹${g.knownSubtotal}` : "On call"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="flex items-center justify-between">
             <span className="text-[#4B3A32]">
               Items ({totalCount})
