@@ -11,7 +11,7 @@ export type StoreFetchResult =
 
 export const readStoreSafe = cache(async (): Promise<StoreFetchResult> => {
   const result = await apiFetch("/store", StoreDataSchema, {
-    next: { revalidate: 60 },
+    cache: "no-store",
   });
   if (!result.ok) {
     return {

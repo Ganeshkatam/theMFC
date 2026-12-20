@@ -96,20 +96,30 @@ export async function hasAnyUser() {
   return rows[0].count > 0;
 }
 
+export async function getStoreVersion() {
+  const pool = getPool();
+  const { rows } = await pool.query(`
+    SELECT GREATEST(
+      COALESCE((SELECT updated_at FROM brand_settings WHERE id = 'default'), 'epoch'::timestamptz),
+      COALESCE((SELECT MAX(updated_at) FROM menu_items), 'epoch'::timestamptz),
+      COALESCE((SELECT MAX(updated_at) FROM branches), 'epoch'::timestamptz)
+    ) AS updated_at
+  `);
+  const val = rows[0]?.updated_at;
+  return val instanceof Date ? val.toISOString() : new Date(val || Date.now()).toISOString();
+}
+
 export async function getStore() {
   const pool = getPool();
-  const [brandRes, branchRes, catRes, menuRes] = await Promise.all([
+  const [brandRes, branchRes, catRes, menuRes, versionIso] = await Promise.all([
     pool.query("SELECT data, updated_at FROM brand_settings WHERE id = 'default'"),
     pool.query("SELECT * FROM branches ORDER BY CASE id WHEN 'thagarapuvalasa' THEN 1 WHEN 'sangivalasa' THEN 2 ELSE 3 END"),
     pool.query("SELECT id, label, floor, subtitle FROM categories ORDER BY sort_order ASC"),
     pool.query("SELECT * FROM menu_items ORDER BY created_at ASC, id ASC"),
+    getStoreVersion(),
   ]);
 
   const settings = brandRes.rows[0]?.data ?? {};
-  const updatedAt =
-    brandRes.rows[0]?.updated_at instanceof Date
-      ? brandRes.rows[0].updated_at.toISOString()
-      : new Date().toISOString();
 
   return {
     brand: settings.brand,
@@ -117,7 +127,7 @@ export async function getStore() {
     categories: catRes.rows,
     branches: branchRes.rows.map(mapBranchRow),
     menu: menuRes.rows.map(mapMenuRow),
-    updatedAt,
+    updatedAt: versionIso,
   };
 }
 

@@ -7,6 +7,7 @@ import { SiteHeader } from "./SiteHeader";
 import { CartDrawer } from "./CartDrawer";
 import { CookieBanner } from "./CookieBanner";
 import { DeploymentNotifier } from "./DeploymentNotifier";
+import { StoreSyncPoller } from "./StoreSyncPoller";
 import { MobileStickyBar } from "./MobileStickyBar";
 import { PageSkeleton } from "./feedback/PageSkeleton";
 import { RouteTransitionLoader } from "./feedback/RouteTransitionLoader";
@@ -15,12 +16,14 @@ import type { Branch, BrandInfo } from "@/lib/types";
 export function AppShell({
   brand,
   branches,
+  storeUpdatedAt = "",
   isAdminSurface = false,
   children,
   footer,
 }: {
   brand: BrandInfo;
   branches: Branch[];
+  storeUpdatedAt?: string;
   isAdminSurface?: boolean;
   children: React.ReactNode;
   footer: React.ReactNode;
@@ -74,6 +77,7 @@ export function AppShell({
           <CartDrawer branches={branches} />
           <CookieBanner />
           <DeploymentNotifier />
+          <StoreSyncPoller initialUpdatedAt={storeUpdatedAt} />
           <MobileStickyBar primaryPhone={flagshipPhone} />
         </div>
       </CartProvider>

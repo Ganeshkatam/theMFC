@@ -114,6 +114,7 @@ export default async function RootLayout({
         <AppShell
           brand={store.brand}
           branches={store.branches}
+          storeUpdatedAt={store.updatedAt}
           isAdminSurface={isAdminSurface}
           footer={<SiteFooter brand={store.brand} branches={store.branches} />}
         >

@@ -21,6 +21,7 @@ import {
   getOrderById,
   getOrderByIdempotencyKey,
   getStore,
+  getStoreVersion,
   hasAnyUser,
   initRepository,
   listAuditLogs,
@@ -526,6 +527,17 @@ const server = http.createServer(async (req, res) => {
     }
 
     // --- Public Storefront & Catalog ---
+    if (req.method === "GET" && pathname === "/store/version") {
+      const updatedAt = await getStoreVersion();
+      return sendJson(
+        req,
+        res,
+        200,
+        { updatedAt },
+        { "Cache-Control": "no-store, no-cache, must-revalidate" }
+      );
+    }
+
     if (req.method === "GET" && pathname === "/store") {
       const store = await getStore();
       const branches = (store.branches || []).map((b) => ({
@@ -541,7 +553,7 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         { ...store, branches, menu },
-        { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
+        { "Cache-Control": "no-store, no-cache, must-revalidate" }
       );
     }
 
@@ -570,7 +582,7 @@ const server = http.createServer(async (req, res) => {
           })),
           updatedAt: store.updatedAt,
         },
-        { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
+        { "Cache-Control": "no-store, no-cache, must-revalidate" }
       );
     }
 
@@ -585,7 +597,7 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         { branches, updatedAt: store.updatedAt },
-        { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
+        { "Cache-Control": "no-store, no-cache, must-revalidate" }
       );
     }
 
