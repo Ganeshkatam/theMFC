@@ -1,13 +1,34 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { MessageCircle, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
+import {
+  ArrowRight,
+  Cake,
+  ChevronRight,
+  Info,
+  MapPin,
+  Minus,
+  Plus,
+  ShoppingCart,
+  Store,
+  Trash2,
+  Truck,
+  X,
+} from "lucide-react";
 import { useCart } from "./CartContext";
 import { CustomSelect } from "@/components/ui/CustomSelect";
+import { getMenuItemImage } from "@/lib/images";
 import type { Branch } from "@/lib/types";
 import { formatMenuItemRate } from "@/lib/format";
+
+function formatCategoryName(categoryId: string): string {
+  return categoryId
+    .split("-")
+    .map((part) => (part ? part[0].toUpperCase() + part.slice(1) : part))
+    .join(" ");
+}
 
 export function CartDrawer({ branches }: { branches: Branch[] }) {
   const {
@@ -22,10 +43,9 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
     clearCart,
     selectedBranchId,
     setSelectedBranchId,
-    buildWhatsAppUrl,
+    fulfillmentMode,
+    setFulfillmentMode,
   } = useCart();
-
-  const [customerNote, setCustomerNote] = useState("");
 
   useEffect(() => {
     if (!isOpen) return;
@@ -38,6 +58,10 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
 
   const activeBranch =
     branches.find((b) => b.id === selectedBranchId) ?? branches[0];
+  const cakeEnquiryPhone = activeBranch?.whatsappPhone || "918083444888";
+  const cakeEnquiryUrl = `https://wa.me/${cakeEnquiryPhone}?text=${encodeURIComponent(
+    `Namaskaram MFC ${activeBranch?.shortName ?? ""}! I would like to enquire about a custom celebration cake.`
+  )}`;
 
   return (
     <AnimatePresence>
@@ -55,7 +79,7 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={closeCart}
-            className="fixed inset-0 bg-espresso/55"
+            className="fixed inset-0 bg-[#2A1810]/55"
           />
 
           {/* Slide-over Panel */}
@@ -64,80 +88,129 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ type: "spring", stiffness: 320, damping: 32 }}
-            className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-turmeric/30 bg-ivory text-espresso shadow-2xl overscroll-contain"
+            className="relative z-10 flex h-full w-full max-w-[430px] flex-col border-l border-[#EFE3D7] bg-[#FFFBF7] text-[#2A1810] shadow-2xl overscroll-contain"
           >
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-espresso/10 bg-parchment px-5 py-4">
+            <div className="flex items-center justify-between px-5 pt-5 pb-3">
               <div className="flex items-center gap-2.5">
-                <ShoppingBag className="h-5 w-5 text-maroon" />
-                <div>
-                  <h2
-                    id="cart-drawer-title"
-                    className="font-serif text-xl font-semibold text-espresso"
-                  >
-                    Takeaway &amp; Inquiry List
-                  </h2>
-                  <p className="text-xs text-cocoa">
-                    {totalCount} {totalCount === 1 ? "item" : "items"} · Sent directly via WhatsApp
-                  </p>
-                </div>
+                <ShoppingCart className="h-6 w-6 text-[#D95B16]" aria-hidden="true" />
+                <h2
+                  id="cart-drawer-title"
+                  className="font-serif text-2xl font-bold tracking-tight text-[#2A1810]"
+                >
+                  Your Cart ({totalCount})
+                </h2>
               </div>
               <button
                 type="button"
                 onClick={closeCart}
-                aria-label="Close takeaway drawer"
-                className="rounded-full p-2 text-cocoa transition-colors hover:bg-ivory hover:text-espresso"
+                aria-label="Close cart panel"
+                className="rounded-full p-2 text-[#4B3A32] transition-colors hover:bg-[#F7ECE0] hover:text-[#2A1810]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
+            {/* Branch + Fulfilment Controls */}
+            <div className="space-y-3 border-b border-[#EFE3D7] px-5 pb-4">
+              <div className="flex items-center gap-2 rounded-xl border border-[#E5D5C5] bg-white px-3 py-1.5">
+                <MapPin className="h-4 w-4 shrink-0 text-[#D95B16]" aria-hidden="true" />
+                <CustomSelect
+                  id="cart-branch-select"
+                  ariaLabel="Selected branch"
+                  className="w-full [&_button]:border-0 [&_button]:bg-transparent [&_button]:px-0 [&_button]:py-1 [&_button]:shadow-none"
+                  value={selectedBranchId}
+                  onChange={setSelectedBranchId}
+                  options={branches.map((b) => ({
+                    value: b.id,
+                    label: `MFC – ${b.shortName}`,
+                  }))}
+                />
+              </div>
+
+              <div
+                role="group"
+                aria-label="Fulfilment method"
+                className="grid grid-cols-2 gap-2"
+              >
+                <button
+                  type="button"
+                  onClick={() => setFulfillmentMode("delivery")}
+                  aria-pressed={fulfillmentMode === "delivery"}
+                  className={`flex min-h-[42px] items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition-colors ${
+                    fulfillmentMode === "delivery"
+                      ? "border-[#C84E10] bg-[#C84E10] text-white"
+                      : "border-[#E5D5C5] bg-[#FDF7F0] text-[#4B3A32] hover:border-[#D95B16]/50"
+                  }`}
+                >
+                  <Truck className="h-4 w-4" aria-hidden="true" />
+                  Delivery
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFulfillmentMode("pickup")}
+                  aria-pressed={fulfillmentMode === "pickup"}
+                  className={`flex min-h-[42px] items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition-colors ${
+                    fulfillmentMode === "pickup"
+                      ? "border-[#C84E10] bg-[#C84E10] text-white"
+                      : "border-[#E5D5C5] bg-[#FDF7F0] text-[#4B3A32] hover:border-[#D95B16]/50"
+                  }`}
+                >
+                  <Store className="h-4 w-4" aria-hidden="true" />
+                  Pickup
+                </button>
+              </div>
+            </div>
+
             {/* Body */}
             <div className="flex-1 overflow-y-auto px-5 py-4 overscroll-contain">
               {entries.length === 0 ? (
-                <div className="flex h-full flex-col items-center justify-center py-12 text-center">
-                  <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-turmeric/40 bg-parchment text-maroon">
-                    <ShoppingBag className="h-6 w-6" />
+                <div className="flex h-full flex-col items-center justify-center py-10 text-center">
+                  <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-[#E5D5C5] bg-[#FDF7F0] text-[#D95B16]">
+                    <ShoppingCart className="h-6 w-6" />
                   </div>
-                  <p className="font-serif text-xl font-semibold text-espresso">
-                    Your takeaway list is empty
+                  <p className="font-serif text-xl font-bold text-[#2A1810]">
+                    Your cart is empty
                   </p>
-                  <p className="mt-1 max-w-xs text-sm text-cocoa">
-                    Add sweets, savories, bakery items, or family dining dishes from the menu ledger to send a quick WhatsApp order.
+                  <p className="mt-1.5 max-w-xs text-sm text-[#6B5A50]">
+                    Add sweets, biryani, namkeen, bakery treats, or cakes from our menu to get started.
                   </p>
+                  <Link
+                    href="/menu"
+                    onClick={closeCart}
+                    className="mt-5 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-[#C84E10] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#A93F0A]"
+                  >
+                    Explore Menu
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {/* Branch Routing Selector */}
-                  <div className="rounded-xl border border-espresso/10 bg-parchment/70 p-3.5">
-                    <label
-                      htmlFor="cart-branch-select"
-                      className="block text-xs font-semibold uppercase tracking-wider text-cocoa"
-                    >
-                      Pickup / Inquiry Branch
-                    </label>
-                    <CustomSelect
-                      id="cart-branch-select"
-                      ariaLabel="Pickup / Inquiry Branch"
-                      className="mt-1.5"
-                      value={selectedBranchId}
-                      onChange={setSelectedBranchId}
-                      options={branches.map((b) => ({
-                        value: b.id,
-                        label: `${b.shortName} (${b.primaryPhone})`,
-                      }))}
-                    />
-                  </div>
-
                   {/* Items */}
-                  <ul className="divide-y divide-espresso/10">
+                  <ul className="divide-y divide-[#EFE3D7]">
                     {entries.map(({ item, quantity }) => (
-                      <li key={item.id} className="flex items-start justify-between gap-3 py-3.5">
+                      <li
+                        key={item.id}
+                        className="flex items-center gap-3 py-3.5 first:pt-0"
+                      >
+                        <div className="h-14 w-16 shrink-0 overflow-hidden rounded-xl border border-[#EFE3D7] bg-[#FDF7F0]">
+                          <img
+                            src={getMenuItemImage(item)}
+                            alt={item.name}
+                            className="h-full w-full object-cover"
+                            loading="lazy"
+                          />
+                        </div>
+
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5">
                             <span
-                              aria-label={item.dietary === "veg" ? "Vegetarian" : "Non-vegetarian"}
-                              className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-xs border ${
+                              aria-label={
+                                item.dietary === "veg"
+                                  ? "Vegetarian"
+                                  : "Non-vegetarian"
+                              }
+                              className={`inline-flex h-3 w-3 shrink-0 items-center justify-center rounded-[2px] border ${
                                 item.dietary === "veg"
                                   ? "border-leaf"
                                   : "border-maroon"
@@ -145,37 +218,44 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                             >
                               <span
                                 className={`h-1.5 w-1.5 rounded-full ${
-                                  item.dietary === "veg" ? "bg-leaf" : "bg-maroon"
+                                  item.dietary === "veg"
+                                    ? "bg-leaf"
+                                    : "bg-maroon"
                                 }`}
                               />
                             </span>
-                            <p className="truncate text-sm font-semibold text-espresso">
+                            <p className="truncate text-sm font-bold text-[#2A1810]">
                               {item.name}
                             </p>
                           </div>
-                          <p className="mt-0.5 text-xs text-cocoa tabular-nums">
-                            {formatMenuItemRate(item)}
+                          <p className="mt-0.5 truncate text-[11px] text-[#7A685E]">
+                            {formatCategoryName(item.category)} • {item.unit}
+                          </p>
+                          <p className="mt-0.5 text-sm font-bold text-[#C84E10] tabular-nums">
+                            {item.rate !== null
+                              ? `₹${item.rate}`
+                              : formatMenuItemRate(item)}
                           </p>
                         </div>
 
-                        <div className="flex items-center gap-2">
-                          <div className="inline-flex items-center rounded-full border border-espresso/15 bg-parchment">
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="inline-flex items-center rounded-lg border border-[#E5D5C5] bg-white">
                             <button
                               type="button"
                               onClick={() => updateQty(item.id, quantity - 1)}
                               aria-label={`Decrease ${item.name} quantity`}
-                              className="p-1.5 text-espresso hover:text-maroon"
+                              className="p-1.5 text-[#2A1810] hover:text-[#C84E10]"
                             >
                               <Minus className="h-3.5 w-3.5" />
                             </button>
-                            <span className="min-w-6 text-center text-xs font-semibold tabular-nums">
+                            <span className="min-w-5 text-center text-xs font-bold tabular-nums">
                               {quantity}
                             </span>
                             <button
                               type="button"
                               onClick={() => updateQty(item.id, quantity + 1)}
                               aria-label={`Increase ${item.name} quantity`}
-                              className="p-1.5 text-espresso hover:text-maroon"
+                              className="p-1.5 text-[#2A1810] hover:text-[#C84E10]"
                             >
                               <Plus className="h-3.5 w-3.5" />
                             </button>
@@ -184,79 +264,106 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                             type="button"
                             onClick={() => removeItem(item.id)}
                             aria-label={`Remove ${item.name}`}
-                            className="p-1.5 text-cocoa/70 hover:text-maroon"
+                            className="rounded-lg border border-[#EFE3D7] bg-white p-1.5 text-[#7A685E] transition-colors hover:border-[#C84E10]/40 hover:text-[#C84E10]"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </li>
                     ))}
                   </ul>
 
-                  {/* Optional Note */}
-                  <div>
-                    <label
-                      htmlFor="cart-note"
-                      className="block text-xs font-semibold uppercase tracking-wider text-cocoa"
-                    >
-                      Pickup Time or Packing Note (Optional)
-                    </label>
-                    <input
-                      id="cart-note"
-                      type="text"
-                      value={customerNote}
-                      onChange={(e) => setCustomerNote(e.target.value)}
-                      placeholder="e.g., Pickup at 6:30 PM, gift box packing"
-                      className="mt-1.5 w-full rounded-lg border border-espresso/20 bg-parchment/40 px-3 py-2 text-sm text-espresso placeholder:text-cocoa/50 focus:border-maroon focus:outline-none"
-                    />
-                  </div>
+                  {/* Separate Custom Cake Request Banner */}
+                  <a
+                    href={cakeEnquiryUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-3 rounded-xl border border-[#F0D5C2] bg-[#FDEEE2] px-3.5 py-3 transition-colors hover:border-[#D95B16]/50"
+                  >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#C84E10]">
+                      <Cake className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-[#2A1810]">
+                        Custom Cake Request?
+                      </p>
+                      <p className="truncate text-xs text-[#6B5A50]">
+                        Need a special design? Send a separate enquiry.
+                      </p>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[#C84E10]" />
+                  </a>
                 </div>
               )}
             </div>
 
             {/* Footer */}
             {entries.length > 0 && (
-              <div className="border-t border-espresso/10 bg-parchment px-5 py-4">
-                <div className="mb-3 flex items-baseline justify-between text-sm">
-                  <span className="text-cocoa">Reference Subtotal</span>
-                  <span className="font-semibold text-espresso tabular-nums">
-                    {knownSubtotal > 0 ? `₹${knownSubtotal}` : "In-store rates"}
-                    {knownSubtotal > 0 && hasUnlistedRates ? " + in-store items" : ""}
+              <div className="border-t border-[#EFE3D7] bg-white px-5 py-4">
+                <div className="space-y-2 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#4B3A32]">
+                      Subtotal ({totalCount} {totalCount === 1 ? "item" : "items"})
+                    </span>
+                    <span className="font-bold text-[#2A1810] tabular-nums">
+                      {knownSubtotal > 0 ? `₹${knownSubtotal}` : "On call"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1 text-[#4B3A32]">
+                      {fulfillmentMode === "delivery" ? "Delivery Fee" : "Pickup"}
+                      <Info className="h-3.5 w-3.5 text-[#9B8A80]" aria-hidden="true" />
+                    </span>
+                    <span className="text-xs font-medium text-[#6B5A50]">
+                      {fulfillmentMode === "delivery"
+                        ? "Confirmed by branch"
+                        : "Free"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mt-3 flex items-baseline justify-between rounded-xl bg-[#FDEEE2] px-3.5 py-2.5">
+                  <span className="text-sm font-bold text-[#2A1810]">
+                    {hasUnlistedRates ? "Listed Subtotal" : "Estimated Total"}
+                  </span>
+                  <span className="text-xl font-extrabold text-[#C84E10] tabular-nums">
+                    {knownSubtotal > 0 ? `₹${knownSubtotal}` : "Confirmed on call"}
+                    {knownSubtotal > 0 && hasUnlistedRates ? "+" : ""}
                   </span>
                 </div>
-                <p className="mb-3 text-[11px] leading-relaxed text-cocoa">
-                  Final bill and availability are confirmed directly by{" "}
-                  <strong className="font-semibold text-espresso">
-                    {activeBranch?.shortName}
-                  </strong>{" "}
-                  counter staff on WhatsApp.
-                </p>
-                <div className="flex flex-col gap-2">
+
+                {hasUnlistedRates && (
+                  <p className="mt-2 text-[11px] text-[#6B5A50]">
+                    Unlisted items are confirmed by {activeBranch?.shortName} before billing.
+                  </p>
+                )}
+
+                <div className="mt-3.5 grid grid-cols-[1fr_1.45fr] gap-2.5">
+                  <Link
+                    href="/cart"
+                    onClick={closeCart}
+                    className="flex min-h-[44px] items-center justify-center rounded-xl border border-[#C84E10]/60 bg-white px-4 text-sm font-bold text-[#C84E10] transition-colors hover:bg-[#FDF7F0]"
+                  >
+                    View Cart
+                  </Link>
                   <Link
                     href="/checkout"
                     onClick={closeCart}
-                    className="flex min-h-[44px] w-full items-center justify-center rounded-[10px] bg-maroon px-5 py-2.5 text-sm font-semibold text-cream transition-colors hover:bg-maroon-deep"
+                    className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#C84E10] px-4 text-sm font-bold text-white transition-colors hover:bg-[#A93F0A]"
                   >
-                    Continue to Checkout
+                    Proceed to Checkout
+                    <ArrowRight className="h-4 w-4" />
                   </Link>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={clearCart}
-                      className="rounded-[10px] border border-espresso/20 px-4 py-2 text-xs font-semibold text-cocoa transition-colors hover:border-maroon hover:text-maroon"
-                    >
-                      Clear
-                    </button>
-                    <a
-                      href={buildWhatsAppUrl(branches, customerNote)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex flex-1 items-center justify-center gap-2 rounded-[10px] border border-maroon/30 bg-surface px-4 py-2 text-xs font-semibold text-maroon transition-colors hover:border-maroon"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      Send on WhatsApp
-                    </a>
-                  </div>
+                </div>
+
+                <div className="mt-2.5 text-center">
+                  <button
+                    type="button"
+                    onClick={clearCart}
+                    className="text-xs font-medium text-[#7A685E] hover:text-[#C84E10]"
+                  >
+                    Clear cart
+                  </button>
                 </div>
               </div>
             )}

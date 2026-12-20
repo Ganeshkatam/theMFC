@@ -19,11 +19,12 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
     entries,
     selectedBranchId,
     setSelectedBranchId,
+    fulfillmentMode: fulfillment,
+    setFulfillmentMode: setFulfillment,
     clearCart,
     buildWhatsAppUrl,
   } = useCart();
 
-  const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [deliveryAddress, setDeliveryAddress] = useState("");
