@@ -8,7 +8,10 @@
     "fssai": "Pending On-Site Entry",
     "foundedDate": "December 2, 1996",
     "foundedYear": 1996,
-    "founders": ["Adimulam Nagaraju", "Adimulam Satyanarayana"],
+    "founders": [
+      "Adimulam Nagaraju",
+      "Adimulam Satyanarayana"
+    ],
     "representative": {
       "name": "Kakkirala Maruthi Sai Durga",
       "phone": "+91 95501 48326",
@@ -111,9 +114,18 @@
       "primaryPhone": "+91 80834 44888",
       "whatsappPhone": "918083444888",
       "secondaryPhones": [
-        { "label": "Sweets & Bakery Counter", "number": "+91 98496 09908" },
-        { "label": "Primary LLP Contact", "number": "+91 99120 00350" },
-        { "label": "Justdial Desk", "number": "+91 90546 08205" }
+        {
+          "label": "Sweets & Bakery Counter",
+          "number": "+91 98496 09908"
+        },
+        {
+          "label": "Primary LLP Contact",
+          "number": "+91 99120 00350"
+        },
+        {
+          "label": "Justdial Desk",
+          "number": "+91 90546 08205"
+        }
       ],
       "hoursSummary": "10:00 AM – 10:30 PM (Mon opens 9:00 AM)",
       "hoursDetail": "Food Court: Mon 9:00 AM–10:30 PM · Tue–Sun 10:00 AM–10:30 PM · Ground-Floor Sweets & Bakery: Daily 9:00 AM–10:00 PM",
@@ -141,7 +153,10 @@
       "primaryPhone": "+91 80834 44888",
       "whatsappPhone": "918083444888",
       "secondaryPhones": [
-        { "label": "Branch Direct Line", "number": "+91 98881 45551" }
+        {
+          "label": "Branch Direct Line",
+          "number": "+91 98881 45551"
+        }
       ],
       "hoursSummary": "Daily 9:00 AM – 9:30 PM",
       "hoursDetail": "Open Daily: 9:00 AM – 9:30 PM",
@@ -350,8 +365,8 @@
       "available": true
     },
     {
-      "id": "custom-birthday-cakes",
-      "name": "Custom Birthday & Celebration Cakes",
+      "id": "custom-celebration-cake",
+      "name": "Custom Celebration Cake",
       "category": "bakery",
       "floor": "ground",
       "dietary": "veg",
@@ -359,8 +374,7 @@
       "unit": "per kg",
       "rateSource": "unlisted",
       "available": true,
-      "featured": true,
-      "note": "Made to order — confirm weight & flavor on WhatsApp"
+      "featured": true
     },
     {
       "id": "rose-cake",
@@ -397,19 +411,44 @@
       "featured": true
     },
     {
-      "id": "biscuits-bread-cookies",
-      "name": "Fresh Biscuits, Bread & Cookies",
+      "id": "fresh-biscuits",
+      "name": "Fresh Biscuits",
       "category": "bakery",
       "floor": "ground",
       "dietary": "veg",
       "rate": null,
       "unit": "in-store",
       "rateSource": "unlisted",
-      "available": true
+      "available": true,
+      "featured": false
     },
     {
-      "id": "biryani-single-bucket",
-      "name": "Biryani (Single & Family Buckets)",
+      "id": "fresh-bread",
+      "name": "Fresh Bread",
+      "category": "bakery",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": false
+    },
+    {
+      "id": "cookies",
+      "name": "Cookies",
+      "category": "bakery",
+      "floor": "ground",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": false
+    },
+    {
+      "id": "single-biryani",
+      "name": "Single Biryani",
       "category": "biryani-meals",
       "floor": "first",
       "dietary": "non-veg",
@@ -417,12 +456,23 @@
       "unit": "in-store",
       "rateSource": "unlisted",
       "available": true,
-      "featured": true,
-      "note": "Available for dine-in & takeaway"
+      "featured": true
     },
     {
-      "id": "veg-biryani-meals",
-      "name": "Veg Biryani & North Indian Meals",
+      "id": "family-bucket-biryani",
+      "name": "Family Bucket Biryani",
+      "category": "biryani-meals",
+      "floor": "first",
+      "dietary": "non-veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": false
+    },
+    {
+      "id": "veg-biryani",
+      "name": "Veg Biryani",
       "category": "biryani-meals",
       "floor": "first",
       "dietary": "veg",
@@ -431,21 +481,46 @@
       "rateSource": "unlisted",
       "available": true,
       "featured": true
+    },
+    {
+      "id": "north-indian-meals",
+      "name": "North Indian Meals",
+      "category": "biryani-meals",
+      "floor": "first",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": false
     },
     {
       "id": "north-indian-curries",
-      "name": "North Indian Curries & Indian Breads",
+      "name": "North Indian Curries",
       "category": "biryani-meals",
       "floor": "first",
       "dietary": "veg",
       "rate": null,
       "unit": "in-store",
       "rateSource": "unlisted",
-      "available": true
+      "available": true,
+      "featured": false
     },
     {
-      "id": "tandoori-mughlai",
-      "name": "Tandoori & Mughlai Specials",
+      "id": "indian-breads",
+      "name": "Indian Breads",
+      "category": "biryani-meals",
+      "floor": "first",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": false
+    },
+    {
+      "id": "tandoori-specials",
+      "name": "Tandoori Specials",
       "category": "chinese-tandoor",
       "floor": "first",
       "dietary": "non-veg",
@@ -456,30 +531,80 @@
       "featured": true
     },
     {
-      "id": "indo-chinese-veg",
-      "name": "Indo-Chinese Starters, Fried Rice & Noodles (Veg)",
-      "category": "chinese-tandoor",
-      "floor": "first",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "in-store",
-      "rateSource": "unlisted",
-      "available": true
-    },
-    {
-      "id": "indo-chinese-nonveg",
-      "name": "Indo-Chinese Starters & Wok Bowls (Non-Veg)",
+      "id": "mughlai-specials",
+      "name": "Mughlai Specials",
       "category": "chinese-tandoor",
       "floor": "first",
       "dietary": "non-veg",
       "rate": null,
       "unit": "in-store",
       "rateSource": "unlisted",
-      "available": true
+      "available": true,
+      "featured": false
     },
     {
-      "id": "pizzas-burgers-rolls",
-      "name": "Pizzas, Burgers & Rolls",
+      "id": "veg-indo-chinese-starters",
+      "name": "Veg Indo-Chinese Starters",
+      "category": "chinese-tandoor",
+      "floor": "first",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": false
+    },
+    {
+      "id": "veg-fried-rice",
+      "name": "Veg Fried Rice",
+      "category": "chinese-tandoor",
+      "floor": "first",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": false
+    },
+    {
+      "id": "veg-noodles",
+      "name": "Veg Noodles",
+      "category": "chinese-tandoor",
+      "floor": "first",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": false
+    },
+    {
+      "id": "nonveg-indo-chinese-starters",
+      "name": "Non-Veg Indo-Chinese Starters",
+      "category": "chinese-tandoor",
+      "floor": "first",
+      "dietary": "non-veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": false
+    },
+    {
+      "id": "nonveg-wok-bowls",
+      "name": "Non-Veg Wok Bowls",
+      "category": "chinese-tandoor",
+      "floor": "first",
+      "dietary": "non-veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": false
+    },
+    {
+      "id": "pizza",
+      "name": "Pizza",
       "category": "fast-food-beverages",
       "floor": "first",
       "dietary": "veg",
@@ -490,15 +615,52 @@
       "featured": true
     },
     {
-      "id": "chaat-samosas",
-      "name": "Chaat & Crispy Samosas",
+      "id": "burger",
+      "name": "Burger",
       "category": "fast-food-beverages",
       "floor": "first",
       "dietary": "veg",
       "rate": null,
       "unit": "in-store",
       "rateSource": "unlisted",
-      "available": true
+      "available": true,
+      "featured": false
+    },
+    {
+      "id": "roll",
+      "name": "Roll",
+      "category": "fast-food-beverages",
+      "floor": "first",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": false
+    },
+    {
+      "id": "chaat",
+      "name": "Chaat",
+      "category": "fast-food-beverages",
+      "floor": "first",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": false
+    },
+    {
+      "id": "crispy-samosas",
+      "name": "Crispy Samosas",
+      "category": "fast-food-beverages",
+      "floor": "first",
+      "dietary": "veg",
+      "rate": null,
+      "unit": "in-store",
+      "rateSource": "unlisted",
+      "available": true,
+      "featured": false
     },
     {
       "id": "beverages-coolers",
