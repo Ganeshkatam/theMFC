@@ -346,7 +346,7 @@ export function CatalogView() {
                       </span>
                     </div>
                     <p className="text-xs text-muted">
-                      {item.category} · {item.floor} floor · {item.unit}
+                      {item.category} · {item.unit}
                     </p>
                   </div>
 
@@ -422,7 +422,7 @@ export function CatalogView() {
                 <div>
                   <h2 className="text-lg font-bold text-ink">{editingItem.name}</h2>
                   <p className="text-xs text-muted">
-                    {editingItem.category} · {editingItem.floor} floor
+                    {editingItem.category}
                   </p>
                 </div>
                 <button

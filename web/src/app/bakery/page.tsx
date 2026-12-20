@@ -17,7 +17,7 @@ export default async function BakeryPage() {
       <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10">
         <header className="mb-8 border-b border-espresso/10 pb-6">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-maroon">
-            Ground Floor · Since 1996
+            Since 1996
           </p>
           <h1 className="mt-1 font-serif text-4xl font-semibold text-espresso sm:text-5xl">
             Sri Manikanta Sweets &amp; Bakery

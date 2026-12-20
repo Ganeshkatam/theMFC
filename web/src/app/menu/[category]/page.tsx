@@ -34,8 +34,8 @@ export default async function CategoryPage({
       <header className="mb-8 border-b border-border-warm pb-6">
         <p className="text-xs font-semibold uppercase tracking-widest text-maroon">
           {category.floor === "ground"
-            ? "Ground Floor · Sweets & Bakery"
-            : "First Floor · Food Court"}
+            ? "Sweets & Bakery"
+            : "Food Court"}
         </p>
         <h1 className="mt-1 font-serif text-4xl font-semibold text-charcoal sm:text-5xl">
           {category.label}

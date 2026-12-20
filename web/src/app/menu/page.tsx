@@ -21,7 +21,7 @@ export default async function MenuPage() {
           Sweets, Bakery &amp; Family Dining
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-cocoa">
-          All published IndiaMART reference rates are shown verbatim; items marked &ldquo;In-store rate&rdquo; are confirmed directly at our counters without guessed aggregator markups.
+          Browse our complete catalog. Items marked &ldquo;In-store rate&rdquo; are confirmed directly at our counters.
         </p>
       </header>
 

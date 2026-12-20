@@ -5,7 +5,7 @@ import { MenuExplorer } from "@/components/MenuExplorer";
 export const metadata: Metadata = {
   title: "Namkeen & Savories",
   description:
-    "Traditional savories with published IndiaMART reference rates — Mini Bhakarwadi, Butter Murukku, Janthikalu, and Masala Boondi.",
+    "Traditional savories — Mini Bhakarwadi, Butter Murukku, Janthikalu, and Masala Boondi.",
 };
 
 export default async function NamkeenPage() {
@@ -15,7 +15,7 @@ export default async function NamkeenPage() {
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
       <header className="mb-8 border-b border-border-warm pb-6">
         <p className="text-xs font-semibold uppercase tracking-widest text-maroon">
-          Ground Floor · Savories
+          Savories
         </p>
         <h1 className="mt-1 font-serif text-4xl font-semibold text-charcoal sm:text-5xl">
           {category?.label ?? "Namkeen & Savories"}
