@@ -1,7 +1,12 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { LocateFixed, MapPin, Search } from "lucide-react";
+import { LocateFixed, MapPin, Radio, Search } from "lucide-react";
+import {
+  BRANCH_COORDS,
+  formatDistanceKm,
+  haversineDistanceKm,
+} from "@/lib/location";
 import "leaflet/dist/leaflet.css";
 
 interface SearchResult {
@@ -10,12 +15,6 @@ interface SearchResult {
   lat: string;
   lon: string;
 }
-
-const BRANCH_COORDS: Record<string, [number, number]> = {
-  thagarapuvalasa: [17.9265, 83.4285],
-  sangivalasa: [17.9128, 83.4045],
-  pydibhimavaram: [18.1469, 83.6352],
-};
 
 export function AddressMapPicker({
   branchId,
@@ -27,6 +26,9 @@ export function AddressMapPicker({
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
   const markerRef = useRef<import("leaflet").Marker | null>(null);
+  const accuracyCircleRef = useRef<import("leaflet").Circle | null>(null);
+  const watchIdRef = useRef<number | null>(null);
+  const lastGeocodedRef = useRef<[number, number] | null>(null);
   const onSelectRef = useRef(onSelectAddress);
 
   useEffect(() => {
@@ -37,9 +39,26 @@ export function AddressMapPicker({
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [isTracking, setIsTracking] = useState(false);
+  const [accuracyM, setAccuracyM] = useState<number | null>(null);
+  const [locationError, setLocationError] = useState("");
   const [coords, setCoords] = useState<[number, number]>(
     BRANCH_COORDS[branchId] ?? BRANCH_COORDS.thagarapuvalasa
   );
+
+  const stopLiveTracking = () => {
+    if (watchIdRef.current !== null && typeof navigator !== "undefined" && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    setIsTracking(false);
+    setLocating(false);
+    if (accuracyCircleRef.current && mapRef.current) {
+      accuracyCircleRef.current.remove();
+      accuracyCircleRef.current = null;
+    }
+    setAccuracyM(null);
+  };
 
   const reverseGeocode = async (lat: number, lng: number) => {
     try {
@@ -49,13 +68,37 @@ export function AddressMapPicker({
       );
       if (!res.ok) return;
       const data = (await res.json()) as { display_name?: string };
+      lastGeocodedRef.current = [lat, lng];
       if (data.display_name) {
         onSelectRef.current(data.display_name, lat, lng);
       } else {
         onSelectRef.current(`${lat.toFixed(5)}, ${lng.toFixed(5)}`, lat, lng);
       }
     } catch {
+      lastGeocodedRef.current = [lat, lng];
       onSelectRef.current(`${lat.toFixed(5)}, ${lng.toFixed(5)}`, lat, lng);
+    }
+  };
+
+  const updateAccuracyCircle = async (
+    lat: number,
+    lng: number,
+    accuracy: number
+  ) => {
+    if (!mapRef.current) return;
+    const L = await import("leaflet");
+    if (!mapRef.current) return;
+    if (accuracyCircleRef.current) {
+      accuracyCircleRef.current.setLatLng([lat, lng]);
+      accuracyCircleRef.current.setRadius(Math.max(accuracy, 10));
+    } else {
+      accuracyCircleRef.current = L.circle([lat, lng], {
+        radius: Math.max(accuracy, 10),
+        color: "#C84E10",
+        weight: 1.5,
+        fillColor: "#D95B16",
+        fillOpacity: 0.14,
+      }).addTo(mapRef.current);
     }
   };
 
@@ -90,12 +133,14 @@ export function AddressMapPicker({
       }).addTo(map);
 
       marker.on("dragend", () => {
+        stopLiveTracking();
         const pos = marker.getLatLng();
         setCoords([pos.lat, pos.lng]);
         void reverseGeocode(pos.lat, pos.lng);
       });
 
       map.on("click", (e: import("leaflet").LeafletMouseEvent) => {
+        stopLiveTracking();
         marker.setLatLng(e.latlng);
         setCoords([e.latlng.lat, e.latlng.lng]);
         void reverseGeocode(e.latlng.lat, e.latlng.lng);
@@ -107,6 +152,7 @@ export function AddressMapPicker({
 
     return () => {
       mounted = false;
+      stopLiveTracking();
       mapRef.current?.remove();
       mapRef.current = null;
       markerRef.current = null;
@@ -115,13 +161,14 @@ export function AddressMapPicker({
   }, []);
 
   useEffect(() => {
+    if (isTracking) return;
     const target = BRANCH_COORDS[branchId];
     if (target && mapRef.current && markerRef.current) {
       mapRef.current.setView(target, 14);
       markerRef.current.setLatLng(target);
       setCoords(target);
     }
-  }, [branchId]);
+  }, [branchId, isTracking]);
 
   const handleSearch = async () => {
     const q = searchText.trim();
@@ -144,6 +191,7 @@ export function AddressMapPicker({
   };
 
   const pickResult = (item: SearchResult) => {
+    stopLiveTracking();
     const lat = Number(item.lat);
     const lng = Number(item.lon);
     setCoords([lat, lng]);
@@ -153,24 +201,58 @@ export function AddressMapPicker({
     onSelectAddress(item.display_name, lat, lng);
   };
 
-  const handleUseMyLocation = () => {
-    if (!navigator.geolocation) return;
+  const handleToggleLiveTracking = () => {
+    setLocationError("");
+    if (isTracking) {
+      stopLiveTracking();
+      return;
+    }
+
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocationError("Location tracking is not supported in this browser.");
+      return;
+    }
+
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
+    setIsTracking(true);
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
-        const { latitude, longitude } = pos.coords;
+        const { latitude, longitude, accuracy } = pos.coords;
+        setLocating(false);
+        setAccuracyM(Math.round(accuracy));
         setCoords([latitude, longitude]);
         mapRef.current?.setView([latitude, longitude], 16);
         markerRef.current?.setLatLng([latitude, longitude]);
-        void reverseGeocode(latitude, longitude);
-        setLocating(false);
+        void updateAccuracyCircle(latitude, longitude, accuracy);
+
+        const last = lastGeocodedRef.current;
+        const movedKm = last
+          ? haversineDistanceKm(last, [latitude, longitude])
+          : Infinity;
+        if (movedKm > 0.025) {
+          void reverseGeocode(latitude, longitude);
+        }
       },
-      () => {
-        setLocating(false);
+      (err) => {
+        stopLiveTracking();
+        if (err.code === err.PERMISSION_DENIED) {
+          setLocationError(
+            "Location permission denied. Allow location access or drag the pin manually."
+          );
+        } else {
+          setLocationError(
+            "Unable to get live GPS signal right now. You can search or drag the pin."
+          );
+        }
       },
-      { enableHighAccuracy: true, timeout: 8000 }
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 }
     );
   };
+
+  const branchCenter =
+    BRANCH_COORDS[branchId] ?? BRANCH_COORDS.thagarapuvalasa;
+  const distanceFromBranchKm = haversineDistanceKm(coords, branchCenter);
 
   return (
     <div className="space-y-3 rounded-[12px] border border-border-warm bg-gray-50 p-4">
@@ -178,17 +260,42 @@ export function AddressMapPicker({
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-charcoal">
           <MapPin className="h-3.5 w-3.5 text-maroon" />
           Pin Delivery Location on Map
+          {isTracking && !locating && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-600" />
+              Live GPS{accuracyM !== null ? ` ±${accuracyM}m` : ""}
+            </span>
+          )}
         </span>
+
         <button
           type="button"
-          onClick={handleUseMyLocation}
-          disabled={locating}
-          className="inline-flex items-center gap-1.5 rounded-[8px] border border-border-warm bg-white px-3 py-1.5 text-xs font-semibold text-maroon hover:border-maroon disabled:opacity-50"
+          onClick={handleToggleLiveTracking}
+          className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-xs font-semibold transition-colors ${
+            isTracking
+              ? "border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
+              : "border-border-warm bg-white text-maroon hover:border-maroon"
+          }`}
         >
-          <LocateFixed className="h-3.5 w-3.5" />
-          {locating ? "Locating…" : "Use My Location"}
+          {isTracking ? (
+            <>
+              <Radio className="h-3.5 w-3.5 animate-pulse" />
+              {locating ? "Connecting GPS…" : "Stop Live Tracking"}
+            </>
+          ) : (
+            <>
+              <LocateFixed className="h-3.5 w-3.5" />
+              Track Live Location
+            </>
+          )}
         </button>
       </div>
+
+      {locationError && (
+        <p className="rounded-[8px] border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+          {locationError}
+        </p>
+      )}
 
       {/* Area Search */}
       <div className="flex gap-2">
@@ -241,10 +348,17 @@ export function AddressMapPicker({
         className="h-56 w-full overflow-hidden rounded-[10px] border border-border-warm bg-gray-200"
       />
 
-      <p className="text-[11px] text-grey tabular-nums">
-        Click or drag the pin to adjust · Selected coordinates:{" "}
-        {coords[0].toFixed(5)}, {coords[1].toFixed(5)}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-grey tabular-nums">
+        <span>
+          Click or drag pin to adjust · {coords[0].toFixed(5)},{" "}
+          {coords[1].toFixed(5)}
+        </span>
+        {distanceFromBranchKm > 0.05 && (
+          <span className="font-semibold text-charcoal">
+            ~{formatDistanceKm(distanceFromBranchKm)} from branch
+          </span>
+        )}
+      </div>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ChevronDown,
+  LocateFixed,
   MapPin,
   Menu,
   ShoppingBag,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import { useCart } from "./CartContext";
 import { MenuMegaDropdown } from "./MenuMegaDropdown";
+import { findNearestBranch, formatDistanceKm } from "@/lib/location";
 import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
 
 const NAV_LINKS = [
@@ -49,6 +51,8 @@ export function SiteHeader({
   const [mobileMenuExpanded, setMobileMenuExpanded] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [branchOpen, setBranchOpen] = useState(false);
+  const [detectingBranch, setDetectingBranch] = useState(false);
+  const [nearestNote, setNearestNote] = useState("");
   const branchRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const menuCloseTimerRef = useRef<number | null>(null);
@@ -159,6 +163,38 @@ export function SiteHeader({
         target.scrollIntoView({ behavior, block: "start" });
       }
     }
+  };
+
+  const handleDetectNearestBranch = () => {
+    setNearestNote("");
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setNearestNote("Location not supported in this browser.");
+      return;
+    }
+    setDetectingBranch(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const match = findNearestBranch(
+          pos.coords.latitude,
+          pos.coords.longitude,
+          branches
+        );
+        if (match) {
+          setSelectedBranchId(match.branch.id);
+          setNearestNote(
+            `Nearest: ${match.branch.shortName} (~${formatDistanceKm(
+              match.distanceKm
+            )})`
+          );
+        }
+        setDetectingBranch(false);
+      },
+      () => {
+        setNearestNote("Location access denied. Select a branch manually.");
+        setDetectingBranch(false);
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
   };
 
   const openMenuDropdown = () => {
@@ -341,6 +377,7 @@ export function SiteHeader({
                       role="menuitem"
                       onClick={() => {
                         setSelectedBranchId(branch.id);
+                        setNearestNote("");
                         setBranchOpen(false);
                       }}
                       className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
@@ -356,6 +393,26 @@ export function SiteHeader({
                     </button>
                   );
                 })}
+                <div className="mt-1 border-t border-[#EFE3D7] pt-1">
+                  <button
+                    type="button"
+                    onClick={handleDetectNearestBranch}
+                    disabled={detectingBranch}
+                    className="flex w-full items-center gap-1.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-saffron transition hover:bg-[#FAF4EE] disabled:opacity-60"
+                  >
+                    <LocateFixed className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {detectingBranch
+                        ? "Detecting location…"
+                        : "Use Live Location"}
+                    </span>
+                  </button>
+                  {nearestNote && (
+                    <p className="px-3 pb-1.5 text-[10.5px] font-medium text-grey">
+                      {nearestNote}
+                    </p>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -498,9 +555,25 @@ export function SiteHeader({
           {/* Mobile Branch Selector */}
           {branches.length > 0 && (
             <div className="mt-4 border-t border-[#E9DFD6] pt-3">
-              <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-grey">
-                Selected Branch
-              </p>
+              <div className="mb-2 flex items-center justify-between px-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-grey">
+                  Selected Branch
+                </p>
+                <button
+                  type="button"
+                  onClick={handleDetectNearestBranch}
+                  disabled={detectingBranch}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-saffron hover:text-saffron-deep disabled:opacity-60"
+                >
+                  <LocateFixed className="h-3 w-3" aria-hidden="true" />
+                  {detectingBranch ? "Locating…" : "Nearest"}
+                </button>
+              </div>
+              {nearestNote && (
+                <p className="mb-2 px-1 text-[11px] font-medium text-grey">
+                  {nearestNote}
+                </p>
+              )}
               <div className="flex flex-wrap gap-1.5">
                 {branches.map((branch) => {
                   const isSelected = branch.id === selectedBranchId;
