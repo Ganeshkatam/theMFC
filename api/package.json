@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node --check server.mjs && node --check db/repository.mjs && node --check db/analytics.mjs && node --check db/migrate.mjs && node --check db/create-user.mjs",
+    "build": "node --check server.mjs && node --check db/repository.mjs && node --check db/analytics.mjs && node --check db/migrate.mjs && node --check db/create-user.mjs && node --check lib/redisClient.mjs && node --check lib/cache.mjs && node --check lib/branchHours.mjs && node --check lib/fulfillmentRouter.mjs && node --check lib/cartGrouping.mjs",
     "test": "node --test tests/*.test.mjs",
     "migrate": "node --env-file-if-exists=.env db/migrate.mjs",
     "create-user": "node --env-file-if-exists=.env db/create-user.mjs",
