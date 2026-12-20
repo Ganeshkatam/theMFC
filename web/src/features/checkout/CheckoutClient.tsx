@@ -38,12 +38,31 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
       ? { lat: activeLocation.lat, lng: activeLocation.lng }
       : null
   );
+  const [showMapOverride, setShowMapOverride] = useState(false);
   const [instructions, setInstructions] = useState("");
   const [quote, setQuote] = useState<OrderQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
+
+  const hasSavedDeliveryAddress = Boolean(
+    activeLocation?.verified &&
+      activeLocation.address &&
+      activeLocation.address.trim().length >= 6
+  );
+
+  // Sync saved location into checkout fields whenever LocationProvider hydrates or updates
+  useEffect(() => {
+    if (!activeLocation) return;
+    if (activeLocation.address && activeLocation.address.trim().length >= 6) {
+      setDeliveryAddress(activeLocation.address.trim());
+    }
+    if (activeLocation.lat != null && activeLocation.lng != null) {
+      setDeliveryCoords({ lat: activeLocation.lat, lng: activeLocation.lng });
+    }
+    setShowMapOverride(false);
+  }, [activeLocation]);
 
   const apiBase = getPublicApiBase();
 
@@ -220,7 +239,7 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
 
         {/* Customer Location (Server Routes Branch Internally) */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-border-warm bg-parchment/60 p-4">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <span className="block font-sans text-xs font-semibold uppercase tracking-wider text-grey">
               {fulfillment === "delivery" ? "Delivery Location" : "Order Location"}
             </span>
@@ -229,14 +248,32 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
                 ? `${activeLocation.label}${activeLocation.pin ? ` · ${activeLocation.pin}` : ""}`
                 : "Not set — we'll match the best available kitchen"}
             </p>
+            {fulfillment === "delivery" &&
+              hasSavedDeliveryAddress &&
+              !showMapOverride && (
+                <p className="mt-0.5 text-xs text-grey">{deliveryAddress}</p>
+              )}
           </div>
-          <button
-            type="button"
-            onClick={openPicker}
-            className="shrink-0 rounded-[8px] border border-border-warm bg-white px-3 py-1.5 text-xs font-bold text-maroon hover:border-maroon"
-          >
-            {activeLocation ? "Change" : "Set Location"}
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {fulfillment === "delivery" &&
+              hasSavedDeliveryAddress &&
+              !showMapOverride && (
+                <button
+                  type="button"
+                  onClick={() => setShowMapOverride(true)}
+                  className="rounded-[8px] px-2.5 py-1.5 text-xs font-semibold text-grey hover:text-maroon"
+                >
+                  Adjust pin
+                </button>
+              )}
+            <button
+              type="button"
+              onClick={openPicker}
+              className="rounded-[8px] border border-border-warm bg-white px-3 py-1.5 text-xs font-bold text-maroon hover:border-maroon"
+            >
+              {activeLocation ? "Change" : "Set Location"}
+            </button>
+          </div>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -257,25 +294,26 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
           />
         </div>
 
-        {fulfillment === "delivery" && (
-          <div className="space-y-4">
-            <AddressMapPicker
-              branchId={selectedBranchId}
-              branches={branches}
-              onSelectAddress={(addr, lat, lng) => {
-                setDeliveryAddress(addr);
-                setDeliveryCoords({ lat, lng });
-              }}
-            />
-            <TextInput
-              label="Delivery Address"
-              required
-              value={deliveryAddress}
-              onChange={(e) => setDeliveryAddress(e.target.value)}
-              placeholder="Enter your address or select a location"
-            />
-          </div>
-        )}
+        {fulfillment === "delivery" &&
+          (!hasSavedDeliveryAddress || showMapOverride) && (
+            <div className="space-y-4">
+              <AddressMapPicker
+                branchId={selectedBranchId}
+                branches={branches}
+                onSelectAddress={(addr, lat, lng) => {
+                  setDeliveryAddress(addr);
+                  setDeliveryCoords({ lat, lng });
+                }}
+              />
+              <TextInput
+                label="Delivery Address"
+                required
+                value={deliveryAddress}
+                onChange={(e) => setDeliveryAddress(e.target.value)}
+                placeholder="Enter your address or select a location"
+              />
+            </div>
+          )}
 
         <TextInput
           label="Order Instructions"
