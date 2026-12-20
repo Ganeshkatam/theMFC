@@ -23,6 +23,7 @@ import type {
 import { formatMenuItemRate } from "@/lib/format";
 import { getMenuItemImage } from "@/lib/images";
 import { useCart } from "./CartContext";
+import { ProductDetailModal } from "./ProductDetailModal";
 
 type SortMode = "popular" | "price-asc" | "price-desc" | "name-asc";
 
@@ -78,6 +79,7 @@ export function MenuExplorer({
   const [sortOpen, setSortOpen] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [addedId, setAddedId] = useState<string | null>(null);
+  const [activeItem, setActiveItem] = useState<MenuItem | null>(null);
 
   const filterRef = useRef<HTMLDivElement>(null);
   const sortRef = useRef<HTMLDivElement>(null);
@@ -469,8 +471,13 @@ export function MenuExplorer({
                 key={item.id}
                 className="group flex flex-col overflow-hidden rounded-2xl border border-[#EFE3D7] bg-white shadow-[0_6px_22px_rgba(42,24,16,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-[#D95B16]/40 hover:shadow-[0_12px_28px_rgba(42,24,16,0.09)]"
               >
-                {/* Product Image Area */}
-                <div className="relative aspect-[4/3] overflow-hidden bg-[#FDF7F0]">
+                {/* Product Image Area (opens Product Detail Modal) */}
+                <button
+                  type="button"
+                  onClick={() => setActiveItem(item)}
+                  aria-label={`View details for ${item.name}`}
+                  className="relative aspect-[4/3] w-full cursor-pointer overflow-hidden bg-[#FDF7F0] text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#C84E10]"
+                >
                   <img
                     src={getMenuItemImage(item)}
                     alt={item.name}
@@ -509,17 +516,19 @@ export function MenuExplorer({
                       }`}
                     />
                   </span>
-                </div>
+                </button>
 
                 {/* Card Body */}
                 <div className="flex flex-1 flex-col justify-between p-3.5">
                   <div>
-                    <h3
-                      className="line-clamp-1 text-sm font-bold text-[#2A1810] sm:text-[15px]"
+                    <button
+                      type="button"
+                      onClick={() => setActiveItem(item)}
+                      className="line-clamp-1 w-full cursor-pointer text-left text-sm font-bold text-[#2A1810] transition hover:text-[#C84E10] sm:text-[15px]"
                       title={item.name}
                     >
                       {item.name}
-                    </h3>
+                    </button>
                     <p className="mt-1 text-sm font-bold text-[#2A1810] tabular-nums">
                       {item.rate !== null ? (
                         <>
@@ -591,6 +600,16 @@ export function MenuExplorer({
           })}
         </div>
       )}
+
+      <ProductDetailModal
+        item={activeItem}
+        category={
+          activeItem
+            ? categories.find((c) => c.id === activeItem.category)
+            : undefined
+        }
+        onClose={() => setActiveItem(null)}
+      />
     </div>
   );
 }
