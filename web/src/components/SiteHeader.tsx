@@ -229,24 +229,32 @@ export function SiteHeader({
                 <div
                   key={item.label}
                   onMouseEnter={openMenuDropdown}
-                  className="flex items-center"
+                  className={`inline-flex items-center rounded-full px-3.5 py-1.5 transition-colors duration-200 motion-reduce:transition-none ${
+                    menuOpen
+                      ? "bg-saffron text-white"
+                      : active
+                        ? "text-saffron"
+                        : isSolid
+                          ? "text-charcoal hover:text-saffron"
+                          : "text-white/90 hover:text-white"
+                  }`}
                 >
+                  <Link
+                    href="/menu"
+                    onClick={() => setMenuOpen(false)}
+                    aria-current={active ? "page" : undefined}
+                    className="whitespace-nowrap text-[13.5px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-saffron"
+                  >
+                    Menu
+                  </Link>
                   <button
                     type="button"
                     onClick={() => setMenuOpen((v) => !v)}
                     aria-expanded={menuOpen}
                     aria-haspopup="true"
-                    className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13.5px] font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-saffron ${
-                      menuOpen
-                        ? "bg-saffron text-white"
-                        : active
-                          ? "text-saffron"
-                          : isSolid
-                            ? "text-charcoal hover:text-saffron"
-                            : "text-white/90 hover:text-white"
-                    }`}
+                    aria-label="Toggle menu categories"
+                    className="ml-1 inline-flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
                   >
-                    <span>Menu</span>
                     <ChevronDown
                       className={`h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none ${
                         menuOpen ? "rotate-180" : ""
