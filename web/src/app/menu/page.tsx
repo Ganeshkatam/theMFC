@@ -14,19 +14,19 @@ export default async function MenuPage() {
   return (
     <div className="min-h-[80vh] bg-[#FDF7F0]">
       {/* Editorial Hero Banner */}
-      <section className="relative overflow-hidden border-b border-[#EFE3D7] bg-[#F7ECE0]">
+      <section className="relative flex min-h-[200px] items-center overflow-hidden border-b border-[#EFE3D7] bg-[#F7ECE0] sm:min-h-[235px]">
         <img
-          src="/images/gulab-jamun.webp"
+          src="/images/menu-banner.webp"
           alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-1/2 object-cover object-center opacity-90 sm:block"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[75%_52%]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#FDF7F0] via-[#FDF7F0]/95 to-transparent"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#FDF7F0] via-[#FDF7F0]/88 to-transparent sm:via-[#FDF7F0]/65 sm:to-transparent"
         />
 
-        <div className="relative z-10 mx-auto max-w-[1440px] px-4 py-10 sm:px-6 sm:py-12 lg:px-10">
+        <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 py-10 sm:px-6 sm:py-12 lg:px-10">
           <h1 className="font-serif text-4xl font-bold tracking-tight text-[#2A1810] sm:text-5xl lg:text-[54px]">
             Our <span className="text-[#D95B16]">Menu</span>
           </h1>
