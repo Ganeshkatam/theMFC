@@ -20,6 +20,21 @@ import { useCart } from "./CartContext";
 
 type ModalTab = "about" | "ordering";
 
+const WEIGHT_OPTIONS = [
+  { id: "250g", label: "250 g", multiplier: 0.25 },
+  { id: "500g", label: "500 g", multiplier: 0.5 },
+  { id: "1kg", label: "1 kg", multiplier: 1 },
+] as const;
+
+const BAKERY_PACK_CATEGORIES = new Set(["sweets", "namkeen", "bakery", "cakes", "pastries"]);
+
+function isWeightSelectable(item: MenuItem): boolean {
+  return (
+    BAKERY_PACK_CATEGORIES.has(item.category) &&
+    item.unit.trim().toLowerCase() === "per kg"
+  );
+}
+
 export function ProductDetailModal({
   item,
   category,
@@ -31,14 +46,26 @@ export function ProductDetailModal({
 }) {
   const { addItem } = useCart();
   const [quantity, setQuantity] = useState(1);
+  const [weightIdx, setWeightIdx] = useState<number>(2); // Default: 1 kg (matches DB rate)
   const [tab, setTab] = useState<ModalTab>("about");
   const [justAdded, setJustAdded] = useState(false);
 
   useEffect(() => {
     setQuantity(1);
+    setWeightIdx(2);
     setTab("about");
     setJustAdded(false);
   }, [item?.id]);
+
+  const supportsWeight = item ? isWeightSelectable(item) : false;
+  const activeWeight = supportsWeight ? WEIGHT_OPTIONS[weightIdx] : null;
+  const unitPrice =
+    item && item.rate !== null
+      ? activeWeight
+        ? Math.round(item.rate * activeWeight.multiplier)
+        : item.rate
+      : null;
+  const displayUnit = activeWeight ? activeWeight.label : item?.unit ?? "";
 
   useEffect(() => {
     if (!item) return;
@@ -51,7 +78,21 @@ export function ProductDetailModal({
 
   const handleAddToCart = () => {
     if (!item || !item.available) return;
-    addItem(item, quantity);
+    if (supportsWeight && activeWeight && activeWeight.multiplier !== 1) {
+      addItem(
+        {
+          ...item,
+          unit: activeWeight.label,
+          rate: unitPrice,
+          note: item.note
+            ? `${item.note} · Selected: ${activeWeight.label}`
+            : `Selected pack: ${activeWeight.label}`,
+        },
+        quantity
+      );
+    } else {
+      addItem(item, quantity);
+    }
     setJustAdded(true);
     window.setTimeout(() => {
       setJustAdded(false);
@@ -165,15 +206,15 @@ export function ProductDetailModal({
 
                   {/* Price & Unit */}
                   <div className="mt-5 flex flex-wrap items-baseline gap-2">
-                    {item.rate !== null ? (
+                    {unitPrice !== null ? (
                       <>
                         <span className="text-3xl font-extrabold text-[#2A1810] tabular-nums">
-                          ₹{item.rate * quantity}
+                          ₹{unitPrice * quantity}
                         </span>
                         <span className="text-sm font-medium text-[#7A685E]">
                           {quantity > 1
-                            ? `(₹${item.rate} / ${item.unit})`
-                            : `/ ${item.unit}`}
+                            ? `(₹${unitPrice} / ${displayUnit})`
+                            : `/ ${displayUnit}`}
                         </span>
                       </>
                     ) : (
@@ -183,20 +224,99 @@ export function ProductDetailModal({
                     )}
                   </div>
 
-                  {/* Unit Summary Chip */}
-                  <div className="mt-4">
-                    <span className="block text-xs font-bold uppercase tracking-wider text-[#7A685E]">
-                      Portion / Unit
-                    </span>
-                    <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-xl border border-[#C84E10] bg-[#FDEEE2] px-4 py-2 text-sm font-bold text-[#C84E10]">
-                      <span>{item.unit}</span>
-                      {item.rate !== null && (
-                        <span className="text-xs font-semibold text-[#6B5A50]">
-                          · ₹{item.rate}
-                        </span>
-                      )}
+                  {/* Weight / Quantity Selection for Sweets & Bakery */}
+                  {supportsWeight ? (
+                    <div className="mt-4">
+                      <span className="block text-xs font-bold uppercase tracking-wider text-[#7A685E]">
+                        Select Weight
+                      </span>
+                      <div
+                        role="radiogroup"
+                        aria-label="Select weight"
+                        className="mt-2 grid grid-cols-3 gap-2.5"
+                      >
+                        {WEIGHT_OPTIONS.map((opt, idx) => {
+                          const selected = idx === weightIdx;
+                          const optPrice =
+                            item.rate !== null
+                              ? Math.round(item.rate * opt.multiplier)
+                              : null;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              onClick={() => setWeightIdx(idx)}
+                              className={`relative flex flex-col items-center justify-center rounded-xl border px-3 py-2.5 text-center transition ${
+                                selected
+                                  ? "border-[#C84E10] bg-[#FDEEE2] text-[#2A1810] shadow-[0_4px_12px_rgba(200,78,16,0.12)]"
+                                  : "border-[#E5D5C5] bg-white text-[#4B3A32] hover:border-[#C84E10]/50"
+                              }`}
+                            >
+                              {selected && (
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#C84E10] text-white"
+                                >
+                                  <Check className="h-2.5 w-2.5 stroke-[3]" />
+                                </span>
+                              )}
+                              <span className="text-xs font-bold sm:text-sm">
+                                {opt.label}
+                              </span>
+                              <span
+                                className={`mt-0.5 text-[11px] font-semibold tabular-nums ${
+                                  selected ? "text-[#C84E10]" : "text-[#7A685E]"
+                                }`}
+                              >
+                                {optPrice !== null ? `₹${optPrice}` : "In-store"}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
+                  ) : BAKERY_PACK_CATEGORIES.has(item.category) ? (
+                    <div className="mt-4">
+                      <span className="block text-xs font-bold uppercase tracking-wider text-[#7A685E]">
+                        Quick Quantity
+                      </span>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {[1, 2, 4, 6].map((preset) => {
+                          const selected = quantity === preset;
+                          return (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => setQuantity(preset)}
+                              className={`rounded-xl border px-4 py-2 text-xs font-bold transition ${
+                                selected
+                                  ? "border-[#C84E10] bg-[#FDEEE2] text-[#C84E10]"
+                                  : "border-[#E5D5C5] bg-white text-[#4B3A32] hover:border-[#C84E10]/50"
+                              }`}
+                            >
+                              {preset} × {item.unit}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-4">
+                      <span className="block text-xs font-bold uppercase tracking-wider text-[#7A685E]">
+                        Portion / Unit
+                      </span>
+                      <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-xl border border-[#C84E10] bg-[#FDEEE2] px-4 py-2 text-sm font-bold text-[#C84E10]">
+                        <span>{item.unit}</span>
+                        {item.rate !== null && (
+                          <span className="text-xs font-semibold text-[#6B5A50]">
+                            · ₹{item.rate}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Quantity Stepper + Add to Cart */}
