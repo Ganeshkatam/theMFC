@@ -462,7 +462,7 @@ export function MenuExplorer({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
           {filteredItems.map((item) => {
             const isAdded = addedId === item.id;
             const qty = getQty(item.id);
@@ -546,18 +546,18 @@ export function MenuExplorer({
                   </div>
 
                   {/* Stepper + Add to Cart */}
-                  <div className="mt-3.5 flex items-center gap-2">
-                    <div className="inline-flex h-9 items-center rounded-lg border border-[#E5D5C5] bg-[#FDF7F0]">
+                  <div className="mt-3 flex items-center gap-1.5">
+                    <div className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[#E5D5C5] bg-[#FDF7F0]">
                       <button
                         type="button"
                         disabled={!item.available}
                         onClick={() => setQty(item.id, qty - 1)}
                         aria-label={`Decrease quantity for ${item.name}`}
-                        className="px-2 text-[#2A1810] hover:text-[#C84E10] disabled:opacity-40"
+                        className="px-1.5 text-[#2A1810] hover:text-[#C84E10] disabled:opacity-40"
                       >
-                        <Minus className="h-3.5 w-3.5" />
+                        <Minus className="h-3 w-3" />
                       </button>
-                      <span className="min-w-5 text-center text-xs font-bold tabular-nums">
+                      <span className="min-w-4 text-center text-xs font-bold tabular-nums">
                         {qty}
                       </span>
                       <button
@@ -565,9 +565,9 @@ export function MenuExplorer({
                         disabled={!item.available}
                         onClick={() => setQty(item.id, qty + 1)}
                         aria-label={`Increase quantity for ${item.name}`}
-                        className="px-2 text-[#2A1810] hover:text-[#C84E10] disabled:opacity-40"
+                        className="px-1.5 text-[#2A1810] hover:text-[#C84E10] disabled:opacity-40"
                       >
-                        <Plus className="h-3.5 w-3.5" />
+                        <Plus className="h-3 w-3" />
                       </button>
                     </div>
 
@@ -575,7 +575,7 @@ export function MenuExplorer({
                       type="button"
                       disabled={!item.available}
                       onClick={() => handleAdd(item)}
-                      className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                      className={`inline-flex h-8 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 text-[11px] font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-45 ${
                         isAdded
                           ? "bg-leaf"
                           : "bg-[#C84E10] hover:bg-[#A93F0A]"
@@ -583,13 +583,14 @@ export function MenuExplorer({
                     >
                       {isAdded ? (
                         <>
-                          <Check className="h-3.5 w-3.5" />
+                          <Check className="h-3.5 w-3.5 shrink-0" />
                           Added
                         </>
                       ) : (
                         <>
-                          <ShoppingCart className="h-3.5 w-3.5" />
-                          Add to Cart
+                          <ShoppingCart className="h-3.5 w-3.5 shrink-0" />
+                          <span className="xl:inline hidden">Add to Cart</span>
+                          <span className="xl:hidden">Add</span>
                         </>
                       )}
                     </button>
