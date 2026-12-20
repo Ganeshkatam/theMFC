@@ -37,7 +37,11 @@ interface CartContextValue {
   isOpen: boolean;
   openCart: () => void;
   closeCart: () => void;
-  addItem: (item: MenuItem, quantity?: number, packMultiplier?: number) => void;
+  addItem: (
+    item: MenuItem,
+    quantity?: number,
+    packMultiplier?: number
+  ) => boolean;
   removeItem: (id: string) => void;
   updateQty: (id: string, qty: number) => void;
   clearCart: () => void;
@@ -189,7 +193,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addItem = useCallback(
-    (item: MenuItem, quantity = 1, packMultiplier?: number) => {
+    (item: MenuItem, quantity = 1, packMultiplier?: number): boolean => {
       if (wouldCreateNewGroup(entries, item)) {
         const meta = getGroupDisplayMeta(resolveItemGroupKey(item));
         // Never mutate the cart before explicit customer confirmation
@@ -199,9 +203,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           packMultiplier,
           groupLabel: meta.label,
         });
-        return;
+        return false;
       }
       commitAddItem(item, quantity, packMultiplier);
+      return true;
     },
     [entries, commitAddItem]
   );
@@ -414,18 +419,44 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 items-center justify-between gap-3 rounded-xl border border-[#D95B16]/25 bg-[#2A1810] px-4 py-3 text-sm text-[#FFFBF7] shadow-[0_14px_34px_rgba(42,24,16,0.28)] sm:bottom-6 sm:left-auto sm:right-6 sm:translate-x-0"
+          className="fixed bottom-20 left-1/2 z-[80] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-[#F5A66B]/40 bg-[#2A1810] px-4 py-3.5 text-sm text-[#FFFBF7] shadow-[0_18px_42px_rgba(42,24,16,0.38)] sm:bottom-6 sm:left-auto sm:right-6 sm:translate-x-0"
         >
-          <span className="flex min-w-0 items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#F5A66B]" />
-            <span className="truncate font-medium">Added {toastItem}</span>
+          <span className="flex min-w-0 items-center gap-2.5">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-[#F5A66B]" />
+            <span className="min-w-0">
+              <span className="block truncate font-bold">Added {toastItem}</span>
+              <span className="block text-[11px] text-[#E6D5C7]">
+                {stats.totalCount} {stats.totalCount === 1 ? "item" : "items"} in cart
+              </span>
+            </span>
           </span>
-          <Link
-            href="/cart"
-            className="shrink-0 text-xs font-bold uppercase tracking-wide text-[#F5A66B] hover:underline"
-          >
-            View Cart
-          </Link>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setToastItem(null);
+                setIsOpen(true);
+              }}
+              className="rounded-lg bg-[#C84E10] px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-[#A93F0A]"
+            >
+              View Bag
+            </button>
+            <Link
+              href="/cart"
+              onClick={() => setToastItem(null)}
+              className="text-[11px] font-bold uppercase tracking-wide text-[#F5A66B] hover:underline"
+            >
+              Cart
+            </Link>
+            <button
+              type="button"
+              onClick={() => setToastItem(null)}
+              aria-label="Dismiss notification"
+              className="rounded-full p-0.5 text-[#E6D5C7] hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       )}
     </CartContext.Provider>

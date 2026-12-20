@@ -81,8 +81,9 @@ export function ProductDetailModal({
 
   const handleAddToCart = () => {
     if (!item || !item.available) return;
+    let added = false;
     if (supportsWeight && activeWeight && activeWeight.multiplier !== 1) {
-      addItem(
+      added = addItem(
         {
           ...item,
           unit: activeWeight.label,
@@ -95,7 +96,12 @@ export function ProductDetailModal({
         activeWeight.multiplier
       );
     } else {
-      addItem(item, quantity, supportsWeight ? 1 : undefined);
+      added = addItem(item, quantity, supportsWeight ? 1 : undefined);
+    }
+    if (!added) {
+      // Waiting for explicit multi-location confirmation — close modal cleanly without misleading "Added" flash
+      onClose();
+      return;
     }
     setJustAdded(true);
     window.setTimeout(() => {

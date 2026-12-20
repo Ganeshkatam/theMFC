@@ -195,6 +195,7 @@ export function MenuExplorer({
   const handleAdd = (item: MenuItem) => {
     const qty = getQty(item.id);
     const variants = getItemVariants(item);
+    let added = false;
     if (variants.length > 0) {
       const defaultIdx = Math.max(
         0,
@@ -203,7 +204,7 @@ export function MenuExplorer({
       const vIdx = packIdxById[item.id] ?? defaultIdx;
       const variant = variants[vIdx] ?? variants[0];
       const adjustedRate = getVariantPrice(item, variant);
-      addItem(
+      added = addItem(
         variant.multiplier === 1
           ? item
           : {
@@ -215,8 +216,9 @@ export function MenuExplorer({
         variant.multiplier
       );
     } else {
-      addItem(item, qty);
+      added = addItem(item, qty);
     }
+    if (!added) return;
     setAddedId(item.id);
     setQuantities((prev) => ({ ...prev, [item.id]: 1 }));
     window.setTimeout(
