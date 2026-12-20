@@ -17,6 +17,11 @@ export async function runMigrationsAndSeed() {
   const schemaSql = await fs.readFile(SCHEMA_PATH, "utf-8");
   await pool.query(schemaSql);
   await pool.query("ALTER TABLE branches ADD COLUMN IF NOT EXISTS image_url TEXT;");
+  await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS idempotency_key TEXT;");
+  await pool.query(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency_key ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL;"
+  );
+  await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS access_token_hash TEXT;");
 
   // Seed initial store data only if branches table is empty
   const { rows: existingBranches } = await pool.query(

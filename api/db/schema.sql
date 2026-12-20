@@ -109,6 +109,8 @@ CREATE TABLE IF NOT EXISTS orders (
     'CANCELLED'
   )),
   customer_message TEXT NOT NULL,
+  idempotency_key TEXT UNIQUE,
+  access_token_hash TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

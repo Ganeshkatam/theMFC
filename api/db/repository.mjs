@@ -197,7 +197,20 @@ export async function updateBranch(id, patch) {
   return { branch: mapBranchRow(rows[0]), updatedAt: new Date().toISOString() };
 }
 
-export async function createOrder(order) {
+export const ALLOWED_ORDER_TRANSITIONS = {
+  ORDER_PLACED: new Set(["CONFIRMED", "CANCELLED"]),
+  CONFIRMED: new Set(["PREPARING", "CANCELLED"]),
+  PREPARING: new Set(["READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "CANCELLED"]),
+  READY_FOR_PICKUP: new Set(["DELIVERED", "CANCELLED"]),
+  OUT_FOR_DELIVERY: new Set(["DELIVERED", "CANCELLED"]),
+  DELIVERED: new Set([]),
+  CANCELLED: new Set([]),
+};
+
+export async function createOrder(
+  order,
+  { idempotencyKey = null, accessTokenHash = null } = {}
+) {
   const pool = getPool();
   const client = await pool.connect();
   try {
@@ -206,8 +219,9 @@ export async function createOrder(order) {
       `INSERT INTO orders (
         id, branch_id, branch_name, branch_phone, fulfillment,
         customer_name, customer_phone, delivery_address, instructions,
-        known_subtotal, has_unlisted_rates, status, customer_message, created_at, updated_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+        known_subtotal, has_unlisted_rates, status, customer_message,
+        idempotency_key, access_token_hash, created_at, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
       [
         order.id,
         order.branchId,
@@ -222,6 +236,8 @@ export async function createOrder(order) {
         order.hasUnlistedRates,
         order.status,
         order.customerMessage,
+        idempotencyKey,
+        accessTokenHash,
         order.createdAt,
         order.updatedAt,
       ]
@@ -315,6 +331,25 @@ export async function getOrderById(orderId) {
   return hydrated[0] ?? null;
 }
 
+export async function getOrderByIdempotencyKey(idempotencyKey) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    "SELECT * FROM orders WHERE idempotency_key = $1 LIMIT 1",
+    [idempotencyKey]
+  );
+  const hydrated = await hydrateOrderRows(pool, rows);
+  return hydrated[0] ?? null;
+}
+
+export async function getOrderAccessHash(orderId) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    "SELECT access_token_hash FROM orders WHERE id = $1 LIMIT 1",
+    [orderId]
+  );
+  return rows[0]?.access_token_hash ?? null;
+}
+
 export async function listOrders(branchId = null) {
   const pool = getPool();
   const { rows } = branchId
@@ -331,22 +366,35 @@ export async function updateOrderStatus(orderId, nextStatus, customerMessage) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const { rows } = await client.query(
-      `UPDATE orders
-       SET status = $2, customer_message = $3, updated_at = NOW()
-       WHERE id = $1
-       RETURNING *`,
-      [orderId, nextStatus, customerMessage]
+    const currentRes = await client.query(
+      "SELECT status FROM orders WHERE id = $1 FOR UPDATE",
+      [orderId]
     );
-    if (rows.length === 0) {
+    if (currentRes.rows.length === 0) {
       await client.query("ROLLBACK");
       return null;
     }
+    const currentStatus = currentRes.rows[0].status;
+    if (currentStatus !== nextStatus) {
+      const allowed = ALLOWED_ORDER_TRANSITIONS[currentStatus];
+      if (!allowed || !allowed.has(nextStatus)) {
+        await client.query("ROLLBACK");
+        return { error: "INVALID_TRANSITION", from: currentStatus, to: nextStatus };
+      }
+    }
     await client.query(
-      `INSERT INTO order_status_events (order_id, status, message)
-       VALUES ($1, $2, $3)`,
+      `UPDATE orders
+       SET status = $2, customer_message = $3, updated_at = NOW()
+       WHERE id = $1`,
       [orderId, nextStatus, customerMessage]
     );
+    if (currentStatus !== nextStatus) {
+      await client.query(
+        `INSERT INTO order_status_events (order_id, status, message)
+         VALUES ($1, $2, $3)`,
+        [orderId, nextStatus, customerMessage]
+      );
+    }
     await client.query("COMMIT");
     return getOrderById(orderId);
   } catch (err) {
@@ -427,6 +475,35 @@ export async function createStaffUser(newUser) {
     ]
   );
   return mapUserRow(rows[0]);
+}
+
+export async function bootstrapFirstOwner(newUser) {
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(73910421)");
+    const { rows: countRows } = await client.query(
+      "SELECT COUNT(*)::int AS count FROM users"
+    );
+    if (countRows[0].count > 0) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+    const { rows } = await client.query(
+      `INSERT INTO users (id, name, email, password_hash, role, branch_id, active)
+       VALUES ($1, $2, $3, $4, 'owner', NULL, TRUE)
+       RETURNING *`,
+      [newUser.id, newUser.name, newUser.email, newUser.passwordHash]
+    );
+    await client.query("COMMIT");
+    return mapUserRow(rows[0]);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function setStaffActive(staffId, active) {

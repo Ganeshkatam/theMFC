@@ -6,6 +6,7 @@ import {
 } from "./db/client.mjs";
 import {
   appendAuditLog,
+  bootstrapFirstOwner,
   createMenuItem,
   createOrder,
   createSession,
@@ -15,7 +16,9 @@ import {
   findActiveSessionUser,
   findUserByEmail,
   getDefaultCategoryImage,
+  getOrderAccessHash,
   getOrderById,
+  getOrderByIdempotencyKey,
   getStore,
   hasAnyUser,
   initRepository,
@@ -298,13 +301,6 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "POST" && pathname === "/auth/setup-owner") {
-      const exists = await hasAnyUser();
-      if (exists) {
-        return sendJson(req, res, 409, {
-          error: "Owner account is already configured. Please sign in.",
-        });
-      }
-
       const body = await readBody(req);
       const name = String(body.name || "").trim();
       const email = String(body.email || "").trim().toLowerCase();
@@ -316,18 +312,16 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const created = await createStaffUser({
+      const created = await bootstrapFirstOwner({
         id: `usr_${crypto.randomBytes(6).toString("hex")}`,
         name,
         email,
         passwordHash: hashPassword(password),
-        role: "owner",
-        branchId: null,
       });
 
       if (!created) {
         return sendJson(req, res, 409, {
-          error: "Owner account already exists. Please sign in.",
+          error: "Owner account is already configured. Please sign in.",
         });
       }
 
@@ -598,9 +592,14 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && pathname === "/orders/quote") {
       const body = await readBody(req);
       const store = await getStore();
-      const branch =
-        store.branches.find((b) => b.id === body.branchId) ?? store.branches[0];
+      const branch = store.branches.find((b) => b.id === body.branchId);
+      if (!branch) {
+        return sendJson(req, res, 400, { error: "Please select a valid branch." });
+      }
       const rawItems = Array.isArray(body.items) ? body.items : [];
+      if (rawItems.length === 0) {
+        return sendJson(req, res, 400, { error: "Your cart is empty." });
+      }
 
       const lines = [];
       const unavailableItems = [];
@@ -608,10 +607,18 @@ const server = http.createServer(async (req, res) => {
       let hasUnlistedRates = false;
 
       for (const reqItem of rawItems) {
-        const qty = Number(reqItem.quantity);
-        if (!Number.isInteger(qty) || qty <= 0 || qty > 50) continue;
-        const menuItem = store.menu.find((m) => m.id === reqItem.productId);
-        if (!menuItem) continue;
+        const qty = Number(reqItem?.quantity);
+        if (!Number.isInteger(qty) || qty <= 0 || qty > 50) {
+          return sendJson(req, res, 400, {
+            error: "Every item quantity must be a whole number between 1 and 50.",
+          });
+        }
+        const menuItem = store.menu.find((m) => m.id === reqItem?.productId);
+        if (!menuItem) {
+          return sendJson(req, res, 400, {
+            error: "One or more selected items are invalid.",
+          });
+        }
         if (!menuItem.available) {
           unavailableItems.push(menuItem.name);
           continue;
@@ -674,15 +681,36 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 400, { error: "Please select a valid branch." });
       }
 
+      const rawIdempotencyKey =
+        req.headers["idempotency-key"] ?? body.idempotencyKey;
+      const idempotencyKey =
+        typeof rawIdempotencyKey === "string" && rawIdempotencyKey.trim()
+          ? rawIdempotencyKey.trim().slice(0, 128)
+          : null;
+
+      if (idempotencyKey) {
+        const replayOrder = await getOrderByIdempotencyKey(idempotencyKey);
+        if (replayOrder) {
+          return sendJson(req, res, 200, {
+            order: replayOrder,
+            idempotentReplay: true,
+          });
+        }
+      }
+
       const rawItems = Array.isArray(body.items) ? body.items : [];
       const lines = [];
       let knownSubtotal = 0;
       let hasUnlistedRates = false;
 
       for (const reqItem of rawItems) {
-        const qty = Number(reqItem.quantity);
-        if (!Number.isInteger(qty) || qty <= 0 || qty > 50) continue;
-        const menuItem = store.menu.find((m) => m.id === reqItem.productId);
+        const qty = Number(reqItem?.quantity);
+        if (!Number.isInteger(qty) || qty <= 0 || qty > 50) {
+          return sendJson(req, res, 400, {
+            error: "Every item quantity must be a whole number between 1 and 50.",
+          });
+        }
+        const menuItem = store.menu.find((m) => m.id === reqItem?.productId);
         if (!menuItem || !menuItem.available) {
           return sendJson(req, res, 409, {
             error: menuItem
@@ -740,8 +768,27 @@ const server = http.createServer(async (req, res) => {
         updatedAt: now,
       };
 
-      const savedOrder = await createOrder(order);
-      return sendJson(req, res, 201, { order: savedOrder });
+      const accessToken = crypto.randomBytes(24).toString("hex");
+      const accessTokenHash = sha256(accessToken);
+
+      try {
+        const savedOrder = await createOrder(order, {
+          idempotencyKey,
+          accessTokenHash,
+        });
+        return sendJson(req, res, 201, { order: savedOrder, accessToken });
+      } catch (err) {
+        if (idempotencyKey && err?.code === "23505") {
+          const replayOrder = await getOrderByIdempotencyKey(idempotencyKey);
+          if (replayOrder) {
+            return sendJson(req, res, 200, {
+              order: replayOrder,
+              idempotentReplay: true,
+            });
+          }
+        }
+        throw err;
+      }
     }
 
     if (req.method === "GET" && pathname.startsWith("/orders/")) {
@@ -750,7 +797,42 @@ const server = http.createServer(async (req, res) => {
       if (!order) {
         return sendJson(req, res, 404, { error: "Order not found." });
       }
-      return sendJson(req, res, 200, { order });
+
+      const providedToken = String(
+        req.headers["x-order-token"] || url.searchParams.get("token") || ""
+      ).trim();
+      const storedHash = await getOrderAccessHash(orderId);
+      let authorized = false;
+
+      if (providedToken && storedHash) {
+        const candidateBuf = Buffer.from(sha256(providedToken));
+        const storedBuf = Buffer.from(storedHash);
+        authorized =
+          candidateBuf.length === storedBuf.length &&
+          crypto.timingSafeEqual(candidateBuf, storedBuf);
+      }
+
+      if (!authorized) {
+        const auth = await authenticateRequest(req);
+        if (auth) {
+          const scope = resolveBranchScope(auth.user, order.branchId);
+          authorized = !scope.error;
+        }
+      }
+
+      if (authorized) {
+        return sendJson(req, res, 200, { order });
+      }
+
+      // Public redacted tracking view (no customer PII)
+      const {
+        customerName: _cn,
+        customerPhone: _cp,
+        deliveryAddress: _da,
+        instructions: _ins,
+        ...publicOrder
+      } = order;
+      return sendJson(req, res, 200, { order: publicOrder, redacted: true });
     }
 
     // --- Protected Admin Endpoints ---
@@ -927,14 +1009,9 @@ const server = http.createServer(async (req, res) => {
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
 
       const body = await readBody(req);
-      if (
-        auth.user.role === "manager" &&
-        auth.user.branchId &&
-        auth.user.branchId !== body.id
-      ) {
-        return sendJson(req, res, 403, {
-          error: "Access restricted to your assigned branch.",
-        });
+      const scope = resolveBranchScope(auth.user, body.id);
+      if (scope.error) {
+        return sendJson(req, res, scope.status, { error: scope.error });
       }
 
       const updated = await updateBranch(body.id, {
@@ -966,11 +1043,14 @@ const server = http.createServer(async (req, res) => {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
 
-      const branchScope =
-        auth.user.role === "manager" && auth.user.branchId
-          ? auth.user.branchId
-          : null;
-      const orders = await listOrders(branchScope);
+      const scope = resolveBranchScope(
+        auth.user,
+        url.searchParams.get("branchId")
+      );
+      if (scope.error) {
+        return sendJson(req, res, scope.status, { error: scope.error });
+      }
+      const orders = await listOrders(scope.branchId);
       return sendJson(req, res, 200, { orders });
     }
 
@@ -994,14 +1074,9 @@ const server = http.createServer(async (req, res) => {
       const existing = await getOrderById(orderId);
       if (!existing) return sendJson(req, res, 404, { error: "Order not found." });
 
-      if (
-        auth.user.role === "manager" &&
-        auth.user.branchId &&
-        existing.branchId !== auth.user.branchId
-      ) {
-        return sendJson(req, res, 403, {
-          error: "Access restricted to your assigned branch.",
-        });
+      const scope = resolveBranchScope(auth.user, existing.branchId);
+      if (scope.error) {
+        return sendJson(req, res, scope.status, { error: scope.error });
       }
 
       const updatedOrder = await updateOrderStatus(
@@ -1009,6 +1084,11 @@ const server = http.createServer(async (req, res) => {
         nextStatus,
         ORDER_STATUS_MESSAGES[nextStatus]
       );
+      if (updatedOrder?.error === "INVALID_TRANSITION") {
+        return sendJson(req, res, 409, {
+          error: `Cannot move order from ${updatedOrder.from} to ${updatedOrder.to}.`,
+        });
+      }
 
       await appendAuditLog({
         actor: auth.user,
@@ -1133,10 +1213,12 @@ const server = http.createServer(async (req, res) => {
       }
 
       const body = await readBody(req);
-      const updated = await setStaffActive(
-        staffId,
-        body.active !== undefined ? Boolean(body.active) : true
-      );
+      if (typeof body.active !== "boolean") {
+        return sendJson(req, res, 400, {
+          error: "Field 'active' must be a boolean (true or false).",
+        });
+      }
+      const updated = await setStaffActive(staffId, body.active);
       if (!updated) return sendJson(req, res, 404, { error: "Staff member not found." });
 
       await appendAuditLog({
