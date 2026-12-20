@@ -786,6 +786,12 @@ const server = http.createServer(async (req, res) => {
 
       // Always bypass cache so prices and branch availability are authoritative from PostgreSQL
       const store = await getFreshStore();
+      const orderLocation = body.location || {
+        pin: body.pin,
+        lat: body.lat,
+        lng: body.lng,
+        source: body.locationSource || "user-address",
+      };
       let branch = null;
       if (typeof body.branchId === "string" && body.branchId.trim()) {
         branch = store.branches.find((b) => b.id === body.branchId.trim()) ?? null;
@@ -796,12 +802,7 @@ const server = http.createServer(async (req, res) => {
         const routed = resolveFulfillment({
           branches: store.branches,
           menu: store.menu,
-          location: body.location || {
-            pin: body.pin,
-            lat: body.lat,
-            lng: body.lng,
-            source: body.locationSource || "user-address",
-          },
+          location: orderLocation,
           fulfillmentMode: fulfillment,
           items: Array.isArray(body.items) ? body.items : [],
           rules: store.fulfillmentRules,
@@ -812,19 +813,28 @@ const server = http.createServer(async (req, res) => {
             serviceability: routed.serviceability,
           });
         }
-        if (
-          fulfillment === "delivery" &&
-          String(body.paymentMethod || "").toLowerCase() === "cod" &&
-          !routed.cod?.available
-        ) {
+        branch = routed.assignedBranch;
+      }
+
+      // STRICT COD ENFORCEMENT: runs unconditionally (even if branchId was supplied explicitly)
+      const paymentMethod = String(body.paymentMethod || "").trim().toLowerCase();
+      if (fulfillment === "delivery" && paymentMethod === "cod") {
+        const codCheck = resolveFulfillment({
+          branches: [branch],
+          menu: store.menu,
+          location: orderLocation,
+          fulfillmentMode: "delivery",
+          items: Array.isArray(body.items) ? body.items : [],
+          rules: store.fulfillmentRules,
+        });
+        if (!codCheck.cod?.available) {
           return sendJson(req, res, 409, {
             error:
-              routed.cod?.reason ||
-              "Cash on Delivery is only available within 5 km.",
-            cod: routed.cod,
+              codCheck.cod?.reason ||
+              "Cash on Delivery is not available for this location.",
+            cod: codCheck.cod,
           });
         }
-        branch = routed.assignedBranch;
       }
 
       const rawIdempotencyKey =

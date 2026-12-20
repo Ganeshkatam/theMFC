@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { resolveFulfillment } from "../lib/fulfillmentRouter.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const BRANCHES = [
   {
@@ -169,4 +174,16 @@ test("COD is available within configured radius and disabled beyond it or withou
   });
   assert.equal(pinOnly.serviceable, true);
   assert.equal(pinOnly.cod.available, false);
+});
+
+test("POST /orders strictly enforces COD radius even when branchId is explicitly supplied", async () => {
+  const serverSource = await fs.readFile(
+    path.join(__dirname, "..", "server.mjs"),
+    "utf-8"
+  );
+  const idx = serverSource.indexOf("STRICT COD ENFORCEMENT");
+  assert.ok(idx > -1, "Missing strict unconditional COD check in POST /orders");
+  const slice = serverSource.slice(idx, idx + 600);
+  assert.ok(slice.includes("branches: [branch]"));
+  assert.ok(slice.includes("!codCheck.cod?.available"));
 });

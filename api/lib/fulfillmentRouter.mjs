@@ -70,12 +70,10 @@ export function isVerifiedDestinationSource(source) {
   return normalizeLocationSource(source) !== "ip-approx";
 }
 
-function positiveRule(value, envFallback) {
-  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
-    return value;
-  }
-  const envNum = Number(envFallback);
-  return Number.isFinite(envNum) && envNum > 0 ? envNum : null;
+function positiveRule(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : null;
 }
 
 export function resolveFulfillment({
@@ -88,18 +86,10 @@ export function resolveFulfillment({
   now = new Date(),
   getLiveStatus = getBranchLiveStatus,
 } = {}) {
-  const maxDeliveryRadiusKm = positiveRule(
-    rules?.maxDeliveryRadiusKm,
-    process.env.DELIVERY_MAX_RADIUS_KM
-  );
-  const maxPickupRadiusKm = positiveRule(
-    rules?.maxPickupRadiusKm,
-    process.env.PICKUP_MAX_RADIUS_KM
-  );
-  const maxCodRadiusKm = positiveRule(
-    rules?.maxCodRadiusKm,
-    process.env.COD_MAX_RADIUS_KM
-  );
+  // Strictly database-driven rules from brand_settings.data.fulfillmentRules
+  const maxDeliveryRadiusKm = positiveRule(rules?.maxDeliveryRadiusKm);
+  const maxPickupRadiusKm = positiveRule(rules?.maxPickupRadiusKm);
+  const maxCodRadiusKm = positiveRule(rules?.maxCodRadiusKm);
 
   const mode = fulfillmentMode === "pickup" ? "pickup" : "delivery";
   const pin = typeof location.pin === "string" ? location.pin.trim() : "";
