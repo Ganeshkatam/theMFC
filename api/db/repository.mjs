@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { getPool } from "./client.mjs";
 import { runMigrationsAndSeed } from "./migrate.mjs";
+import { publicCache } from "../lib/cache.mjs";
 
 const SUPABASE_PUBLIC_BUCKET =
   "https://iufrorvgbxundoxeoome.supabase.co/storage/v1/object/public/menu-images";
@@ -102,31 +103,43 @@ export async function hasAnyUser() {
   return rows[0].count > 0;
 }
 
-const STORE_CACHE_TTL_MS = 30_000;
-let cachedStore = null;
-let cachedStoreExpiresAt = 0;
-let inFlightStorePromise = null;
+const STORE_CACHE_KEY = "store";
+const STORE_CACHE_TTL_SECONDS = 30;
 
 export function invalidateStoreCache() {
-  cachedStore = null;
-  cachedStoreExpiresAt = 0;
+  void publicCache.invalidate(STORE_CACHE_KEY);
 }
 
 export async function getStoreVersion() {
-  if (cachedStore && Date.now() < cachedStoreExpiresAt) {
-    return cachedStore.updatedAt;
-  }
   const store = await getStore();
   return store.updatedAt;
+}
+
+export async function getFreshStore() {
+  return fetchStoreFromDb();
 }
 
 async function fetchStoreFromDb() {
   const pool = getPool();
   const [brandRes, branchRes, catRes, menuRes, versionRes] = await Promise.all([
     pool.query("SELECT data FROM brand_settings WHERE id = 'default'"),
-    pool.query("SELECT * FROM branches ORDER BY CASE id WHEN 'thagarapuvalasa' THEN 1 WHEN 'sangivalasa' THEN 2 ELSE 3 END"),
+    pool.query(
+      `SELECT id, slug, name, short_name, badge, address, pin,
+              primary_phone, whatsapp_phone, secondary_phones,
+              hours_summary, hours_detail, is_hours_verified,
+              open_hour, open_minute, close_hour, close_minute,
+              floors, ratings_summary, google_maps_query,
+              latitude, longitude, image_url, note
+       FROM branches
+       ORDER BY CASE id WHEN 'thagarapuvalasa' THEN 1 WHEN 'sangivalasa' THEN 2 ELSE 3 END`
+    ),
     pool.query("SELECT id, label, floor, subtitle FROM categories ORDER BY sort_order ASC"),
-    pool.query("SELECT * FROM menu_items ORDER BY created_at ASC, id ASC"),
+    pool.query(
+      `SELECT id, name, category_id, floor, dietary, rate, unit,
+              rate_source, available, featured, note, image_url
+       FROM menu_items
+       ORDER BY created_at ASC, id ASC`
+    ),
     pool.query(`
       SELECT GREATEST(
         COALESCE((SELECT updated_at FROM brand_settings WHERE id = 'default'), 'epoch'::timestamptz),
@@ -152,23 +165,9 @@ async function fetchStoreFromDb() {
 }
 
 export async function getStore() {
-  if (cachedStore && Date.now() < cachedStoreExpiresAt) {
-    return cachedStore;
-  }
-
-  if (!inFlightStorePromise) {
-    inFlightStorePromise = fetchStoreFromDb()
-      .then((store) => {
-        cachedStore = store;
-        cachedStoreExpiresAt = Date.now() + STORE_CACHE_TTL_MS;
-        return store;
-      })
-      .finally(() => {
-        inFlightStorePromise = null;
-      });
-  }
-
-  return inFlightStorePromise;
+  return publicCache.getOrSet(STORE_CACHE_KEY, fetchStoreFromDb, {
+    ttlSeconds: STORE_CACHE_TTL_SECONDS,
+  });
 }
 
 export async function updateMenuItem(id, patch) {

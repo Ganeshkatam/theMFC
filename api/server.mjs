@@ -1,5 +1,6 @@
 import http from "node:http";
 import crypto from "node:crypto";
+import { publicCache } from "./lib/cache.mjs";
 import {
   hasDatabase,
   isHostedDeployment,
@@ -17,6 +18,7 @@ import {
   findActiveSessionUser,
   findUserByEmail,
   getDefaultCategoryImage,
+  getFreshStore,
   getOrderAccessHash,
   getOrderById,
   getOrderByIdempotencyKey,
@@ -289,7 +291,14 @@ const server = http.createServer(async (req, res) => {
         res.end();
         return;
       }
-      return sendJson(req, res, 200, { ok: true });
+      const cacheStats = publicCache.getStats();
+      return sendJson(req, res, 200, {
+        ok: true,
+        cache: {
+          mode: cacheStats.mode,
+          hitRatio: cacheStats.hitRatio,
+        },
+      });
     }
 
     if (req.method === "GET" && pathname === "/version") {
@@ -496,7 +505,14 @@ const server = http.createServer(async (req, res) => {
         action: "ACCOUNT_PASSWORD_CHANGED",
         targetId: auth.user.id,
       });
-      return sendJson(req, res, 200, { ok: true });
+      const cacheStats = publicCache.getStats();
+      return sendJson(req, res, 200, {
+        ok: true,
+        cache: {
+          mode: cacheStats.mode,
+          hitRatio: cacheStats.hitRatio,
+        },
+      });
     }
 
     if (req.method === "GET" && pathname === "/auth/sessions") {
@@ -553,7 +569,7 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         { ...store, branches, menu },
-        { "Cache-Control": "no-store, no-cache, must-revalidate" }
+        { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
       );
     }
 
@@ -582,7 +598,7 @@ const server = http.createServer(async (req, res) => {
           })),
           updatedAt: store.updatedAt,
         },
-        { "Cache-Control": "no-store, no-cache, must-revalidate" }
+        { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
       );
     }
 
@@ -597,14 +613,15 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         { branches, updatedAt: store.updatedAt },
-        { "Cache-Control": "no-store, no-cache, must-revalidate" }
+        { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
       );
     }
 
     // --- Public Server-Authoritative Orders ---
     if (req.method === "POST" && pathname === "/orders/quote") {
       const body = await readBody(req);
-      const store = await getStore();
+      // Always bypass cache so prices and branch availability are authoritative from PostgreSQL
+      const store = await getFreshStore();
       const branch = store.branches.find((b) => b.id === body.branchId);
       if (!branch) {
         return sendJson(req, res, 400, { error: "Please select a valid branch." });
@@ -688,7 +705,8 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const store = await getStore();
+      // Always bypass cache so prices and branch availability are authoritative from PostgreSQL
+      const store = await getFreshStore();
       const branch = store.branches.find((b) => b.id === body.branchId);
       if (!branch) {
         return sendJson(req, res, 400, { error: "Please select a valid branch." });

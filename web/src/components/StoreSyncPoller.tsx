@@ -2,10 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { getPublicApiBase } from "@/lib/env";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchStoreVersion, queryKeys } from "@/lib/query/storeQueries";
 
-const POLL_INTERVAL_MS = 15_000;
-const MIN_CHECK_GAP_MS = 5_000;
+const POLL_INTERVAL_MS = 30_000;
 
 export function StoreSyncPoller({
   initialUpdatedAt,
@@ -14,68 +14,40 @@ export function StoreSyncPoller({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const lastUpdatedAtRef = useRef<string>(initialUpdatedAt);
-  const lastCheckedRef = useRef<number>(0);
+  const isCheckout = pathname.startsWith("/checkout");
 
-  // Keep baseline in sync when a server render delivers a newer timestamp
+  // Keep baseline synchronized when SSR renders a newer version
   useEffect(() => {
     if (initialUpdatedAt && initialUpdatedAt !== lastUpdatedAtRef.current) {
       lastUpdatedAtRef.current = initialUpdatedAt;
     }
   }, [initialUpdatedAt]);
 
+  const { data } = useQuery({
+    queryKey: queryKeys.storeVersion,
+    queryFn: fetchStoreVersion,
+    enabled: !isCheckout,
+    initialData: initialUpdatedAt ? { updatedAt: initialUpdatedAt } : undefined,
+    staleTime: 15_000,
+    refetchInterval: isCheckout ? false : POLL_INTERVAL_MS,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    retry: 1,
+  });
+
   useEffect(() => {
-    const apiBase = getPublicApiBase();
-    if (!apiBase) return;
-
-    let cancelled = false;
-
-    const checkForUpdates = async () => {
-      if (cancelled) return;
-      if (document.visibilityState !== "visible") return;
-      if (window.location.pathname.startsWith("/checkout")) return;
-
-      const now = Date.now();
-      if (now - lastCheckedRef.current < MIN_CHECK_GAP_MS) return;
-      lastCheckedRef.current = now;
-
-      try {
-        const res = await fetch(`${apiBase}/store/version`, {
-          cache: "no-store",
-        });
-        if (!res.ok) return;
-        const data = (await res.json()) as { updatedAt?: string };
-        if (!data.updatedAt || cancelled) return;
-
-        if (data.updatedAt !== lastUpdatedAtRef.current) {
-          lastUpdatedAtRef.current = data.updatedAt;
-          router.refresh();
-        }
-      } catch {
-        // Ignore transient network errors and retry on next poll
-      }
-    };
-
-    const timer = window.setInterval(() => {
-      void checkForUpdates();
-    }, POLL_INTERVAL_MS);
-
-    const onVisibilityOrFocus = () => {
-      if (document.visibilityState === "visible") {
-        void checkForUpdates();
-      }
-    };
-
-    document.addEventListener("visibilitychange", onVisibilityOrFocus);
-    window.addEventListener("focus", onVisibilityOrFocus);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
-      window.removeEventListener("focus", onVisibilityOrFocus);
-    };
-  }, [pathname, router]);
+    if (!data?.updatedAt || isCheckout) return;
+    if (data.updatedAt !== lastUpdatedAtRef.current) {
+      lastUpdatedAtRef.current = data.updatedAt;
+      void queryClient.invalidateQueries({ queryKey: queryKeys.store });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.branches });
+      void queryClient.invalidateQueries({ queryKey: ["menu"] });
+      router.refresh();
+    }
+  }, [data?.updatedAt, isCheckout, queryClient, router]);
 
   return null;
 }
