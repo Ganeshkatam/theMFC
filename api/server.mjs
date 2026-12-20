@@ -249,6 +249,35 @@ function checkRateLimit(ip) {
   return true;
 }
 
+const ALLOWED_KG_PACKS = new Map([
+  [0.25, "250 g"],
+  [0.5, "500 g"],
+  [1, "1 kg"],
+]);
+
+function resolveOrderLinePack(menuItem, reqItem) {
+  const raw = reqItem?.packMultiplier;
+  if (raw === undefined || raw === null || raw === 1) {
+    return { ok: true, unitRate: menuItem.rate, unit: menuItem.unit, multiplier: 1 };
+  }
+  const isPerKg = String(menuItem.unit || "").trim().toLowerCase() === "per kg";
+  const mult = Number(raw);
+  if (!isPerKg || !ALLOWED_KG_PACKS.has(mult)) {
+    return {
+      ok: false,
+      error: `Invalid pack size selected for ${menuItem.name}.`,
+    };
+  }
+  const unitRate =
+    menuItem.rate !== null ? Math.round(menuItem.rate * mult) : null;
+  return {
+    ok: true,
+    unitRate,
+    unit: ALLOWED_KG_PACKS.get(mult),
+    multiplier: mult,
+  };
+}
+
 function formatMenuItemRate(item) {
   if (item.rate === null || item.rate === undefined) {
     return item.id === "custom-birthday-cakes"
@@ -733,8 +762,12 @@ const server = http.createServer(async (req, res) => {
           unavailableItems.push(menuItem.name);
           continue;
         }
+        const pack = resolveOrderLinePack(menuItem, reqItem);
+        if (!pack.ok) {
+          return sendJson(req, res, 400, { error: pack.error });
+        }
         const lineSubtotal =
-          menuItem.rate !== null ? menuItem.rate * qty : null;
+          pack.unitRate !== null ? pack.unitRate * qty : null;
         if (lineSubtotal !== null) {
           knownSubtotal += lineSubtotal;
         } else {
@@ -744,9 +777,12 @@ const server = http.createServer(async (req, res) => {
           productId: menuItem.id,
           name: menuItem.name,
           quantity: qty,
-          unitRate: menuItem.rate,
-          unit: menuItem.unit,
-          rateLabel: formatMenuItemRate(menuItem),
+          unitRate: pack.unitRate,
+          unit: pack.unit,
+          rateLabel:
+            pack.unitRate !== null
+              ? `₹${pack.unitRate} ${pack.unit}`
+              : formatMenuItemRate(menuItem),
           lineSubtotal,
         });
       }
@@ -893,8 +929,12 @@ const server = http.createServer(async (req, res) => {
               : "One or more selected items are invalid.",
           });
         }
+        const pack = resolveOrderLinePack(menuItem, reqItem);
+        if (!pack.ok) {
+          return sendJson(req, res, 400, { error: pack.error });
+        }
         const lineSubtotal =
-          menuItem.rate !== null ? menuItem.rate * qty : null;
+          pack.unitRate !== null ? pack.unitRate * qty : null;
         if (lineSubtotal !== null) {
           knownSubtotal += lineSubtotal;
         } else {
@@ -904,9 +944,12 @@ const server = http.createServer(async (req, res) => {
           productId: menuItem.id,
           name: menuItem.name,
           quantity: qty,
-          unitRate: menuItem.rate,
-          unit: menuItem.unit,
-          rateLabel: formatMenuItemRate(menuItem),
+          unitRate: pack.unitRate,
+          unit: pack.unit,
+          rateLabel:
+            pack.unitRate !== null
+              ? `₹${pack.unitRate} ${pack.unit}`
+              : formatMenuItemRate(menuItem),
           lineSubtotal,
         });
       }

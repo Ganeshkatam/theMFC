@@ -34,6 +34,21 @@ const SORT_LABELS: Record<SortMode, string> = {
   "name-asc": "Name: A–Z",
 };
 
+const WEIGHT_PACKS = [
+  { label: "250g", full: "250 g", multiplier: 0.25 },
+  { label: "500g", full: "500 g", multiplier: 0.5 },
+  { label: "1kg", full: "1 kg", multiplier: 1 },
+] as const;
+
+const WEIGHT_CATS = new Set(["sweets", "namkeen", "bakery", "cakes", "pastries"]);
+
+function supportsWeightPacks(item: MenuItem): boolean {
+  return (
+    WEIGHT_CATS.has(item.category) &&
+    item.unit.trim().toLowerCase() === "per kg"
+  );
+}
+
 const CATEGORY_PREVIEW_IMAGES: Record<string, string> = {
   sweets: "/images/categories/sweets.webp",
   namkeen: "/images/categories/namkeen.webp",
@@ -78,6 +93,7 @@ export function MenuExplorer({
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [packIdxById, setPackIdxById] = useState<Record<string, number>>({});
   const [addedId, setAddedId] = useState<string | null>(null);
   const [activeItem, setActiveItem] = useState<MenuItem | null>(null);
 
@@ -179,7 +195,25 @@ export function MenuExplorer({
 
   const handleAdd = (item: MenuItem) => {
     const qty = getQty(item.id);
-    addItem(item, qty);
+    if (supportsWeightPacks(item)) {
+      const pIdx = packIdxById[item.id] ?? 2;
+      const pack = WEIGHT_PACKS[pIdx];
+      const adjustedRate =
+        item.rate !== null ? Math.round(item.rate * pack.multiplier) : null;
+      addItem(
+        pack.multiplier === 1
+          ? item
+          : {
+              ...item,
+              unit: pack.full,
+              rate: adjustedRate,
+            },
+        qty,
+        pack.multiplier
+      );
+    } else {
+      addItem(item, qty);
+    }
     setAddedId(item.id);
     setQuantities((prev) => ({ ...prev, [item.id]: 1 }));
     window.setTimeout(
@@ -530,19 +564,63 @@ export function MenuExplorer({
                       {item.name}
                     </button>
                     <p className="mt-1 text-sm font-bold text-[#2A1810] tabular-nums">
-                      {item.rate !== null ? (
-                        <>
-                          ₹{item.rate}{" "}
-                          <span className="text-xs font-medium text-[#7A685E]">
-                            / {item.unit}
+                      {(() => {
+                        const hasPacks = supportsWeightPacks(item);
+                        const pack = hasPacks
+                          ? WEIGHT_PACKS[packIdxById[item.id] ?? 2]
+                          : null;
+                        const displayRate =
+                          item.rate !== null
+                            ? pack
+                              ? Math.round(item.rate * pack.multiplier)
+                              : item.rate
+                            : null;
+                        const displayUnit = pack ? pack.full : item.unit;
+                        return displayRate !== null ? (
+                          <>
+                            ₹{displayRate}{" "}
+                            <span className="text-xs font-medium text-[#7A685E]">
+                              / {displayUnit}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-xs font-semibold text-[#6B5A50]">
+                            {formatMenuItemRate(item)}
                           </span>
-                        </>
-                      ) : (
-                        <span className="text-xs font-semibold text-[#6B5A50]">
-                          {formatMenuItemRate(item)}
-                        </span>
-                      )}
+                        );
+                      })()}
                     </p>
+
+                    {supportsWeightPacks(item) && (
+                      <div
+                        role="group"
+                        aria-label={`Select pack weight for ${item.name}`}
+                        className="mt-2 grid grid-cols-3 gap-1"
+                      >
+                        {WEIGHT_PACKS.map((pack, idx) => {
+                          const selected = (packIdxById[item.id] ?? 2) === idx;
+                          return (
+                            <button
+                              key={pack.label}
+                              type="button"
+                              onClick={() =>
+                                setPackIdxById((prev) => ({
+                                  ...prev,
+                                  [item.id]: idx,
+                                }))
+                              }
+                              className={`rounded-md border py-1 text-[10px] font-bold transition ${
+                                selected
+                                  ? "border-[#C84E10] bg-[#FDEEE2] text-[#C84E10]"
+                                  : "border-[#E5D5C5] bg-white text-[#6B5A50] hover:border-[#C84E10]/50"
+                              }`}
+                            >
+                              {pack.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   {/* Stepper + Add to Cart */}

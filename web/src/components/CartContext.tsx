@@ -23,6 +23,7 @@ import type { Branch, MenuItem } from "@/lib/types";
 export interface CartEntry {
   item: MenuItem;
   quantity: number;
+  packMultiplier?: number;
 }
 
 export type FulfillmentMode = "delivery" | "pickup";
@@ -36,7 +37,7 @@ interface CartContextValue {
   isOpen: boolean;
   openCart: () => void;
   closeCart: () => void;
-  addItem: (item: MenuItem, quantity?: number) => void;
+  addItem: (item: MenuItem, quantity?: number, packMultiplier?: number) => void;
   removeItem: (id: string) => void;
   updateQty: (id: string, qty: number) => void;
   clearCart: () => void;
@@ -86,6 +87,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [pendingAddition, setPendingAddition] = useState<{
     item: MenuItem;
     quantity: number;
+    packMultiplier?: number;
     groupLabel: string;
   } | null>(null);
   const toastTimerRef = React.useRef<number | null>(null);
@@ -151,16 +153,28 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const commitAddItem = useCallback(
-    (item: MenuItem, quantity = 1) => {
+    (item: MenuItem, quantity = 1, packMultiplier?: number) => {
       const safeQty = Math.max(1, Math.round(quantity));
-      const existing = entries.find((e) => e.item.id === item.id);
+      const existing = entries.find(
+        (e) =>
+          e.item.id === item.id &&
+          (e.packMultiplier ?? 1) === (packMultiplier ?? 1)
+      );
       const next = existing
         ? entries.map((e) =>
-            e.item.id === item.id
+            e.item.id === item.id &&
+            (e.packMultiplier ?? 1) === (packMultiplier ?? 1)
               ? { ...e, quantity: e.quantity + safeQty }
               : e
           )
-        : [...entries, { item, quantity: safeQty }];
+        : [
+            ...entries,
+            {
+              item,
+              quantity: safeQty,
+              ...(packMultiplier !== undefined ? { packMultiplier } : {}),
+            },
+          ];
       persistCart(next, selectedBranchId, fulfillmentMode);
 
       setToastItem(safeQty > 1 ? `${safeQty} × ${item.name}` : item.name);
@@ -175,21 +189,30 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addItem = useCallback(
-    (item: MenuItem, quantity = 1) => {
+    (item: MenuItem, quantity = 1, packMultiplier?: number) => {
       if (wouldCreateNewGroup(entries, item)) {
         const meta = getGroupDisplayMeta(resolveItemGroupKey(item));
         // Never mutate the cart before explicit customer confirmation
-        setPendingAddition({ item, quantity, groupLabel: meta.label });
+        setPendingAddition({
+          item,
+          quantity,
+          packMultiplier,
+          groupLabel: meta.label,
+        });
         return;
       }
-      commitAddItem(item, quantity);
+      commitAddItem(item, quantity, packMultiplier);
     },
     [entries, commitAddItem]
   );
 
   const confirmPendingAddition = useCallback(() => {
     if (!pendingAddition) return;
-    commitAddItem(pendingAddition.item, pendingAddition.quantity);
+    commitAddItem(
+      pendingAddition.item,
+      pendingAddition.quantity,
+      pendingAddition.packMultiplier
+    );
     setPendingAddition(null);
   }, [pendingAddition, commitAddItem]);
 

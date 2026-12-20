@@ -72,6 +72,9 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
             items: entries.map((e) => ({
               productId: e.item.id,
               quantity: e.quantity,
+              ...(e.packMultiplier !== undefined
+                ? { packMultiplier: e.packMultiplier }
+                : {}),
             })),
           }),
         });
@@ -132,6 +135,9 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
       items: entries.map((entry) => ({
         productId: entry.item.id,
         quantity: entry.quantity,
+        ...(entry.packMultiplier !== undefined
+          ? { packMultiplier: entry.packMultiplier }
+          : {}),
       })),
     };
 

@@ -88,10 +88,11 @@ export function ProductDetailModal({
             ? `${item.note} · Selected: ${activeWeight.label}`
             : `Selected pack: ${activeWeight.label}`,
         },
-        quantity
+        quantity,
+        activeWeight.multiplier
       );
     } else {
-      addItem(item, quantity);
+      addItem(item, quantity, supportsWeight ? 1 : undefined);
     }
     setJustAdded(true);
     window.setTimeout(() => {
