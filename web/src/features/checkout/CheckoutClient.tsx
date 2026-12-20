@@ -39,6 +39,7 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
       : null
   );
   const [showMapOverride, setShowMapOverride] = useState(false);
+  const [addressConfirmed, setAddressConfirmed] = useState(false);
   const [instructions, setInstructions] = useState("");
   const [quote, setQuote] = useState<OrderQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
@@ -62,6 +63,7 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
       setDeliveryCoords({ lat: activeLocation.lat, lng: activeLocation.lng });
     }
     setShowMapOverride(false);
+    setAddressConfirmed(false);
   }, [activeLocation]);
 
   const apiBase = getPublicApiBase();
@@ -131,6 +133,15 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
+    if (
+      fulfillment === "delivery" &&
+      hasSavedDeliveryAddress &&
+      !showMapOverride &&
+      !addressConfirmed
+    ) {
+      setErrorMsg("Please confirm your delivery address before placing the order.");
+      return;
+    }
     setErrorMsg("");
     setSubmitting(true);
 
@@ -238,42 +249,61 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
         </div>
 
         {/* Customer Location (Server Routes Branch Internally) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-border-warm bg-parchment/60 p-4">
-          <div className="min-w-0 flex-1">
-            <span className="block font-sans text-xs font-semibold uppercase tracking-wider text-grey">
-              {fulfillment === "delivery" ? "Delivery Location" : "Order Location"}
-            </span>
-            <p className="mt-0.5 truncate text-sm font-bold text-charcoal">
-              {activeLocation
-                ? `${activeLocation.label}${activeLocation.pin ? ` · ${activeLocation.pin}` : ""}`
-                : "Not set — we'll match the best available kitchen"}
-            </p>
-            {fulfillment === "delivery" &&
-              hasSavedDeliveryAddress &&
-              !showMapOverride && (
-                <p className="mt-0.5 text-xs text-grey">{deliveryAddress}</p>
-              )}
+        <div className="space-y-3 rounded-[12px] border border-border-warm bg-parchment/60 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <span className="block font-sans text-xs font-semibold uppercase tracking-wider text-grey">
+                {fulfillment === "delivery" ? "Delivery Location" : "Order Location"}
+              </span>
+              <p className="mt-0.5 truncate text-sm font-bold text-charcoal">
+                {activeLocation
+                  ? `${activeLocation.label}${activeLocation.pin ? ` · ${activeLocation.pin}` : ""}`
+                  : "Not set — we'll match the best available kitchen"}
+              </p>
+              {fulfillment === "delivery" &&
+                hasSavedDeliveryAddress &&
+                !showMapOverride && (
+                  <p className="mt-0.5 text-xs text-grey">{deliveryAddress}</p>
+                )}
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {fulfillment === "delivery" &&
+                hasSavedDeliveryAddress &&
+                !showMapOverride && (
+                  <button
+                    type="button"
+                    onClick={() => setShowMapOverride(true)}
+                    className="rounded-[8px] px-2.5 py-1.5 text-xs font-semibold text-grey hover:text-maroon"
+                  >
+                    Adjust pin
+                  </button>
+                )}
+              <button
+                type="button"
+                onClick={openPicker}
+                className="rounded-[8px] border border-border-warm bg-white px-3 py-1.5 text-xs font-bold text-maroon hover:border-maroon"
+              >
+                {activeLocation ? "Change" : "Set Location"}
+              </button>
+            </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {fulfillment === "delivery" &&
-              hasSavedDeliveryAddress &&
-              !showMapOverride && (
-                <button
-                  type="button"
-                  onClick={() => setShowMapOverride(true)}
-                  className="rounded-[8px] px-2.5 py-1.5 text-xs font-semibold text-grey hover:text-maroon"
-                >
-                  Adjust pin
-                </button>
-              )}
-            <button
-              type="button"
-              onClick={openPicker}
-              className="rounded-[8px] border border-border-warm bg-white px-3 py-1.5 text-xs font-bold text-maroon hover:border-maroon"
-            >
-              {activeLocation ? "Change" : "Set Location"}
-            </button>
-          </div>
+
+          {fulfillment === "delivery" &&
+            hasSavedDeliveryAddress &&
+            !showMapOverride && (
+              <label className="flex cursor-pointer items-center gap-2.5 border-t border-border-warm/80 pt-3 text-xs font-semibold text-charcoal">
+                <input
+                  type="checkbox"
+                  checked={addressConfirmed}
+                  onChange={(e) => {
+                    setAddressConfirmed(e.target.checked);
+                    if (e.target.checked) setErrorMsg("");
+                  }}
+                  className="h-4 w-4 rounded accent-maroon"
+                />
+                <span>Yes, deliver to this saved address</span>
+              </label>
+            )}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
