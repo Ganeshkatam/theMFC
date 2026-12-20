@@ -90,11 +90,18 @@ test("computeOrderFingerprint is stable across item order and sensitive to paylo
   );
 });
 
-test("generateUniqueOrderId produces collision-free MFC order IDs under burst", () => {
+test("generateUniqueOrderId includes branch initial prefix and stays collision-free under burst", () => {
+  const thg = generateUniqueOrderId({ id: "thagarapuvalasa" });
+  const sng = generateUniqueOrderId({ id: "sangivalasa" });
+  const pyd = generateUniqueOrderId({ id: "pydibhimavaram" });
+  assert.match(thg, /^MFC-THA-[A-Z0-9]+-[A-F0-9]{8}$/);
+  assert.match(sng, /^MFC-SAN-[A-Z0-9]+-[A-F0-9]{8}$/);
+  assert.match(pyd, /^MFC-PYD-[A-Z0-9]+-[A-F0-9]{8}$/);
+
   const ids = new Set();
   for (let i = 0; i < 1000; i++) {
-    const id = generateUniqueOrderId();
-    assert.match(id, /^MFC-[A-Z0-9]+-[A-F0-9]{8}$/);
+    const id = generateUniqueOrderId({ id: "thagarapuvalasa" });
+    assert.match(id, /^MFC-THA-[A-Z0-9]+-[A-F0-9]{8}$/);
     ids.add(id);
   }
   assert.equal(ids.size, 1000);

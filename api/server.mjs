@@ -916,7 +916,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       const now = new Date().toISOString();
-      const orderId = generateUniqueOrderId();
+      const orderId = generateUniqueOrderId(branch);
       const order = {
         id: orderId,
         branchId: branch.id,

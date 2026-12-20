@@ -286,10 +286,20 @@ export const ALLOWED_ORDER_TRANSITIONS = {
   CANCELLED: new Set([]),
 };
 
-export function generateUniqueOrderId() {
+export function generateUniqueOrderId(branch) {
+  const raw =
+    typeof branch === "string"
+      ? branch
+      : branch?.code || branch?.id || branch?.shortName || "MFC";
+  const prefix =
+    String(raw)
+      .replace(/[^a-zA-Z0-9]/g, "")
+      .toUpperCase()
+      .slice(0, 3)
+      .padEnd(3, "X");
   const ts = Date.now().toString(36).toUpperCase();
   const rand = crypto.randomBytes(4).toString("hex").toUpperCase();
-  return `MFC-${ts}-${rand}`;
+  return `MFC-${prefix}-${ts}-${rand}`;
 }
 
 export function computeOrderFingerprint({
