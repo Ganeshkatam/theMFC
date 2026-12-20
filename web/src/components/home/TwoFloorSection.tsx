@@ -22,77 +22,77 @@ const CATEGORY_VISUALS: Record<
   }
 > = {
   sweets: {
-    image: "/images/gulab-jamun.webp",
+    image: "/images/categories/sweets.webp",
     shortSubtitle: "Traditional & Pure Ghee",
     Icon: Sparkles,
   },
   namkeen: {
-    image: "/images/snacks.webp",
+    image: "/images/categories/namkeen.webp",
     shortSubtitle: "Crispy Savoury Snacks",
     Icon: Cookie,
   },
   bakery: {
-    image: "/images/fullcake.webp",
+    image: "/images/categories/bakery.webp",
     shortSubtitle: "Biscuits, Bread & Cookies",
     Icon: Cookie,
   },
   cakes: {
-    image: "/images/fullcake.webp",
+    image: "/images/categories/cakes.webp",
     shortSubtitle: "Celebration & Custom Cakes",
     Icon: CakeSlice,
   },
   pastries: {
-    image: "/images/fullcake.webp",
+    image: "/images/categories/pastries.webp",
     shortSubtitle: "Fresh Sliced Pastries",
     Icon: CakeSlice,
   },
   biryani: {
-    image: "/images/biryaniplate.webp",
+    image: "/images/categories/biryani.webp",
     shortSubtitle: "Single & Family Buckets",
     Icon: UtensilsCrossed,
   },
   curries: {
-    image: "/images/dish.webp",
+    image: "/images/categories/curries.webp",
     shortSubtitle: "Veg, Chicken & Seafood",
     Icon: UtensilsCrossed,
   },
   "roti-naans": {
-    image: "/images/dish.webp",
+    image: "/images/categories/roti-naans.webp",
     shortSubtitle: "Roti, Naans & Kulchas",
     Icon: UtensilsCrossed,
   },
   kababs: {
-    image: "/images/dish.webp",
+    image: "/images/categories/kababs.webp",
     shortSubtitle: "Tandoori & Charcoal Grill",
     Icon: Flame,
   },
   starters: {
-    image: "/images/dish.webp",
+    image: "/images/categories/starters.webp",
     shortSubtitle: "MFC Special Starters",
     Icon: Flame,
   },
   "fried-chicken": {
-    image: "/images/combo.webp",
+    image: "/images/categories/fried-chicken.webp",
     shortSubtitle: "Buckets, Wings & Strips",
     Icon: Flame,
   },
   noodles: {
-    image: "/images/dish.webp",
+    image: "/images/categories/noodles.webp",
     shortSubtitle: "Mini & Big Portions",
     Icon: Flame,
   },
   "fried-rice": {
-    image: "/images/biryaniplate.webp",
+    image: "/images/categories/fried-rice.webp",
     shortSubtitle: "Mini & Big Wok Rice",
     Icon: UtensilsCrossed,
   },
   burgers: {
-    image: "/images/combo.webp",
+    image: "/images/categories/burgers.webp",
     shortSubtitle: "Veg & Chicken Burgers",
     Icon: UtensilsCrossed,
   },
   mocktails: {
-    image: "/images/combo.webp",
+    image: "/images/categories/beverages.webp",
     shortSubtitle: "Chilled Fruit Mocktails",
     Icon: Coffee,
   },
@@ -102,7 +102,7 @@ const CATEGORY_VISUALS: Record<
     Icon: Coffee,
   },
   beverages: {
-    image: "/images/combo.webp",
+    image: "/images/categories/beverages.webp",
     shortSubtitle: "Rose Milk & Cold Drinks",
     Icon: Coffee,
   },
