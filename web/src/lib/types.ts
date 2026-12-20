@@ -6,9 +6,13 @@ export type MenuCategoryId =
   | "sweets"
   | "namkeen"
   | "bakery"
-  | "biryani-meals"
-  | "chinese-tandoor"
-  | "fast-food-beverages";
+  | "cakes"
+  | "biryani"
+  | "curries"
+  | "tandoori"
+  | "indo-chinese"
+  | "fast-food"
+  | "beverages";
 
 export type RateSource = "indiamart-ref" | "in-store-confirmed" | "unlisted";
 

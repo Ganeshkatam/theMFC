@@ -6,9 +6,13 @@ export const MenuCategoryIdSchema = z.enum([
   "sweets",
   "namkeen",
   "bakery",
-  "biryani-meals",
-  "chinese-tandoor",
-  "fast-food-beverages",
+  "cakes",
+  "biryani",
+  "curries",
+  "tandoori",
+  "indo-chinese",
+  "fast-food",
+  "beverages",
 ]);
 export const RateSourceSchema = z.enum([
   "indiamart-ref",

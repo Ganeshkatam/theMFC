@@ -33,22 +33,42 @@ const CATEGORY_VISUALS: Record<
   },
   bakery: {
     image: "/images/fullcake.webp",
-    shortSubtitle: "Fresh Bakes & Cakes",
+    shortSubtitle: "Biscuits, Bread & Cookies",
+    Icon: Cookie,
+  },
+  cakes: {
+    image: "/images/fullcake.webp",
+    shortSubtitle: "Celebration & Custom Cakes",
     Icon: CakeSlice,
   },
-  "biryani-meals": {
+  biryani: {
     image: "/images/biryaniplate.webp",
     shortSubtitle: "Single & Family Buckets",
     Icon: UtensilsCrossed,
   },
-  "chinese-tandoor": {
+  curries: {
     image: "/images/dish.webp",
-    shortSubtitle: "Mughlai, Tandoori & Wok",
+    shortSubtitle: "North Indian Curries & Meals",
+    Icon: UtensilsCrossed,
+  },
+  tandoori: {
+    image: "/images/dish.webp",
+    shortSubtitle: "Tandoori & Mughlai",
     Icon: Flame,
   },
-  "fast-food-beverages": {
+  "indo-chinese": {
+    image: "/images/dish.webp",
+    shortSubtitle: "Fried Rice, Noodles & Wok",
+    Icon: Flame,
+  },
+  "fast-food": {
     image: "/images/combo.webp",
-    shortSubtitle: "Chaat, Burgers & Coolers",
+    shortSubtitle: "Pizza, Burgers & Chaat",
+    Icon: UtensilsCrossed,
+  },
+  beverages: {
+    image: "/images/combo.webp",
+    shortSubtitle: "Rose Milk & Coolers",
     Icon: Coffee,
   },
 };
@@ -85,8 +105,8 @@ export function TwoFloorSection({
           </p>
         </div>
 
-        {/* 6 Authoritative Catalogue Category Cards */}
-        <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        {/* Authoritative Catalogue Category Cards (2 balanced rows of 5 on desktop) */}
+        <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
           {categories.map((cat) => {
             const visual = CATEGORY_VISUALS[cat.id];
             const Icon = visual?.Icon ?? UtensilsCrossed;

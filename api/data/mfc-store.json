@@ -67,39 +67,63 @@
   "categories": [
     {
       "id": "sweets",
-      "label": "Traditional Sweets",
+      "label": "Sweets",
       "floor": "ground",
       "subtitle": "Crafted at our Thagarapuvalasa factory near Shivalayam Temple"
     },
     {
       "id": "namkeen",
-      "label": "Namkeen & Savories",
+      "label": "Namkeen",
       "floor": "ground",
-      "subtitle": "Traditional savories with published IndiaMART reference rates"
+      "subtitle": "Traditional crispy savoury snacks"
     },
     {
       "id": "bakery",
-      "label": "Bakery & Cakes",
+      "label": "Bakery",
       "floor": "ground",
-      "subtitle": "Fresh bakes, Rose Milk, and custom celebration cakes"
+      "subtitle": "Fresh biscuits, bread and cookies"
     },
     {
-      "id": "biryani-meals",
-      "label": "Biryani & Curries",
-      "floor": "first",
-      "subtitle": "First-floor family dining · Single & family buckets"
+      "id": "cakes",
+      "label": "Cakes",
+      "floor": "ground",
+      "subtitle": "Custom celebration, plum and rose cakes"
     },
     {
-      "id": "chinese-tandoor",
-      "label": "Tandoori & Indo-Chinese",
+      "id": "biryani",
+      "label": "Biryani",
       "floor": "first",
-      "subtitle": "First-floor kitchen · Mughlai, Tandoori & wok specials"
+      "subtitle": "Single, family bucket and veg biryanis"
     },
     {
-      "id": "fast-food-beverages",
-      "label": "Chaat, Fast Food & Drinks",
+      "id": "curries",
+      "label": "Curries",
       "floor": "first",
-      "subtitle": "Pizzas, burgers, rolls, chaat, samosas & coolers"
+      "subtitle": "North Indian curries, meals and breads"
+    },
+    {
+      "id": "tandoori",
+      "label": "Tandoori",
+      "floor": "first",
+      "subtitle": "Tandoori and Mughlai kitchen specials"
+    },
+    {
+      "id": "indo-chinese",
+      "label": "Indo-Chinese",
+      "floor": "first",
+      "subtitle": "Starters, fried rice, noodles and wok bowls"
+    },
+    {
+      "id": "fast-food",
+      "label": "Fast Food",
+      "floor": "first",
+      "subtitle": "Pizzas, burgers, rolls, chaat and samosas"
+    },
+    {
+      "id": "beverages",
+      "label": "Beverages",
+      "floor": "first",
+      "subtitle": "Rose milk, coolers and refreshers"
     }
   ],
   "branches": [
@@ -367,7 +391,7 @@
     {
       "id": "custom-celebration-cake",
       "name": "Custom Celebration Cake",
-      "category": "bakery",
+      "category": "cakes",
       "floor": "ground",
       "dietary": "veg",
       "rate": null,
@@ -379,7 +403,7 @@
     {
       "id": "rose-cake",
       "name": "Rose Cake",
-      "category": "bakery",
+      "category": "cakes",
       "floor": "ground",
       "dietary": "veg",
       "rate": null,
@@ -390,7 +414,7 @@
     {
       "id": "plum-cake",
       "name": "Plum Cake",
-      "category": "bakery",
+      "category": "cakes",
       "floor": "ground",
       "dietary": "veg",
       "rate": null,
@@ -401,7 +425,7 @@
     {
       "id": "rose-milk",
       "name": "Rose Milk",
-      "category": "bakery",
+      "category": "beverages",
       "floor": "ground",
       "dietary": "veg",
       "rate": null,
@@ -449,7 +473,7 @@
     {
       "id": "single-biryani",
       "name": "Single Biryani",
-      "category": "biryani-meals",
+      "category": "biryani",
       "floor": "first",
       "dietary": "non-veg",
       "rate": null,
@@ -461,7 +485,7 @@
     {
       "id": "family-bucket-biryani",
       "name": "Family Bucket Biryani",
-      "category": "biryani-meals",
+      "category": "biryani",
       "floor": "first",
       "dietary": "non-veg",
       "rate": null,
@@ -473,7 +497,7 @@
     {
       "id": "veg-biryani",
       "name": "Veg Biryani",
-      "category": "biryani-meals",
+      "category": "biryani",
       "floor": "first",
       "dietary": "veg",
       "rate": null,
@@ -485,7 +509,7 @@
     {
       "id": "north-indian-meals",
       "name": "North Indian Meals",
-      "category": "biryani-meals",
+      "category": "curries",
       "floor": "first",
       "dietary": "veg",
       "rate": null,
@@ -497,7 +521,7 @@
     {
       "id": "north-indian-curries",
       "name": "North Indian Curries",
-      "category": "biryani-meals",
+      "category": "curries",
       "floor": "first",
       "dietary": "veg",
       "rate": null,
@@ -509,7 +533,7 @@
     {
       "id": "indian-breads",
       "name": "Indian Breads",
-      "category": "biryani-meals",
+      "category": "curries",
       "floor": "first",
       "dietary": "veg",
       "rate": null,
@@ -521,7 +545,7 @@
     {
       "id": "tandoori-specials",
       "name": "Tandoori Specials",
-      "category": "chinese-tandoor",
+      "category": "tandoori",
       "floor": "first",
       "dietary": "non-veg",
       "rate": null,
@@ -533,7 +557,7 @@
     {
       "id": "mughlai-specials",
       "name": "Mughlai Specials",
-      "category": "chinese-tandoor",
+      "category": "tandoori",
       "floor": "first",
       "dietary": "non-veg",
       "rate": null,
@@ -545,7 +569,7 @@
     {
       "id": "veg-indo-chinese-starters",
       "name": "Veg Indo-Chinese Starters",
-      "category": "chinese-tandoor",
+      "category": "indo-chinese",
       "floor": "first",
       "dietary": "veg",
       "rate": null,
@@ -557,7 +581,7 @@
     {
       "id": "veg-fried-rice",
       "name": "Veg Fried Rice",
-      "category": "chinese-tandoor",
+      "category": "indo-chinese",
       "floor": "first",
       "dietary": "veg",
       "rate": null,
@@ -569,7 +593,7 @@
     {
       "id": "veg-noodles",
       "name": "Veg Noodles",
-      "category": "chinese-tandoor",
+      "category": "indo-chinese",
       "floor": "first",
       "dietary": "veg",
       "rate": null,
@@ -581,7 +605,7 @@
     {
       "id": "nonveg-indo-chinese-starters",
       "name": "Non-Veg Indo-Chinese Starters",
-      "category": "chinese-tandoor",
+      "category": "indo-chinese",
       "floor": "first",
       "dietary": "non-veg",
       "rate": null,
@@ -593,7 +617,7 @@
     {
       "id": "nonveg-wok-bowls",
       "name": "Non-Veg Wok Bowls",
-      "category": "chinese-tandoor",
+      "category": "indo-chinese",
       "floor": "first",
       "dietary": "non-veg",
       "rate": null,
@@ -605,7 +629,7 @@
     {
       "id": "pizza",
       "name": "Pizza",
-      "category": "fast-food-beverages",
+      "category": "fast-food",
       "floor": "first",
       "dietary": "veg",
       "rate": null,
@@ -617,7 +641,7 @@
     {
       "id": "burger",
       "name": "Burger",
-      "category": "fast-food-beverages",
+      "category": "fast-food",
       "floor": "first",
       "dietary": "veg",
       "rate": null,
@@ -629,7 +653,7 @@
     {
       "id": "roll",
       "name": "Roll",
-      "category": "fast-food-beverages",
+      "category": "fast-food",
       "floor": "first",
       "dietary": "veg",
       "rate": null,
@@ -641,7 +665,7 @@
     {
       "id": "chaat",
       "name": "Chaat",
-      "category": "fast-food-beverages",
+      "category": "fast-food",
       "floor": "first",
       "dietary": "veg",
       "rate": null,
@@ -653,7 +677,7 @@
     {
       "id": "crispy-samosas",
       "name": "Crispy Samosas",
-      "category": "fast-food-beverages",
+      "category": "fast-food",
       "floor": "first",
       "dietary": "veg",
       "rate": null,
@@ -665,7 +689,7 @@
     {
       "id": "beverages-coolers",
       "name": "Beverages & Refreshers",
-      "category": "fast-food-beverages",
+      "category": "beverages",
       "floor": "first",
       "dietary": "veg",
       "rate": null,

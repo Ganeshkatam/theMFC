@@ -101,9 +101,13 @@ export async function runMigrationsAndSeed() {
       sweets: "/images/gulab-jamun.webp",
       namkeen: "/images/snacks.webp",
       bakery: "/images/fullcake.webp",
-      "biryani-meals": "/images/biryaniplate.webp",
-      "chinese-tandoor": "/images/dish.webp",
-      "fast-food-beverages": "/images/combo.webp",
+      cakes: "/images/fullcake.webp",
+      biryani: "/images/biryaniplate.webp",
+      curries: "/images/dish.webp",
+      tandoori: "/images/dish.webp",
+      "indo-chinese": "/images/dish.webp",
+      "fast-food": "/images/combo.webp",
+      beverages: "/images/combo.webp",
     };
 
     for (const m of seed.menu || []) {
