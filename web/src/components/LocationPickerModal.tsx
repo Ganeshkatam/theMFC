@@ -263,6 +263,12 @@ export function LocationPickerModal() {
                     {(
                       [
                         ["Delivery", serviceability.delivery],
+                        [
+                          serviceability.codMaxRadiusKm
+                            ? `COD (≤${serviceability.codMaxRadiusKm} km)`
+                            : "COD",
+                          Boolean(serviceability.cod),
+                        ],
                         ["Pickup", serviceability.pickup],
                         ["Dine-in", serviceability.dineIn],
                         ["Catering", serviceability.catering],

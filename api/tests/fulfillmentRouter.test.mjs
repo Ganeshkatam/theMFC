@@ -122,3 +122,51 @@ test("retail-only branch supports pickup/delivery without dine-in", () => {
   assert.equal(result.serviceability.delivery, true);
   assert.equal(result.serviceability.pickup, true);
 });
+
+const RULES = {
+  maxDeliveryRadiusKm: 12,
+  maxPickupRadiusKm: 25,
+  maxCodRadiusKm: 5,
+};
+
+test("COD is available within configured radius and disabled beyond it or without exact coords", () => {
+  // ~0.4 km from thagarapuvalasa -> COD allowed
+  const near = resolveFulfillment({
+    branches: BRANCHES,
+    menu: MENU,
+    location: { lat: 17.929, lng: 83.4285, pin: "531162", source: "geolocation" },
+    fulfillmentMode: "delivery",
+    items: [{ productId: "biryani", quantity: 1 }],
+    rules: RULES,
+  });
+  assert.equal(near.serviceable, true);
+  assert.equal(near.cod.available, true);
+  assert.equal(near.serviceability.cod, true);
+  assert.equal(near.cod.maxRadiusKm, 5);
+
+  // ~7.8 km north of thagarapuvalasa -> delivery allowed (<= 12 km), COD blocked (> 5 km)
+  const far = resolveFulfillment({
+    branches: BRANCHES,
+    menu: MENU,
+    location: { lat: 17.9965, lng: 83.4285, source: "geolocation" },
+    fulfillmentMode: "delivery",
+    items: [{ productId: "biryani", quantity: 1 }],
+    rules: RULES,
+  });
+  assert.equal(far.serviceable, true);
+  assert.equal(far.cod.available, false);
+  assert.equal(far.serviceability.cod, false);
+  assert.match(far.cod.reason || "", /5 km/i);
+
+  // PIN-only with no coordinates -> COD disabled until exact pin is dropped
+  const pinOnly = resolveFulfillment({
+    branches: BRANCHES,
+    menu: MENU,
+    location: { pin: "531162", source: "pin-locality" },
+    fulfillmentMode: "delivery",
+    items: [{ productId: "biryani", quantity: 1 }],
+    rules: RULES,
+  });
+  assert.equal(pinOnly.serviceable, true);
+  assert.equal(pinOnly.cod.available, false);
+});

@@ -1,8 +1,5 @@
 import { getBranchLiveStatus } from "./branchHours.mjs";
 
-const MAX_DELIVERY_RADIUS_KM = 12;
-const MAX_PICKUP_RADIUS_KM = 25;
-
 function toRad(deg) {
   return (deg * Math.PI) / 180;
 }
@@ -24,7 +21,9 @@ function getBranchCapabilities(branch) {
     ? branch.floors.join(" ").toLowerCase()
     : "";
   const isRetailOnly =
-    floorsText.includes("retail") && !floorsText.includes("food court") && !floorsText.includes("restaurant");
+    floorsText.includes("retail") &&
+    !floorsText.includes("food court") &&
+    !floorsText.includes("restaurant");
   return {
     delivery: true,
     pickup: true,
@@ -71,15 +70,37 @@ export function isVerifiedDestinationSource(source) {
   return normalizeLocationSource(source) !== "ip-approx";
 }
 
+function positiveRule(value, envFallback) {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return value;
+  }
+  const envNum = Number(envFallback);
+  return Number.isFinite(envNum) && envNum > 0 ? envNum : null;
+}
+
 export function resolveFulfillment({
   branches = [],
   menu = [],
   location = {},
   fulfillmentMode = "delivery",
   items = [],
+  rules = {},
   now = new Date(),
   getLiveStatus = getBranchLiveStatus,
 } = {}) {
+  const maxDeliveryRadiusKm = positiveRule(
+    rules?.maxDeliveryRadiusKm,
+    process.env.DELIVERY_MAX_RADIUS_KM
+  );
+  const maxPickupRadiusKm = positiveRule(
+    rules?.maxPickupRadiusKm,
+    process.env.PICKUP_MAX_RADIUS_KM
+  );
+  const maxCodRadiusKm = positiveRule(
+    rules?.maxCodRadiusKm,
+    process.env.COD_MAX_RADIUS_KM
+  );
+
   const mode = fulfillmentMode === "pickup" ? "pickup" : "delivery";
   const pin = typeof location.pin === "string" ? location.pin.trim() : "";
   const hasPin = /^\d{6}$/.test(pin);
@@ -89,13 +110,30 @@ export function resolveFulfillment({
   const source = normalizeLocationSource(location.source);
   const verified = isVerifiedDestinationSource(source);
 
+  const baseCod = {
+    available: false,
+    maxRadiusKm: maxCodRadiusKm,
+    distanceKm: null,
+    reason:
+      maxCodRadiusKm !== null
+        ? `Cash on Delivery is only available within ${maxCodRadiusKm} km.`
+        : "Cash on Delivery radius is not configured.",
+  };
+
   if (!Array.isArray(branches) || branches.length === 0) {
     return {
       serviceable: false,
       verified,
       source,
       assignedBranch: null,
-      serviceability: { delivery: false, pickup: false, dineIn: false, catering: false },
+      serviceability: {
+        delivery: false,
+        pickup: false,
+        dineIn: false,
+        catering: false,
+        cod: false,
+      },
+      cod: baseCod,
       reason: "No operational locations are currently available.",
     };
   }
@@ -111,7 +149,14 @@ export function resolveFulfillment({
           verified,
           source,
           assignedBranch: null,
-          serviceability: { delivery: false, pickup: false, dineIn: false, catering: false },
+          serviceability: {
+            delivery: false,
+            pickup: false,
+            dineIn: false,
+            catering: false,
+            cod: false,
+          },
+          cod: baseCod,
           reason: "One or more selected items are no longer available.",
         };
       }
@@ -121,7 +166,14 @@ export function resolveFulfillment({
           verified,
           source,
           assignedBranch: null,
-          serviceability: { delivery: false, pickup: false, dineIn: false, catering: false },
+          serviceability: {
+            delivery: false,
+            pickup: false,
+            dineIn: false,
+            catering: false,
+            cod: false,
+          },
+          cod: baseCod,
           reason: `"${product.name}" is currently unavailable.`,
         };
       }
@@ -142,13 +194,17 @@ export function resolveFulfillment({
 
     const deliveryGeoOk =
       distanceKm !== null
-        ? distanceKm <= MAX_DELIVERY_RADIUS_KM
+        ? maxDeliveryRadiusKm !== null
+          ? distanceKm <= maxDeliveryRadiusKm
+          : exactPinMatch
         : hasPin
           ? exactPinMatch
           : false;
     const pickupGeoOk =
       distanceKm !== null
-        ? distanceKm <= MAX_PICKUP_RADIUS_KM
+        ? maxPickupRadiusKm !== null
+          ? distanceKm <= maxPickupRadiusKm
+          : true
         : hasPin
           ? exactPinMatch || pinPrefixMatch
           : true;
@@ -188,14 +244,13 @@ export function resolveFulfillment({
     pickup: canPickup,
     dineIn: canDineIn,
     catering: canCatering,
+    cod: false,
   };
 
-  // Pick best eligible branch for the requested fulfilment mode
   const candidates = evaluated.filter((e) =>
     mode === "delivery" ? e.eligibleDelivery : e.eligiblePickup
   );
 
-  // Sort by operational score descending, then shortest distance ascending
   candidates.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
     const dA = a.distanceKm ?? Infinity;
@@ -212,6 +267,7 @@ export function resolveFulfillment({
       source,
       assignedBranch: null,
       serviceability,
+      cod: baseCod,
       reason:
         mode === "delivery"
           ? hasPin || customerCoords
@@ -221,14 +277,47 @@ export function resolveFulfillment({
     };
   }
 
+  const codAvailable = Boolean(
+    mode === "delivery" &&
+      verified &&
+      winner.eligibleDelivery &&
+      maxCodRadiusKm !== null &&
+      winner.distanceKm !== null &&
+      winner.distanceKm <= maxCodRadiusKm
+  );
+  serviceability.cod = codAvailable;
+
   return {
-    serviceable: mode === "delivery" ? verified && winner.eligibleDelivery : winner.eligiblePickup,
+    serviceable:
+      mode === "delivery"
+        ? verified && winner.eligibleDelivery
+        : winner.eligiblePickup,
     verified,
     source,
     assignedBranch: winner.branch,
     serviceability,
-    reason: !verified && mode === "delivery"
-      ? "Please confirm your delivery address or PIN code before placing a delivery order."
-      : null,
+    cod: {
+      available: codAvailable,
+      maxRadiusKm: maxCodRadiusKm,
+      distanceKm:
+        winner.distanceKm !== null
+          ? Number(winner.distanceKm.toFixed(2))
+          : null,
+      reason: codAvailable
+        ? null
+        : mode !== "delivery"
+          ? "Cash on Delivery applies to delivery orders only."
+          : maxCodRadiusKm === null
+            ? "Cash on Delivery radius is not configured."
+            : winner.distanceKm === null
+              ? `Pin your exact delivery location on the map to check Cash on Delivery eligibility (within ${maxCodRadiusKm} km).`
+              : !verified
+                ? "Confirm your delivery address to enable Cash on Delivery."
+                : `Cash on Delivery is available within ${maxCodRadiusKm} km only (your location is ~${winner.distanceKm.toFixed(1)} km away).`,
+    },
+    reason:
+      !verified && mode === "delivery"
+        ? "Please confirm your delivery address or PIN code before placing a delivery order."
+        : null,
   };
 }

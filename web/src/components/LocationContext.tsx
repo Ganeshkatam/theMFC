@@ -22,6 +22,8 @@ export interface Serviceability {
   pickup: boolean;
   dineIn: boolean;
   catering: boolean;
+  cod?: boolean;
+  codMaxRadiusKm?: number | null;
 }
 
 export interface CustomerLocation {
@@ -171,6 +173,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
           source?: LocationSource;
           verified?: boolean;
           serviceability?: Serviceability;
+          cod?: { available: boolean; maxRadiusKm: number | null; reason: string | null };
           message?: string | null;
         };
 
@@ -190,7 +193,12 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
           source: data.source || loc.source,
           verified: Boolean(data.verified),
         };
-        const nextServiceability = data.serviceability ?? null;
+        const nextServiceability = data.serviceability
+          ? {
+              ...data.serviceability,
+              codMaxRadiusKm: data.cod?.maxRadiusKm ?? null,
+            }
+          : null;
 
         setActiveLocation(resolved);
         setServiceability(nextServiceability);

@@ -154,6 +154,7 @@ async function fetchStoreFromDb() {
   return {
     brand: settings.brand,
     floorShowcase: settings.floorShowcase,
+    fulfillmentRules: settings.fulfillmentRules ?? {},
     categories: catRes.rows,
     branches: branchRes.rows.map(mapBranchRow),
     menu: menuRes.rows.map(mapMenuRow),
@@ -710,7 +711,20 @@ export async function updateBrandSettings(patch) {
   );
   const currentData = rows[0]?.data ?? {};
   const updatedBrand = { ...(currentData.brand || {}), ...cleanPatch };
-  const updatedData = { ...currentData, brand: updatedBrand };
+  const nextRules = { ...(currentData.fulfillmentRules || {}) };
+  if (patch.fulfillmentRules && typeof patch.fulfillmentRules === "object") {
+    for (const rk of ["maxDeliveryRadiusKm", "maxPickupRadiusKm", "maxCodRadiusKm"]) {
+      const val = Number(patch.fulfillmentRules[rk]);
+      if (Number.isFinite(val) && val > 0) {
+        nextRules[rk] = val;
+      }
+    }
+  }
+  const updatedData = {
+    ...currentData,
+    brand: updatedBrand,
+    fulfillmentRules: nextRules,
+  };
   const { rows: upserted } = await pool.query(
     `INSERT INTO brand_settings (id, data, updated_at)
      VALUES ('default', $1::jsonb, NOW())

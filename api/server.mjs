@@ -647,6 +647,7 @@ const server = http.createServer(async (req, res) => {
         location: { pin, lat, lng, source },
         fulfillmentMode,
         items: Array.isArray(body.items) ? body.items : [],
+        rules: store.fulfillmentRules,
       });
 
       const label =
@@ -665,6 +666,7 @@ const server = http.createServer(async (req, res) => {
         verified: isVerifiedDestinationSource(source),
         serviceable: resolved.serviceable,
         serviceability: resolved.serviceability,
+        cod: resolved.cod,
         message: resolved.reason || (resolved.serviceable ? "Location is serviceable." : null),
       });
     }
@@ -697,6 +699,7 @@ const server = http.createServer(async (req, res) => {
           },
           fulfillmentMode: body.fulfillment === "pickup" ? "pickup" : "delivery",
           items: rawItems,
+          rules: store.fulfillmentRules,
         });
         if (!routed.serviceable || !routed.assignedBranch) {
           return sendJson(req, res, 409, {
@@ -801,11 +804,24 @@ const server = http.createServer(async (req, res) => {
           },
           fulfillmentMode: fulfillment,
           items: Array.isArray(body.items) ? body.items : [],
+          rules: store.fulfillmentRules,
         });
         if (!routed.serviceable || !routed.assignedBranch) {
           return sendJson(req, res, 409, {
             error: routed.reason || "Order cannot be fulfilled at this location.",
             serviceability: routed.serviceability,
+          });
+        }
+        if (
+          fulfillment === "delivery" &&
+          String(body.paymentMethod || "").toLowerCase() === "cod" &&
+          !routed.cod?.available
+        ) {
+          return sendJson(req, res, 409, {
+            error:
+              routed.cod?.reason ||
+              "Cash on Delivery is only available within 5 km.",
+            cod: routed.cod,
           });
         }
         branch = routed.assignedBranch;
