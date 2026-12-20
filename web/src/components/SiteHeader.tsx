@@ -11,7 +11,8 @@ import {
   X,
 } from "lucide-react";
 import { useCart } from "./CartContext";
-import type { Branch, BrandInfo } from "@/lib/types";
+import { MenuMegaDropdown } from "./MenuMegaDropdown";
+import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
@@ -25,9 +26,13 @@ const NAV_LINKS = [
 export function SiteHeader({
   brand: _brand,
   branches,
+  categories = [],
+  menuItems = [],
 }: {
   brand: BrandInfo;
   branches: Branch[];
+  categories?: MenuCategory[];
+  menuItems?: MenuItem[];
 }) {
   const pathname = usePathname();
   const {
@@ -41,8 +46,12 @@ export function SiteHeader({
   const [scrolled, setScrolled] = useState(false);
   const [activeHash, setActiveHash] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileMenuExpanded, setMobileMenuExpanded] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [branchOpen, setBranchOpen] = useState(false);
   const branchRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const menuCloseTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const onScroll = () => {
@@ -58,7 +67,9 @@ export function SiteHeader({
 
   useEffect(() => {
     setBranchOpen(false);
+    setMenuOpen(false);
     setMobileOpen(false);
+    setMobileMenuExpanded(false);
     setActiveHash(window.location.hash || "");
   }, [pathname]);
 
@@ -76,12 +87,16 @@ export function SiteHeader({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setBranchOpen(false);
+        setMenuOpen(false);
         setMobileOpen(false);
       }
     };
     const onClick = (e: MouseEvent) => {
       if (branchRef.current && !branchRef.current.contains(e.target as Node)) {
         setBranchOpen(false);
+      }
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -146,8 +161,29 @@ export function SiteHeader({
     }
   };
 
+  const openMenuDropdown = () => {
+    if (menuCloseTimerRef.current !== null) {
+      window.clearTimeout(menuCloseTimerRef.current);
+      menuCloseTimerRef.current = null;
+    }
+    setBranchOpen(false);
+    setMenuOpen(true);
+  };
+
+  const scheduleCloseMenuDropdown = () => {
+    if (menuCloseTimerRef.current !== null) {
+      window.clearTimeout(menuCloseTimerRef.current);
+    }
+    menuCloseTimerRef.current = window.setTimeout(() => {
+      setMenuOpen(false);
+      menuCloseTimerRef.current = null;
+    }, 160);
+  };
+
   return (
     <header
+      ref={headerRef}
+      onMouseLeave={scheduleCloseMenuDropdown}
       className={`${
         isHome ? "fixed inset-x-0 top-0" : "sticky top-0"
       } z-50 transition-[background-color,box-shadow,border-color] duration-300 motion-reduce:transition-none ${
@@ -202,6 +238,41 @@ export function SiteHeader({
         >
           {NAV_LINKS.map((item) => {
             const active = isLinkActive(item.href);
+
+            if (item.href === "/menu") {
+              return (
+                <div
+                  key={item.label}
+                  onMouseEnter={openMenuDropdown}
+                  className="flex items-center"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setMenuOpen((v) => !v)}
+                    aria-expanded={menuOpen}
+                    aria-haspopup="true"
+                    className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13.5px] font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-saffron ${
+                      menuOpen
+                        ? "bg-saffron text-white"
+                        : active
+                          ? "text-saffron"
+                          : isSolid
+                            ? "text-charcoal hover:text-saffron"
+                            : "text-white/90 hover:text-white"
+                    }`}
+                  >
+                    <span>Menu</span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none ${
+                        menuOpen ? "rotate-180" : ""
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+              );
+            }
+
             return (
               <Link
                 key={item.label}
@@ -337,12 +408,75 @@ export function SiteHeader({
         </div>
       </div>
 
+      {/* Desktop Menu Mega-Dropdown */}
+      {menuOpen && (
+        <div
+          className="hidden lg:block"
+          onMouseEnter={openMenuDropdown}
+          onMouseLeave={scheduleCloseMenuDropdown}
+        >
+          <MenuMegaDropdown
+            categories={categories}
+            menuItems={menuItems}
+            onNavigate={() => setMenuOpen(false)}
+          />
+        </div>
+      )}
+
       {/* Mobile Navigation Drawer */}
       {mobileOpen && (
         <div className="border-t border-[#E9DFD6] bg-[#FDF9F5] px-4 py-4 shadow-lg lg:hidden">
           <ul className="flex flex-col gap-1">
             {NAV_LINKS.map((item) => {
               const active = isLinkActive(item.href);
+
+              if (item.href === "/menu") {
+                return (
+                  <li key={item.label}>
+                    <button
+                      type="button"
+                      onClick={() => setMobileMenuExpanded((v) => !v)}
+                      aria-expanded={mobileMenuExpanded}
+                      className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+                        active
+                          ? "bg-saffron text-white"
+                          : "text-charcoal hover:bg-[#EFE6DD]"
+                      }`}
+                    >
+                      <span>Menu</span>
+                      <ChevronDown
+                        className={`h-4 w-4 transition-transform ${
+                          mobileMenuExpanded ? "rotate-180" : ""
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+
+                    {mobileMenuExpanded && (
+                      <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl border border-[#EFE3D7] bg-white p-2.5">
+                        {categories.map((cat) => (
+                          <Link
+                            key={cat.id}
+                            href={`/menu/${cat.id}`}
+                            onClick={() => setMobileOpen(false)}
+                            className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#4B3A32] hover:bg-[#FDF7F0] hover:text-saffron"
+                          >
+                            {cat.label}
+                          </Link>
+                        ))}
+                        <Link
+                          href="/menu"
+                          onClick={() => setMobileOpen(false)}
+                          className="col-span-2 mt-1 rounded-lg bg-[#FDEEE2] px-2.5 py-2 text-center text-xs font-bold text-saffron"
+                        >
+                          Explore Full Menu →
+                        </Link>
+                      </div>
+                    )}
+                  </li>
+                );
+              }
+
               return (
                 <li key={item.label}>
                   <Link

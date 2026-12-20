@@ -11,11 +11,13 @@ import { StoreSyncPoller } from "./StoreSyncPoller";
 import { MobileStickyBar } from "./MobileStickyBar";
 import { PageSkeleton } from "./feedback/PageSkeleton";
 import { RouteTransitionLoader } from "./feedback/RouteTransitionLoader";
-import type { Branch, BrandInfo } from "@/lib/types";
+import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
 
 export function AppShell({
   brand,
   branches,
+  categories = [],
+  menuItems = [],
   storeUpdatedAt = "",
   isAdminSurface = false,
   children,
@@ -23,6 +25,8 @@ export function AppShell({
 }: {
   brand: BrandInfo;
   branches: Branch[];
+  categories?: MenuCategory[];
+  menuItems?: MenuItem[];
   storeUpdatedAt?: string;
   isAdminSurface?: boolean;
   children: React.ReactNode;
@@ -66,7 +70,12 @@ export function AppShell({
     <MotionConfig reducedMotion="user">
       <CartProvider>
         <div className="flex min-h-screen flex-col">
-          <SiteHeader brand={brand} branches={branches} />
+          <SiteHeader
+            brand={brand}
+            branches={branches}
+            categories={categories}
+            menuItems={menuItems}
+          />
           <Suspense fallback={null}>
             <RouteTransitionLoader />
           </Suspense>
