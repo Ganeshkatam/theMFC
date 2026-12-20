@@ -19,7 +19,7 @@ const NAV_LINKS = [
   { href: "/menu", label: "Menu" },
   { href: "/catering", label: "Catering & Events" },
   { href: "/branches", label: "Branches" },
-  { href: "/#branches-panel", label: "Contact" },
+  { href: "/#contact", label: "Contact" },
 ];
 
 export function SiteHeader({
@@ -134,12 +134,12 @@ export function SiteHeader({
       return;
     }
 
-    if (href.startsWith("/#") && isHome) {
+    if (href.startsWith("/#") && (isHome || href === "/#contact")) {
       const hash = href.slice(1);
       const target = document.getElementById(hash.slice(1));
       if (target) {
         e.preventDefault();
-        window.history.replaceState(null, "", href);
+        window.history.replaceState(null, "", `${pathname}${hash}`);
         setActiveHash(hash);
         target.scrollIntoView({ behavior, block: "start" });
       }

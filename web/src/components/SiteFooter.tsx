@@ -19,7 +19,7 @@ const QUICK_LINKS = [
   { href: "/catering", label: "Catering & Events" },
   { href: "/bakery", label: "Custom Cakes" },
   { href: "/branches", label: "Our Branches" },
-  { href: "/#branches-panel", label: "Contact Us" },
+  { href: "/#contact", label: "Contact Us" },
 ] as const;
 
 const SERVICES = [
@@ -41,7 +41,10 @@ export function SiteFooter({
   const whatsappUrl = `https://wa.me/${flagship?.whatsappPhone || "918083444888"}`;
 
   return (
-    <footer className="relative overflow-hidden bg-[radial-gradient(circle_at_50%_15%,#D9480F_0%,#C83D09_60%,#A62E04_100%)] pb-20 text-[#FFF5EB] lg:pb-0">
+    <footer
+      id="contact"
+      className="relative scroll-mt-[74px] overflow-hidden bg-[radial-gradient(circle_at_50%_15%,#D9480F_0%,#C83D09_60%,#A62E04_100%)] pb-20 text-[#FFF5EB] lg:pb-0"
+    >
       {/* Top Warm-Gold Scalloped Edge & Corner Mandala Flourishes */}
       <div
         aria-hidden="true"
