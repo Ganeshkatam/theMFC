@@ -39,6 +39,7 @@ export function SiteHeader({
 
   const isHome = pathname === "/";
   const [scrolled, setScrolled] = useState(false);
+  const [activeHash, setActiveHash] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [branchOpen, setBranchOpen] = useState(false);
   const branchRef = useRef<HTMLDivElement>(null);
@@ -58,7 +59,18 @@ export function SiteHeader({
   useEffect(() => {
     setBranchOpen(false);
     setMobileOpen(false);
+    setActiveHash(window.location.hash || "");
   }, [pathname]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      setActiveHash(window.location.hash || "");
+      setMobileOpen(false);
+      setBranchOpen(false);
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -85,18 +97,53 @@ export function SiteHeader({
     branches.find((b) => b.id === selectedBranchId) ?? branches[0];
 
   const isLinkActive = (href: string) => {
-    if (href === "/") return pathname === "/";
-    if (href.startsWith("/#")) return false;
+    if (href === "/") return pathname === "/" && !activeHash;
+    if (href.startsWith("/#")) {
+      return pathname === "/" && activeHash === href.slice(1);
+    }
     if (href === "/menu") {
       return (
         pathname.startsWith("/menu") ||
         pathname === "/food-court" ||
         pathname === "/bakery" ||
         pathname === "/sweets" ||
-        pathname === "/namkeen"
+        pathname === "/namkeen" ||
+        pathname === "/search"
       );
     }
     return pathname === href || pathname.startsWith(`${href}/`);
+  };
+
+  const handleNavClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    href: string
+  ) => {
+    setMobileOpen(false);
+    setBranchOpen(false);
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior = prefersReduced ? "auto" : "smooth";
+
+    if (href === "/" && isHome) {
+      e.preventDefault();
+      window.history.replaceState(null, "", "/");
+      setActiveHash("");
+      window.scrollTo({ top: 0, behavior });
+      return;
+    }
+
+    if (href.startsWith("/#") && isHome) {
+      const hash = href.slice(1);
+      const target = document.getElementById(hash.slice(1));
+      if (target) {
+        e.preventDefault();
+        window.history.replaceState(null, "", href);
+        setActiveHash(hash);
+        target.scrollIntoView({ behavior, block: "start" });
+      }
+    }
   };
 
   return (
@@ -159,6 +206,7 @@ export function SiteHeader({
               <Link
                 key={item.label}
                 href={item.href}
+                onClick={(e) => handleNavClick(e, item.href)}
                 aria-current={active ? "page" : undefined}
                 className={`relative whitespace-nowrap py-1 text-[13.5px] font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-saffron ${
                   active
@@ -299,6 +347,7 @@ export function SiteHeader({
                 <li key={item.label}>
                   <Link
                     href={item.href}
+                    onClick={(e) => handleNavClick(e, item.href)}
                     className={`block rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
                       active
                         ? "bg-saffron text-white"
@@ -344,6 +393,7 @@ export function SiteHeader({
           <div className="mt-4">
             <Link
               href="/menu"
+              onClick={() => setMobileOpen(false)}
               className="flex h-10 w-full items-center justify-center rounded-xl bg-saffron text-sm font-bold text-white transition hover:bg-saffron-deep"
             >
               Order Now

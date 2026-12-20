@@ -9,10 +9,12 @@ export function RouteTransitionLoader() {
   const searchParams = useSearchParams();
   const [navigating, setNavigating] = useState(false);
   const timeoutRef = useRef<number | null>(null);
+  const lastPathSearchRef = useRef<string>("");
 
   const currentKey = `${pathname}?${searchParams.toString()}`;
 
   useEffect(() => {
+    lastPathSearchRef.current = `${window.location.pathname}${window.location.search}`;
     setNavigating(false);
     if (timeoutRef.current !== null) {
       window.clearTimeout(timeoutRef.current);
@@ -76,6 +78,11 @@ export function RouteTransitionLoader() {
     };
 
     const onPopState = () => {
+      const nextPathSearch = `${window.location.pathname}${window.location.search}`;
+      if (nextPathSearch === lastPathSearchRef.current) {
+        return;
+      }
+      lastPathSearchRef.current = nextPathSearch;
       startLoading();
     };
 

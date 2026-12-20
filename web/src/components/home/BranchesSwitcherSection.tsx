@@ -14,7 +14,7 @@ export function BranchesSwitcherSection({
     <section
       id="branches-panel"
       aria-label="Our Branches"
-      className="relative overflow-hidden bg-[radial-gradient(circle_at_50%_20%,#FFFDF9_0%,#FDF5EA_62%,#F8E9D6_100%)] py-14 sm:py-16 lg:py-20"
+      className="relative scroll-mt-[74px] overflow-hidden bg-[radial-gradient(circle_at_50%_20%,#FFFDF9_0%,#FDF5EA_62%,#F8E9D6_100%)] py-14 sm:py-16 lg:py-20"
     >
       {/* Top-Left Subtle Botanical Line Art */}
       <svg
