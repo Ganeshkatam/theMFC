@@ -4,9 +4,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MessageCircle } from "lucide-react";
 import { useCart } from "@/components/CartContext";
+import { useLocation } from "@/components/LocationContext";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { Button } from "@/components/ui/Button";
-import { CustomSelect } from "@/components/ui/CustomSelect";
 import { TextInput } from "@/components/ui/TextInput";
 import { AddressMapPicker } from "./AddressMapPicker";
 import { getPublicApiBase } from "@/lib/env";
@@ -18,20 +18,26 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
   const {
     entries,
     selectedBranchId,
-    setSelectedBranchId,
     fulfillmentMode: fulfillment,
     setFulfillmentMode: setFulfillment,
     clearCart,
     buildWhatsAppUrl,
   } = useCart();
+  const { activeLocation, openPicker } = useLocation();
 
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState(
+    activeLocation?.address || ""
+  );
   const [deliveryCoords, setDeliveryCoords] = useState<{
     lat: number;
     lng: number;
-  } | null>(null);
+  } | null>(
+    activeLocation?.lat != null && activeLocation?.lng != null
+      ? { lat: activeLocation.lat, lng: activeLocation.lng }
+      : null
+  );
   const [instructions, setInstructions] = useState("");
   const [quote, setQuote] = useState<OrderQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
@@ -56,8 +62,13 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            branchId: selectedBranchId,
             fulfillment,
+            location: {
+              pin: activeLocation?.pin || undefined,
+              lat: deliveryCoords?.lat ?? activeLocation?.lat ?? undefined,
+              lng: deliveryCoords?.lng ?? activeLocation?.lng ?? undefined,
+              source: activeLocation?.source || (deliveryCoords ? "geolocation" : "user-address"),
+            },
             items: entries.map((e) => ({
               productId: e.item.id,
               quantity: e.quantity,
@@ -82,7 +93,7 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
     return () => {
       cancelled = true;
     };
-  }, [apiBase, entries, selectedBranchId, fulfillment]);
+  }, [apiBase, entries, fulfillment, activeLocation, deliveryCoords]);
 
   if (entries.length === 0) {
     return (
@@ -107,8 +118,13 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
         : deliveryAddress;
 
     const requestBody = {
-      branchId: selectedBranchId,
       fulfillment,
+      location: {
+        pin: activeLocation?.pin || undefined,
+        lat: deliveryCoords?.lat ?? activeLocation?.lat ?? undefined,
+        lng: deliveryCoords?.lng ?? activeLocation?.lng ?? undefined,
+        source: activeLocation?.source || (deliveryCoords ? "geolocation" : "user-address"),
+      },
       customerName,
       customerPhone,
       deliveryAddress: resolvedAddress,
@@ -196,25 +212,25 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
           </div>
         </div>
 
-        {/* Branch */}
-        <div>
-          <label
-            htmlFor="checkout-branch"
-            className="block font-sans text-sm font-medium text-charcoal"
+        {/* Customer Location (Server Routes Branch Internally) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-border-warm bg-parchment/60 p-4">
+          <div className="min-w-0">
+            <span className="block font-sans text-xs font-semibold uppercase tracking-wider text-grey">
+              {fulfillment === "delivery" ? "Delivery Location" : "Order Location"}
+            </span>
+            <p className="mt-0.5 truncate text-sm font-bold text-charcoal">
+              {activeLocation
+                ? `${activeLocation.label}${activeLocation.pin ? ` · ${activeLocation.pin}` : ""}`
+                : "Not set — we'll match the best available kitchen"}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={openPicker}
+            className="shrink-0 rounded-[8px] border border-border-warm bg-white px-3 py-1.5 text-xs font-bold text-maroon hover:border-maroon"
           >
-            Select Branch <span className="text-error">*</span>
-          </label>
-          <CustomSelect
-            id="checkout-branch"
-            ariaLabel="Select Branch"
-            className="mt-1.5"
-            value={selectedBranchId}
-            onChange={setSelectedBranchId}
-            options={branches.map((b) => ({
-              value: b.id,
-              label: `${b.name} (${b.primaryPhone})`,
-            }))}
-          />
+            {activeLocation ? "Change" : "Set Location"}
+          </button>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">

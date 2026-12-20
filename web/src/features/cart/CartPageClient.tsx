@@ -17,7 +17,7 @@ import {
   Truck,
 } from "lucide-react";
 import { useCart } from "@/components/CartContext";
-import { CustomSelect } from "@/components/ui/CustomSelect";
+import { useLocation } from "@/components/LocationContext";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { getMenuItemImage } from "@/lib/images";
 import { formatMenuItemRate } from "@/lib/format";
@@ -40,11 +40,11 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
     removeItem,
     clearCart,
     selectedBranchId,
-    setSelectedBranchId,
     fulfillmentMode,
     setFulfillmentMode,
     buildWhatsAppUrl,
   } = useCart();
+  const { activeLocation, serviceability, openPicker } = useLocation();
   const [note, setNote] = useState("");
 
   if (entries.length === 0) {
@@ -69,31 +69,36 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
     <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
       {/* Left: Items & Branch/Fulfilment Card */}
       <div className="rounded-2xl border border-[#EFE3D7] bg-[#FFFBF7] p-4 shadow-[0_8px_28px_rgba(42,24,16,0.05)] sm:p-6 lg:col-span-8">
-        {/* Branch & Fulfilment Top Bar */}
+        {/* Location & Fulfilment Top Bar */}
         <div className="flex flex-col gap-4 border-b border-[#EFE3D7] pb-5 md:flex-row md:items-center md:justify-between">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FDEEE2] text-[#C84E10]">
-              <MapPin className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <label
-                htmlFor="cart-page-branch"
-                className="block text-[11px] font-semibold uppercase tracking-wider text-[#7A685E]"
-              >
-                Selected Branch
-              </label>
-              <CustomSelect
-                id="cart-page-branch"
-                ariaLabel="Selected Branch"
-                className="mt-0.5 max-w-xs [&_button]:border-0 [&_button]:bg-transparent [&_button]:px-0 [&_button]:py-0.5 [&_button]:text-base [&_button]:font-bold [&_button]:text-[#2A1810] [&_button]:shadow-none"
-                value={selectedBranchId}
-                onChange={setSelectedBranchId}
-                options={branches.map((b) => ({
-                  value: b.id,
-                  label: `MFC – ${b.shortName}`,
-                }))}
-              />
+          <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FDEEE2] text-[#C84E10]">
+                <MapPin className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7A685E]">
+                  Your Location
+                </p>
+                <p className="truncate text-base font-bold text-[#2A1810]">
+                  {activeLocation
+                    ? `${activeLocation.label}${activeLocation.pin ? ` · ${activeLocation.pin}` : ""}`
+                    : "Not set yet"}
+                </p>
+                {activeLocation?.address && (
+                  <p className="truncate text-xs text-[#6B5A50]">
+                    {activeLocation.address}
+                  </p>
+                )}
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={openPicker}
+              className="shrink-0 rounded-lg border border-[#E5D5C5] bg-white px-3 py-1.5 text-xs font-bold text-[#C84E10] hover:border-[#C84E10]"
+            >
+              {activeLocation ? "Change" : "Set Location"}
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 md:border-l md:border-[#EFE3D7] md:pl-5">
@@ -364,30 +369,30 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
           Totals verified by server at checkout
         </p>
 
-        {/* Active Branch Info */}
-        {activeBranch && (
-          <div className="mt-4 flex items-start gap-3 rounded-xl border border-[#F0D5C2] bg-[#FDF7F0] p-3.5">
-            {fulfillmentMode === "delivery" ? (
-              <Truck className="mt-0.5 h-5 w-5 shrink-0 text-[#C84E10]" aria-hidden="true" />
-            ) : (
-              <Store className="mt-0.5 h-5 w-5 shrink-0 text-[#C84E10]" aria-hidden="true" />
-            )}
-            <div className="min-w-0 text-xs">
-              <p className="font-bold text-[#2A1810]">
-                {fulfillmentMode === "delivery"
-                  ? "Delivery from"
-                  : "Pickup at"}{" "}
-                MFC – {activeBranch.shortName}
-              </p>
-              <p className="mt-0.5 text-[#6B5A50]">
-                {activeBranch.hoursSummary}
-              </p>
-              <p className="mt-0.5 font-medium text-[#C84E10]">
-                {activeBranch.primaryPhone}
-              </p>
-            </div>
+        {/* Serviceability Summary */}
+        <div className="mt-4 flex items-start gap-3 rounded-xl border border-[#F0D5C2] bg-[#FDF7F0] p-3.5">
+          {fulfillmentMode === "delivery" ? (
+            <Truck className="mt-0.5 h-5 w-5 shrink-0 text-[#C84E10]" aria-hidden="true" />
+          ) : (
+            <Store className="mt-0.5 h-5 w-5 shrink-0 text-[#C84E10]" aria-hidden="true" />
+          )}
+          <div className="min-w-0 text-xs">
+            <p className="font-bold text-[#2A1810]">
+              {fulfillmentMode === "delivery"
+                ? "Automatic Kitchen Assignment"
+                : "Pickup Order"}
+            </p>
+            <p className="mt-0.5 text-[#6B5A50]">
+              {activeLocation && serviceability
+                ? fulfillmentMode === "delivery"
+                  ? serviceability.delivery
+                    ? "Delivery is available for your location."
+                    : "Delivery isn't available here — switch to Pickup or update location."
+                  : "We'll assign the best available MFC kitchen at checkout."
+                : "Set your location to confirm delivery eligibility. Availability is verified at checkout."}
+            </p>
           </div>
-        )}
+        </div>
       </aside>
     </div>
   );

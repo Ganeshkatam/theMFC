@@ -2,6 +2,12 @@ import http from "node:http";
 import crypto from "node:crypto";
 import { publicCache } from "./lib/cache.mjs";
 import { closeRedis, initRedis } from "./lib/redisClient.mjs";
+import { getBranchLiveStatus } from "./lib/branchHours.mjs";
+import {
+  isVerifiedDestinationSource,
+  normalizeLocationSource,
+  resolveFulfillment,
+} from "./lib/fulfillmentRouter.mjs";
 import {
   hasDatabase,
   isHostedDeployment,
@@ -240,24 +246,6 @@ function checkRateLimit(ip) {
   if (entry.count >= RATE_MAX_ATTEMPTS) return false;
   entry.count += 1;
   return true;
-}
-
-function getBranchLiveStatus(branch, now = new Date()) {
-  if (!branch.isHoursVerified) {
-    return { isOpen: false, label: "Call to confirm hours" };
-  }
-  const istString = now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
-  const ist = new Date(istString);
-  const day = ist.getDay();
-  const currentMinutes = ist.getHours() * 60 + ist.getMinutes();
-
-  const openHour =
-    branch.id === "thagarapuvalasa" && day === 1 ? 9 : branch.openHour;
-  const openMinutes = openHour * 60 + branch.openMinute;
-  const closeMinutes = branch.closeHour * 60 + branch.closeMinute;
-
-  const isOpen = currentMinutes >= openMinutes && currentMinutes < closeMinutes;
-  return { isOpen, label: isOpen ? "Open Now" : "Closed Now" };
 }
 
 function formatMenuItemRate(item) {
@@ -629,18 +617,94 @@ const server = http.createServer(async (req, res) => {
       );
     }
 
+    // --- Public Location Resolution & Serviceability ---
+    if (req.method === "POST" && pathname === "/location/resolve") {
+      const body = await readBody(req);
+      const store = await getStore();
+      const source = normalizeLocationSource(body.source);
+      const pin = typeof body.pin === "string" ? body.pin.trim() : "";
+      const locality = typeof body.locality === "string" ? body.locality.trim() : "";
+      const address = typeof body.address === "string" ? body.address.trim() : "";
+      const lat =
+        typeof body.lat === "number" && Number.isFinite(body.lat)
+          ? body.lat
+          : undefined;
+      const lng =
+        typeof body.lng === "number" && Number.isFinite(body.lng)
+          ? body.lng
+          : undefined;
+      const fulfillmentMode = body.fulfillmentMode === "pickup" ? "pickup" : "delivery";
+
+      if (pin && !/^\d{6}$/.test(pin)) {
+        return sendJson(req, res, 400, {
+          error: "Enter a valid 6-digit PIN code.",
+        });
+      }
+
+      const resolved = resolveFulfillment({
+        branches: store.branches,
+        menu: store.menu,
+        location: { pin, lat, lng, source },
+        fulfillmentMode,
+        items: Array.isArray(body.items) ? body.items : [],
+      });
+
+      const label =
+        locality ||
+        (address ? address.split(",")[0].trim() : "") ||
+        (pin ? `PIN ${pin}` : "") ||
+        (lat !== undefined && lng !== undefined ? "Current Location" : "");
+
+      return sendJson(req, res, 200, {
+        label,
+        address,
+        pin,
+        lat: lat ?? null,
+        lng: lng ?? null,
+        source,
+        verified: isVerifiedDestinationSource(source),
+        serviceable: resolved.serviceable,
+        serviceability: resolved.serviceability,
+        message: resolved.reason || (resolved.serviceable ? "Location is serviceable." : null),
+      });
+    }
+
     // --- Public Server-Authoritative Orders ---
     if (req.method === "POST" && pathname === "/orders/quote") {
       const body = await readBody(req);
       // Always bypass cache so prices and branch availability are authoritative from PostgreSQL
       const store = await getFreshStore();
-      const branch = store.branches.find((b) => b.id === body.branchId);
-      if (!branch) {
-        return sendJson(req, res, 400, { error: "Please select a valid branch." });
-      }
       const rawItems = Array.isArray(body.items) ? body.items : [];
       if (rawItems.length === 0) {
         return sendJson(req, res, 400, { error: "Your cart is empty." });
+      }
+
+      let branch = null;
+      if (typeof body.branchId === "string" && body.branchId.trim()) {
+        branch = store.branches.find((b) => b.id === body.branchId.trim()) ?? null;
+        if (!branch) {
+          return sendJson(req, res, 400, { error: "Please select a valid branch." });
+        }
+      } else {
+        const routed = resolveFulfillment({
+          branches: store.branches,
+          menu: store.menu,
+          location: body.location || {
+            pin: body.pin,
+            lat: body.lat,
+            lng: body.lng,
+            source: body.locationSource || "user-address",
+          },
+          fulfillmentMode: body.fulfillment === "pickup" ? "pickup" : "delivery",
+          items: rawItems,
+        });
+        if (!routed.serviceable || !routed.assignedBranch) {
+          return sendJson(req, res, 409, {
+            error: routed.reason || "Order cannot be fulfilled at this location.",
+            serviceability: routed.serviceability,
+          });
+        }
+        branch = routed.assignedBranch;
       }
 
       const lines = [];
@@ -719,9 +783,32 @@ const server = http.createServer(async (req, res) => {
 
       // Always bypass cache so prices and branch availability are authoritative from PostgreSQL
       const store = await getFreshStore();
-      const branch = store.branches.find((b) => b.id === body.branchId);
-      if (!branch) {
-        return sendJson(req, res, 400, { error: "Please select a valid branch." });
+      let branch = null;
+      if (typeof body.branchId === "string" && body.branchId.trim()) {
+        branch = store.branches.find((b) => b.id === body.branchId.trim()) ?? null;
+        if (!branch) {
+          return sendJson(req, res, 400, { error: "Please select a valid branch." });
+        }
+      } else {
+        const routed = resolveFulfillment({
+          branches: store.branches,
+          menu: store.menu,
+          location: body.location || {
+            pin: body.pin,
+            lat: body.lat,
+            lng: body.lng,
+            source: body.locationSource || "user-address",
+          },
+          fulfillmentMode: fulfillment,
+          items: Array.isArray(body.items) ? body.items : [],
+        });
+        if (!routed.serviceable || !routed.assignedBranch) {
+          return sendJson(req, res, 409, {
+            error: routed.reason || "Order cannot be fulfilled at this location.",
+            serviceability: routed.serviceability,
+          });
+        }
+        branch = routed.assignedBranch;
       }
 
       const rawIdempotencyKey =

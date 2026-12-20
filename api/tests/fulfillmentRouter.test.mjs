@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { resolveFulfillment } from "../lib/fulfillmentRouter.mjs";
+
+const BRANCHES = [
+  {
+    id: "thagarapuvalasa",
+    shortName: "Thagarapuvalasa",
+    pin: "531162",
+    latitude: 17.9265,
+    longitude: 83.4285,
+    isHoursVerified: true,
+    floors: ["Ground Floor: Sweets", "First Floor: MFC Food Court"],
+  },
+  {
+    id: "sangivalasa",
+    shortName: "Sangivalasa",
+    pin: "531162",
+    latitude: 17.9128,
+    longitude: 83.4045,
+    isHoursVerified: true,
+    floors: ["Compact Food Court Format"],
+  },
+  {
+    id: "pydibhimavaram",
+    shortName: "Pydibhimavaram",
+    pin: "532409",
+    latitude: 18.1469,
+    longitude: 83.6352,
+    isHoursVerified: false,
+    floors: ["Sri Manikanta Sweets & Bakery Retail"],
+  },
+];
+
+const MENU = [
+  { id: "biryani", name: "Chicken Biryani", available: true },
+  { id: "sold-out", name: "Sold Out Sweet", available: false },
+];
+
+test("multiple eligible branches prefer open operational branch over closer closed branch", () => {
+  const result = resolveFulfillment({
+    branches: BRANCHES,
+    menu: MENU,
+    // Closer to sangivalasa, but sangivalasa is closed while thagarapuvalasa is open
+    location: { lat: 17.913, lng: 83.405, pin: "531162", source: "geolocation" },
+    fulfillmentMode: "delivery",
+    items: [{ productId: "biryani", quantity: 1 }],
+    getLiveStatus: (b) => ({
+      isOpen: b.id === "thagarapuvalasa",
+      label: b.id === "thagarapuvalasa" ? "Open Now" : "Closed Now",
+    }),
+  });
+
+  assert.equal(result.serviceable, true);
+  assert.equal(result.assignedBranch?.id, "thagarapuvalasa");
+});
+
+test("unsupported PIN code disables delivery while checking pickup independently", () => {
+  const result = resolveFulfillment({
+    branches: BRANCHES,
+    menu: MENU,
+    location: { pin: "500001", source: "pin-locality" },
+    fulfillmentMode: "delivery",
+    items: [{ productId: "biryani", quantity: 1 }],
+  });
+
+  assert.equal(result.serviceable, false);
+  assert.equal(result.serviceability.delivery, false);
+  assert.equal(result.assignedBranch, null);
+});
+
+test("unavailable product prevents fulfilment even when location is serviceable", () => {
+  const result = resolveFulfillment({
+    branches: BRANCHES,
+    menu: MENU,
+    location: { pin: "531162", source: "saved-address" },
+    fulfillmentMode: "delivery",
+    items: [{ productId: "sold-out", quantity: 1 }],
+  });
+
+  assert.equal(result.serviceable, false);
+  assert.match(result.reason || "", /unavailable/i);
+});
+
+test("approximate IP location is never treated as a verified delivery destination", () => {
+  const result = resolveFulfillment({
+    branches: BRANCHES,
+    menu: MENU,
+    location: { pin: "531162", source: "ip-approx" },
+    fulfillmentMode: "delivery",
+    items: [{ productId: "biryani", quantity: 1 }],
+  });
+
+  assert.equal(result.verified, false);
+  assert.equal(result.serviceable, false);
+  assert.equal(result.serviceability.delivery, false);
+  assert.equal(result.serviceability.pickup, true);
+});
+
+test("no eligible branches returns clean unserviceable result", () => {
+  const result = resolveFulfillment({
+    branches: [],
+    menu: MENU,
+    location: { pin: "531162", source: "user-address" },
+    fulfillmentMode: "pickup",
+  });
+
+  assert.equal(result.serviceable, false);
+  assert.equal(result.assignedBranch, null);
+});
+
+test("retail-only branch supports pickup/delivery without dine-in", () => {
+  const result = resolveFulfillment({
+    branches: [BRANCHES[2]],
+    menu: MENU,
+    location: { pin: "532409", source: "saved-address" },
+    fulfillmentMode: "delivery",
+  });
+
+  assert.equal(result.serviceable, true);
+  assert.equal(result.serviceability.dineIn, false);
+  assert.equal(result.serviceability.delivery, true);
+  assert.equal(result.serviceability.pickup, true);
+});

@@ -5,15 +5,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ChevronDown,
-  LocateFixed,
   MapPin,
   Menu,
   ShoppingBag,
   X,
 } from "lucide-react";
 import { useCart } from "./CartContext";
+import { useLocation } from "./LocationContext";
 import { MenuMegaDropdown } from "./MenuMegaDropdown";
-import { findNearestBranch, formatDistanceKm } from "@/lib/location";
 import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
 
 const NAV_LINKS = [
@@ -21,13 +20,12 @@ const NAV_LINKS = [
   { href: "/#our-story", label: "Our Story" },
   { href: "/menu", label: "Menu" },
   { href: "/catering", label: "Catering & Events" },
-  { href: "/branches", label: "Branches" },
   { href: "/#contact", label: "Contact" },
 ];
 
 export function SiteHeader({
   brand: _brand,
-  branches,
+  branches: _branches,
   categories = [],
   menuItems = [],
 }: {
@@ -37,12 +35,8 @@ export function SiteHeader({
   menuItems?: MenuItem[];
 }) {
   const pathname = usePathname();
-  const {
-    totalCount,
-    openCart,
-    selectedBranchId,
-    setSelectedBranchId,
-  } = useCart();
+  const { totalCount, openCart } = useCart();
+  const { activeLocation, openPicker } = useLocation();
 
   const isHome = pathname === "/";
   const [scrolled, setScrolled] = useState(false);
@@ -50,10 +44,6 @@ export function SiteHeader({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileMenuExpanded, setMobileMenuExpanded] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [branchOpen, setBranchOpen] = useState(false);
-  const [detectingBranch, setDetectingBranch] = useState(false);
-  const [nearestNote, setNearestNote] = useState("");
-  const branchRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const menuCloseTimerRef = useRef<number | null>(null);
 
@@ -70,7 +60,6 @@ export function SiteHeader({
   }, [pathname]);
 
   useEffect(() => {
-    setBranchOpen(false);
     setMenuOpen(false);
     setMobileOpen(false);
     setMobileMenuExpanded(false);
@@ -81,7 +70,6 @@ export function SiteHeader({
     const onHashChange = () => {
       setActiveHash(window.location.hash || "");
       setMobileOpen(false);
-      setBranchOpen(false);
     };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
@@ -90,15 +78,11 @@ export function SiteHeader({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setBranchOpen(false);
         setMenuOpen(false);
         setMobileOpen(false);
       }
     };
     const onClick = (e: MouseEvent) => {
-      if (branchRef.current && !branchRef.current.contains(e.target as Node)) {
-        setBranchOpen(false);
-      }
       if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
@@ -112,8 +96,7 @@ export function SiteHeader({
   }, []);
 
   const isSolid = !isHome || scrolled || mobileOpen;
-  const selectedBranch =
-    branches.find((b) => b.id === selectedBranchId) ?? branches[0];
+  const locationLabel = activeLocation?.label || "Set location";
 
   const isLinkActive = (href: string) => {
     if (href === "/") return pathname === "/" && !activeHash;
@@ -138,7 +121,6 @@ export function SiteHeader({
     href: string
   ) => {
     setMobileOpen(false);
-    setBranchOpen(false);
 
     const prefersReduced =
       typeof window !== "undefined" &&
@@ -165,44 +147,11 @@ export function SiteHeader({
     }
   };
 
-  const handleDetectNearestBranch = () => {
-    setNearestNote("");
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setNearestNote("Location not supported in this browser.");
-      return;
-    }
-    setDetectingBranch(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const match = findNearestBranch(
-          pos.coords.latitude,
-          pos.coords.longitude,
-          branches
-        );
-        if (match) {
-          setSelectedBranchId(match.branch.id);
-          setNearestNote(
-            `Nearest: ${match.branch.shortName} (~${formatDistanceKm(
-              match.distanceKm
-            )})`
-          );
-        }
-        setDetectingBranch(false);
-      },
-      () => {
-        setNearestNote("Location access denied. Select a branch manually.");
-        setDetectingBranch(false);
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
-  };
-
   const openMenuDropdown = () => {
     if (menuCloseTimerRef.current !== null) {
       window.clearTimeout(menuCloseTimerRef.current);
       menuCloseTimerRef.current = null;
     }
-    setBranchOpen(false);
     setMenuOpen(true);
   };
 
@@ -329,93 +278,28 @@ export function SiteHeader({
           })}
         </nav>
 
-        {/* Right: Branch Selector, Cart Indicator, Order Now & Mobile Toggle */}
+        {/* Right: Customer Location Control, Cart Indicator, Order Now & Mobile Toggle */}
         <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
-          {/* Branch Selector Dropdown */}
-          <div className="relative hidden md:block" ref={branchRef}>
-            <button
-              type="button"
-              onClick={() => setBranchOpen((o) => !o)}
-              aria-expanded={branchOpen}
-              aria-haspopup="menu"
-              aria-label="Select branch"
-              className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron ${
-                isSolid
-                  ? "border-[#DDD3CA] bg-white text-charcoal hover:border-saffron"
-                  : "border-white/30 bg-black/25 text-white hover:bg-black/40"
+          {/* Customer Location / Address Control */}
+          <button
+            type="button"
+            onClick={openPicker}
+            aria-label={`Set delivery location (currently ${locationLabel})`}
+            className={`hidden h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron md:inline-flex ${
+              isSolid
+                ? "border-[#DDD3CA] bg-white text-charcoal hover:border-saffron"
+                : "border-white/30 bg-black/25 text-white hover:bg-black/40"
+            }`}
+          >
+            <MapPin
+              className={`h-3.5 w-3.5 shrink-0 ${
+                isSolid ? "text-saffron" : "text-white"
               }`}
-            >
-              <MapPin
-                className={`h-3.5 w-3.5 shrink-0 ${
-                  isSolid ? "text-saffron" : "text-white"
-                }`}
-                aria-hidden="true"
-              />
-              <span className="max-w-[120px] truncate">
-                {selectedBranch ? selectedBranch.shortName : "Select Branch"}
-              </span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 motion-reduce:transition-none ${
-                  branchOpen ? "rotate-180" : ""
-                }`}
-                aria-hidden="true"
-              />
-            </button>
-
-            {branchOpen && (
-              <div
-                role="menu"
-                aria-label="Available branches"
-                className="absolute right-0 mt-2 w-56 rounded-2xl border border-[#E9DFD6] bg-white p-1.5 shadow-lg"
-              >
-                {branches.map((branch) => {
-                  const isSelected = branch.id === selectedBranchId;
-                  return (
-                    <button
-                      key={branch.id}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setSelectedBranchId(branch.id);
-                        setNearestNote("");
-                        setBranchOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
-                        isSelected
-                          ? "bg-saffron/10 text-saffron-deep"
-                          : "text-charcoal hover:bg-[#FAF4EE]"
-                      }`}
-                    >
-                      <span>{branch.shortName}</span>
-                      {isSelected && (
-                        <span className="h-1.5 w-1.5 rounded-full bg-saffron" />
-                      )}
-                    </button>
-                  );
-                })}
-                <div className="mt-1 border-t border-[#EFE3D7] pt-1">
-                  <button
-                    type="button"
-                    onClick={handleDetectNearestBranch}
-                    disabled={detectingBranch}
-                    className="flex w-full items-center gap-1.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-saffron transition hover:bg-[#FAF4EE] disabled:opacity-60"
-                  >
-                    <LocateFixed className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>
-                      {detectingBranch
-                        ? "Detecting location…"
-                        : "Use Live Location"}
-                    </span>
-                  </button>
-                  {nearestNote && (
-                    <p className="px-3 pb-1.5 text-[10.5px] font-medium text-grey">
-                      {nearestNote}
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
+              aria-hidden="true"
+            />
+            <span className="max-w-[130px] truncate">{locationLabel}</span>
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
+          </button>
 
           {/* Shopping Bag Icon with Live Count Badge */}
           <button
@@ -552,50 +436,23 @@ export function SiteHeader({
             })}
           </ul>
 
-          {/* Mobile Branch Selector */}
-          {branches.length > 0 && (
-            <div className="mt-4 border-t border-[#E9DFD6] pt-3">
-              <div className="mb-2 flex items-center justify-between px-1">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-grey">
-                  Selected Branch
-                </p>
-                <button
-                  type="button"
-                  onClick={handleDetectNearestBranch}
-                  disabled={detectingBranch}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-saffron hover:text-saffron-deep disabled:opacity-60"
-                >
-                  <LocateFixed className="h-3 w-3" aria-hidden="true" />
-                  {detectingBranch ? "Locating…" : "Nearest"}
-                </button>
-              </div>
-              {nearestNote && (
-                <p className="mb-2 px-1 text-[11px] font-medium text-grey">
-                  {nearestNote}
-                </p>
-              )}
-              <div className="flex flex-wrap gap-1.5">
-                {branches.map((branch) => {
-                  const isSelected = branch.id === selectedBranchId;
-                  return (
-                    <button
-                      key={branch.id}
-                      type="button"
-                      onClick={() => setSelectedBranchId(branch.id)}
-                      className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                        isSelected
-                          ? "border-saffron bg-saffron/10 text-saffron-deep"
-                          : "border-[#DDD3CA] bg-white text-charcoal"
-                      }`}
-                    >
-                      <MapPin className="h-3 w-3" aria-hidden="true" />
-                      {branch.shortName}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          {/* Mobile Customer Location Button */}
+          <div className="mt-4 border-t border-[#E9DFD6] pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                openPicker();
+              }}
+              className="flex w-full items-center justify-between rounded-xl border border-[#DDD3CA] bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-charcoal hover:border-saffron"
+            >
+              <span className="inline-flex min-w-0 items-center gap-2">
+                <MapPin className="h-4 w-4 shrink-0 text-saffron" aria-hidden="true" />
+                <span className="truncate">{locationLabel}</span>
+              </span>
+              <span className="text-[11px] font-bold text-saffron">Change</span>
+            </button>
+          </div>
 
           <div className="mt-4">
             <Link

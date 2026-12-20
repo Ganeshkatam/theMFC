@@ -3,6 +3,8 @@
 import React, { Suspense } from "react";
 import { MotionConfig } from "framer-motion";
 import { CartProvider } from "./CartContext";
+import { LocationProvider } from "./LocationContext";
+import { LocationPickerModal } from "./LocationPickerModal";
 import { SiteHeader } from "./SiteHeader";
 import { CartDrawer } from "./CartDrawer";
 import { CookieBanner } from "./CookieBanner";
@@ -70,28 +72,31 @@ export function AppShell({
   return (
     <QueryProvider>
       <MotionConfig reducedMotion="user">
-        <CartProvider>
-          <div className="flex min-h-screen flex-col">
-            <SiteHeader
-              brand={brand}
-              branches={branches}
-              categories={categories}
-              menuItems={menuItems}
-            />
-            <Suspense fallback={null}>
-              <RouteTransitionLoader />
-            </Suspense>
-            <main className="min-h-[75vh] flex-1">
-              <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
-            </main>
-            {footer}
-            <CartDrawer branches={branches} />
-            <CookieBanner />
-            <DeploymentNotifier />
-            <StoreSyncPoller initialUpdatedAt={storeUpdatedAt} />
-            <MobileStickyBar primaryPhone={flagshipPhone} />
-          </div>
-        </CartProvider>
+        <LocationProvider>
+          <CartProvider>
+            <div className="flex min-h-screen flex-col">
+              <SiteHeader
+                brand={brand}
+                branches={branches}
+                categories={categories}
+                menuItems={menuItems}
+              />
+              <Suspense fallback={null}>
+                <RouteTransitionLoader />
+              </Suspense>
+              <main className="min-h-[75vh] flex-1">
+                <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
+              </main>
+              {footer}
+              <CartDrawer branches={branches} />
+              <LocationPickerModal />
+              <CookieBanner />
+              <DeploymentNotifier />
+              <StoreSyncPoller initialUpdatedAt={storeUpdatedAt} />
+              <MobileStickyBar primaryPhone={flagshipPhone} />
+            </div>
+          </CartProvider>
+        </LocationProvider>
       </MotionConfig>
     </QueryProvider>
   );

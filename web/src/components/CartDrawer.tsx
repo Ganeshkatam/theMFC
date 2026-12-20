@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { useCart } from "./CartContext";
-import { CustomSelect } from "@/components/ui/CustomSelect";
+import { useLocation } from "./LocationContext";
 import { getMenuItemImage } from "@/lib/images";
 import type { Branch } from "@/lib/types";
 import { formatMenuItemRate } from "@/lib/format";
@@ -42,10 +42,10 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
     removeItem,
     clearCart,
     selectedBranchId,
-    setSelectedBranchId,
     fulfillmentMode,
     setFulfillmentMode,
   } = useCart();
+  const { activeLocation, serviceability, openPicker } = useLocation();
 
   useEffect(() => {
     if (!isOpen) return;
@@ -111,22 +111,33 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
               </button>
             </div>
 
-            {/* Branch + Fulfilment Controls */}
+            {/* Customer Location + Fulfilment Controls */}
             <div className="space-y-3 border-b border-[#EFE3D7] px-5 pb-4">
-              <div className="flex items-center gap-2 rounded-xl border border-[#E5D5C5] bg-white px-3 py-1.5">
-                <MapPin className="h-4 w-4 shrink-0 text-[#D95B16]" aria-hidden="true" />
-                <CustomSelect
-                  id="cart-branch-select"
-                  ariaLabel="Selected branch"
-                  className="w-full [&_button]:border-0 [&_button]:bg-transparent [&_button]:px-0 [&_button]:py-1 [&_button]:shadow-none"
-                  value={selectedBranchId}
-                  onChange={setSelectedBranchId}
-                  options={branches.map((b) => ({
-                    value: b.id,
-                    label: `MFC – ${b.shortName}`,
-                  }))}
-                />
-              </div>
+              <button
+                type="button"
+                onClick={openPicker}
+                className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#E5D5C5] bg-white px-3.5 py-2.5 text-left transition hover:border-[#D95B16]/60"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <MapPin className="h-4 w-4 shrink-0 text-[#D95B16]" aria-hidden="true" />
+                  <span className="truncate text-sm font-semibold text-[#2A1810]">
+                    {activeLocation
+                      ? `${activeLocation.label}${activeLocation.pin ? ` · ${activeLocation.pin}` : ""}`
+                      : "Set delivery location"}
+                  </span>
+                </span>
+                <span className="shrink-0 text-xs font-bold text-[#C84E10]">
+                  {activeLocation ? "Change" : "Select"}
+                </span>
+              </button>
+              {activeLocation &&
+                fulfillmentMode === "delivery" &&
+                serviceability &&
+                !serviceability.delivery && (
+                  <p className="text-[11px] font-medium text-amber-800">
+                    Delivery isn&apos;t available here. Switch to Pickup or change location.
+                  </p>
+                )}
 
               <div
                 role="group"
