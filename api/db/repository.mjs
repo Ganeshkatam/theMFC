@@ -102,30 +102,44 @@ export async function hasAnyUser() {
   return rows[0].count > 0;
 }
 
-export async function getStoreVersion() {
-  const pool = getPool();
-  const { rows } = await pool.query(`
-    SELECT GREATEST(
-      COALESCE((SELECT updated_at FROM brand_settings WHERE id = 'default'), 'epoch'::timestamptz),
-      COALESCE((SELECT MAX(updated_at) FROM menu_items), 'epoch'::timestamptz),
-      COALESCE((SELECT MAX(updated_at) FROM branches), 'epoch'::timestamptz)
-    ) AS updated_at
-  `);
-  const val = rows[0]?.updated_at;
-  return val instanceof Date ? val.toISOString() : new Date(val || Date.now()).toISOString();
+const STORE_CACHE_TTL_MS = 30_000;
+let cachedStore = null;
+let cachedStoreExpiresAt = 0;
+let inFlightStorePromise = null;
+
+export function invalidateStoreCache() {
+  cachedStore = null;
+  cachedStoreExpiresAt = 0;
 }
 
-export async function getStore() {
+export async function getStoreVersion() {
+  if (cachedStore && Date.now() < cachedStoreExpiresAt) {
+    return cachedStore.updatedAt;
+  }
+  const store = await getStore();
+  return store.updatedAt;
+}
+
+async function fetchStoreFromDb() {
   const pool = getPool();
-  const [brandRes, branchRes, catRes, menuRes, versionIso] = await Promise.all([
-    pool.query("SELECT data, updated_at FROM brand_settings WHERE id = 'default'"),
+  const [brandRes, branchRes, catRes, menuRes, versionRes] = await Promise.all([
+    pool.query("SELECT data FROM brand_settings WHERE id = 'default'"),
     pool.query("SELECT * FROM branches ORDER BY CASE id WHEN 'thagarapuvalasa' THEN 1 WHEN 'sangivalasa' THEN 2 ELSE 3 END"),
     pool.query("SELECT id, label, floor, subtitle FROM categories ORDER BY sort_order ASC"),
     pool.query("SELECT * FROM menu_items ORDER BY created_at ASC, id ASC"),
-    getStoreVersion(),
+    pool.query(`
+      SELECT GREATEST(
+        COALESCE((SELECT updated_at FROM brand_settings WHERE id = 'default'), 'epoch'::timestamptz),
+        COALESCE((SELECT MAX(updated_at) FROM menu_items), 'epoch'::timestamptz),
+        COALESCE((SELECT MAX(updated_at) FROM branches), 'epoch'::timestamptz)
+      ) AS updated_at
+    `),
   ]);
 
   const settings = brandRes.rows[0]?.data ?? {};
+  const val = versionRes.rows[0]?.updated_at;
+  const versionIso =
+    val instanceof Date ? val.toISOString() : new Date(val || Date.now()).toISOString();
 
   return {
     brand: settings.brand,
@@ -135,6 +149,26 @@ export async function getStore() {
     menu: menuRes.rows.map(mapMenuRow),
     updatedAt: versionIso,
   };
+}
+
+export async function getStore() {
+  if (cachedStore && Date.now() < cachedStoreExpiresAt) {
+    return cachedStore;
+  }
+
+  if (!inFlightStorePromise) {
+    inFlightStorePromise = fetchStoreFromDb()
+      .then((store) => {
+        cachedStore = store;
+        cachedStoreExpiresAt = Date.now() + STORE_CACHE_TTL_MS;
+        return store;
+      })
+      .finally(() => {
+        inFlightStorePromise = null;
+      });
+  }
+
+  return inFlightStorePromise;
 }
 
 export async function updateMenuItem(id, patch) {
@@ -166,6 +200,7 @@ export async function updateMenuItem(id, patch) {
     ]
   );
 
+  invalidateStoreCache();
   return { item: mapMenuRow(rows[0]), updatedAt: new Date().toISOString() };
 }
 
@@ -191,6 +226,7 @@ export async function createMenuItem(newItem) {
       newItem.imageUrl ?? null,
     ]
   );
+  invalidateStoreCache();
   return { item: mapMenuRow(rows[0]), updatedAt: new Date().toISOString() };
 }
 
@@ -235,6 +271,7 @@ export async function updateBranch(id, patch) {
       nextLongitude,
     ]
   );
+  invalidateStoreCache();
   return { branch: mapBranchRow(rows[0]), updatedAt: new Date().toISOString() };
 }
 
@@ -685,6 +722,7 @@ export async function updateBrandSettings(patch) {
     upserted[0]?.updated_at instanceof Date
       ? upserted[0].updated_at.toISOString()
       : new Date().toISOString();
+  invalidateStoreCache();
   return { brand: updatedBrand, updatedAt };
 }
 
