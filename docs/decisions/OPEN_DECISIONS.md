@@ -50,3 +50,26 @@ Resolve D-08, D-11 through D-14, D-16, D-19 through D-20 and D-22 through D-25, 
 ## Supersession
 
 Older documentation marked group storefront, same-village cross-business carts or independent business inclusion as decided. Those decisions do not apply to MFC Restaurant V1. PRODUCT_SCOPE_V1.md is authoritative.
+
+## D-28 — Three operational staff roles
+
+| Role | Branch-scoped permissions |
+|---|---|
+| **Branch Manager** | Review, accept and reject submitted orders; view branch operations; manage branch staff assignments/permissions where central admin policy permits; perform authorized branch-level overrides with an audit reason. |
+| **Order & Handover Staff** | Create staff-assisted orders; review/accept/reject only when granted the order-review permission; view operational order details; confirm dine-in, pickup and delivery handovers and completion. |
+| **Kitchen Staff** | View accepted orders in the assigned branch's shared kitchen queue; transition ACCEPTED → PREPARING → READY; cannot accept/reject orders or confirm customer handover by default. |
+
+- These are the three operational role groups for V1. Handover is combined with Order Staff; there is no separate Handover Staff role.
+- Branch Manager does not automatically inherit kitchen transition permissions.
+- Platform-wide identity/security administration is outside these three branch operational roles and must not silently grant cross-branch operational access.
+- Every staff identity has explicit branch scope. A role assignment at one branch grants no access at another branch.
+- Permissions are checked server-side for every read and mutation; hiding UI controls is insufficient.
+- Role/permission changes and operational overrides are audited.
+
+## D-29 — Automatic queue entry
+
+- Successful transition to ACCEPTED makes the order immediately visible in the assigned branch's shared kitchen queue.
+- There is no separate ACKNOWLEDGED, CLAIMED or TAKEN state in V1.
+- Kitchen staff explicitly begin work through ACCEPTED → PREPARING.
+- Queue visibility is not proof that preparation has started.
+- Queue notification/display failure must not block acceptance or lose the durable order; staff can recover work by refreshing the branch queue.
