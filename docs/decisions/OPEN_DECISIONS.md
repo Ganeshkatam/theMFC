@@ -15,7 +15,7 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | D-09 | Dine-in entry methods | **DECIDED: Table QR + staff-assisted ordering** | Both are supported V1 entry methods. They share one canonical dine-in order and validation path. |
 | D-10 | Table/session model | **DECIDED: One shared active table session** | Multiple dine-in orders append to the same active session; authorized staff closes the session. Session reopening, reassignment and bill/payment handling remain OPEN. |
 | D-11 | Merchant of record/invoice issuer | OPEN | Confirm legal entity, invoice responsibility and tax configuration. |
-| D-12 | Delivery operating model | OPEN | Own/partner delivery, branch responsibilities, zones, hours and exceptions. |
+| D-12 | Delivery operating model | **DECIDED: MFC's own riders** | MFC riders fulfil delivery orders; third-party delivery partners are excluded from V1. |
 | D-13 | Delivery fees/minimum/estimates | OPEN | Define coverage, fee calculation, minimum and truthful ETA rules. |
 | D-14 | Pickup timing | OPEN | Immediate/scheduled, lead time, capacity and cut-off. |
 | D-15 | Catalogue source/pricing | **DECIDED: PostgreSQL; global base + branch overrides** | Confirm existing schema supports branch overrides. |
@@ -33,10 +33,11 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | D-27 | Dine-in service-point QR lifecycle | OPEN | Provisioning, revocation, replacement, physical placement and verification ownership. |
 | D-28 | Staff operational roles | **DECIDED: Three role groups** | Branch Manager, Order & Handover Staff, and Kitchen Staff; branch-scoped permissions are detailed below. |
 | D-29 | Kitchen queue acknowledgement | **DECIDED: Automatic queue entry** | Accepted orders appear immediately in the assigned branch queue; no acknowledgement/claim state or action. |
+| D-30 | Delivery assignment | **DECIDED: Manual branch-staff assignment** | Authorized branch staff assign ready delivery orders to available MFC riders through the Admin Dashboard. Automated assignment is excluded from V1. |
 
 ## Launch-blocking decisions
 
-Resolve D-08, D-11 through D-14, D-16, D-19 through D-20 and D-22 through D-25, D-27 and D-28, plus the remaining operational sub-decisions under D-26; or explicitly defer affected behavior behind safe configuration. Verify branch master data before enabling any mode.
+Resolve D-08, D-11, D-13 through D-14, D-16, D-19 through D-20 and D-22 through D-25, D-27, plus remaining kitchen and delivery operating policies; or explicitly defer affected behavior behind safe configuration. Verify branch master data before enabling any mode.
 
 ## D-26 — Approved kitchen routing detail
 
@@ -46,7 +47,7 @@ Resolve D-08, D-11 through D-14, D-16, D-19 through D-20 and D-22 through D-25, 
 - Branch queues are isolated; an order assigned to one branch must not appear in another branch's queue.
 - Each order remains an independently actionable and auditable queue entry, even when multiple dine-in orders belong to one table session.
 - This is a logical workflow decision; it does not assert that a branch has a particular physical kitchen layout, display, printer or staffing arrangement.
-- Explicit acknowledgement, permissions, priority/sorting, ticket presentation, item-level progress and mode-specific handover remain OPEN.
+- Explicit priority/sorting, ticket presentation, item-level progress and mode-specific handover remain OPEN.
 
 ## Supersession
 
@@ -57,7 +58,7 @@ Older documentation marked group storefront, same-village cross-business carts o
 | Role | Branch-scoped permissions |
 |---|---|
 | **Branch Manager** | Review, accept and reject submitted orders; view branch operations; manage branch staff assignments/permissions where central admin policy permits; perform authorized branch-level overrides with an audit reason. |
-| **Order & Handover Staff** | Create staff-assisted orders; review/accept/reject only when granted the order-review permission; view operational order details; confirm dine-in, pickup and delivery handovers and completion. |
+| **Order & Handover Staff** | Create staff-assisted orders; review/accept/reject only when granted the order-review permission; view operational order details; confirm dine-in, pickup and delivery handovers. |
 | **Kitchen Staff** | View accepted orders in the assigned branch's shared kitchen queue; transition ACCEPTED → PREPARING → READY; cannot accept/reject orders or confirm customer handover by default. |
 
 - These are the three operational role groups for V1. Handover is combined with Order Staff; there is no separate Handover Staff role.
@@ -74,3 +75,13 @@ Older documentation marked group storefront, same-village cross-business carts o
 - Kitchen staff explicitly begin work through ACCEPTED → PREPARING.
 - Queue visibility is not proof that preparation has started.
 - Queue notification/display failure must not block acceptance or lose the durable order; staff can recover work by refreshing the branch queue.
+
+## D-30 — Manual delivery assignment
+
+- Delivery assignment is performed by authorized branch staff in the Admin Dashboard.
+- Staff select an eligible, Online rider for a delivery order that is ready for dispatch.
+- Rider availability is controlled by the rider in the Rider App; Offline riders are not eligible for new assignments.
+- Assignment and reassignment are recorded with actor, rider, order, branch and timestamp.
+- The Rider App exposes the rider's assigned deliveries and delivery progress.
+- Automatic rider selection/dispatch is not part of V1.
+- Detailed rider acceptance, reassignment and failed-delivery policies remain OPEN.
