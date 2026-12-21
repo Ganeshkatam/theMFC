@@ -10,7 +10,7 @@
 | MFC-FR-004 | Authoritative price and availability | P0 | Server/database values are shown and revalidated | REQUIRED |
 | MFC-FR-005 | Configured item options | P0 | Only valid configured options can be selected and snapshotted | REQUIRED |
 | MFC-FR-006 | Cart management | P0 | Add/update/remove validated; stale prices refreshed | REQUIRED |
-| MFC-FR-007 | Dine-in ordering | P0 | Valid branch and approved table/service-point context | DECIDED; workflow OPEN |
+| MFC-FR-007 | Dine-in ordering | P0 | Valid branch/service-point context via QR or authorized staff workflow | DECIDED; workflow specified |
 | MFC-FR-008 | Pickup ordering | P0 | Order assigned to eligible branch | DECIDED; operating rules OPEN |
 | MFC-FR-009 | Delivery ordering | P0 | Server-side serviceability validation | DECIDED; operating rules OPEN |
 | MFC-FR-010 | Internal branch assignment | P0 | Server selects only a mode-eligible branch and records assignment | REQUIRED |
@@ -27,9 +27,13 @@
 | MFC-FR-021 | Accessible responsive ordering | P0 | Keyboard, focus, contrast, labels and mobile tests pass | REQUIRED |
 | MFC-FR-022 | Critical action audit history | P0 | Status and assignment changes attributable and timestamped | REQUIRED |
 | MFC-FR-023 | Future business-type extension | P2 | Restaurant assumptions not hardwired into unrelated future domains | PROPOSED |
+| MFC-FR-024 | Resolve dine-in QR context | P0 | Opaque QR identifier resolves only to an active branch/service point | REQUIRED |
+| MFC-FR-025 | Staff-assisted dine-in creation | P0 | Authenticated staff can create only within authorized branch scope | REQUIRED |
+| MFC-FR-026 | Shared dine-in order pipeline | P0 | QR and staff orders use identical quote, validation and order service | REQUIRED |
+| MFC-FR-027 | Record dine-in entry channel | P1 | Persist QR/staff channel and staff actor when applicable | REQUIRED |
 
 ## Mode-specific requirements
-**Dine-in:** require a valid context mapped to an active MFC branch; reject invalid/inactive/branch-mismatched identifiers; persist context with order. Do not assume QR-only, table-number entry, waiter-assisted ordering, split bills or at-table payment until approved.
+**Dine-in:** support table QR and staff-assisted entry. Both require a valid service-point context mapped to an active MFC branch. Reject invalid, inactive, revoked or branch-mismatched identifiers. Staff actions require authenticated, branch-scoped authorization. Persist context and entry channel with order. QR resolution must not expose existing orders or PII.
 
 **Pickup:** collect required contact details; confirm assigned branch and instructions; offer only server-confirmed slots if scheduling is enabled; do not promise unsupported ready times.
 
@@ -45,6 +49,8 @@
 7. Production persistence is PostgreSQL-backed; no silent JSON fallback.
 8. Branch capabilities are explicit configuration, not inferred from free text.
 9. Unresolved policy fails closed rather than inventing customer promises.
+10. Public QR resolution is not authorization to retrieve orders.
+11. Staff authorization is checked server-side on every staff mutation.
 
 ## Non-functional requirements
 Security: server authorization, input validation, rate limits, secure order access, secret isolation and RLS where applicable. Reliability: transactional order creation, bounded retries, timeouts and graceful failure. Performance: pagination, query-path indexes and avoidance of N+1 access. Observability: structured logs/metrics with correlation IDs and redaction. Accessibility: semantic controls, keyboard navigation, visible focus and accessible errors. Maintainability: domain rules in domain/service modules, not duplicated across UI components.
