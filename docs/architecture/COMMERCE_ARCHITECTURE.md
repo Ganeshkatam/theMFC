@@ -23,11 +23,12 @@
 - **Orders:** immutable snapshots, customer contact, fulfilment context, entry channel, staff acceptance state and event history.
 - **Staff authorization:** identity, role, branch scope and auditable staff actions.
 - **Kitchen operations:** one branch-scoped shared queue per branch, accepted-order visibility, preparation transitions, readiness and handover boundary.
+- **Delivery operations:** MFC rider availability, manual branch-staff assignment, rider delivery progress and auditable completion.
 - **Payments:** methods, collection timing, attempts, settlement/refund and reconciliation; dine-in policy OPEN.
 - **Notifications:** dispatch on meaningful transitions; channels/provider OPEN.
 
 ## 3. Conceptual entities
-Restaurant, Branch, BranchCapability, BranchHours, Category, MenuItem, ItemOptionGroup, ItemOption, BasePrice, BranchPriceOverride, BranchItemAvailability, DineInServicePoint, DineInQrCredential (or secure equivalent), DineInTableSession, SessionOrder association, Cart, CartLine, Quote, Order, OrderLine, OrderEvent, StaffActor/Role/BranchScope, PaymentRecord and IdempotencyRecord.
+Restaurant, Branch, BranchCapability, BranchHours, Category, MenuItem, ItemOptionGroup, ItemOption, BasePrice, BranchPriceOverride, BranchItemAvailability, DineInServicePoint, DineInQrCredential (or secure equivalent), DineInTableSession, SessionOrder association, Cart, CartLine, Quote, Order, OrderLine, OrderEvent, StaffActor/Role/BranchScope, Rider, RiderAvailability, DeliveryAssignment, PaymentRecord and IdempotencyRecord.
 
 This is a logical model, not a migration request. Inspect existing migrations and reuse structures where they satisfy invariants. Do not create tables solely because they appear here.
 
@@ -38,7 +39,7 @@ Every V1 order has exactly one mode and one assigned branch.
 
 **Pickup:** requires explicit pickup capability, operational availability and approved timing/capacity rules.
 
-**Delivery:** requires explicit delivery capability, address/serviceability validation and configured fees/coverage rules.
+**Delivery:** requires explicit delivery capability, address/serviceability validation and configured fees/coverage rules. MFC's own riders fulfil delivery orders.
 
 ## 5. Dine-in request flow
 ### QR channel
@@ -68,7 +69,6 @@ Both channels converge before quote validation and durable order creation. No ch
 - Order completion and dine-in session closure are separate operations.
 
 ## 7. Kitchen workflow and queue
-
 ### Queue topology
 - Each branch owns one logical shared kitchen queue.
 - All ACCEPTED orders assigned to the branch enter that queue, regardless of dine-in, pickup or delivery mode.
@@ -91,9 +91,18 @@ Both channels converge before quote validation and durable order creation. No ch
 - Append-only order events record actor, timestamp and transition.
 - Stale/concurrent actions return a conflict and cannot silently overwrite a newer state.
 - Kitchen views receive only the operational data required for preparation; avoid unnecessary customer PII.
-- Queue sort/priority, acknowledgement/claim behavior, ticket medium, item-level progress and mode-specific handover remain OPEN.
 
-## 8. Branch routing
+## 8. Delivery assignment
+- Delivery is fulfilled by MFC's own riders.
+- Rider availability is controlled by the rider in the Rider App. Offline riders are ineligible for new assignments; going offline does not erase existing assignments.
+- Authorized branch staff manually assign ready delivery orders to eligible Online riders through the Admin Dashboard.
+- Automatic rider selection and dispatch are excluded from V1.
+- Assignment and reassignment are server-authorized, branch-scoped and auditable.
+- The Rider App exposes only the rider's own assignments and the minimum delivery/customer information needed for fulfilment.
+- Rider delivery updates must follow the approved order/fulfilment state machine; they cannot bypass staff acceptance or kitchen readiness.
+- Rider acceptance/decline and failed-delivery/reassignment rules remain OPEN.
+
+## 9. Branch routing
 1. Load active branches and explicit mode capabilities.
 2. Exclude inactive, closed, unavailable or otherwise ineligible branches.
 3. For dine-in, branch is determined by validated service-point context; do not run generic nearest-branch routing.
@@ -104,7 +113,7 @@ Both channels converge before quote validation and durable order creation. No ch
 
 Never infer capabilities by parsing descriptive fields. Never default mode capability to true. A closed branch must not remain eligible because of a distance score.
 
-## 9. Cart and checkout
+## 10. Cart and checkout
 - V1 cart contains MFC menu items only.
 - A V1 order is fulfilled by one branch; split-branch fulfilment is out of scope.
 - Server revalidates all lines and recomputes quote before creation.
@@ -113,7 +122,7 @@ Never infer capabilities by parsing descriptive fields. Never default mode capab
 - If item unavailable, option invalid, branch ineligible or total incomplete, reject placement with structured reason.
 - Never trust client-supplied branch assignment or final total.
 
-## 10. Conceptual API capabilities
+## 11. Conceptual API capabilities
 - GET /menu — published MFC menu and customer-visible availability.
 - GET /branches — verified public branch information.
 - POST /cart/validate — validate lines, options, quantity and price.
@@ -126,7 +135,7 @@ Never infer capabilities by parsing descriptive fields. Never default mode capab
 
 These are target capabilities, not mandatory endpoint renames. Preserve compatibility deliberately.
 
-## 11. Integrity and concurrency
+## 12. Integrity and concurrency
 - Database-enforced unique order/public references.
 - Foreign keys from order to assigned branch and menu item to restaurant.
 - Transactional order, line snapshots, initial event and table-session association creation.
@@ -140,14 +149,13 @@ These are target capabilities, not mandatory endpoint renames. Preserve compatib
 - Record branch assignment/reassignment and staff actions as auditable events.
 - QR credentials are revocable and never treated as authorization for order reads.
 
-## 12. Future extension boundary
+## 13. Future extension boundary
 Future business types may reuse primitives where semantics match. Do not add group directory, cross-business cart, merchant orchestration or independent non-restaurant storefront behavior to V1.
 
-## 13. Deployment
+## 14. Deployment
 Current repository evidence indicates Next.js storefront, standalone Node API and separate admin app. Preserve boundaries unless measured evidence justifies change. Production requires durable PostgreSQL. JSON persistence must be restricted to local/test use, never a silent production fallback.
 
-## 7.1 Three-role operational authorization and automatic entry
-
+## 15. Three-role operational authorization and automatic entry
 - **Branch Manager:** review/accept/reject submitted orders; view branch operations; manage branch staff assignments/permissions where authorized; perform audited branch-level overrides.
 - **Order & Handover Staff:** staff-assisted order entry; accept/reject only with explicit review permission; confirm mode-specific customer handover.
 - **Kitchen Staff:** read accepted branch queue; transition ACCEPTED → PREPARING → READY. No order review or customer handover permission by default.
