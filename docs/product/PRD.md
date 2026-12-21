@@ -1,107 +1,76 @@
-# Product Requirements Document — Manikanta Group Storefront
+# Product Requirements Document — MFC Restaurant V1
 
-**Status:** Draft baseline  
-**Repository:** Ganeshkatam/theMFC  
-**Scope:** Public website and customer ordering experience  
-**Admin UI redesign:** Out of scope
+**Status:** Approved V1 scope baseline; operational policies remain partially open  
+**Product:** Manikanta Food Court (MFC)  
+**Repository:** Ganeshkatam/theMFC
 
 ## 1. Product vision
+Provide one reliable digital ordering experience for MFC customers across its three branches. Customers browse the restaurant menu and place dine-in, pickup or delivery orders. The system validates the order, assigns an eligible branch internally, records it durably and provides secure confirmation/status access.
 
-Create one customer-facing digital storefront for Manikanta Group. Customers discover the group's businesses, browse each business's catalogue/menu, place orders online, and select delivery or store pickup where supported.
+V1 is restaurant-only. Architecture remains extensible for future business types, but a multi-business marketplace is not part of this release.
 
-The platform should share discovery and commerce foundations while preserving each business's identity, catalogue structure and operational rules.
+## 2. Confirmed scope
+- **DECIDED:** One MFC restaurant brand.
+- **DECIDED:** Three branches: Thagarapuvalasa, Sangivalasa and Pydibhimavaram.
+- **DECIDED:** Dine-in, pickup and delivery are all included in V1.
+- **DECIDED:** Branch assignment is internal routing; no general customer branch picker.
+- **DECIDED:** Guest checkout first; optional accounts later.
+- **DECIDED:** PostgreSQL catalogue/order source of truth; global base prices may have branch overrides.
+- **DEFERRED:** Independent sweets, bakery, namkeen, cakes and catering storefronts/workflows.
+- **DEFERRED:** Multi-business marketplace, cross-business cart and combined checkout.
 
-## 2. Confirmed scope and known businesses
-
-- **CONFIRMED:** The storefront covers Manikanta Group businesses, not only the MFC website.
-- **CONFIRMED:** Customers need online ordering.
-- **CONFIRMED:** Delivery and store pickup are required fulfilment choices.
-- **EXISTING CONTEXT:** Sri Manikanta Sweets & Bakery has https://www.srimanikantasweets.in/; its available information is incomplete and limited.
-- **EXISTING CONTEXT:** MFC / Manikanta Food Court is another group business.
-- **OPEN:** The complete business roster is unknown. Do not invent businesses, locations, products, prices, hours, policies or contact details.
+Exact addresses, contacts, hours, coverage, menu content, prices and operating policies require business verification.
 
 ## 3. Goals
-
-1. Provide one group-level discovery entry point.
-2. Give each business a distinct landing page and catalogue/menu.
-3. Show accurate item availability and pricing status.
-4. Make the fulfilling business/location explicit.
-5. Support delivery and pickup only where operationally configured.
-6. Provide reliable order confirmation and customer-safe status lookup.
-7. Make future business onboarding primarily configuration/content work.
+1. Browse active MFC menu and view accurate prices/options/availability.
+2. Support all three approved fulfilment modes.
+3. Assign each order to an eligible branch using server-side rules.
+4. Show assigned branch and fulfilment information after submission.
+5. Calculate authoritative quote before placement.
+6. Create durable, duplicate-safe orders with immutable snapshots.
+7. Provide privacy-safe confirmation and tracking.
+8. Preserve extension boundaries without exposing other business types in V1.
 
 ## 4. Non-goals
+Group directory, multi-business/split-branch carts, separate sweets/bakery/namkeen/cakes/catering storefronts, catering quote workflows, loyalty/subscriptions/gift cards unless separately approved, online payment gateway before a later release gate, and microservices rewrite without measured justification. Do not destructively remove out-of-scope code/data without dependency and migration review.
 
-- Admin screen redesign.
-- Unrelated third-party marketplace functionality.
-- Assuming multiple businesses can be combined into one delivery or payment.
-- Claiming online payment is already implemented.
-- Inventing content, prices, promotions or operational promises.
-- Replacing sub-brand identities with one generic MFC identity.
-
-## 5. Public information architecture
-
-**PROPOSED navigation:** Home, Our Businesses, business pages/catalogues, Search, Cart, Orders, Contact/Locations.
-
-**PROPOSED page types:** group home; business landing page; category/listing; item detail/configuration; cart; checkout; confirmation; order status; contact/location/policy pages populated only with verified information.
+## 5. Customer-facing information architecture
+Proposed navigation: Home, Menu, Search, Cart, Orders/Track Order, Contact/Locations. Core pages: restaurant home, menu category/listing, item detail/configuration, cart, checkout, confirmation, order status and verified contact/location/policy pages. No group directory or independent business storefronts in V1.
 
 ## 6. Functional requirements
-
-| ID | Requirement | Priority | Baseline |
-|---|---|---:|---|
-| FR-01 | Group home and business directory | P0 | PROPOSED |
-| FR-02 | Distinct business landing pages/catalogues | P0 | PROPOSED |
-| FR-03 | Browse categories and item details | P0 | OBSERVED partly; verify end-to-end |
-| FR-04 | Catalogue search | P1 | Search route observed; verify behavior |
-| FR-05 | Add/update/remove cart lines | P0 | Cart route/module observed; verify |
-| FR-06 | Associate order lines with business and location | P0 | Branch-based order path observed; multi-business behavior unknown |
-| FR-07 | Delivery where supported | P0 | Delivery accepted by API path |
-| FR-08 | Pickup where supported | P0 | API currently treats non-delivery as pickup |
-| FR-09 | Validate customer and delivery details | P0 | Basic server validation observed |
-| FR-10 | Server-authoritative price and availability | P0 | Server menu lookup observed; harden |
-| FR-11 | Durable order reference and confirmation | P0 | Order creation response observed |
-| FR-12 | Customer-safe order status lookup | P0 | Public lookup route observed; privacy review needed |
-| FR-13 | Online payment | P0 for paid checkout | OPEN; not observed in inspected POST /orders path |
-| FR-14 | Delivery serviceability, fee and estimate | P0 for delivery launch | OPEN |
-| FR-15 | Verified pickup location, hours and instructions | P0 for pickup launch | OPEN |
-| FR-16 | Loading/empty/unavailable/error states | P0 | Verify |
-| FR-17 | Preserve individual business identity | P0 | PROPOSED |
-| FR-18 | Mobile/tablet/desktop usability | P0 | Verify |
+See FUNCTIONAL_REQUIREMENTS.md for traceable requirements. P0 requirements include one MFC storefront, three branches, active menu, server-authoritative price/availability, cart validation, dine-in/pickup/delivery, internal branch assignment, durable transactional order creation, idempotent submission and secure order tracking.
 
 ## 7. Commerce invariants
+1. Server/database is authoritative for prices, availability, branch eligibility, taxes, discounts and fulfilment charges.
+2. Persist immutable line snapshots: accepted item name, options, unit amount and quantity.
+3. Each V1 order has one assigned MFC branch and one fulfilment mode.
+4. Reject unavailable items and stale/invalid options at placement.
+5. Dine-in, pickup and delivery have distinct input and eligibility validation.
+6. Branch capabilities are explicit configuration, never inferred from descriptive text.
+7. Do not route to closed, inactive or mode-ineligible branches.
+8. If no branch is eligible or a complete quote cannot be computed, fail closed.
+9. Separate order placement from payment settlement.
+10. An order reference alone must not authorize access to customer PII.
 
-1. Server/database is authoritative for prices, availability, taxes, discounts and fulfilment charges.
-2. Persist immutable order-line snapshots: accepted name, options, unit amount, quantity and business/location.
-3. Unlisted/unconfirmed rates must not become a misleading payable total. Existing API has an unlisted-rate concept; checkout policy is OPEN.
-4. Reject items that become unavailable before submission.
-5. Delivery and pickup have separate required data and validation.
-6. Every order belongs to a real business and fulfilment location.
-7. Cross-business cart behavior is OPEN. Do not silently promise consolidated checkout/fulfilment.
-8. Separate order placement from payment settlement.
+## 8. Payment baseline
+Existing decision records specify cash/UPI collection at pickup or delivery first and defer online gateway integration. Dine-in payment handling is not covered and remains OPEN. Reconcile payment policy across all three modes before checkout behavior is finalized.
 
-## 8. Brand and content
+## 9. Brand and content
+Use approved MFC brand assets. Do not introduce parent-group or other-business branding into V1. Menu names, descriptions, prices, images, allergens, availability, hours and policies must be business-verified. No invented catalogue content or production demo records.
 
-The parent storefront communicates Manikanta Group. Each business retains its actual logo, voice, imagery and identity. MFC yellow/magenta/blue should remain MFC-specific unless approved group-wide. Sri Manikanta Sweets & Bakery must not be forced into MFC styling. A neutral parent system may be explored, but palette/type choices remain OPEN until real brand assets are reviewed. Verify all product claims, images, allergens, prices, hours and policies with the business.
+## 10. Quality requirements
+Semantic, keyboard-operable responsive UI; visible focus and accessible errors; strong contrast; optimized imagery; no customer PII in URLs/public markup/analytics/client logs; structured redacted server logs; transactional idempotent mutations; secure order access.
 
-## 9. Quality requirements
-
-- Semantic, keyboard-operable and responsive UI with visible focus and accessible form errors.
-- Strong contrast and status indicators that do not rely on colour alone.
-- Optimized imagery and stable layout dimensions.
-- Public business/catalogue content indexable where appropriate.
-- No customer PII in URLs, public markup, analytics events or client logs.
-
-## 10. First-release acceptance criteria
-
-- Customer can discover a participating business and browse verified catalogue content.
-- Customer can add eligible items and adjust quantities.
-- Checkout offers only fulfilment options enabled for the selected business/location.
-- Delivery requires server-side serviceability validation before showing a final delivery total.
-- Pickup shows verified location and collection instructions.
-- Server validates item IDs, quantities, options, availability and price at placement.
-- Successful submission returns a durable unique reference.
-- Order lookup reveals only data the requester is authorized to see.
+## 11. V1 acceptance criteria
+- Customer browses verified MFC menu.
+- Customer can choose dine-in, pickup or delivery.
+- A mode is offered only when branch configuration and workflow are active.
+- Dine-in binds to valid branch and approved table/service-point context.
+- Pickup shows system-assigned branch and verified instructions.
+- Delivery passes server-side serviceability checks before final quote.
+- Server validates item IDs, options, quantities, availability and prices at placement.
+- Submission returns durable unique reference and assigned branch.
 - Retry, timeout, duplicate-submit and unavailable-item paths do not create inconsistent/duplicate orders.
-- Mobile, desktop and accessibility checks pass.
+- Tracking exposes only authorized data; mobile, desktop and accessibility checks pass.
 
-See [open decisions](../decisions/OPEN_DECISIONS.md) for launch-blocking inputs.
+See PRODUCT_SCOPE_V1.md, FUNCTIONAL_REQUIREMENTS.md and ../decisions/OPEN_DECISIONS.md.
