@@ -21,8 +21,8 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | D-15 | Catalogue source/pricing | **DECIDED: PostgreSQL; global base + branch overrides** | Confirm existing schema supports branch overrides. |
 | D-16 | Unlisted price behavior | OPEN | Block checkout, quote request or approved alternative. |
 | D-17 | Customer identity | **DECIDED: Guest checkout first** | Optional accounts later; define guest order access verification/abuse controls. |
-| D-18 | Order acceptance/status meanings | OPEN | Distinguish placed, accepted, preparing, ready, dispatched, completed and rejected as appropriate. |
-| D-19 | Cancellation/modification/refunds | OPEN | Eligibility, deadlines, authority, payment handling and messaging. |
+| D-18 | Order acceptance policy | **DECIDED: Staff acceptance required** | Every submitted order enters pending review; authorized branch staff accepts or rejects before preparation. Applies to dine-in, pickup and delivery, including staff-assisted entry. |
+| D-19 | Cancellation/modification/refunds | OPEN | Eligibility, deadlines, authority, payment handling and messaging; cancellation transitions remain policy-controlled. |
 | D-20 | Customer notifications | OPEN | SMS/email/WhatsApp, consent and event list. |
 | D-21 | Promotions/loyalty/gift cards | **DEFERRED pending separate approval** | Excluded from V1 baseline. |
 | D-22 | Languages/accessibility | OPEN | Confirm English/Telugu and accessibility target. |
