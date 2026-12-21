@@ -22,7 +22,7 @@
 - **Branch routing:** candidate filtering, eligibility, assignment reason and audit.
 - **Orders:** immutable snapshots, customer contact, fulfilment context, entry channel, staff acceptance state and event history.
 - **Staff authorization:** identity, role, branch scope and auditable staff actions.
-- **Kitchen operations:** branch-scoped accepted-order queue, preparation transitions, readiness and handover boundary.
+- **Kitchen operations:** one branch-scoped shared queue per branch, accepted-order visibility, preparation transitions, readiness and handover boundary.
 - **Payments:** methods, collection timing, attempts, settlement/refund and reconciliation; dine-in policy OPEN.
 - **Notifications:** dispatch on meaningful transitions; channels/provider OPEN.
 
@@ -67,12 +67,31 @@ Both channels converge before quote validation and durable order creation. No ch
 - Concurrent accept/reject actions have one winner; stale actions return conflict.
 - Order completion and dine-in session closure are separate operations.
 
-## 7. Kitchen workflow
-- Only staff-accepted orders enter actionable kitchen/preparation work.
-- Authorized branch staff transition ACCEPTED → PREPARING → READY.
-- READY does not imply fulfilment completion; handover is mode-specific.
-- Kitchen topology/stations and ticket delivery method remain open operational decisions.
-- Multiple orders in a dine-in table session retain independent order state and audit history.
+## 7. Kitchen workflow and queue
+
+### Queue topology
+- Each branch owns one logical shared kitchen queue.
+- All ACCEPTED orders assigned to the branch enter that queue, regardless of dine-in, pickup or delivery mode.
+- No category-based, item-based, station-based or device-based routing is applied in V1.
+- The queue is branch-scoped and does not expose orders assigned to another branch.
+- Each order is an independent actionable entry. Dine-in table-session membership may be shown as context but does not merge order identity or lifecycle.
+- This logical queue does not prescribe the physical kitchen layout, staffing model, screen or printer.
+
+### Queue lifecycle
+1. SUBMITTED remains in staff review and is not actionable kitchen work.
+2. Successful staff acceptance makes the order eligible for the assigned branch queue.
+3. Authorized staff transition ACCEPTED → PREPARING → READY.
+4. REJECTED and CANCELLED orders are not actionable.
+5. READY remains distinct from COMPLETED; fulfilment-mode handover is required.
+6. Queue state is reconstructed from durable PostgreSQL state after refresh/reconnect.
+
+### Authorization and consistency
+- Queue reads and mutations are authenticated, role-authorized and branch-scoped server-side.
+- Preparation transitions use expected-state checks in a database transaction.
+- Append-only order events record actor, timestamp and transition.
+- Stale/concurrent actions return a conflict and cannot silently overwrite a newer state.
+- Kitchen views receive only the operational data required for preparation; avoid unnecessary customer PII.
+- Queue sort/priority, acknowledgement/claim behavior, ticket medium, item-level progress and mode-specific handover remain OPEN.
 
 ## 8. Branch routing
 1. Load active branches and explicit mode capabilities.
