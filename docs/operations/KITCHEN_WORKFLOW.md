@@ -120,3 +120,15 @@ Do not invent substitution, partial cancellation, item-level status or re-routin
 12. Reconnect/reload reconstructs current work from PostgreSQL-backed state.
 13. Every kitchen transition is auditable.
 14. The specification does not assume a physical kitchen layout, printer or station.
+
+## 5.1 Three operational roles and queue acknowledgement
+
+- **Branch Manager:** review, accept/reject submitted orders; view branch operations; manage branch staff assignments/permissions where authorized; perform audited branch-level overrides.
+- **Order & Handover Staff:** create staff-assisted orders; accept/reject only with explicit order-review permission; view operational order details; confirm dine-in, pickup and delivery handovers.
+- **Kitchen Staff:** read accepted orders in the assigned branch queue; transition ACCEPTED → PREPARING → READY. No acceptance/rejection or customer handover permission by default.
+- Handover is combined with Order & Handover Staff; no separate Handover Staff role exists.
+- Branch Manager does not automatically inherit kitchen transition permissions.
+- Platform-wide identity/security administration is separate from the three branch operational roles.
+- Role assignments are branch-scoped and every permission is checked server-side.
+- Successful acceptance automatically adds the order to the assigned branch queue. No acknowledgement/claim state or action is required.
+- Queue visibility does not mean preparation has started; Kitchen Staff starts work with ACCEPTED → PREPARING.
