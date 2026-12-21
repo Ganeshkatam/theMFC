@@ -30,10 +30,10 @@
 | MFC-FR-024 | Resolve dine-in QR context | P0 | Opaque QR identifier resolves only to an active branch/service point | REQUIRED |
 | MFC-FR-025 | Staff-assisted dine-in creation | P0 | Authenticated staff can create only within authorized branch scope | REQUIRED |
 | MFC-FR-026 | Shared dine-in order pipeline | P0 | QR and staff orders use identical quote, validation and order service | REQUIRED |
-| MFC-FR-027 | Record dine-in entry channel | P1 | Persist QR/staff channel and staff actor when applicable | REQUIRED |
+| MFC-FR-027 | Record dine-in entry channel | P1 | Persist QR/staff channel and staff actor when applicable | REQUIRED |\n| MFC-FR-028 | Shared table session | P0 | All orders for a table attach to one active session; authorized staff closes it | DECIDED; workflow specified |
 
 ## Mode-specific requirements
-**Dine-in:** support table QR and staff-assisted entry. Both require a valid service-point context mapped to an active MFC branch. Reject invalid, inactive, revoked or branch-mismatched identifiers. Staff actions require authenticated, branch-scoped authorization. Persist context and entry channel with order. QR resolution must not expose existing orders or PII.
+**Dine-in:** support table QR and staff-assisted entry. Both require a valid service-point context mapped to an active MFC branch. Reject invalid, inactive, revoked or branch-mismatched identifiers. Staff actions require authenticated, branch-scoped authorization. Persist context, active session and entry channel with order. All orders for a table append to its single active session until authorized staff closes it. QR resolution must not expose existing orders or PII. Enforce one active session per table under concurrency.
 
 **Pickup:** collect required contact details; confirm assigned branch and instructions; offer only server-confirmed slots if scheduling is enabled; do not promise unsupported ready times.
 
