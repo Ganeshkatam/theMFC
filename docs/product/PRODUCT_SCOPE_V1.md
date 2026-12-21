@@ -24,7 +24,7 @@ MFC V1 consists of three separate applications sharing one backend and PostgreSQ
 The Admin Dashboard is restricted to authorized MFC staff with server-enforced role and branch permissions. Riders can set themselves Online or Offline. Offline riders are not eligible for new assignments; existing assignments remain visible and must be handled under delivery policy.
 
 ## Delivery model
-V1 delivery is fulfilled by MFC's own riders. Third-party delivery marketplace/partner integration is not included in the current scope. The delivery assignment method (manual or automatic) remains OPEN.
+V1 delivery is fulfilled by MFC's own riders. Third-party delivery marketplace/partner integration is not included. Authorized branch staff manually assign ready delivery orders to eligible Online riders through the Admin Dashboard. Automatic rider assignment is excluded from V1.
 
 ## V1 customer capabilities
 Browse the active MFC menu; view verified prices and availability; select configured options; manage a cart; choose dine-in, pickup or delivery; enter dine-in through QR or staff assistance; provide mode-specific details; review a server-authoritative quote; submit an order; receive a durable reference; and access authorized order status.
@@ -37,21 +37,22 @@ Browse the active MFC menu; view verified prices and availability; select config
 - Loyalty, gift cards, subscriptions and advanced promotions unless separately approved.
 - Online payment gateway until a later approved release gate.
 - Third-party delivery partner integration.
+- Automated rider assignment and dispatch.
 
 Deferred scope does not authorize deleting existing routes, tables or code. Removal requires dependency and data-migration review.
 
 ## Fulfilment boundaries
-**Dine-in:** first-class V1 mode. Supports table QR and staff-assisted ordering. Both resolve to a valid service-point context associated with one active MFC branch. One shared active session groups all dine-in orders for a table until authorized staff closes it. Every submitted order requires explicit staff acceptance or rejection before preparation, regardless of ordering mode. Kitchen station topology and handover workflow are specified at target level; operational configuration remains OPEN. Payment handling remains OPEN.
+**Dine-in:** first-class V1 mode. Supports table QR and staff-assisted ordering. Both resolve to a valid service-point context associated with one active MFC branch. One shared active session groups all dine-in orders for a table until authorized staff closes it. Every submitted order requires explicit staff acceptance or rejection before preparation, regardless of ordering mode. Payment handling remains OPEN.
 
 **Pickup:** first-class V1 mode. The system assigns an eligible branch and presents verified collection information. Immediate/scheduled pickup, lead time and capacity remain OPEN.
 
-**Delivery:** first-class V1 mode. Server validates serviceability and calculates all charges before submission. MFC's own riders fulfil deliveries. Rider assignment policy, zones, fees, minimum order and estimates remain OPEN.
+**Delivery:** first-class V1 mode. Server validates serviceability and calculates all charges before submission. MFC's own riders fulfil deliveries. Authorized branch staff manually assign ready orders to eligible Online riders. Delivery zones, fees, minimum order, estimates and exception handling remain OPEN.
 
 ## Branch assignment rules
 Use explicit persisted branch capabilities and operational configuration. Never infer capabilities from descriptive text or default them to true. Exclude inactive, closed, unavailable or mode-ineligible branches. Persist assigned branch and auditable assignment reason. If no branch qualifies, fail closed.
 
 ## Release gates
-Verify branch master data; approve workflows for all three modes; complete dine-in session edge cases, kitchen/service and payment decisions; decide delivery coverage/fees/operations and rider assignment; decide pickup timing/capacity; verify menu/options/prices/availability; define remaining order statuses, cancellation and notifications; test secure order access.
+Verify branch master data; approve workflows for all three modes; complete dine-in session and payment decisions; decide delivery coverage/fees and exception handling; decide pickup timing/capacity; verify menu/options/prices/availability; define cancellation and notifications; test secure order access.
 
 ## Status vocabulary
 DECIDED = explicitly approved. PROPOSED = recommended, not approved. OPEN = requires decision. DEFERRED = excluded from V1. OBSERVED = found in current code, not proof of correctness.
