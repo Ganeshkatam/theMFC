@@ -22,6 +22,7 @@
 - **Branch routing:** candidate filtering, eligibility, assignment reason and audit.
 - **Orders:** immutable snapshots, customer contact, fulfilment context, entry channel, staff acceptance state and event history.
 - **Staff authorization:** identity, role, branch scope and auditable staff actions.
+- **Kitchen operations:** branch-scoped accepted-order queue, preparation transitions, readiness and handover boundary.
 - **Payments:** methods, collection timing, attempts, settlement/refund and reconciliation; dine-in policy OPEN.
 - **Notifications:** dispatch on meaningful transitions; channels/provider OPEN.
 
@@ -66,7 +67,14 @@ Both channels converge before quote validation and durable order creation. No ch
 - Concurrent accept/reject actions have one winner; stale actions return conflict.
 - Order completion and dine-in session closure are separate operations.
 
-## 7. Branch routing
+## 7. Kitchen workflow
+- Only staff-accepted orders enter actionable kitchen/preparation work.
+- Authorized branch staff transition ACCEPTED → PREPARING → READY.
+- READY does not imply fulfilment completion; handover is mode-specific.
+- Kitchen topology/stations and ticket delivery method remain open operational decisions.
+- Multiple orders in a dine-in table session retain independent order state and audit history.
+
+## 8. Branch routing
 1. Load active branches and explicit mode capabilities.
 2. Exclude inactive, closed, unavailable or otherwise ineligible branches.
 3. For dine-in, branch is determined by validated service-point context; do not run generic nearest-branch routing.
@@ -77,7 +85,7 @@ Both channels converge before quote validation and durable order creation. No ch
 
 Never infer capabilities by parsing descriptive fields. Never default mode capability to true. A closed branch must not remain eligible because of a distance score.
 
-## 8. Cart and checkout
+## 9. Cart and checkout
 - V1 cart contains MFC menu items only.
 - A V1 order is fulfilled by one branch; split-branch fulfilment is out of scope.
 - Server revalidates all lines and recomputes quote before creation.
@@ -86,7 +94,7 @@ Never infer capabilities by parsing descriptive fields. Never default mode capab
 - If item unavailable, option invalid, branch ineligible or total incomplete, reject placement with structured reason.
 - Never trust client-supplied branch assignment or final total.
 
-## 9. Conceptual API capabilities
+## 10. Conceptual API capabilities
 - GET /menu — published MFC menu and customer-visible availability.
 - GET /branches — verified public branch information.
 - POST /cart/validate — validate lines, options, quantity and price.
@@ -99,7 +107,7 @@ Never infer capabilities by parsing descriptive fields. Never default mode capab
 
 These are target capabilities, not mandatory endpoint renames. Preserve compatibility deliberately.
 
-## 10. Integrity and concurrency
+## 11. Integrity and concurrency
 - Database-enforced unique order/public references.
 - Foreign keys from order to assigned branch and menu item to restaurant.
 - Transactional order, line snapshots, initial event and table-session association creation.
@@ -113,8 +121,8 @@ These are target capabilities, not mandatory endpoint renames. Preserve compatib
 - Record branch assignment/reassignment and staff actions as auditable events.
 - QR credentials are revocable and never treated as authorization for order reads.
 
-## 11. Future extension boundary
+## 12. Future extension boundary
 Future business types may reuse primitives where semantics match. Do not add group directory, cross-business cart, merchant orchestration or independent non-restaurant storefront behavior to V1.
 
-## 12. Deployment
+## 13. Deployment
 Current repository evidence indicates Next.js storefront, standalone Node API and separate admin app. Preserve boundaries unless measured evidence justifies change. Production requires durable PostgreSQL. JSON persistence must be restricted to local/test use, never a silent production fallback.
