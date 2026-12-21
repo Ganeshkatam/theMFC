@@ -99,3 +99,11 @@ Acceptance/rejection remains a separate staff review capability. READY-to-COMPLE
 8. Concurrent transition attempts yield one valid state transition and a conflict for stale attempts.
 9. Refresh/reconnect reproduces the same authoritative queue membership.
 10. Queue and transition events preserve actor and timestamp audit data.
+
+## 10. Approved role and acknowledgement decisions
+
+- V1 has exactly three branch operational role groups: Branch Manager, Order & Handover Staff, and Kitchen Staff. The detailed permission matrix is in D-28 of OPEN_DECISIONS.md.
+- Successful acceptance immediately makes the order visible in its assigned branch queue.
+- No separate acknowledge/claim action or order state exists.
+- Kitchen Staff starts preparation by transitioning ACCEPTED → PREPARING.
+- Platform-wide identity/security administration is outside the three branch operational roles and does not automatically grant cross-branch operational access.
