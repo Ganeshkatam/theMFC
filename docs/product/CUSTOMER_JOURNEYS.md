@@ -1,57 +1,58 @@
-# Customer Journeys
+# MFC Restaurant V1 — Customer Journeys
 
-**Status:** Proposed flows grounded in existing branch-based ordering behavior.
+**Status:** Target journeys; operating policies remain subject to the decision register.
 
-## 1. Discover a business
-1. Customer opens the Manikanta Group storefront.
-2. Home page lists only active, approved businesses.
-3. Customer selects a business.
-4. Business page shows verified identity, locations and supported fulfilment modes.
-5. Customer opens the business catalogue/menu.
+## 1. Discover and browse
+1. Customer opens MFC restaurant storefront.
+2. Home presents verified MFC information and branch information where appropriate.
+3. Customer browses menu categories or searches.
+4. Item details show verified description, price, availability and configured options.
+5. Customer adds eligible items to cart.
 
-Handle no active businesses, temporary closure, missing location data and unavailable catalogue content.
+No group directory or independent sweets/bakery/catering storefronts are part of V1.
 
-## 2. Browse and build cart
-1. Customer browses categories or searches.
-2. Items show verified name, price/rate label, availability and approved imagery.
-3. Customer selects permitted variants/options and quantity.
-4. Cart associates each line with its business and fulfilment location.
-5. Customer edits quantities/removes items.
-6. Server revalidates basket before checkout and order placement.
+## 2. Cart and validation
+1. Customer adds, updates or removes menu items.
+2. Cart shows current server-validated information.
+3. Customer chooses dine-in, pickup or delivery.
+4. Server validates items, options, quantity, availability and mode eligibility.
+5. Server calculates a fresh quote.
+6. If a required policy or amount is unresolved, checkout is blocked with a clear reason.
 
-Never infer price from client state. Existing API validation uses quantity 1–50; confirm whether this is policy before treating the range as permanent.
+A V1 order is assigned to one branch. Cross-branch split fulfilment is out of scope.
 
-## 3. Delivery
-1. Customer selects delivery for an enabled business/location.
-2. Customer enters name, mobile and delivery address.
-3. Server validates serviceability against configured delivery coverage.
-4. Server calculates item totals, taxes and delivery charges.
-5. Storefront shows complete amount and confirmed estimate.
-6. Customer reviews and submits.
-7. System creates an order or approved fulfilment group and returns a reference.
+## 3. Dine-in
+1. Customer selects dine-in.
+2. Storefront obtains a valid dine-in context associated with an active MFC branch.
+3. Customer reviews cart and mode-specific details.
+4. Server validates service-point context, branch and item availability.
+5. Customer reviews quote and submits.
+6. System creates order and returns reference, assigned branch and dine-in context.
 
-Do not claim delivery serviceability when the system cannot decide coverage.
+**OPEN:** table identification (QR, code, manual selection or staff-assisted), table/session lifecycle, appending orders to an existing session, kitchen routing, service workflow and payment method/timing. Do not implement an unapproved option as if decided.
 
-## 4. Store pickup
-1. Customer selects pickup for an enabled business/location.
-2. Storefront shows exact collection location and verified hours.
-3. Customer provides required contact details.
-4. If scheduled pickup exists, customer selects a server-confirmed available slot.
-5. Storefront shows collection instructions and total.
-6. Customer submits and receives reference/status.
+## 4. Pickup
+1. Customer selects pickup.
+2. Server identifies eligible branches using explicit pickup capability and current configuration.
+3. System assigns one branch under approved routing policy.
+4. Storefront shows confirmed collection location and verified instructions.
+5. Customer reviews quote and submits.
+6. Confirmation shows reference, assigned branch and approved pickup timing.
 
-OPEN: immediate vs scheduled pickup, capacity, lead time and cut-off.
+**OPEN:** immediate vs scheduled, preparation lead time, capacity, cut-off and collection workflow.
 
-## 5. Order tracking
-1. Customer opens confirmation link or enters reference with required verification.
-2. System returns only customer-safe order details.
-3. Status and timestamps are shown chronologically.
-4. Internal notes and staff-only data are never exposed.
+## 5. Delivery
+1. Customer selects delivery and provides required contact/location details.
+2. Server validates serviceability and eligible branches.
+3. Server calculates item totals, taxes, delivery fee and minimum-order constraints.
+4. Storefront displays complete quote and supported estimate.
+5. Customer reviews and submits.
+6. Confirmation shows reference, assigned branch and approved delivery status/estimate.
 
-An order ID alone must not authorize access to customer PII. Existing GET /orders/:id requires a privacy/security review.
+**OPEN:** delivery ownership, zones, fees, minimum order, hours, distance rules and exceptions.
 
-## 6. Village-scoped multi-business basket — DECIDED
-Customers may combine items from multiple businesses and branches only when all selected locations share the same canonical village ID. Cross-village combinations are blocked. The checkout must preserve separate fulfilment groups and responsibilities per business/branch. If coordinated checkout and payment cannot be safely supported for the selected group, reject the combined submission with a clear reason instead of silently creating separate orders. Server-side enforcement is mandatory.
+## 6. Tracking and support
+Authorize access before returning order/customer data. Show customer-safe statuses and timestamps only. An order reference alone must not authorize PII access. Cancellation, modification, refund and support options appear only after eligibility and policy are approved and implemented.
 
-## 7. Cancellation and support
-Show cancellation, modification, refund and support options only after policies are approved and implemented. Do not promise timing or eligibility without a verified policy.
+## 7. Deferred journeys
+Group business discovery, multi-business shopping, cross-business/split-branch carts, independent sweets/bakery/namkeen/cakes/catering storefronts and catering quotation are excluded from V1. This does not authorize destructive deletion of existing routes or data without dependency review.
