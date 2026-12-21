@@ -31,6 +31,7 @@
 | MFC-FR-025 | Staff-assisted dine-in creation | P0 | Authenticated staff can create only within authorized branch scope | REQUIRED |
 | MFC-FR-026 | Shared dine-in order pipeline | P0 | QR and staff orders use identical quote, validation and order service | REQUIRED |
 | MFC-FR-027 | Record dine-in entry channel | P1 | Persist QR/staff channel and staff actor when applicable | REQUIRED |\n| MFC-FR-028 | Shared table session | P0 | All orders for a table attach to one active session; authorized staff closes it | DECIDED; workflow specified |
+| MFC-FR-029 | Staff order acceptance | P0 | Every submitted order is accepted or rejected by authorized branch staff before preparation | DECIDED; workflow specified |
 
 ## Mode-specific requirements
 **Dine-in:** support table QR and staff-assisted entry. Both require a valid service-point context mapped to an active MFC branch. Reject invalid, inactive, revoked or branch-mismatched identifiers. Staff actions require authenticated, branch-scoped authorization. Persist context, active session and entry channel with order. All orders for a table append to its single active session until authorized staff closes it. QR resolution must not expose existing orders or PII. Enforce one active session per table under concurrency.
@@ -51,6 +52,9 @@
 9. Unresolved policy fails closed rather than inventing customer promises.
 10. Public QR resolution is not authorization to retrieve orders.
 11. Staff authorization is checked server-side on every staff mutation.
+12. Customer submission creates SUBMITTED state; only authorized staff can accept/reject.
+13. No order enters preparation before staff acceptance.
+14. State transitions are atomic, concurrency-safe and append-only auditable events.
 
 ## Non-functional requirements
 Security: server authorization, input validation, rate limits, secure order access, secret isolation and RLS where applicable. Reliability: transactional order creation, bounded retries, timeouts and graceful failure. Performance: pagination, query-path indexes and avoidance of N+1 access. Observability: structured logs/metrics with correlation IDs and redaction. Accessibility: semantic controls, keyboard navigation, visible focus and accessible errors. Maintainability: domain rules in domain/service modules, not duplicated across UI components.
