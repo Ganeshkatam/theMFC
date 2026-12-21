@@ -19,7 +19,8 @@ Customers can place dine-in, pickup and delivery orders. Each order is routed to
 The customer-facing ordering experience:
 - Browse MFC menu, item details, prices and availability.
 - Manage cart and place dine-in, pickup or delivery orders.
-- Complete guest checkout; customer accounts may be added as an optional capability.
+- Register and authenticate before placing an order; guest checkout is not supported.
+- View personal order history and authorized order status.
 - View order confirmation and authorized order status.
 
 ### 2. Admin Dashboard
@@ -46,7 +47,7 @@ MFC uses its own riders in V1. Third-party delivery partner integration is not p
 
 ## Shared platform
 
-The applications use a shared backend and PostgreSQL source of truth. Shared capabilities include identity and authorization, menu and pricing, branch routing, order lifecycle, delivery assignment, audit history and notifications.
+The applications use one shared MFC backend and PostgreSQL source of truth. The MFC backend owns customer/staff/rider authentication, session management, authorization and business logic. Supabase is used as managed PostgreSQL database infrastructure only; Supabase Auth and Supabase application APIs are not the identity or business-logic layer. Shared capabilities include identity and authorization, menu and pricing, branch routing, order lifecycle, delivery assignment, audit history and notifications.
 
 The applications are separate user experiences; they are not separate commerce systems.
 
@@ -58,6 +59,7 @@ The applications are separate user experiences; they are not separate commerce s
 - Own-fleet delivery.
 - Staff-only admin dashboard.
 - Riders control their own online/offline availability.
+- Customer account authentication is required before order placement; guest checkout is excluded.
 - Every order is reviewed by authorized branch staff before preparation.
 - Each accepted order enters its assigned branch's shared kitchen queue.
 - Ready delivery orders are manually assigned by authorized branch staff to eligible Online riders. Automatic dispatch is excluded from V1.
