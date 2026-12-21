@@ -30,7 +30,7 @@ export default async function CategoryPage({
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10">
       <header className="mb-8 border-b border-border-warm pb-6">
         <p className="text-xs font-semibold uppercase tracking-widest text-maroon">
           {category.floor === "ground"
