@@ -1,0 +1,68 @@
+# MFC V1 — Application Overview
+
+**Status:** Product direction confirmed; detailed workflows are defined in the relevant module documents.
+
+## Product model
+
+MFC is a focused restaurant ordering and delivery platform for the MFC brand and its service areas. It follows the core ordering convenience of large food-ordering platforms, but it is not an open marketplace and does not serve unrelated restaurants.
+
+V1 covers one MFC brand and three branches:
+- Thagarapuvalasa
+- Sangivalasa
+- Pydibhimavaram
+
+Customers can place dine-in, pickup and delivery orders. Each order is routed to one eligible branch.
+
+## Three applications
+
+### 1. Customer Website
+The customer-facing ordering experience:
+- Browse MFC menu, item details, prices and availability.
+- Manage cart and place dine-in, pickup or delivery orders.
+- Complete guest checkout; customer accounts may be added as an optional capability.
+- View order confirmation and authorized order status.
+
+### 2. Admin Dashboard
+A staff-only operations application:
+- Manage orders and branch operations.
+- Manage menu, categories, prices and availability.
+- Support order review and kitchen operations.
+- Manage staff access and branch-scoped permissions.
+- Manage rider operations and delivery assignments.
+- View operational reporting.
+
+Access is restricted to authorized MFC staff. Permissions are role-based and enforced by the server.
+
+### 3. Rider App
+An application for MFC's own delivery riders:
+- Secure rider access.
+- Set personal availability online or offline.
+- View and manage assigned deliveries.
+- Access necessary delivery details.
+- Update delivery progress and confirm completion.
+- Review delivery history.
+
+MFC uses its own riders in V1. Third-party delivery partner integration is not part of the current scope.
+
+## Shared platform
+
+The applications use a shared backend and PostgreSQL source of truth. Shared capabilities include identity and authorization, menu and pricing, branch routing, order lifecycle, delivery assignment, audit history and notifications.
+
+The applications are separate user experiences; they are not separate commerce systems.
+
+## Confirmed boundaries
+
+- One restaurant brand, not a multi-restaurant marketplace.
+- Three named branches in the V1 baseline.
+- Dine-in, pickup and delivery are supported.
+- Own-fleet delivery.
+- Staff-only admin dashboard.
+- Riders control their own online/offline availability.
+- Every order is reviewed by authorized branch staff before preparation.
+- Each accepted order enters its assigned branch's shared kitchen queue.
+
+## Still open
+
+Delivery assignment may be manual or automatic; this has not yet been decided. Delivery zones, fees, rider operating rules, notification channels and detailed handover policies also require confirmation.
+
+Do not infer or invent branch addresses, service coverage, delivery charges, rider employment policies or operating hours.
