@@ -69,8 +69,11 @@ Staff-assisted ordering cannot bypass pricing, idempotency, audit or order-state
 ## 7. Order acceptance and tracking
 Every submitted order is pending staff review. Customers must not see it as accepted or preparing until authorized branch staff accepts it. Rejected orders show a customer-safe outcome. Public tracking must not expose internal review notes.
 
-## 8. Tracking and support
+## 8. Kitchen preparation and handover
+After staff acceptance, the order becomes eligible for branch kitchen/preparation work. Authorized staff move it to PREPARING and then READY. READY is not completion: dine-in service, pickup collection or delivery handover must be confirmed under the relevant mode workflow. Each order retains its own state even when attached to a shared dine-in table session.
+
+## 9. Tracking and support
 Authorize access before returning order/customer data. Show customer-safe statuses and timestamps only. An order reference alone must not authorize PII access. Cancellation, modification, refund and support options appear only after eligibility and policy are approved and implemented.
 
-## 9. Deferred journeys
+## 10. Deferred journeys
 Group business discovery, multi-business shopping, cross-business/split-branch carts, independent sweets/bakery/namkeen/cakes/catering storefronts and catering quotation are excluded from V1. This does not authorize destructive deletion of existing routes or data without dependency review.
