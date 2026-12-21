@@ -39,7 +39,8 @@ Invalid, revoked, disabled or unavailable contexts fail closed. QR resolution do
 4. Server validates staff permissions, branch scope, service point, menu, options, price and availability.
 5. Staff reviews the server-generated quote and confirms.
 6. Order is created through the same canonical order service used by QR ordering.
-7. The order is attached to the table's existing active session, or creates that session if this is the first accepted order.\n8. Staff receives the reference and can continue the approved operational workflow. Authorized staff closes the shared session when table service is complete.
+7. The order is attached to the table's existing active session, or creates that session if this is the first accepted order.\n8. Staff-assisted order is submitted into the same pending-review lifecycle; order entry does not bypass staff acceptance.
+9. Authorized staff receives the reference and continues the operational workflow. Authorized staff closes the shared session when table service is complete.
 
 Staff-assisted ordering cannot bypass pricing, idempotency, audit or order-state rules.
 
@@ -63,8 +64,11 @@ Staff-assisted ordering cannot bypass pricing, idempotency, audit or order-state
 
 **OPEN:** delivery ownership, zones, fees, minimum order, hours, distance rules and exceptions.
 
-## 7. Tracking and support
+## 7. Order acceptance and tracking
+Every submitted order is pending staff review. Customers must not see it as accepted or preparing until authorized branch staff accepts it. Rejected orders show a customer-safe outcome. Public tracking must not expose internal review notes.
+
+## 8. Tracking and support
 Authorize access before returning order/customer data. Show customer-safe statuses and timestamps only. An order reference alone must not authorize PII access. Cancellation, modification, refund and support options appear only after eligibility and policy are approved and implemented.
 
-## 8. Deferred journeys
+## 9. Deferred journeys
 Group business discovery, multi-business shopping, cross-business/split-branch carts, independent sweets/bakery/namkeen/cakes/catering storefronts and catering quotation are excluded from V1. This does not authorize destructive deletion of existing routes or data without dependency review.
