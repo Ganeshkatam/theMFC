@@ -34,15 +34,28 @@
 | MFC-FR-028 | Shared table session | P0 | All orders for a table attach to one active session; authorized staff closes it | DECIDED; workflow specified |
 | MFC-FR-029 | Staff order acceptance | P0 | Every submitted order is accepted or rejected by authorized branch staff before preparation | DECIDED; workflow specified |
 | MFC-FR-030 | Kitchen preparation workflow | P0 | Accepted orders move through authorized PREPARING and READY transitions with branch-scoped visibility and audit | REQUIRED; workflow specified |
+| MFC-FR-031 | Single shared kitchen queue per branch | P0 | Every accepted order appears as an independent queue entry in exactly its assigned branch queue; no category/station routing is applied | DECIDED; workflow specified |
 
 ## Mode-specific requirements
+
 **Dine-in:** support table QR and staff-assisted entry. Both require a valid service-point context mapped to an active MFC branch. Reject invalid, inactive, revoked or branch-mismatched identifiers. Staff actions require authenticated, branch-scoped authorization. Persist context, active session and entry channel with order. All orders for a table append to its single active session until authorized staff closes it. QR resolution must not expose existing orders or PII. Enforce one active session per table under concurrency.
 
 **Pickup:** collect required contact details; confirm assigned branch and instructions; offer only server-confirmed slots if scheduling is enabled; do not promise unsupported ready times.
 
 **Delivery:** require validated location data; validate coverage and branch eligibility server-side; calculate fee/minimum/estimate from approved configuration; reject when serviceability cannot be determined.
 
+## Kitchen queue requirements
+
+- Maintain one logical queue per branch, not one global cross-branch queue.
+- Include accepted dine-in, pickup and delivery orders assigned to that branch.
+- Exclude SUBMITTED, REJECTED and CANCELLED orders from actionable preparation work.
+- Preserve order-level identity, line snapshots, state and event history.
+- Do not route by category, item, station or kitchen device in V1.
+- Enforce branch/role authorization on queue reads and all state mutations.
+- Queue display/print medium, acknowledgement/claim behavior, sorting/priority and item-level progress remain OPEN.
+
 ## Cross-cutting invariants
+
 1. Never trust client prices, totals, branch IDs or availability.
 2. Every V1 order has exactly one assigned MFC branch and one fulfilment mode.
 3. Snapshot accepted item name, options, unit price and quantity.
@@ -59,6 +72,8 @@
 14. State transitions are atomic, concurrency-safe and append-only auditable events.
 15. Kitchen work is unavailable before staff acceptance.
 16. Only authorized branch staff can move accepted orders to PREPARING and READY.
+17. An accepted order is visible only in the single queue belonging to its assigned branch.
 
 ## Non-functional requirements
+
 Security: server authorization, input validation, rate limits, secure order access, secret isolation and RLS where applicable. Reliability: transactional order creation, bounded retries, timeouts and graceful failure. Performance: pagination, query-path indexes and avoidance of N+1 access. Observability: structured logs/metrics with correlation IDs and redaction. Accessibility: semantic controls, keyboard navigation, visible focus and accessible errors. Maintainability: domain rules in domain/service modules, not duplicated across UI components.
