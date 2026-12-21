@@ -26,14 +26,14 @@
 - **Notifications:** dispatch on meaningful transitions; channels/provider OPEN.
 
 ## 3. Conceptual entities
-Restaurant, Branch, BranchCapability, BranchHours, Category, MenuItem, ItemOptionGroup, ItemOption, BasePrice, BranchPriceOverride, BranchItemAvailability, DineInServicePoint, DineInQrCredential (or secure equivalent), Cart, CartLine, Quote, Order, OrderLine, OrderEvent, StaffActor/Role/BranchScope, PaymentRecord and IdempotencyRecord.
+Restaurant, Branch, BranchCapability, BranchHours, Category, MenuItem, ItemOptionGroup, ItemOption, BasePrice, BranchPriceOverride, BranchItemAvailability, DineInServicePoint, DineInQrCredential (or secure equivalent), DineInTableSession, SessionOrder association, Cart, CartLine, Quote, Order, OrderLine, OrderEvent, StaffActor/Role/BranchScope, PaymentRecord and IdempotencyRecord.
 
 This is a logical model, not a migration request. Inspect existing migrations and reuse structures where they satisfy invariants. Do not create tables solely because they appear here.
 
 ## 4. Fulfilment model
 Every V1 order has exactly one mode and one assigned branch.
 
-**Dine-in:** table QR and staff-assisted workflows both resolve to a valid service point associated with an active branch. Session lifecycle remains OPEN. QR resolution must not grant order access. Staff-assisted actions require authenticated branch-scoped permissions.
+**Dine-in:** table QR and staff-assisted workflows both resolve to a valid service point associated with an active branch. One active table session groups multiple orders until authorized staff closes it. QR resolution must not grant order access. Staff-assisted actions require authenticated branch-scoped permissions.
 
 **Pickup:** requires explicit pickup capability, operational availability and approved timing/capacity rules.
 
@@ -45,14 +45,14 @@ Every V1 order has exactly one mode and one assigned branch.
 2. Server resolves identifier to service point and branch; verifies active/revocation state and dine-in capability.
 3. Server returns only safe public context (branch and service-point display labels, availability).
 4. Cart/quote references a server-validated context; client cannot override branch/service-point mapping.
-5. Order placement revalidates context and all catalogue/price/availability data.
+5. Order placement revalidates context and all catalogue/price/availability data.\n6. Transactionally find or create the table's active session and attach the new order; concurrent requests must not create duplicate active sessions.
 
 ### Staff channel
 1. Staff authenticates.
 2. Server verifies role and branch scope.
 3. Staff selects service point within authorized branch.
 4. Shared quote/order services validate all order inputs.
-5. Persist staff actor and entry channel for audit.
+5. Persist staff actor and entry channel for audit.\n6. Use the same atomic find-or-create session operation as QR orders.
 
 Both channels converge before quote validation and durable order creation. No channel-specific price or order-state bypass is permitted.
 
@@ -92,7 +92,7 @@ These are target capabilities, not mandatory endpoint renames. Preserve compatib
 ## 9. Integrity and concurrency
 - Database-enforced unique order/public references.
 - Foreign keys from order to assigned branch and menu item to restaurant.
-- Transactional order, line snapshots and initial event creation.
+- Transactional order, line snapshots, initial event and table-session association creation.\n- Database-enforced one-active-session-per-table invariant; concurrent first orders serialize or conflict safely.\n- Session closure is an authorized, audited staff mutation; closed sessions reject new order attachment.
 - Atomic reservation of stock/slots/table capacity where enabled.
 - Idempotency keys scoped to customer/session and operation; same key/payload replays outcome; conflicting payload rejected.
 - Store money as integer minor units or rigorously consistent decimal.
