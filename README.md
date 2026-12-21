@@ -6,9 +6,9 @@ Monorepo for **MFC (Manikanta Food Court · Sri Manikanta Sweets & Bakery)** con
 
 | Directory | Description | Stack | Default Port |
 | --- | --- | --- | --- |
-| [`web/`](web) | Customer-facing storefront (menu, cart, checkout, branches, catering, QR ordering) | Next.js 16.5.1, React 19, Tailwind CSS 4, TypeScript | `3000` |
+| [`web/`](web) | Customer-facing storefront (menu, category filters, pack variants, location picker, cart, checkout, branches, catering, QR ordering) | Next.js 16.5.1, React 19, Tailwind CSS 4, TypeScript, TanStack Query | `3000` |
 | [`admin/`](admin) | Admin & operations dashboard (analytics, orders, catalog, branches, staff, audit, settings) | Next.js 16.5.1, React 19, Tailwind CSS 4, TypeScript | `3001` |
-| [`api/`](api) | Backend HTTP API, PostgreSQL persistence, migrations, and auth | Node.js (>= 20), ESM, `pg` (PostgreSQL / Supabase) | `4000` |
+| [`api/`](api) | Backend HTTP API, PostgreSQL persistence, migrations, auth, fulfilment routing, and Redis caching | Node.js (>= 20), ESM, `pg` (PostgreSQL / Supabase), `redis` (node-redis) | `4000` |
 | [`docs/`](docs/README.md) | Product requirements, architecture specs, and flow diagrams | Markdown & Mermaid | — |
 | [`assets/`](assets) | Shared brand and media assets | — | — |
 
@@ -23,13 +23,16 @@ Monorepo for **MFC (Manikanta Food Court · Sri Manikanta Sweets & Bakery)** con
 Copy the example environment file in each app and fill in your values:
 
 - **`api/.env`** (from [`api/.env.example`](api/.env.example)):
-  - `DATABASE_URL` — PostgreSQL connection string
+  - `DATABASE_URL` — PostgreSQL connection string (required)
   - `PORT` — API server port (default `4000`)
   - `CORS_ORIGIN` — Comma-separated allowed origins (e.g. `http://localhost:3000,http://localhost:3001`)
+  - `REDIS_URL` — Optional Upstash Redis TLS connection URL (`rediss://...`); falls back gracefully to PostgreSQL if unset/unavailable
+  - `CACHE_ENABLED` — Set `false` for instant cache-disabled rollback (default `true`)
+  - `CACHE_NAMESPACE` — Redis key namespace (default `mfc`)
+  - `CACHE_VERSION` — Redis key version for safe rotation without `FLUSHDB` (default `v1`)
 - **`web/.env.local`** (from [`web/.env.example`](web/.env.example)):
   - `MFC_API_URL` — Backend API URL for server requests
   - `NEXT_PUBLIC_MFC_API_URL` — Backend API URL for client requests
-  - `MFC_MANAGER_PIN` — Passcode for `/manager` rate & stock updates
 - **`admin/.env.local`** (from [`admin/.env.example`](admin/.env.example)):
   - `NEXT_PUBLIC_MFC_API_URL` — Backend API URL
 
@@ -66,7 +69,7 @@ npm --prefix admin run dev
 ## Verification & Scripts
 
 ### `api/`
-- `npm --prefix api run build` — Syntax-checks server, repository, analytics, migration, and user scripts
+- `npm --prefix api run build` — Syntax-checks server, database modules, and `lib/*.mjs` caching/routing modules
 - `npm --prefix api test` — Runs `node --test tests/*.test.mjs`
 - `npm --prefix api start` — Starts the production API server
 
