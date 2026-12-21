@@ -1,6 +1,6 @@
 # MFC Restaurant V1 — Dine-in Ordering Workflow
 
-**Status:** QR-code ordering and staff-assisted ordering are DECIDED. Table/session, service, kitchen and payment policies remain OPEN unless explicitly stated below.
+**Status:** QR-code ordering, staff-assisted ordering and one shared active table session are DECIDED. Service, kitchen and payment policies remain OPEN unless explicitly stated below.
 
 ## 1. Approved customer entry methods
 
@@ -37,7 +37,20 @@ Invalid, disabled, revoked or branch-mismatched QR contexts must fail closed wit
 
 Staff-assisted ordering must not bypass the order service, pricing rules, idempotency, audit trail or state machine. Staff permissions must be least-privilege and branch-scoped.
 
-## 4. Shared invariants
+## 4. Shared table-session lifecycle
+
+1. An active dine-in table/service point has at most one active session at a time.
+2. The first successfully accepted dine-in order for a table creates the active session if one does not already exist.
+3. Every subsequent dine-in order for that table is attached to the same active session until it is closed.
+4. QR and staff-assisted orders use the same session lookup/creation operation. A staff member must not accidentally create a parallel active session for the same table.
+5. Session creation and order attachment must be concurrency-safe. Enforce the one-active-session-per-table invariant in PostgreSQL, not only in application code.
+6. Closing a session is an authenticated, authorized staff action scoped to the branch. Record actor, timestamp and reason where required by policy.
+7. Once closed, the session cannot accept additional orders. A later dine-in order requires a new session under the approved reopening/new-session policy.
+8. Session closure must not delete or mutate the historical orders attached to it.
+9. The session is an operational grouping, not proof of payment or authorization to read orders.
+10. Payment settlement, bill splitting, receipt generation and reopening rules are not decided by this session decision.
+
+## 5. Shared invariants
 
 - Both entry methods produce one MFC dine-in order assigned to exactly one branch.
 - Service-point context is validated by the server and persisted with the order.
@@ -50,13 +63,13 @@ Staff-assisted ordering must not bypass the order service, pricing rules, idempo
 - If the service point is inactive or the branch cannot accept dine-in orders, reject placement.
 - Never expose staff-only notes, customer PII or internal routing data through public QR endpoints.
 
-## 5. Operational states and failure handling
+## 6. Operational states and failure handling
 
 The service point must at minimum support an operational enabled/disabled state. QR revocation must take effect server-side. Branch dine-in capability and service-point state are both required for eligibility.
 
 Expected customer-safe failures include invalid QR, service point unavailable, branch not accepting dine-in, item unavailable, quote expired and temporary service failure. The UI must preserve the cart where safe and explain whether retry is possible.
 
-## 6. Decisions still required
+## 7. Decisions still required
 
 - D-10: whether a table session exists, how it starts/ends, and whether multiple orders can be appended.
 - Whether staff can create an order without a customer device and which customer details are mandatory.
@@ -69,7 +82,7 @@ Expected customer-safe failures include invalid QR, service point unavailable, b
 
 Do not infer these policies from the two approved entry methods.
 
-## 7. Acceptance criteria
+## 8. Acceptance criteria
 
 1. A valid QR resolves to exactly one active branch/service point.
 2. Invalid, revoked, inactive and cross-branch contexts cannot place an order.
@@ -79,4 +92,4 @@ Do not infer these policies from the two approved entry methods.
 6. Concurrent duplicate submissions do not create duplicate orders.
 7. Order record preserves service point, entry channel and staff attribution when applicable.
 8. Public QR resolution returns no existing order data or customer PII.
-9. Automated tests cover valid, invalid, revoked, disabled, unauthorized, stale-quote and duplicate-submission boundaries.
+9. Automated tests cover valid, invalid, revoked, disabled, unauthorized, stale-quote and duplicate-submission boundaries.\n10. Concurrent first orders for the same table cannot create two active sessions.\n11. Later orders attach to the existing active session.\n12. Closed sessions reject new order attachment, and closure is staff-authorized and audited.
