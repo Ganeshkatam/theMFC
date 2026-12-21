@@ -29,9 +29,10 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | D-23 | Delivery address/serviceability | OPEN | Pincode, zone polygon, manual review or provider; enforce server-side. |
 | D-24 | Secure public order access | OPEN | Authenticated ownership or signed expiring link; order ID alone insufficient. |
 | D-25 | Branch hours/capabilities | OPEN | Verified mode-level hours, temporary closure, capacity and override process. |
-| D-26 | Kitchen routing topology | **DECIDED: One shared logical queue per branch** | Every accepted order for a branch enters that branch's single shared queue. No category/station routing in V1. Physical ticket medium, acknowledgement, roles, sorting and handover remain OPEN. |
+| D-26 | Kitchen routing topology | **DECIDED: One shared logical queue per branch** | Every accepted order for a branch enters that branch's single shared queue. No category/station routing in V1. Physical ticket medium, sorting and handover remain OPEN. |
 | D-27 | Dine-in service-point QR lifecycle | OPEN | Provisioning, revocation, replacement, physical placement and verification ownership. |
-| D-28 | Staff-assisted order permissions | OPEN | Staff roles, branch scope, mandatory customer details and approval boundaries. |
+| D-28 | Staff operational roles | **DECIDED: Three role groups** | Branch Manager, Order & Handover Staff, and Kitchen Staff; branch-scoped permissions are detailed below. |
+| D-29 | Kitchen queue acknowledgement | **DECIDED: Automatic queue entry** | Accepted orders appear immediately in the assigned branch queue; no acknowledgement/claim state or action. |
 
 ## Launch-blocking decisions
 
