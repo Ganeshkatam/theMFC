@@ -1,32 +1,38 @@
-# Open Product and Architecture Decisions
+# MFC Restaurant V1 — Product and Architecture Decisions
 
-Unconfirmed decisions must not be treated as approved.
+Unconfirmed decisions must not be treated as approved. This register supersedes conflicting group/multi-business decisions in older documentation for V1.
 
 | ID | Decision | Status | Why it matters / input required |
 |---|---|---|---|
-| D-01 | Complete Manikanta Group business roster | **DECIDED: Single MFC business (3 branches)** | Unified MFC business across Thagarapuvalasa, Sangivalasa, and Pydibhimavaram branches (multi-business marketplace deferred). |
-| D-02 | Parent/sub-brand hierarchy and visual system | OPEN | Parent and business logos, approved colours/fonts |
-| D-03 | Include Sri Manikanta Sweets & Bakery in first release | OPEN | Confirm launch scope and content source of truth |
-| D-04 | Business/location roster | OPEN | Verified addresses, phones, hours and service modes |
-| D-05 | Branch mixing within village? | **DECIDED: same-village cross-business allowed** | Businesses and branches may be combined only when every participating location has the same canonical village ID; cross-village carts prohibited. |
-| D-06 | Combined checkout settlement model | OPEN | Separate vs unified payment/refund responsibility |
-| D-07 | Payment provider and methods | **DECIDED: Cash / UPI at pickup or delivery first** | Online payment gateway integration deferred to Gate 4. |
-| D-08 | Cash on delivery/pay-at-pickup allowed? | **DECIDED: Yes (default for Gate 1–3)** | Cash or UPI collected at pickup counter or delivery. |
-| D-09 | Merchant of record and invoice issuer | OPEN | Tax/payment responsibility |
-| D-10 | Delivery operating model | OPEN | Own/partner delivery, zones, hours, exceptions |
-| D-11 | Delivery fees, minimum and estimates | OPEN | Rules per business/location |
-| D-12 | Pickup timing | OPEN | Immediate/scheduled, slots, lead time, capacity |
-| D-13 | Catalogue source of truth & pricing | **DECIDED: PostgreSQL + Global base prices with branch overrides** | Products have a global base price with optional per-branch price overrides. |
-| D-14 | Unlisted price behavior | OPEN | Block checkout, quote request or approved alternative |
-| D-15 | Customer identity | **DECIDED: Guest checkout first + optional accounts later** | Guest checkout allowed for initial release; customer accounts optional later. |
-| D-16 | Order acceptance/status meanings | OPEN | System placement vs business acceptance |
-| D-17 | Cancellation, modification and refunds | OPEN | Approved policy per business/payment method |
-| D-18 | Customer notification channels | OPEN | SMS/email/WhatsApp, consent and event list |
-| D-19 | Catering journey | OPEN | Enquiry/quote vs fixed price online order |
-| D-20 | Promotions, coupons, loyalty, gift cards | OPEN | First release or later |
-| D-21 | Languages/accessibility target | OPEN | English/Telugu/other and standard |
-| D-22 | Address/serviceability method | OPEN | Pincode, zone polygon, manual review or provider |
-| D-23 | Secure public order access | OPEN | Authenticated ownership vs signed expiring link |
+| D-01 | V1 business scope | **DECIDED: MFC restaurant only** | One MFC restaurant brand; marketplace/multi-business deferred. |
+| D-02 | Branch roster | **DECIDED: 3 branches** | Thagarapuvalasa, Sangivalasa, Pydibhimavaram. Verify addresses, contacts, hours and operating status. |
+| D-03 | V1 ordering modes | **DECIDED: Dine-in + pickup + delivery** | All three are first-class V1 modes; each requires explicit branch capability and operating rules. |
+| D-04 | Customer branch selection | **DECIDED: No general branch picker** | System assigns eligible branch; disclose it in confirmation/status. Dine-in context identifies its branch. |
+| D-05 | Sweets/bakery/namkeen/cakes/catering | **DEFERRED** | Independent storefronts/workflows excluded from V1; do not delete assets without dependency review. |
+| D-06 | Cross-business cart/checkout | **DEFERRED** | Supersedes previous same-village cross-business decision for V1. One restaurant and one assigned branch per order. |
+| D-07 | Pickup/delivery payment | **DECIDED: Cash/UPI first** | Existing decision: collection at pickup counter or delivery; online gateway deferred. Revalidate details. |
+| D-08 | Dine-in payment method/timing | OPEN | Decide payment workflow; do not infer from pickup/delivery policy. |
+| D-09 | Dine-in table/service-point identification | OPEN | QR, short code, staff-assisted or another model; affects security and kitchen routing. |
+| D-10 | Table/session model | OPEN | Decide whether orders attach to sessions, can be appended, and who closes sessions. |
+| D-11 | Merchant of record/invoice issuer | OPEN | Confirm legal entity, invoice responsibility and tax configuration. |
+| D-12 | Delivery operating model | OPEN | Own/partner delivery, branch responsibilities, zones, hours and exceptions. |
+| D-13 | Delivery fees/minimum/estimates | OPEN | Define coverage, fee calculation, minimum and truthful ETA rules. |
+| D-14 | Pickup timing | OPEN | Immediate/scheduled, lead time, capacity and cut-off. |
+| D-15 | Catalogue source/pricing | **DECIDED: PostgreSQL; global base + branch overrides** | Confirm existing schema supports branch overrides. |
+| D-16 | Unlisted price behavior | OPEN | Block checkout, quote request or approved alternative. |
+| D-17 | Customer identity | **DECIDED: Guest checkout first** | Optional accounts later; define guest order access verification/abuse controls. |
+| D-18 | Order acceptance/status meanings | OPEN | Distinguish placed, accepted, preparing, ready, dispatched, completed and rejected as appropriate. |
+| D-19 | Cancellation/modification/refunds | OPEN | Eligibility, deadlines, authority, payment handling and messaging. |
+| D-20 | Customer notifications | OPEN | SMS/email/WhatsApp, consent and event list. |
+| D-21 | Promotions/loyalty/gift cards | **DEFERRED pending separate approval** | Excluded from V1 baseline. |
+| D-22 | Languages/accessibility | OPEN | Confirm English/Telugu and accessibility target. |
+| D-23 | Delivery address/serviceability | OPEN | Pincode, zone polygon, manual review or provider; enforce server-side. |
+| D-24 | Secure public order access | OPEN | Authenticated ownership or signed expiring link; order ID alone insufficient. |
+| D-25 | Branch hours/capabilities | OPEN | Verified mode-level hours, temporary closure, capacity and override process. |
+| D-26 | Dine-in kitchen/service workflow | OPEN | Routing, acknowledgement, table delivery/collection and staff responsibilities. |
 
-## Minimum production checkout decisions
-D-04, D-05, D-07 through D-17 and D-23 must be resolved or explicitly deferred behind safe launch behavior.
+## Launch-blocking decisions
+Resolve D-08 through D-14, D-16, D-18 through D-20 and D-22 through D-26, or explicitly defer affected behavior behind safe configuration. Verify branch master data before enabling any mode.
+
+## Supersession
+Older documentation marked group storefront, same-village cross-business carts or independent business inclusion as decided. Those decisions do not apply to MFC Restaurant V1. PRODUCT_SCOPE_V1.md is authoritative.
