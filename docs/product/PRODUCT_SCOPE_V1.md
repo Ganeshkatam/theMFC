@@ -11,7 +11,8 @@ MFC V1 is one customer-facing restaurant ordering experience across three branch
 - All three ordering modes: dine-in, pickup and delivery.
 - Dine-in entry methods: table QR code and staff-assisted ordering. Both create the same canonical dine-in order type.
 - Branch assignment is internal server-side routing; no general customer-facing branch picker. Dine-in context identifies its branch. Show assigned branch in confirmation/status.
-- Guest checkout first; optional accounts later.
+- Customer account required before order placement; guest checkout is excluded from V1.
+- MFC backend owns customer authentication, sessions and authorization. Supabase is used as managed PostgreSQL database infrastructure, not as the application's authentication or business-logic platform.
 - PostgreSQL is the source of truth. Existing pricing decision: global base price with optional branch overrides.
 - Menu, prices, branch addresses, hours, availability and policies must be verified business data.
 
