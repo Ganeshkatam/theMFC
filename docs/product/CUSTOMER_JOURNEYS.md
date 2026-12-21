@@ -28,7 +28,7 @@ A V1 order is assigned to one branch. Cross-branch split fulfilment is out of sc
 4. Customer browses/adds items and chooses dine-in.
 5. Server binds the quote to the resolved context and validates menu, price and availability.
 6. Customer reviews and submits.
-7. Confirmation displays order reference, assigned branch and service-point label.
+7. The first accepted order creates the table's active session; subsequent orders append to that session until staff closes it.\n8. Confirmation displays order reference, assigned branch and service-point label.
 
 Invalid, revoked, disabled or unavailable contexts fail closed. QR resolution does not authorize access to existing orders.
 
@@ -39,7 +39,7 @@ Invalid, revoked, disabled or unavailable contexts fail closed. QR resolution do
 4. Server validates staff permissions, branch scope, service point, menu, options, price and availability.
 5. Staff reviews the server-generated quote and confirms.
 6. Order is created through the same canonical order service used by QR ordering.
-7. Staff receives the reference and can continue the approved operational workflow.
+7. The order is attached to the table's existing active session, or creates that session if this is the first accepted order.\n8. Staff receives the reference and can continue the approved operational workflow. Authorized staff closes the shared session when table service is complete.
 
 Staff-assisted ordering cannot bypass pricing, idempotency, audit or order-state rules.
 
