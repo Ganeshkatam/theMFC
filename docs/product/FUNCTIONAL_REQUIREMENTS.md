@@ -77,3 +77,14 @@
 ## Non-functional requirements
 
 Security: server authorization, input validation, rate limits, secure order access, secret isolation and RLS where applicable. Reliability: transactional order creation, bounded retries, timeouts and graceful failure. Performance: pagination, query-path indexes and avoidance of N+1 access. Observability: structured logs/metrics with correlation IDs and redaction. Accessibility: semantic controls, keyboard navigation, visible focus and accessible errors. Maintainability: domain rules in domain/service modules, not duplicated across UI components.
+
+## Operational role model and automatic queue entry
+
+- **Branch Manager:** review/accept/reject submitted orders; view branch operations; manage branch staff assignments/permissions where authorized; perform audited branch-level overrides.
+- **Order & Handover Staff:** create staff-assisted orders; accept/reject only with explicit review permission; view operational order details; confirm dine-in, pickup and delivery handovers.
+- **Kitchen Staff:** view accepted orders in the assigned branch queue; transition ACCEPTED → PREPARING → READY. No order acceptance/rejection or handover permission by default.
+- These are the three operational role groups. Handover is combined with Order Staff.
+- Role grants are branch-scoped and checked server-side for every operation. Platform-wide identity/security administration is outside these three roles.
+- Successful acceptance immediately makes the order visible in the assigned branch queue. No acknowledgement/claim state exists.
+- Add requirement MFC-FR-032: automatic queue entry on acceptance, no acknowledgement/claim state.
+- Add requirement MFC-FR-033: three operational role groups with explicit branch-scoped server-side permissions.
