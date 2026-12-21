@@ -60,9 +60,10 @@ The applications are separate user experiences; they are not separate commerce s
 - Riders control their own online/offline availability.
 - Every order is reviewed by authorized branch staff before preparation.
 - Each accepted order enters its assigned branch's shared kitchen queue.
+- Ready delivery orders are manually assigned by authorized branch staff to eligible Online riders. Automatic dispatch is excluded from V1.
 
 ## Still open
 
-Delivery assignment may be manual or automatic; this has not yet been decided. Delivery zones, fees, rider operating rules, notification channels and detailed handover policies also require confirmation.
+Rider assignment is manual in V1. Rider acceptance/decline, delivery zones, fees, operating hours, notifications and exception handling remain open.
 
 Do not infer or invent branch addresses, service coverage, delivery charges, rider employment policies or operating hours.
