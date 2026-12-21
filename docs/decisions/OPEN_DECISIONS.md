@@ -1,6 +1,6 @@
 # MFC Restaurant V1 — Product and Architecture Decisions
 
-Unconfirmed decisions must not be treated as approved. This register supersedes conflicting group/multi-business decisions in older documentation for V1.
+Unconfirmed decisions must not be treated as approved. This register supersedes conflicting group/multi-business decisions in older documentation.
 
 | ID | Decision | Status | Why it matters / input required |
 |---|---|---|---|
@@ -9,10 +9,10 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | D-03 | V1 ordering modes | **DECIDED: Dine-in + pickup + delivery** | All three are first-class V1 modes; each requires explicit branch capability and operating rules. |
 | D-04 | Customer branch selection | **DECIDED: No general branch picker** | System assigns eligible branch; disclose it in confirmation/status. Dine-in context identifies its branch. |
 | D-05 | Sweets/bakery/namkeen/cakes/catering | **DEFERRED** | Independent storefronts/workflows excluded from V1; do not delete assets without dependency review. |
-| D-06 | Cross-business cart/checkout | **DEFERRED** | Supersedes previous same-village cross-business decision for V1. One restaurant and one assigned branch per order. |
+| D-06 | Cross-business cart/checkout | **DEFERRED** | One restaurant and one assigned branch per order. |
 | D-07 | Pickup/delivery payment | **DECIDED: Cash/UPI first** | Existing decision: collection at pickup counter or delivery; online gateway deferred. Revalidate details. |
 | D-08 | Dine-in payment method/timing | OPEN | Decide payment workflow; do not infer from pickup/delivery policy. |
-| D-09 | Dine-in table/service-point identification | OPEN | QR, short code, staff-assisted or another model; affects security and kitchen routing. |
+| D-09 | Dine-in entry methods | **DECIDED: Table QR + staff-assisted ordering** | Both are supported V1 entry methods. They share one canonical dine-in order and validation path. |
 | D-10 | Table/session model | OPEN | Decide whether orders attach to sessions, can be appended, and who closes sessions. |
 | D-11 | Merchant of record/invoice issuer | OPEN | Confirm legal entity, invoice responsibility and tax configuration. |
 | D-12 | Delivery operating model | OPEN | Own/partner delivery, branch responsibilities, zones, hours and exceptions. |
@@ -29,10 +29,12 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | D-23 | Delivery address/serviceability | OPEN | Pincode, zone polygon, manual review or provider; enforce server-side. |
 | D-24 | Secure public order access | OPEN | Authenticated ownership or signed expiring link; order ID alone insufficient. |
 | D-25 | Branch hours/capabilities | OPEN | Verified mode-level hours, temporary closure, capacity and override process. |
-| D-26 | Dine-in kitchen/service workflow | OPEN | Routing, acknowledgement, table delivery/collection and staff responsibilities. |
+| D-26 | Dine-in kitchen/service workflow | OPEN | Kitchen routing, acknowledgement, table delivery/collection and staff responsibilities. |
+| D-27 | Dine-in service-point QR lifecycle | OPEN | Provisioning, revocation, replacement, physical placement and verification ownership. |
+| D-28 | Staff-assisted order permissions | OPEN | Staff roles, branch scope, mandatory customer details and approval boundaries. |
 
 ## Launch-blocking decisions
-Resolve D-08 through D-14, D-16, D-18 through D-20 and D-22 through D-26, or explicitly defer affected behavior behind safe configuration. Verify branch master data before enabling any mode.
+Resolve D-08, D-10 through D-14, D-16, D-18 through D-20 and D-22 through D-28, or explicitly defer affected behavior behind safe configuration. Verify branch master data before enabling any mode.
 
 ## Supersession
 Older documentation marked group storefront, same-village cross-business carts or independent business inclusion as decided. Those decisions do not apply to MFC Restaurant V1. PRODUCT_SCOPE_V1.md is authoritative.
