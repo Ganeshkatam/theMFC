@@ -33,6 +33,7 @@
 | MFC-FR-027 | Record dine-in entry channel | P1 | Persist QR/staff channel and staff actor when applicable | REQUIRED |
 | MFC-FR-028 | Shared table session | P0 | All orders for a table attach to one active session; authorized staff closes it | DECIDED; workflow specified |
 | MFC-FR-029 | Staff order acceptance | P0 | Every submitted order is accepted or rejected by authorized branch staff before preparation | DECIDED; workflow specified |
+| MFC-FR-030 | Kitchen preparation workflow | P0 | Accepted orders move through authorized PREPARING and READY transitions with branch-scoped visibility and audit | REQUIRED; workflow specified |
 
 ## Mode-specific requirements
 **Dine-in:** support table QR and staff-assisted entry. Both require a valid service-point context mapped to an active MFC branch. Reject invalid, inactive, revoked or branch-mismatched identifiers. Staff actions require authenticated, branch-scoped authorization. Persist context, active session and entry channel with order. All orders for a table append to its single active session until authorized staff closes it. QR resolution must not expose existing orders or PII. Enforce one active session per table under concurrency.
@@ -56,6 +57,8 @@
 12. Customer submission creates SUBMITTED state; only authorized staff can accept/reject.
 13. No order enters preparation before staff acceptance.
 14. State transitions are atomic, concurrency-safe and append-only auditable events.
+15. Kitchen work is unavailable before staff acceptance.
+16. Only authorized branch staff can move accepted orders to PREPARING and READY.
 
 ## Non-functional requirements
 Security: server authorization, input validation, rate limits, secure order access, secret isolation and RLS where applicable. Reliability: transactional order creation, bounded retries, timeouts and graceful failure. Performance: pagination, query-path indexes and avoidance of N+1 access. Observability: structured logs/metrics with correlation IDs and redaction. Accessibility: semantic controls, keyboard navigation, visible focus and accessible errors. Maintainability: domain rules in domain/service modules, not duplicated across UI components.
