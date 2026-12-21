@@ -29,21 +29,24 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | D-23 | Delivery address/serviceability | OPEN | Pincode, zone polygon, manual review or provider; enforce server-side. |
 | D-24 | Secure public order access | OPEN | Authenticated ownership or signed expiring link; order ID alone insufficient. |
 | D-25 | Branch hours/capabilities | OPEN | Verified mode-level hours, temporary closure, capacity and override process. |
-| D-26 | Kitchen routing topology | **PARTIALLY DECIDED: One shared queue per branch** | Every accepted order for a branch enters that branch's single shared kitchen queue. No category/station routing in V1. Queue acknowledgement, role permissions, ticket medium, sorting and handover remain OPEN. |
+| D-26 | Kitchen routing topology | **DECIDED: One shared logical queue per branch** | Every accepted order for a branch enters that branch's single shared queue. No category/station routing in V1. Physical ticket medium, acknowledgement, roles, sorting and handover remain OPEN. |
 | D-27 | Dine-in service-point QR lifecycle | OPEN | Provisioning, revocation, replacement, physical placement and verification ownership. |
 | D-28 | Staff-assisted order permissions | OPEN | Staff roles, branch scope, mandatory customer details and approval boundaries. |
 
 ## Launch-blocking decisions
-Resolve D-08, D-11 through D-14, D-16, D-19 through D-20 and D-22 through D-25, D-27 and D-28, plus the remaining sub-decisions under D-26; or explicitly defer affected behavior behind safe configuration. Verify branch master data before enabling any mode.
+
+Resolve D-08, D-11 through D-14, D-16, D-19 through D-20 and D-22 through D-25, D-27 and D-28, plus the remaining operational sub-decisions under D-26; or explicitly defer affected behavior behind safe configuration. Verify branch master data before enabling any mode.
 
 ## D-26 — Approved kitchen routing detail
 
 - Each branch has exactly one logical shared kitchen queue in V1.
 - Every accepted order assigned to that branch is visible in that queue, regardless of dine-in, pickup or delivery mode.
 - The queue is not divided by menu category, preparation station or kitchen device.
-- The queue is branch-scoped: an order assigned to one branch must not appear in another branch's queue.
+- Branch queues are isolated; an order assigned to one branch must not appear in another branch's queue.
+- Each order remains an independently actionable and auditable queue entry, even when multiple dine-in orders belong to one table session.
 - This is a logical workflow decision; it does not assert that a branch has a particular physical kitchen layout, display, printer or staffing arrangement.
-- Explicit acknowledgement, permissions, priority/sorting, ticket presentation, item-level progress and handover remain OPEN.
+- Explicit acknowledgement, permissions, priority/sorting, ticket presentation, item-level progress and mode-specific handover remain OPEN.
 
 ## Supersession
+
 Older documentation marked group storefront, same-village cross-business carts or independent business inclusion as decided. Those decisions do not apply to MFC Restaurant V1. PRODUCT_SCOPE_V1.md is authoritative.
