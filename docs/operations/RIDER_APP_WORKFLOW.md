@@ -1,6 +1,6 @@
 # MFC V1 — Rider App and Delivery Operations
 
-**Status:** Product scope confirmed; assignment and delivery policies remain open.
+**Status:** Product scope confirmed; delivery assignment method decided.
 
 ## Purpose
 
@@ -10,30 +10,30 @@ The Rider App supports deliveries fulfilled by MFC's own delivery riders. It is 
 
 - Secure rider sign-in.
 - Rider can switch availability between **Online** and **Offline**.
-- Online riders are eligible for new delivery assignments, subject to operational rules.
+- Online riders are eligible for new delivery assignments.
 - Offline riders are not eligible for new assignments.
-- Existing assignments remain visible when a rider goes offline; going offline must not silently cancel or abandon an active delivery.
+- Existing assignments remain visible when a rider goes offline; going offline does not silently cancel or abandon an active delivery.
 - Rider can view assigned delivery details required to complete the task.
 - Rider can update delivery progress and confirm completion.
 - Rider can review completed delivery history.
 
-## High-level delivery journey
+## Delivery assignment — manual
 
-1. Customer submits a delivery order.
-2. Authorized branch staff reviews and accepts or rejects it.
-3. Accepted order enters the branch kitchen queue.
-4. Kitchen staff prepares the order and marks it ready.
-5. Branch operations assigns the delivery to an MFC rider.
-6. Rider receives and manages the assignment in the Rider App.
-7. Rider collects the order and updates delivery progress.
-8. Rider confirms successful handover.
-9. The system records delivery completion and the order's final fulfilment state.
+Authorized branch staff manually assign ready delivery orders to available MFC riders through the Admin Dashboard.
 
-The detailed status model and exception handling must be consistent with the central order lifecycle. Rider actions must not bypass branch acceptance or kitchen readiness.
+1. A delivery order is submitted and accepted by authorized branch staff.
+2. Kitchen prepares the order and marks it ready.
+3. Branch staff view eligible Online riders and assign the order to a rider.
+4. The assigned delivery appears in that rider's app.
+5. Rider manages the delivery and updates progress.
+6. Rider confirms successful handover.
+7. The system records delivery completion against the order and rider.
+
+Automatic rider selection and dispatch are excluded from V1.
 
 ## Admin responsibilities
 
-The Admin Dashboard provides authorized staff with the ability to oversee riders and delivery operations, including assignments and delivery status. Access to rider/customer information must be limited to operational need and branch authorization.
+The Admin Dashboard allows authorized branch staff to view rider availability, inspect operational assignment information, assign ready orders to eligible Online riders and manage permitted reassignment. Assignment actions must be branch-scoped and auditable.
 
 ## Security and integrity
 
@@ -44,10 +44,11 @@ The Admin Dashboard provides authorized staff with the ability to oversee riders
 - Repeated or stale status updates must not create inconsistent transitions.
 - A rider going offline must not erase an active assignment.
 - Delivery completion must be recorded against the correct order and assigned rider.
+- Offline riders cannot receive new assignments.
+- Only authorized staff can create or change delivery assignments.
 
-## Open decisions
+## Still open
 
-- Manual assignment by branch staff versus automatic assignment by the system.
 - Whether a rider must explicitly accept or decline an assignment.
 - Delivery zones, service hours and branch-to-rider operating boundaries.
 - Customer communication and proof-of-delivery requirements.
