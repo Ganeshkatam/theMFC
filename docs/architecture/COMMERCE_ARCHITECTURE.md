@@ -8,6 +8,7 @@
 - Dine-in supports table QR and staff-assisted entry through one canonical order pipeline.
 - Branch assignment is server-side and uses explicit eligibility configuration.
 - PostgreSQL/server owns menu, pricing, availability, quote and order state.
+- MFC backend owns authentication, sessions, authorization and business logic; Supabase is used as managed PostgreSQL infrastructure only.
 - Persist durable orders and immutable line snapshots.
 - Separate order placement from payment settlement.
 - Mutations are transactional, retry-safe and concurrency-safe.
@@ -28,7 +29,7 @@
 - **Notifications:** dispatch on meaningful transitions; channels/provider OPEN.
 
 ## 3. Conceptual entities
-Restaurant, Branch, BranchCapability, BranchHours, Category, MenuItem, ItemOptionGroup, ItemOption, BasePrice, BranchPriceOverride, BranchItemAvailability, DineInServicePoint, DineInQrCredential (or secure equivalent), DineInTableSession, SessionOrder association, Cart, CartLine, Quote, Order, OrderLine, OrderEvent, StaffActor/Role/BranchScope, Rider, RiderAvailability, DeliveryAssignment, PaymentRecord and IdempotencyRecord.
+Restaurant, Branch, BranchCapability, BranchHours, Category, MenuItem, ItemOptionGroup, ItemOption, BasePrice, BranchPriceOverride, BranchItemAvailability, Customer, CustomerCredential/AuthIdentity, CustomerSession, DineInServicePoint, DineInQrCredential (or secure equivalent), DineInTableSession, SessionOrder association, Cart, CartLine, Quote, Order, OrderLine, OrderEvent, StaffActor/Role/BranchScope, Rider, RiderAvailability, DeliveryAssignment, PaymentRecord and IdempotencyRecord.
 
 This is a logical model, not a migration request. Inspect existing migrations and reuse structures where they satisfy invariants. Do not create tables solely because they appear here.
 
@@ -122,20 +123,32 @@ Never infer capabilities by parsing descriptive fields. Never default mode capab
 - If item unavailable, option invalid, branch ineligible or total incomplete, reject placement with structured reason.
 - Never trust client-supplied branch assignment or final total.
 
-## 11. Conceptual API capabilities
+## 11. Customer identity and authentication
+
+- Customer registration and login are mandatory before order placement; guest checkout is excluded from V1.
+- MFC backend owns credential verification, session lifecycle, authentication, authorization and customer identity resolution.
+- Supabase is used as managed PostgreSQL database infrastructure only. Do not make Supabase Auth, Edge Functions or Supabase client-side data access the required application identity/business-logic layer.
+- Store password verifiers using a current, approved password-hashing algorithm; never store plaintext or reversible passwords. Keep session credentials in secure, HTTP-only cookies and enforce expiry, rotation/revocation and CSRF protections as appropriate to the chosen session design.
+- Backend derives `customer_id` from the authenticated session for every customer order operation. Never accept a client-supplied `customer_id` as an ownership claim.
+- Each order has a non-null foreign key to its customer. Customer order history is queried by the authenticated customer identity and is ownership-checked server-side.
+- Authentication method, account recovery, phone/email verification and exact session technology remain implementation decisions; do not silently assume a provider or delivery channel.
+- Use least-privilege database credentials, private server-to-database connectivity where available, managed secrets and TLS. Database credentials must never reach browser or mobile clients.
+
+## 12. Conceptual API capabilities
 - GET /menu — published MFC menu and customer-visible availability.
 - GET /branches — verified public branch information.
 - POST /cart/validate — validate lines, options, quantity and price.
 - POST /checkout/quote — validate mode, context, branch eligibility, serviceability and total; return quote expiry.
 - POST /orders — create from valid quote and idempotency key.
-- GET /orders/:reference — customer-authorized summary/status.
+- GET /orders — authenticated customer's paginated order history.
+- GET /orders/:reference — customer-authorized summary/status; backend derives customer identity from session and verifies ownership.
 - Dine-in context endpoint(s) — resolve QR identifier and validate service-point context.
 - Staff order endpoint(s) — authenticated and branch-scoped; reuse shared order domain services.
 - Payment endpoints/webhooks — only after payment policy/provider and threat model are approved.
 
 These are target capabilities, not mandatory endpoint renames. Preserve compatibility deliberately.
 
-## 12. Integrity and concurrency
+## 13. Integrity and concurrency
 - Database-enforced unique order/public references.
 - Foreign keys from order to assigned branch and menu item to restaurant.
 - Transactional order, line snapshots, initial event and table-session association creation.
@@ -149,13 +162,13 @@ These are target capabilities, not mandatory endpoint renames. Preserve compatib
 - Record branch assignment/reassignment and staff actions as auditable events.
 - QR credentials are revocable and never treated as authorization for order reads.
 
-## 13. Future extension boundary
+## 14. Future extension boundary
 Future business types may reuse primitives where semantics match. Do not add group directory, cross-business cart, merchant orchestration or independent non-restaurant storefront behavior to V1.
 
-## 14. Deployment
+## 15. Deployment
 Current repository evidence indicates Next.js storefront, standalone Node API and separate admin app. Preserve boundaries unless measured evidence justifies change. Production requires durable PostgreSQL. JSON persistence must be restricted to local/test use, never a silent production fallback.
 
-## 15. Three-role operational authorization and automatic entry
+## 16. Three-role operational authorization and automatic entry
 - **Branch Manager:** review/accept/reject submitted orders; view branch operations; manage branch staff assignments/permissions where authorized; perform audited branch-level overrides.
 - **Order & Handover Staff:** staff-assisted order entry; accept/reject only with explicit review permission; confirm mode-specific customer handover.
 - **Kitchen Staff:** read accepted branch queue; transition ACCEPTED → PREPARING → READY. No order review or customer handover permission by default.
