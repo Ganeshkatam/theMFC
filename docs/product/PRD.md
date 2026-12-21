@@ -14,7 +14,8 @@ V1 is restaurant-only. Architecture remains extensible for future business types
 - **DECIDED:** Three branches: Thagarapuvalasa, Sangivalasa and Pydibhimavaram.
 - **DECIDED:** Dine-in, pickup and delivery are all included in V1.
 - **DECIDED:** Branch assignment is internal routing; no general customer branch picker.
-- **DECIDED:** Guest checkout first; optional accounts later.
+- **DECIDED:** Customer registration and login are mandatory before order placement; guest checkout is excluded.
+- **DECIDED:** MFC backend owns authentication, session management and authorization. Supabase is used as the managed PostgreSQL database, not as the application backend or authentication provider.
 - **DECIDED:** PostgreSQL catalogue/order source of truth; global base prices may have branch overrides.
 - **DEFERRED:** Independent sweets, bakery, namkeen, cakes and catering storefronts/workflows.
 - **DEFERRED:** Multi-business marketplace, cross-business cart and combined checkout.
@@ -28,7 +29,7 @@ Exact addresses, contacts, hours, coverage, menu content, prices and operating p
 4. Show assigned branch and fulfilment information after submission.
 5. Calculate authoritative quote before placement.
 6. Create durable, duplicate-safe orders with immutable snapshots.
-7. Provide privacy-safe confirmation and tracking.
+7. Provide customer-owned order history and privacy-safe order tracking.
 8. Preserve extension boundaries without exposing other business types in V1.
 
 ## 4. Non-goals
@@ -51,6 +52,7 @@ See FUNCTIONAL_REQUIREMENTS.md for traceable requirements. P0 requirements inclu
 8. If no branch is eligible or a complete quote cannot be computed, fail closed.
 9. Separate order placement from payment settlement.
 10. An order reference alone must not authorize access to customer PII.
+11. Every order is associated with the authenticated customer's server-resolved customer identity; clients cannot choose or override `customer_id`.
 
 ## 8. Payment baseline
 Existing decision records specify cash/UPI collection at pickup or delivery first and defer online gateway integration. Dine-in payment handling is not covered and remains OPEN. Reconcile payment policy across all three modes before checkout behavior is finalized.
@@ -71,6 +73,9 @@ Semantic, keyboard-operable responsive UI; visible focus and accessible errors; 
 - Server validates item IDs, options, quantities, availability and prices at placement.
 - Submission returns durable unique reference and assigned branch.
 - Retry, timeout, duplicate-submit and unavailable-item paths do not create inconsistent/duplicate orders.
+- Customer must authenticate before order placement.
+- Each order references the customer identity resolved by the backend from the authenticated session.
+- Customers can retrieve their own order history and cannot access another customer's orders.
 - Tracking exposes only authorized data; mobile, desktop and accessibility checks pass.
 
 See PRODUCT_SCOPE_V1.md, FUNCTIONAL_REQUIREMENTS.md and ../decisions/OPEN_DECISIONS.md.
