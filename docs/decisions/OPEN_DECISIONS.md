@@ -13,7 +13,7 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | D-07 | Pickup/delivery payment | **DECIDED: Cash/UPI first** | Existing decision: collection at pickup counter or delivery; online gateway deferred. Revalidate details. |
 | D-08 | Dine-in payment method/timing | OPEN | Decide payment workflow; do not infer from pickup/delivery policy. |
 | D-09 | Dine-in entry methods | **DECIDED: Table QR + staff-assisted ordering** | Both are supported V1 entry methods. They share one canonical dine-in order and validation path. |
-| D-10 | Table/session model | OPEN | Decide whether orders attach to sessions, can be appended, and who closes sessions. |
+| D-10 | Table/session model | **DECIDED: One shared active table session** | Multiple dine-in orders append to the same active session; authorized staff closes the session. Session reopening, reassignment and bill/payment handling remain OPEN. |
 | D-11 | Merchant of record/invoice issuer | OPEN | Confirm legal entity, invoice responsibility and tax configuration. |
 | D-12 | Delivery operating model | OPEN | Own/partner delivery, branch responsibilities, zones, hours and exceptions. |
 | D-13 | Delivery fees/minimum/estimates | OPEN | Define coverage, fee calculation, minimum and truthful ETA rules. |
@@ -34,7 +34,7 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | D-28 | Staff-assisted order permissions | OPEN | Staff roles, branch scope, mandatory customer details and approval boundaries. |
 
 ## Launch-blocking decisions
-Resolve D-08, D-10 through D-14, D-16, D-18 through D-20 and D-22 through D-28, or explicitly defer affected behavior behind safe configuration. Verify branch master data before enabling any mode.
+Resolve D-08, D-11 through D-14, D-16, D-18 through D-20 and D-22 through D-28, or explicitly defer affected behavior behind safe configuration. Verify branch master data before enabling any mode.
 
 ## Supersession
 Older documentation marked group storefront, same-village cross-business carts or independent business inclusion as decided. Those decisions do not apply to MFC Restaurant V1. PRODUCT_SCOPE_V1.md is authoritative.
