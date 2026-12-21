@@ -20,7 +20,7 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | D-14 | Pickup timing | OPEN | Immediate/scheduled, lead time, capacity and cut-off. |
 | D-15 | Catalogue source/pricing | **DECIDED: PostgreSQL; global base + branch overrides** | Confirm existing schema supports branch overrides. |
 | D-16 | Unlisted price behavior | OPEN | Block checkout, quote request or approved alternative. |
-| D-17 | Customer identity | **DECIDED: Guest checkout first** | Optional accounts later; define guest order access verification/abuse controls. |
+| D-17 | Customer identity | **DECIDED: Registered customer account required** | Customer must authenticate before order placement; guest checkout is excluded. Every order references the customer identity resolved by the backend. |
 | D-18 | Order acceptance policy | **DECIDED: Staff acceptance required** | Every submitted order enters pending review; authorized branch staff accepts or rejects before preparation. Applies to dine-in, pickup and delivery, including staff-assisted entry. |
 | D-19 | Cancellation/modification/refunds | OPEN | Eligibility, deadlines, authority, payment handling and messaging; cancellation transitions remain policy-controlled. |
 | D-20 | Customer notifications | OPEN | SMS/email/WhatsApp, consent and event list. |
@@ -34,6 +34,7 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | D-28 | Staff operational roles | **DECIDED: Three role groups** | Branch Manager, Order & Handover Staff, and Kitchen Staff; branch-scoped permissions are detailed below. |
 | D-29 | Kitchen queue acknowledgement | **DECIDED: Automatic queue entry** | Accepted orders appear immediately in the assigned branch queue; no acknowledgement/claim state or action. |
 | D-30 | Delivery assignment | **DECIDED: Manual branch-staff assignment** | Authorized branch staff assign ready delivery orders to available MFC riders through the Admin Dashboard. Automated assignment is excluded from V1. |
+| D-31 | Authentication and database platform boundary | **DECIDED: MFC-managed authentication; Supabase PostgreSQL only** | MFC backend owns authentication, sessions, authorization and business logic. Supabase is used as managed PostgreSQL infrastructure, not as the application authentication/backend platform. Authentication method and recovery/verification details remain to be specified. |
 
 ## Launch-blocking decisions
 
@@ -52,6 +53,8 @@ Resolve D-08, D-11, D-13 through D-14, D-16, D-19 through D-20 and D-22 through 
 ## Supersession
 
 Older documentation marked group storefront, same-village cross-business carts or independent business inclusion as decided. Those decisions do not apply to MFC Restaurant V1. PRODUCT_SCOPE_V1.md is authoritative.
+
+Older documentation also specified guest checkout first with optional accounts. That customer identity decision is superseded by D-17: customer registration/authentication is mandatory before order placement; guest checkout is excluded. D-31 establishes MFC-managed authentication with Supabase used as PostgreSQL infrastructure only.
 
 ## D-28 — Three operational staff roles
 
