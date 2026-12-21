@@ -45,14 +45,16 @@ Every V1 order has exactly one mode and one assigned branch.
 2. Server resolves identifier to service point and branch; verifies active/revocation state and dine-in capability.
 3. Server returns only safe public context (branch and service-point display labels, availability).
 4. Cart/quote references a server-validated context; client cannot override branch/service-point mapping.
-5. Order placement revalidates context and all catalogue/price/availability data.\n6. Transactionally find or create the table's active session and attach the new order; concurrent requests must not create duplicate active sessions.
+5. Order placement revalidates context and all catalogue/price/availability data.
+6. Transactionally find or create the table's active session and attach the new order; concurrent requests must not create duplicate active sessions.
 
 ### Staff channel
 1. Staff authenticates.
 2. Server verifies role and branch scope.
 3. Staff selects service point within authorized branch.
 4. Shared quote/order services validate all order inputs.
-5. Persist staff actor and entry channel for audit.\n6. Use the same atomic find-or-create session operation as QR orders.
+5. Persist staff actor and entry channel for audit.
+6. Use the same atomic find-or-create session operation as QR orders.
 
 Both channels converge before quote validation and durable order creation. No channel-specific price or order-state bypass is permitted.
 
@@ -100,7 +102,9 @@ These are target capabilities, not mandatory endpoint renames. Preserve compatib
 ## 10. Integrity and concurrency
 - Database-enforced unique order/public references.
 - Foreign keys from order to assigned branch and menu item to restaurant.
-- Transactional order, line snapshots, initial event and table-session association creation.\n- Database-enforced one-active-session-per-table invariant; concurrent first orders serialize or conflict safely.\n- Session closure is an authorized, audited staff mutation; closed sessions reject new order attachment.
+- Transactional order, line snapshots, initial event and table-session association creation.
+- Database-enforced one-active-session-per-table invariant; concurrent first orders serialize or conflict safely.
+- Session closure is an authorized, audited staff mutation; closed sessions reject new order attachment.
 - Atomic reservation of stock/slots/table capacity where enabled.
 - Idempotency keys scoped to customer/session and operation; same key/payload replays outcome; conflicting payload rejected.
 - Store money as integer minor units or rigorously consistent decimal.
