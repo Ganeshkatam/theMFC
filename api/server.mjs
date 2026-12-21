@@ -286,8 +286,25 @@ function formatMenuItemRate(item) {
   return `₹${item.rate} ${item.unit}`;
 }
 
-await initRepository();
-await initRedis();
+let isDbReady = false;
+let dbInitError = null;
+const startupReadyPromise = (async () => {
+  if (!hasDatabase()) {
+    dbInitError = "DATABASE_URL is required.";
+    console.error(dbInitError);
+    process.exit(1);
+  }
+  console.log("[startup] running database migrations...");
+  await initRepository();
+  isDbReady = true;
+  console.log("[startup] database ready.");
+  // Never block HTTP port binding on Redis connectivity
+  void initRedis();
+})().catch((err) => {
+  dbInitError = err instanceof Error ? err.message : "Database initialization failed";
+  console.error("[startup] database init failed:", dbInitError);
+  process.exit(1);
+});
 
 const server = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") {
@@ -311,8 +328,10 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       const cacheStats = publicCache.getStats();
-      return sendJson(req, res, 200, {
-        ok: true,
+      return sendJson(req, res, isDbReady ? 200 : 503, {
+        ok: isDbReady,
+        dbReady: isDbReady,
+        ...(dbInitError ? { dbError: dbInitError } : {}),
         cache: {
           enabled: cacheStats.enabled,
           mode: cacheStats.mode,
@@ -323,6 +342,10 @@ const server = http.createServer(async (req, res) => {
           avgRedisLatencyMs: cacheStats.avgRedisLatencyMs,
         },
       });
+    }
+
+    if (!isDbReady && pathname !== "/version") {
+      await startupReadyPromise;
     }
 
     if (req.method === "GET" && pathname === "/version") {
@@ -530,8 +553,10 @@ const server = http.createServer(async (req, res) => {
         targetId: auth.user.id,
       });
       const cacheStats = publicCache.getStats();
-      return sendJson(req, res, 200, {
-        ok: true,
+      return sendJson(req, res, isDbReady ? 200 : 503, {
+        ok: isDbReady,
+        dbReady: isDbReady,
+        ...(dbInitError ? { dbError: dbInitError } : {}),
         cache: {
           enabled: cacheStats.enabled,
           mode: cacheStats.mode,
@@ -542,6 +567,10 @@ const server = http.createServer(async (req, res) => {
           avgRedisLatencyMs: cacheStats.avgRedisLatencyMs,
         },
       });
+    }
+
+    if (!isDbReady && pathname !== "/version") {
+      await startupReadyPromise;
     }
 
     if (req.method === "GET" && pathname === "/auth/sessions") {

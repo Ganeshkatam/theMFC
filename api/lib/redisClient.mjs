@@ -123,10 +123,17 @@ export async function initRedis(env = process.env) {
 
   try {
     await Promise.race([
-      client.connect(),
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("Redis initial connect timeout")), CONNECT_TIMEOUT_MS)
-      ),
+      client.connect().catch((err) => {
+        // Swallow late rejection after timeout race so it never triggers unhandledRejection
+        throw err;
+      }),
+      new Promise((_, reject) => {
+        const t = setTimeout(
+          () => reject(new Error("Redis initial connect timeout")),
+          CONNECT_TIMEOUT_MS
+        );
+        t.unref?.();
+      }),
     ]);
   } catch (err) {
     logEvent("error", "redis_startup_unavailable_fallback_db", {
