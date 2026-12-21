@@ -1,69 +1,85 @@
-# Commerce Architecture — Proposed Target
+# Commerce Architecture — MFC Restaurant V1 Target
 
-**Status:** Proposed; validate against existing API and database before implementation.
+**Status:** Proposed target aligned to approved product scope; validate against current API/database before implementation.
 
 ## 1. Principles
-- Keep public storefront concerns separate from admin UI.
-- Shared group-level discovery and commerce; distinct business identities/catalogues.
-- Business and fulfilment location are explicit domain concepts.
-- Server/database owns price, availability, fulfilment eligibility and order state.
-- Persist durable order records and immutable line snapshots.
+- V1 is one restaurant brand with three operational branches.
+- Dine-in, pickup and delivery are first-class fulfilment modes.
+- Branch assignment is server-side and uses explicit eligibility configuration.
+- PostgreSQL/server owns menu, pricing, availability, quote and order state.
+- Persist durable orders and immutable line snapshots.
 - Separate order placement from payment settlement.
-- Make mutation APIs retry-safe and concurrency-safe.
+- Mutations are transactional, retry-safe and concurrency-safe.
+- Preserve future extension points without marketplace behavior in V1.
 
 ## 2. Domain boundaries
-- **Group/business directory:** group metadata, participating businesses, identity assets and publication state.
-- **Catalogue:** categories, items, variants, add-ons, attributes, prices, availability and media.
-- **Location/fulfilment:** addresses, hours, fulfilment modes, delivery coverage/fees and pickup rules.
+- **Restaurant identity:** MFC public identity and publication state.
+- **Branch/location:** address, hours, operational status, capabilities and service configuration.
+- **Catalogue:** categories, items, variants/options, prices, availability and media.
+- **Fulfilment:** dine-in service point/table, pickup rules, delivery coverage and branch eligibility.
 - **Cart/pricing:** provisional selections; server re-prices and validates.
+- **Branch routing:** candidate filtering, eligibility, assignment reason and audit.
 - **Orders:** immutable snapshots, customer contact, fulfilment data, lifecycle and event history.
-- **Payments (OPEN):** attempts, provider references, webhook verification, settlement/refund and reconciliation.
-- **Notifications:** dispatch on meaningful order transitions; channels/provider OPEN.
+- **Payments:** methods, collection timing, attempts, settlement/refund and reconciliation; dine-in policy OPEN.
+- **Notifications:** dispatch on meaningful transitions; channels/provider OPEN.
 
 ## 3. Conceptual entities
-Group, Business, Location, Category, CatalogItem, ItemOptionGroup, ItemOption, Price, Availability, DeliveryZone, PickupRule, Cart, CartLine, Order, OrderLine, FulfilmentGroup, PaymentAttempt, OrderEvent and IdempotencyRecord.
+Restaurant, Branch, BranchCapability, BranchHours, Category, MenuItem, ItemOptionGroup, ItemOption, BasePrice, BranchPriceOverride, BranchItemAvailability, DineInServicePoint (or approved equivalent), DeliveryZone, PickupRule, Cart, CartLine, Quote, Order, OrderLine, OrderEvent, PaymentRecord and IdempotencyRecord.
 
-This is a logical model, not a migration request. Inspect api/db migrations and reuse existing tables/adapters where they satisfy the invariant.
+This is a logical model, not a migration request. Inspect existing migrations and reuse structures where they satisfy invariants. Do not create tables solely because they appear here.
 
-## 4. Business-specific catalogue capabilities
-Use shared primitives with business-specific item capabilities rather than forcing every business into the same fixed schema. Candidate dimensions (only if the business confirms them):
-- Sweets: unit/weight/pack size, storage notes, gift packaging.
-- Bakery: size, flavour, customization and preorder lead time.
-- Food court: portion, add-ons, dietary labels and preparation availability.
-- Catering: enquiry/quote workflow may fit better than fixed-price checkout.
+## 4. Fulfilment model
+Every V1 order has exactly one mode and one assigned branch.
 
-These are candidate data dimensions, not assertions that they are currently offered.
+**Dine-in:** requires valid service context associated with a branch. Table/service-point representation and session lifecycle remain OPEN. Do not assume QR-only or customer-selected branch flow.
 
-## 5. Cart and checkout boundary — DECIDED
-A cart/checkout may include **multiple businesses and branches if, and only if, every participating location is in the same village**.
-- Cross-village cart combinations are rejected.
-- Use canonical village IDs, never free-text village-name matching.
-- Model a parent checkout/order with separate business/location fulfilment groups; retain separate ownership, inventory, pricing, tax, cancellation/refund and status rules per group.
-- Do not represent combined checkout as one operationally unified order unless coordination, payment settlement and fulfilment policies are designed and implemented.
-- If the platform cannot safely coordinate all selected businesses, fail closed and explain which selections require separate checkouts.
-- Enforce village boundary and business eligibility in server validation.
+**Pickup:** requires explicit pickup capability, operational availability and approved timing/capacity rules.
 
-## 6. Conceptual API contracts
-- GET /businesses — published directory.
-- GET /businesses/:slug — business profile and locations.
-- GET /businesses/:slug/catalog — public catalogue and availability.
+**Delivery:** requires explicit delivery capability, address/serviceability validation and configured fees/coverage rules.
+
+## 5. Branch routing
+1. Load active branches and explicit mode capabilities.
+2. Exclude inactive, closed, unavailable or otherwise ineligible branches.
+3. Apply mode-specific serviceability constraints.
+4. Rank eligible branches using an approved deterministic policy.
+5. Persist selected branch and assignment reason with the order.
+6. If no branch qualifies, fail closed.
+
+Never infer capabilities by parsing descriptive fields. Never default mode capability to true. A closed branch must not remain eligible because of a distance score.
+
+## 6. Cart and checkout
+- V1 cart contains MFC menu items only.
+- A V1 order is fulfilled by one branch; split-branch fulfilment is out of scope.
+- Server revalidates all lines and recomputes quote before creation.
+- Quote expiry and stale-quote behavior must be explicit.
+- If item unavailable, option invalid, branch ineligible or total incomplete, reject placement with structured reason.
+- Never trust client-supplied branch assignment or final total.
+
+## 7. Conceptual API capabilities
+- GET /menu — published MFC menu and customer-visible availability.
+- GET /branches — verified public branch information.
 - POST /cart/validate — validate lines, options, quantity and price.
-- POST /checkout/quote — authoritative total, eligibility, serviceability and quote expiry.
-- POST /orders — create order from validated quote and idempotency key.
+- POST /checkout/quote — validate mode, branch eligibility, serviceability and total; return quote expiry.
+- POST /orders — create from valid quote and idempotency key.
 - GET /orders/:reference — customer-authorized summary/status.
-- Payment endpoints/webhook — only after provider selection and threat model.
+- Dine-in context endpoint(s) — resolve/validate service point under approved workflow.
+- Payment endpoints/webhooks — only after payment policy/provider and threat model are approved.
 
-These are target contracts, not mandatory endpoint renames. Preserve compatibility or version changes deliberately.
+These are target capabilities, not mandatory endpoint renames. Preserve compatibility deliberately.
 
-## 7. Integrity and concurrency invariants
+## 8. Integrity and concurrency
 - Database-enforced unique order/public references.
-- Foreign keys from location to business and item to owning business.
-- Transactional order, line snapshot and initial event creation.
-- Atomic stock/slot reservation where relevant.
-- Idempotency keys scoped to session/customer and operation; same key/payload returns same outcome; conflicting payload is rejected.
-- Store money as integer minor units or rigorously consistent decimal; never binary floating-point.
+- Foreign keys from order to assigned branch and menu item to restaurant.
+- Transactional order, line snapshots and initial event creation.
+- Atomic reservation of stock/slots/table capacity where enabled.
+- Idempotency keys scoped to customer/session and operation; same key/payload replays outcome; conflicting payload rejected.
+- Store money as integer minor units or rigorously consistent decimal.
 - Persist UTC timestamps and render in configured timezone.
 - Central state machine rejects illegal transitions.
+- Record branch assignment/reassignment as auditable events.
 
-## 8. Deployment
-Current evidence shows Next.js storefront, standalone Node API and separate admin app. Preserve boundaries unless measured evidence justifies change. Keep secrets server-side. Production must explicitly require durable PostgreSQL; JSON mode should be constrained to local/test scenarios.
+## 9. Future extension boundary
+Future business types may reuse primitives where semantics match. Do not add group directory, cross-business cart, merchant orchestration or independent non-restaurant storefront behavior to V1.
+
+## 10. Deployment
+Current repository evidence indicates Next.js storefront, standalone Node API and separate admin app. Preserve boundaries unless measured evidence justifies change. Production requires durable PostgreSQL. JSON persistence must be restricted to local/test use, never a silent production fallback.
