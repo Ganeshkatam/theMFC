@@ -21,7 +21,7 @@
 | MFC-FR-015 | Idempotent submission | P0 | Same key/payload replays same outcome; conflicting payload rejected | REQUIRED |
 | MFC-FR-016 | Order state machine | P0 | Illegal transitions rejected and recorded | REQUIRED |
 | MFC-FR-017 | Secure order tracking | P0 | Reference alone does not expose PII or staff-only data | REQUIRED |
-| MFC-FR-018 | Guest checkout | P0 | Order without account, with abuse controls | DECIDED |
+| MFC-FR-018 | Customer authentication required for ordering | P0 | Customer must register/authenticate before order placement; guest checkout is unavailable | DECIDED |
 | MFC-FR-019 | Loading/empty/error states | P0 | Flows handle validation, unavailable, timeout and retry | REQUIRED |
 | MFC-FR-020 | Restaurant-only V1 catalogue | P0 | Independent non-restaurant commerce not active in V1 | DEFERRED |
 | MFC-FR-021 | Accessible responsive ordering | P0 | Keyboard, focus, contrast, labels and mobile tests pass | REQUIRED |
@@ -35,6 +35,8 @@
 | MFC-FR-029 | Staff order acceptance | P0 | Every submitted order is accepted or rejected by authorized branch staff before preparation | DECIDED; workflow specified |
 | MFC-FR-030 | Kitchen preparation workflow | P0 | Accepted orders move through authorized PREPARING and READY transitions with branch-scoped visibility and audit | REQUIRED; workflow specified |
 | MFC-FR-031 | Single shared kitchen queue per branch | P0 | Every accepted order appears as an independent queue entry in exactly its assigned branch queue; no category/station routing is applied | DECIDED; workflow specified |
+| MFC-FR-032 | Backend-managed customer identity and authentication | P0 | MFC backend authenticates customers and resolves customer identity; Supabase is used as PostgreSQL infrastructure only | DECIDED |
+| MFC-FR-033 | Customer order history | P0 | Authenticated customers can list and view only orders belonging to their customer identity | REQUIRED |
 
 ## Mode-specific requirements
 
@@ -56,7 +58,7 @@
 
 ## Cross-cutting invariants
 
-1. Never trust client prices, totals, branch IDs or availability.
+1. Never trust client prices, totals, branch IDs, customer IDs or availability.
 2. Every V1 order has exactly one assigned MFC branch and one fulfilment mode.
 3. Snapshot accepted item name, options, unit price and quantity.
 4. Use integer minor units or rigorously consistent decimal money, never binary floating point.
@@ -66,6 +68,9 @@
 8. Branch capabilities are explicit configuration, not inferred from free text.
 9. Unresolved policy fails closed rather than inventing customer promises.
 10. Public QR resolution is not authorization to retrieve orders.
+11. Customer identity is resolved from a validated backend-managed session; never trust a client-supplied customer ID.
+12. Every order references exactly one customer identity; guest orders are not supported in V1.
+13. Customer order-history queries enforce ownership server-side.
 11. Staff authorization is checked server-side on every staff mutation.
 12. Customer submission creates SUBMITTED state; only authorized staff can accept/reject.
 13. No order enters preparation before staff acceptance.
