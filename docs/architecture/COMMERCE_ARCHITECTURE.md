@@ -145,3 +145,13 @@ Future business types may reuse primitives where semantics match. Do not add gro
 
 ## 13. Deployment
 Current repository evidence indicates Next.js storefront, standalone Node API and separate admin app. Preserve boundaries unless measured evidence justifies change. Production requires durable PostgreSQL. JSON persistence must be restricted to local/test use, never a silent production fallback.
+
+## 7.1 Three-role operational authorization and automatic entry
+
+- **Branch Manager:** review/accept/reject submitted orders; view branch operations; manage branch staff assignments/permissions where authorized; perform audited branch-level overrides.
+- **Order & Handover Staff:** staff-assisted order entry; accept/reject only with explicit review permission; confirm mode-specific customer handover.
+- **Kitchen Staff:** read accepted branch queue; transition ACCEPTED → PREPARING → READY. No order review or customer handover permission by default.
+- Handover responsibility is combined with Order & Handover Staff; V1 has no separate handover role.
+- Platform-wide identity/security administration is separate from branch operational roles.
+- All role assignments are explicitly scoped to branches; server-side authorization is mandatory for every read and mutation.
+- Successful acceptance immediately adds the order to the assigned branch queue. No acknowledgement/claim state/action exists.
