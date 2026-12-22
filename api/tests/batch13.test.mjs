@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import http from "node:http";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -22,42 +23,106 @@ test("DEF-020: every SQL table matches privilege-manifest.json and migration 010
   assert.ok(mig010.includes("ALTER DEFAULT PRIVILEGES IN SCHEMA public"));
 });
 
-test("DEF-023: provider timeout genuinely cancels fetch via AbortSignal", async () => {
-  let aborted = false;
-  let signalReceived = false;
+test("DEF-023 & DEF-025: Resend timeout terminates actual underlying HTTP request via AbortSignal", async () => {
+  let serverReceivedRequest = false;
+  let serverSawClientClose = false;
+  let serverRes = null;
 
-  const resend = createResendEmailProvider({
-    apiKey: "re_test_key",
-    from: "orders@mfc.example",
-    fetchImpl: async (_url, opts) => {
-      signalReceived = opts.signal instanceof AbortSignal;
+  const srv = http.createServer((req, res) => {
+    serverReceivedRequest = true;
+    serverRes = res;
+    req.on("close", () => {
+      if (!res.writableEnded) {
+        serverSawClientClose = true;
+      }
+    });
+    // Intentionally never respond so client timeout must terminate the HTTP request
+  });
+
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  const addr = srv.address();
+  const apiUrl = `http://127.0.0.1:${addr.port}/emails`;
+
+  try {
+    const resend = createResendEmailProvider({
+      apiKey: "re_test_key",
+      from: "orders@mfc.example",
+      apiUrl,
+    });
+    assert.equal(resend.supportsAbort, true);
+
+    const dispatcher = createNotificationDispatcher({
+      email: resend,
+      timeoutMs: 80,
+    });
+
+    const res = await dispatcher.dispatch("email", {
+      to: "cust@example.com",
+      subject: "Slow real HTTP",
+      body: "Test",
+      idempotencyKey: "obx_real_http_abort:email",
+    });
+
+    // Give TCP FIN a moment to land on the local server
+    await new Promise((r) => setTimeout(r, 80));
+
+    assert.equal(serverReceivedRequest, true, "HTTP request must reach local server");
+    assert.equal(res.ok, false);
+    assert.equal(res.code, "PROVIDER_TIMEOUT");
+    assert.equal(res.cancellable, true);
+    assert.equal(
+      serverSawClientClose,
+      true,
+      "Server must observe aborted/closed client request when timeout fires"
+    );
+    assert.equal(dispatcher.getStats().inFlight, 0, "Aborted fetch must settle and clear inFlight");
+  } finally {
+    if (serverRes && !serverRes.writableEnded) serverRes.destroy();
+    await new Promise((resolve) => srv.close(resolve));
+  }
+});
+
+test("DEF-025: non-cooperative provider timeout tracks leaked op and enforces maxInFlight backpressure", async () => {
+  let rejectPending;
+  const nonCoopProvider = {
+    name: "non-cooperative-mock",
+    // Intentionally omits supportsAbort and ignores signal
+    send() {
       return new Promise((_, reject) => {
-        opts.signal.addEventListener("abort", () => {
-          aborted = true;
-          const err = new Error("Request aborted");
-          err.name = "AbortError";
-          reject(err);
-        });
+        rejectPending = reject;
       });
     },
-  });
+  };
 
   const dispatcher = createNotificationDispatcher({
-    email: resend,
-    timeoutMs: 40,
+    email: nonCoopProvider,
+    timeoutMs: 30,
+    maxInFlight: 1,
   });
 
-  const res = await dispatcher.dispatch("email", {
+  const first = await dispatcher.dispatch("email", {
     to: "cust@example.com",
-    subject: "Slow",
+    subject: "Stuck",
     body: "Test",
-    idempotencyKey: "obx_timeout:email",
   });
+  assert.equal(first.ok, false);
+  assert.equal(first.code, "PROVIDER_TIMEOUT");
+  assert.equal(first.cancellable, false);
+  assert.equal(dispatcher.getStats().inFlight, 1, "Unsettled non-coop op must stay counted");
+  assert.equal(dispatcher.getStats().leakedTimeouts, 1);
 
-  assert.equal(signalReceived, true, "AbortSignal must be forwarded into fetch()");
-  assert.equal(aborted, true, "Timed-out request must be aborted via AbortController");
-  assert.equal(res.ok, false);
-  assert.match(res.error, /timeout/i);
+  const second = await dispatcher.dispatch("email", {
+    to: "cust@example.com",
+    subject: "Blocked by backpressure",
+    body: "Test",
+  });
+  assert.equal(second.ok, false);
+  assert.equal(second.code, "TOO_MANY_INFLIGHT", "Must reject unbounded concurrent calls");
+
+  // Reject the leaked promise late — must decrement inFlight and NOT cause unhandledRejection
+  rejectPending(new Error("late failure after timeout"));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(dispatcher.getStats().inFlight, 0, "inFlight must drain once underlying op settles");
 });
 
 test("DEF-022: outbox worker exposes lease heartbeat and smaller default batch size", async () => {

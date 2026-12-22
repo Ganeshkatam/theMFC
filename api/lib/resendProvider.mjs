@@ -12,11 +12,13 @@ const MAX_WEBHOOK_AGE_SEC = 300; // 5-minute replay tolerance
 export function createResendEmailProvider({
   apiKey = process.env.RESEND_API_KEY?.trim() || "",
   from = process.env.RESEND_FROM_EMAIL?.trim() || "orders@mfc.example",
+  apiUrl = RESEND_API_URL,
   fetchImpl = fetch,
 } = {}) {
   const configured = Boolean(apiKey);
   return {
     name: configured ? "resend" : "resend-unconfigured",
+    supportsAbort: true,
     async send({ to, subject, body, idempotencyKey, signal }) {
       if (!configured) {
         return {
@@ -44,7 +46,7 @@ export function createResendEmailProvider({
         headers["Idempotency-Key"] = String(idempotencyKey).slice(0, 256);
       }
 
-      const res = await fetchImpl(RESEND_API_URL, {
+      const res = await fetchImpl(apiUrl, {
         method: "POST",
         headers,
         signal,
