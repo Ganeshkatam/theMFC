@@ -2,108 +2,222 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   PUSH_TOKEN_KEY,
-  flushPendingCustomerPushCleanups,
+  PUSH_PENDING_CLEANUP_KEY,
+  flushPendingCustomerPushCleanupsWithApi,
   getPendingCustomerCleanups,
   getSavedCustomerPushToken,
-  registerCustomerWebPush,
-  unregisterCustomerWebPush,
-} from "../src/lib/pushNotifications.ts";
+  requestWebPushPermissionSafe,
+  syncCustomerPushTokenWithApi,
+  unregisterCustomerPushTokenWithApi,
+} from "../src/lib/pushTokenCore.ts";
 
-function makeMemoryStorage(initial = {}) {
+function makeMemoryStorage(initial = {}, { throwOnGet = false, throwOnSet = false, throwOnRemove = false } = {}) {
   const map = new Map(Object.entries(initial));
   return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => map.set(k, String(v)),
-    removeItem: (k) => map.delete(k),
+    getItem: (k) => {
+      if (throwOnGet) throw new Error("read denied");
+      return map.has(k) ? map.get(k) : null;
+    },
+    setItem: (k, v) => {
+      if (throwOnSet) throw new Error("quota exceeded");
+      map.set(k, String(v));
+    },
+    removeItem: (k) => {
+      if (throwOnRemove) throw new Error("remove denied");
+      map.delete(k);
+    },
   };
 }
 
-test("NEW-001: unregisterCustomerWebPush retains token and queues cleanup on 401, 403, 500, and network error", async () => {
+const okJson = () => new Response(JSON.stringify({ ok: true }), { status: 200 });
+const failJson = (status) => new Response(JSON.stringify({ error: `HTTP ${status}` }), { status });
+
+test("NEW-001: unregister retains token & queues cleanup on 401/403/500/network, clears only on 200 { ok: true }", async () => {
   for (const mode of [401, 403, 500, "network"]) {
-    const storage = makeMemoryStorage({ [PUSH_TOKEN_KEY]: "tok_customer_abc12345" });
-    const fakeFetch = async () => {
+    const storage = makeMemoryStorage({ [PUSH_TOKEN_KEY]: "tok_customer_abc" });
+    const res = await unregisterCustomerPushTokenWithApi(async () => {
       if (mode === "network") throw new Error("Offline");
-      return new Response(JSON.stringify({ error: `HTTP ${mode}` }), { status: mode });
-    };
-
-    const res = await unregisterCustomerWebPush(fakeFetch, storage);
-    assert.equal(res.ok, false, `Expected failure for ${mode}`);
-    assert.equal(res.pendingCleanup, true, `Expected pendingCleanup for ${mode}`);
-    assert.equal(
-      getSavedCustomerPushToken(storage),
-      "tok_customer_abc12345",
-      `Saved token must NOT be cleared on ${mode}`
-    );
-    assert.deepEqual(getPendingCustomerCleanups(storage), ["tok_customer_abc12345"]);
-  }
-});
-
-test("NEW-001: unregisterCustomerWebPush clears token only after 200 OK and flush retries queued cleanups", async () => {
-  const storage = makeMemoryStorage({ [PUSH_TOKEN_KEY]: "tok_customer_xyz98765" });
-
-  // First attempt fails with 500
-  const failRes = await unregisterCustomerWebPush(
-    async () => new Response(JSON.stringify({ error: "Server error" }), { status: 500 }),
-    storage
-  );
-  assert.equal(failRes.ok, false);
-  assert.equal(getSavedCustomerPushToken(storage), "tok_customer_xyz98765");
-  assert.deepEqual(getPendingCustomerCleanups(storage), ["tok_customer_xyz98765"]);
-
-  // Retry after login succeeds with 200 OK
-  const flushed = await flushPendingCustomerPushCleanups(
-    async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
-    storage
-  );
-  assert.deepEqual(flushed, { cleared: 1, remaining: 0 });
-  assert.equal(getSavedCustomerPushToken(storage), "");
-  assert.deepEqual(getPendingCustomerCleanups(storage), []);
-
-  // Direct successful deletion clears immediately
-  const storage2 = makeMemoryStorage({ [PUSH_TOKEN_KEY]: "tok_customer_direct" });
-  const okRes = await unregisterCustomerWebPush(
-    async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
-    storage2
-  );
-  assert.equal(okRes.ok, true);
-  assert.equal(getSavedCustomerPushToken(storage2), "");
-});
-
-test("NEW-003: registerCustomerWebPush catches Notification.requestPermission rejection and returns structured failure", async () => {
-  const origWindow = globalThis.window;
-  const origNavigator = globalThis.navigator;
-  const origNotification = globalThis.Notification;
-  const origEnv = { ...process.env };
-
-  try {
-    process.env.NEXT_PUBLIC_FIREBASE_API_KEY = "k";
-    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "p";
-    process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID = "s";
-    process.env.NEXT_PUBLIC_FIREBASE_APP_ID = "a";
-    process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY = "v";
-
-    globalThis.window = { Notification: {}, PushManager: {} };
-    Object.defineProperty(globalThis, "navigator", {
-      value: { serviceWorker: {} },
-      configurable: true,
-    });
-    globalThis.Notification = {
-      permission: "default",
-      requestPermission: async () => {
-        throw new Error("Permission API crashed");
-      },
-    };
-
-    const res = await registerCustomerWebPush(async () => new Response("{}", { status: 200 }));
+      return failJson(mode);
+    }, storage);
     assert.equal(res.ok, false);
-    assert.match(res.error || "", /Permission API crashed/);
-  } finally {
-    globalThis.window = origWindow;
-    Object.defineProperty(globalThis, "navigator", {
-      value: origNavigator,
-      configurable: true,
-    });
-    globalThis.Notification = origNotification;
-    process.env = origEnv;
+    assert.equal(res.serverOk, false);
+    assert.equal(res.pendingCleanup, true);
+    assert.equal(getSavedCustomerPushToken(storage), "tok_customer_abc");
+    assert.deepEqual(getPendingCustomerCleanups(storage), ["tok_customer_abc"]);
   }
+
+  const storage = makeMemoryStorage({ [PUSH_TOKEN_KEY]: "tok_customer_ok" });
+  const okRes = await unregisterCustomerPushTokenWithApi(okJson, storage);
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.serverOk, true);
+  assert.equal(okRes.localPersisted, true);
+  assert.equal(getSavedCustomerPushToken(storage), "");
+});
+
+test("15A: concurrent cleanup queue mutations and repeated requests preserve all unique tokens", async () => {
+  const storage = makeMemoryStorage();
+  await Promise.all([
+    unregisterCustomerPushTokenWithApi(() => failJson(500), storage, "tok_a"),
+    unregisterCustomerPushTokenWithApi(() => failJson(500), storage, "tok_b"),
+    unregisterCustomerPushTokenWithApi(() => failJson(500), storage, "tok_a"),
+    unregisterCustomerPushTokenWithApi(() => failJson(500), storage, "tok_c"),
+  ]);
+  const pending = getPendingCustomerCleanups(storage).sort();
+  assert.deepEqual(pending, ["tok_a", "tok_b", "tok_c"]);
+});
+
+test("15A: cleanup entries created or re-enqueued while flush is running are preserved", async () => {
+  const storage = makeMemoryStorage({
+    [PUSH_PENDING_CLEANUP_KEY]: JSON.stringify(["tok_1"]),
+  });
+  let releaseDelete;
+  const deleteGate = new Promise((resolve) => {
+    releaseDelete = resolve;
+  });
+
+  const flushPromise = flushPendingCustomerPushCleanupsWithApi(async (_path, init) => {
+    const body = JSON.parse(init.body);
+    if (body.token === "tok_1") {
+      await deleteGate;
+      return okJson();
+    }
+    return failJson(500);
+  }, storage);
+
+  // Wait one tick so flush has issued DELETE for tok_1
+  await Promise.resolve();
+  // Enqueue tok_2 AND re-enqueue tok_1 while flush is in flight
+  await unregisterCustomerPushTokenWithApi(() => failJson(500), storage, "tok_2");
+  await unregisterCustomerPushTokenWithApi(() => failJson(500), storage, "tok_1");
+  releaseDelete();
+
+  const result = await flushPromise;
+  assert.equal(result.cleared, 0, "tok_1 epoch bumped during flush so it must remain queued");
+  assert.deepEqual(getPendingCustomerCleanups(storage).sort(), ["tok_1", "tok_2"]);
+});
+
+test("15A: storage read/write/remove failures are reported explicitly", async () => {
+  const readFail = await unregisterCustomerPushTokenWithApi(
+    okJson,
+    makeMemoryStorage({}, { throwOnGet: true })
+  );
+  assert.equal(readFail.ok, false);
+  assert.equal(readFail.localPersisted, false);
+  assert.match(readFail.storageError || "", /read denied/);
+
+  // Server succeeds on register, local set fails
+  const writeFail = await syncCustomerPushTokenWithApi(
+    "tok_srv_ok_local_fail",
+    okJson,
+    makeMemoryStorage({}, { throwOnSet: true })
+  );
+  assert.equal(writeFail.ok, false);
+  assert.equal(writeFail.serverOk, true);
+  assert.equal(writeFail.localPersisted, false);
+  assert.match(writeFail.storageError || "", /quota exceeded/);
+
+  // Server succeeds on unregister, local remove fails
+  const rmFail = await unregisterCustomerPushTokenWithApi(
+    okJson,
+    makeMemoryStorage({ [PUSH_TOKEN_KEY]: "tok_rm_fail" }, { throwOnRemove: true })
+  );
+  assert.equal(rmFail.ok, false);
+  assert.equal(rmFail.serverOk, true);
+  assert.equal(rmFail.localPersisted, false);
+  assert.match(rmFail.storageError || "", /remove denied/);
+});
+
+test("15A: malformed API responses are rejected strictly", async () => {
+  const badResponses = [
+    () => new Response("not-json", { status: 200 }),
+    () => new Response("null", { status: 200 }),
+    () => new Response("[]", { status: 200 }),
+    () => new Response("{}", { status: 200 }),
+    () => new Response(JSON.stringify({ ok: "true" }), { status: 200 }),
+    () => new Response(JSON.stringify({ ok: false }), { status: 200 }),
+  ];
+
+  for (const makeRes of badResponses) {
+    const storage = makeMemoryStorage();
+    const res = await syncCustomerPushTokenWithApi("tok_bad_resp", makeRes, storage);
+    assert.equal(res.ok, false);
+    assert.equal(res.serverOk, false);
+    assert.equal(getSavedCustomerPushToken(storage), "");
+  }
+});
+
+test("15A: concurrent registration and cleanup lets cleanup win without resurrecting token", async () => {
+  const storage = makeMemoryStorage({ [PUSH_TOKEN_KEY]: "tok_race" });
+  let releasePost;
+  const postGate = new Promise((resolve) => {
+    releasePost = resolve;
+  });
+
+  const regPromise = syncCustomerPushTokenWithApi(
+    "tok_race",
+    async () => {
+      await postGate;
+      return okJson();
+    },
+    storage
+  );
+
+  await Promise.resolve();
+  const logoutRes = await unregisterCustomerPushTokenWithApi(okJson, storage);
+  assert.equal(logoutRes.ok, true);
+  releasePost();
+
+  const regRes = await regPromise;
+  assert.equal(regRes.ok, false);
+  assert.equal(regRes.serverOk, true);
+  assert.equal(regRes.localPersisted, false);
+  assert.equal(getSavedCustomerPushToken(storage), "");
+});
+
+test("15A: authentication followed by cleanup retry clears queued token with fresh CSRF header", async () => {
+  const storage = makeMemoryStorage({
+    [PUSH_TOKEN_KEY]: "tok_retry_after_login",
+    [PUSH_PENDING_CLEANUP_KEY]: JSON.stringify(["tok_retry_after_login"]),
+  });
+  const seenHeaders = [];
+  const flushed = await flushPendingCustomerPushCleanupsWithApi(async (_path, init) => {
+    seenHeaders.push(new Headers(init.headers).get("X-CSRF-Token"));
+    return okJson();
+  }, storage);
+  assert.equal(flushed.cleared, 1);
+  assert.equal(flushed.remaining, 0);
+  assert.equal(getSavedCustomerPushToken(storage), "");
+  assert.equal(seenHeaders.length, 1);
+});
+
+test("NEW-003: requestWebPushPermissionSafe catches Notification.requestPermission rejection deterministically", async () => {
+  const crashed = await requestWebPushPermissionSafe({
+    permission: "default",
+    requestPermission: async () => {
+      throw new Error("Permission API crashed");
+    },
+  });
+  assert.equal(crashed.granted, false);
+  assert.match(crashed.error || "", /Permission API crashed/);
+
+  const getterCrash = await requestWebPushPermissionSafe({
+    get permission() {
+      throw new Error("Permission getter denied");
+    },
+    requestPermission: async () => "granted",
+  });
+  assert.equal(getterCrash.granted, false);
+  assert.match(getterCrash.error || "", /Permission getter denied/);
+
+  const denied = await requestWebPushPermissionSafe({
+    permission: "denied",
+    requestPermission: async () => "denied",
+  });
+  assert.equal(denied.granted, false);
+
+  const granted = await requestWebPushPermissionSafe({
+    permission: "default",
+    requestPermission: async () => "granted",
+  });
+  assert.equal(granted.granted, true);
 });

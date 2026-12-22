@@ -2,7 +2,10 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { getPublicApiBase } from "@/lib/env";
-import { unregisterCustomerWebPush } from "@/lib/pushNotifications";
+import {
+  flushPendingCustomerPushCleanups,
+  unregisterCustomerWebPush,
+} from "@/lib/pushNotifications";
 
 export interface CustomerProfile {
   id: string;
@@ -96,7 +99,21 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
           return { ok: false, error: data.error || "Sign in failed.", code: data.code };
         }
         setCustomer(data.customer ?? null);
-        if (data.csrfToken) persistCsrf(data.csrfToken);
+        if (data.csrfToken) {
+          persistCsrf(data.csrfToken);
+          // Immediately flush any pending push-token cleanups using the fresh session CSRF token.
+          const freshCsrf = data.csrfToken;
+          void flushPendingCustomerPushCleanups((path, init = {}) => {
+            const headers = new Headers(init.headers);
+            headers.set("X-CSRF-Token", freshCsrf);
+            return fetch(`${getPublicApiBase()}${path}`, {
+              ...init,
+              headers,
+              credentials: "include",
+              cache: "no-store",
+            });
+          });
+        }
         return { ok: true };
       } catch {
         return { ok: false, error: "Network error. Please try again." };
