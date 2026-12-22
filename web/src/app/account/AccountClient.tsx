@@ -1,0 +1,506 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { Bell, LogOut, MapPin, Package, Shield, Trash2 } from "lucide-react";
+import { useCustomerAuth } from "@/components/CustomerAuthContext";
+
+type AccountTab = "orders" | "addresses" | "notifications" | "sessions";
+
+interface CustomerOrder {
+  id: string;
+  branchName: string;
+  fulfillment: string;
+  status: string;
+  knownSubtotal: number;
+  hasUnlistedRates?: boolean;
+  createdAt: string;
+}
+
+interface SavedAddress {
+  id: string;
+  tag: "Home" | "Work" | "Other";
+  doorNo: string;
+  street: string;
+  locality?: string;
+  pin: string;
+  isDefault: boolean;
+}
+
+interface InAppNotification {
+  id: string;
+  orderId: string | null;
+  type: string;
+  subject: string | null;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+interface NotificationPrefs {
+  emailEnabled: boolean;
+  inAppEnabled: boolean;
+}
+
+interface CustomerSession {
+  id: string;
+  userAgent: string;
+  createdAt: string;
+  current: boolean;
+}
+
+export function AccountClient() {
+  const { customer, loading, csrfToken, logout, authedFetch } = useCustomerAuth();
+  const [tab, setTab] = useState<AccountTab>("orders");
+  const [orders, setOrders] = useState<CustomerOrder[]>([]);
+  const [addresses, setAddresses] = useState<SavedAddress[]>([]);
+  const [notifications, setNotifications] = useState<InAppNotification[]>([]);
+  const [prefs, setPrefs] = useState<NotificationPrefs>({ emailEnabled: true, inAppEnabled: true });
+  const [sessions, setSessions] = useState<CustomerSession[]>([]);
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const [tag, setTag] = useState<"Home" | "Work" | "Other">("Home");
+  const [doorNo, setDoorNo] = useState("");
+  const [street, setStreet] = useState("");
+  const [locality, setLocality] = useState("");
+  const [pin, setPin] = useState("");
+
+  const loadData = useCallback(async () => {
+    if (!customer) return;
+    setBusy(true);
+    try {
+      const [ordRes, addrRes, nRes, pRes, sRes] = await Promise.all([
+        authedFetch("/customer/orders"),
+        authedFetch("/customer/addresses"),
+        authedFetch("/customer/notifications"),
+        authedFetch("/customer/notification-preferences"),
+        authedFetch("/customer/auth/sessions"),
+      ]);
+      if (ordRes.ok) {
+        const d = (await ordRes.json()) as { orders?: CustomerOrder[] };
+        setOrders(d.orders || []);
+      }
+      if (addrRes.ok) {
+        const d = (await addrRes.json()) as { addresses?: SavedAddress[] };
+        setAddresses(d.addresses || []);
+      }
+      if (nRes.ok) {
+        const d = (await nRes.json()) as { notifications?: InAppNotification[] };
+        setNotifications(d.notifications || []);
+      }
+      if (pRes.ok) {
+        const d = (await pRes.json()) as { preferences?: NotificationPrefs };
+        if (d.preferences) setPrefs(d.preferences);
+      }
+      if (sRes.ok) {
+        const d = (await sRes.json()) as { sessions?: CustomerSession[] };
+        setSessions(d.sessions || []);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [authedFetch, customer]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-14 text-sm text-grey">
+        Loading your account…
+      </div>
+    );
+  }
+
+  if (!customer) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-16">
+        <div className="mfc-card-shadow rounded-[16px] border border-border-warm bg-surface p-8 text-center">
+          <h1 className="font-serif text-3xl font-bold text-charcoal">My Account</h1>
+          <p className="mt-2 text-sm text-grey">
+            Sign in to view your order history, saved addresses, and notifications.
+          </p>
+          <div className="mt-6 flex flex-col gap-3">
+            <Link
+              href="/login"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-maroon px-5 py-2.5 text-sm font-semibold text-cream hover:bg-maroon-deep"
+            >
+              Sign In
+            </Link>
+            <Link
+              href="/register"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] border border-border-warm bg-white px-5 py-2.5 text-sm font-semibold text-charcoal hover:bg-parchment"
+            >
+              Create Account
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const handleAddAddress = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice("");
+    const res = await authedFetch("/customer/addresses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tag, doorNo, street, locality, pin, isDefault: addresses.length === 0 }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { address?: SavedAddress; error?: string };
+    if (!res.ok) {
+      setNotice(data.error || "Could not save address.");
+      return;
+    }
+    if (data.address) setAddresses((prev) => [data.address!, ...prev]);
+    setDoorNo("");
+    setStreet("");
+    setLocality("");
+    setPin("");
+    setNotice("Address saved.");
+  };
+
+  const handleDeleteAddress = async (id: string) => {
+    const res = await authedFetch(`/customer/addresses/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setAddresses((prev) => prev.filter((a) => a.id !== id));
+    }
+  };
+
+  const handleMarkRead = async (id: string) => {
+    const res = await authedFetch(`/customer/notifications/${encodeURIComponent(id)}/read`, {
+      method: "POST",
+    });
+    if (res.ok) {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, readAt: n.readAt || new Date().toISOString() } : n))
+      );
+    }
+  };
+
+  const handleTogglePref = async (key: "emailEnabled" | "inAppEnabled", next: boolean) => {
+    const res = await authedFetch("/customer/notification-preferences", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ [key]: next }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { preferences?: NotificationPrefs };
+      if (data.preferences) setPrefs(data.preferences);
+      setNotice("Notification preferences updated.");
+    }
+  };
+
+  const handleRevokeSession = async (id: string) => {
+    const res = await authedFetch(`/customer/auth/sessions/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setSessions((prev) => prev.filter((s) => s.id !== id));
+      setNotice("Session revoked.");
+    }
+  };
+
+  const handleRevokeOthers = async () => {
+    const res = await authedFetch("/customer/auth/revoke-other-sessions", { method: "POST" });
+    if (res.ok) {
+      setSessions((prev) => prev.filter((s) => s.current));
+      setNotice("All other sessions signed out.");
+    }
+  };
+
+  const unreadCount = notifications.filter((n) => !n.readAt).length;
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border-warm pb-5">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-grey">Customer Account</p>
+          <h1 className="mt-0.5 font-serif text-3xl font-bold text-charcoal">{customer.name}</h1>
+          <p className="text-xs text-grey">
+            {customer.email}{" "}
+            {customer.emailVerified ? (
+              <span className="ml-1 font-semibold text-[#166534]">· Verified</span>
+            ) : (
+              <span className="ml-1 font-semibold text-[#9e5705]">· Unverified</span>
+            )}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="inline-flex min-h-[40px] items-center gap-2 rounded-[10px] border border-border-warm bg-white px-4 py-2 text-xs font-semibold text-charcoal hover:bg-parchment"
+        >
+          <LogOut className="h-4 w-4" aria-hidden="true" />
+          Sign Out
+        </button>
+      </div>
+
+      {!csrfToken && (
+        <p className="mt-4 rounded-[10px] border border-[#F4DEC0] bg-[#FDF3E7] p-3 text-xs text-[#9e5705]">
+          Your browser refreshed without a CSRF token. You can view your records, or{" "}
+          <Link href="/login" className="font-semibold underline">
+            sign in again
+          </Link>{" "}
+          to make changes.
+        </p>
+      )}
+
+      {notice && (
+        <p className="mt-4 rounded-[10px] border border-border-warm bg-white p-3 text-xs font-medium text-charcoal">
+          {notice}
+        </p>
+      )}
+
+      <div className="mt-6 flex flex-wrap gap-2">
+        {[
+          { id: "orders" as const, label: `Orders (${orders.length})`, icon: Package },
+          { id: "addresses" as const, label: `Addresses (${addresses.length})`, icon: MapPin },
+          { id: "notifications" as const, label: `Notifications${unreadCount ? ` (${unreadCount})` : ""}`, icon: Bell },
+          { id: "sessions" as const, label: `Sessions (${sessions.length})`, icon: Shield },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`inline-flex min-h-[40px] items-center gap-2 rounded-full px-4 text-xs font-semibold transition ${
+                active
+                  ? "bg-maroon text-cream"
+                  : "border border-border-warm bg-white text-charcoal hover:bg-parchment"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-6 mfc-card-shadow rounded-[16px] border border-border-warm bg-surface p-6">
+        {busy && <p className="text-xs text-grey">Refreshing…</p>}
+
+        {tab === "orders" && (
+          <div className="space-y-3">
+            {orders.length === 0 ? (
+              <p className="text-sm text-grey">
+                No orders yet.{" "}
+                <Link href="/menu" className="font-semibold text-maroon underline">
+                  Browse menu
+                </Link>
+              </p>
+            ) : (
+              orders.map((o) => (
+                <div
+                  key={o.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-border-warm bg-white p-4"
+                >
+                  <div>
+                    <p className="font-semibold text-charcoal">{o.id}</p>
+                    <p className="text-xs text-grey">
+                      {o.branchName} · <span className="capitalize">{o.fulfillment}</span> ·{" "}
+                      {o.status}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm font-bold tabular-nums text-charcoal">
+                      ₹{o.knownSubtotal}
+                    </span>
+                    <Link
+                      href={`/orders/${encodeURIComponent(o.id)}`}
+                      className="rounded-[8px] bg-maroon px-3 py-1.5 text-xs font-semibold text-cream hover:bg-maroon-deep"
+                    >
+                      Track
+                    </Link>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {tab === "addresses" && (
+          <div className="space-y-6">
+            <form onSubmit={handleAddAddress} className="grid gap-3 sm:grid-cols-2">
+              <select
+                value={tag}
+                onChange={(e) => setTag(e.target.value as "Home" | "Work" | "Other")}
+                className="min-h-[42px] rounded-[10px] border border-border-warm bg-white px-3 text-sm"
+              >
+                <option value="Home">Home</option>
+                <option value="Work">Work</option>
+                <option value="Other">Other</option>
+              </select>
+              <input
+                required
+                placeholder="Door / Flat No."
+                value={doorNo}
+                onChange={(e) => setDoorNo(e.target.value)}
+                className="min-h-[42px] rounded-[10px] border border-border-warm bg-white px-3 text-sm"
+              />
+              <input
+                required
+                placeholder="Street / Landmark"
+                value={street}
+                onChange={(e) => setStreet(e.target.value)}
+                className="min-h-[42px] rounded-[10px] border border-border-warm bg-white px-3 text-sm"
+              />
+              <input
+                placeholder="Locality (optional)"
+                value={locality}
+                onChange={(e) => setLocality(e.target.value)}
+                className="min-h-[42px] rounded-[10px] border border-border-warm bg-white px-3 text-sm"
+              />
+              <input
+                required
+                pattern="\d{6}"
+                placeholder="6-digit PIN code"
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                className="min-h-[42px] rounded-[10px] border border-border-warm bg-white px-3 text-sm"
+              />
+              <button
+                type="submit"
+                className="min-h-[42px] rounded-[10px] bg-maroon px-4 text-sm font-semibold text-cream hover:bg-maroon-deep"
+              >
+                Save Address
+              </button>
+            </form>
+
+            <div className="space-y-2">
+              {addresses.map((a) => (
+                <div
+                  key={a.id}
+                  className="flex items-center justify-between gap-3 rounded-[12px] border border-border-warm bg-white p-4 text-sm"
+                >
+                  <div>
+                    <span className="font-semibold text-charcoal">{a.tag}</span>
+                    {a.isDefault && (
+                      <span className="ml-2 text-xs font-semibold text-maroon">Default</span>
+                    )}
+                    <p className="text-xs text-grey">
+                      {a.doorNo}, {a.street}
+                      {a.locality ? `, ${a.locality}` : ""} — {a.pin}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Delete address"
+                    onClick={() => void handleDeleteAddress(a.id)}
+                    className="rounded-lg p-2 text-grey hover:bg-[#FCECED] hover:text-[#991B1B]"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tab === "notifications" && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap gap-6 rounded-[12px] border border-border-warm bg-white p-4 text-xs">
+              <label className="flex items-center gap-2 font-medium text-charcoal">
+                <input
+                  type="checkbox"
+                  checked={prefs.emailEnabled}
+                  onChange={(e) => void handleTogglePref("emailEnabled", e.target.checked)}
+                />
+                Email notifications (MFC Orders)
+              </label>
+              <label className="flex items-center gap-2 font-medium text-charcoal">
+                <input
+                  type="checkbox"
+                  checked={prefs.inAppEnabled}
+                  onChange={(e) => void handleTogglePref("inAppEnabled", e.target.checked)}
+                />
+                In-app notifications
+              </label>
+            </div>
+
+            <div className="space-y-2">
+              {notifications.length === 0 ? (
+                <p className="text-sm text-grey">No notifications yet.</p>
+              ) : (
+                notifications.map((n) => (
+                  <div
+                    key={n.id}
+                    className={`rounded-[12px] border p-4 ${
+                      n.readAt ? "border-border-warm bg-white" : "border-maroon/40 bg-parchment/70"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-charcoal">
+                        {n.subject || n.type.replaceAll("_", " ")}
+                      </p>
+                      {!n.readAt && (
+                        <button
+                          type="button"
+                          onClick={() => void handleMarkRead(n.id)}
+                          className="text-xs font-semibold text-maroon hover:underline"
+                        >
+                          Mark read
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-grey">{n.body}</p>
+                    {n.orderId && (
+                      <Link
+                        href={`/orders/${encodeURIComponent(n.orderId)}`}
+                        className="mt-2 inline-block text-xs font-semibold text-maroon hover:underline"
+                      >
+                        View order {n.orderId}
+                      </Link>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {tab === "sessions" && (
+          <div className="space-y-4">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => void handleRevokeOthers()}
+                className="rounded-[10px] border border-[#F3C8CD] bg-[#FCECED] px-3.5 py-2 text-xs font-semibold text-[#991B1B]"
+              >
+                Sign out other devices
+              </button>
+            </div>
+            {sessions.map((s) => (
+              <div
+                key={s.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-border-warm bg-white p-4 text-xs"
+              >
+                <div>
+                  <p className="font-semibold text-charcoal">
+                    {s.userAgent} {s.current ? "(Current device)" : ""}
+                  </p>
+                  <p className="text-grey">Started {new Date(s.createdAt).toLocaleString()}</p>
+                </div>
+                {!s.current && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRevokeSession(s.id)}
+                    className="font-semibold text-[#991B1B] hover:underline"
+                  >
+                    Revoke
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

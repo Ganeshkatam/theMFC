@@ -8,9 +8,11 @@ import {
   MapPin,
   Menu,
   ShoppingBag,
+  User,
   X,
 } from "lucide-react";
 import { useCart } from "./CartContext";
+import { useCustomerAuth } from "./CustomerAuthContext";
 import { useLocation } from "./LocationContext";
 import { MenuMegaDropdown } from "./MenuMegaDropdown";
 import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
@@ -36,6 +38,7 @@ export function SiteHeader({
 }) {
   const pathname = usePathname();
   const { totalCount, openCart } = useCart();
+  const { customer } = useCustomerAuth();
   const { activeLocation, openPicker } = useLocation();
 
   const isHome = pathname === "/";
@@ -308,6 +311,20 @@ export function SiteHeader({
             <span className="max-w-[130px] truncate">{locationLabel}</span>
             <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
           </button>
+
+          {/* Customer Account Link */}
+          <Link
+            href={customer ? "/account" : "/login"}
+            aria-label={customer ? "My account" : "Sign in"}
+            title={customer ? customer.name : "Sign in"}
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron ${
+              isSolid
+                ? "text-charcoal hover:bg-[#EFE6DD]"
+                : "text-white hover:bg-white/15"
+            }`}
+          >
+            <User className="h-5 w-5" aria-hidden="true" />
+          </Link>
 
           {/* Shopping Bag Icon with Live Count Badge */}
           <button

@@ -3,6 +3,7 @@
 import React, { Suspense } from "react";
 import { MotionConfig } from "framer-motion";
 import { CartProvider } from "./CartContext";
+import { CustomerAuthProvider } from "./CustomerAuthContext";
 import { LocationProvider } from "./LocationContext";
 import { LocationPickerModal } from "./LocationPickerModal";
 import { SiteHeader } from "./SiteHeader";
@@ -72,6 +73,7 @@ export function AppShell({
   return (
     <QueryProvider>
       <MotionConfig reducedMotion="user">
+        <CustomerAuthProvider>
         <LocationProvider>
           <CartProvider>
             <div className="flex min-h-screen flex-col">
@@ -97,6 +99,7 @@ export function AppShell({
             </div>
           </CartProvider>
         </LocationProvider>
+        </CustomerAuthProvider>
       </MotionConfig>
     </QueryProvider>
   );

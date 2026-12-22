@@ -11,12 +11,30 @@ interface OrderTrackingClientProps {
   initialRedacted: boolean;
 }
 
+interface TrackingProjection {
+  kitchen: { status: string; ready: boolean; updatedAt: string } | null;
+  pickup: { status: string; ready: boolean; handedOverAt: string | null } | null;
+  delivery: {
+    status: string;
+    pickedUpAt: string | null;
+    deliveredAt: string | null;
+    isVerified: boolean;
+    rider: { assigned?: boolean; firstName?: string };
+  } | null;
+  timeline: { status: string; message: string; timestamp: string }[];
+  rejectionReason?: string;
+}
+
 export function OrderTrackingClient({
   initialOrder,
   initialRedacted,
 }: OrderTrackingClientProps) {
   const [order, setOrder] = useState<OrderRecord>(initialOrder);
   const [redacted, setRedacted] = useState<boolean>(initialRedacted);
+  const [tracking, setTracking] = useState<TrackingProjection | null>(null);
+  const [orderToken, setOrderToken] = useState("");
+  const [verifyCode, setVerifyCode] = useState("");
+  const [codeMsg, setCodeMsg] = useState("");
 
   useEffect(() => {
     let token = "";
@@ -25,26 +43,39 @@ export function OrderTrackingClient({
     } catch {
       return;
     }
-    if (!token) return;
+    setOrderToken(token);
 
     let cancelled = false;
     const loadAuthorized = async () => {
       try {
-        const res = await fetch(
-          `${getPublicApiBase()}/orders/${encodeURIComponent(initialOrder.id)}`,
-          {
-            headers: { "X-Order-Token": token },
+        const headers: Record<string, string> = {};
+        if (token) headers["X-Order-Token"] = token;
+
+        const [ordRes, trkRes] = await Promise.all([
+          fetch(`${getPublicApiBase()}/orders/${encodeURIComponent(initialOrder.id)}`, {
+            headers,
+            credentials: "include",
             cache: "no-store",
+          }),
+          fetch(`${getPublicApiBase()}/orders/${encodeURIComponent(initialOrder.id)}/tracking`, {
+            headers,
+            credentials: "include",
+            cache: "no-store",
+          }),
+        ]);
+        if (!cancelled && ordRes.ok) {
+          const data = (await ordRes.json()) as {
+            order?: OrderRecord;
+            redacted?: boolean;
+          };
+          if (data.order) {
+            setOrder(data.order);
+            setRedacted(Boolean(data.redacted));
           }
-        );
-        if (!res.ok || cancelled) return;
-        const data = (await res.json()) as {
-          order?: OrderRecord;
-          redacted?: boolean;
-        };
-        if (data.order && !cancelled) {
-          setOrder(data.order);
-          setRedacted(Boolean(data.redacted));
+        }
+        if (!cancelled && trkRes.ok) {
+          const data = (await trkRes.json()) as { tracking?: TrackingProjection };
+          if (data.tracking) setTracking(data.tracking);
         }
       } catch {
         // Keep initial server tracking view
@@ -56,6 +87,27 @@ export function OrderTrackingClient({
       cancelled = true;
     };
   }, [initialOrder.id]);
+
+  const generateVerificationCode = async () => {
+    setCodeMsg("");
+    try {
+      const headers: Record<string, string> = {};
+      if (orderToken) headers["X-Order-Token"] = orderToken;
+      const res = await fetch(
+        `${getPublicApiBase()}/orders/${encodeURIComponent(order.id)}/verification-code`,
+        { method: "POST", headers, credentials: "include" }
+      );
+      const data = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+      if (!res.ok || !data.code) {
+        setCodeMsg(data.error || "Could not generate verification code.");
+        return;
+      }
+      setVerifyCode(data.code);
+      setCodeMsg("Share this 6-digit code only at pickup or delivery handover.");
+    } catch {
+      setCodeMsg("Network error. Please try again.");
+    }
+  };
 
   const badgeStatus =
     order.status === "REJECTED"
@@ -86,6 +138,11 @@ export function OrderTrackingClient({
           <p className="text-base font-semibold text-charcoal">
             {order.customerMessage}
           </p>
+          {tracking?.rejectionReason && (
+            <p className="mt-1 text-xs font-semibold text-[#991B1B]">
+              Reason: {tracking.rejectionReason}
+            </p>
+          )}
           <p className="mt-1 text-xs text-grey">
             Branch: <strong className="text-charcoal">{order.branchName}</strong>{" "}
             ({order.branchPhone}) · Fulfillment:{" "}
@@ -94,6 +151,68 @@ export function OrderTrackingClient({
             </strong>
           </p>
         </div>
+
+        {tracking && (tracking.kitchen || tracking.pickup || tracking.delivery) && (
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            {tracking.kitchen && (
+              <div className="rounded-[12px] border border-border-warm bg-white p-4 text-xs">
+                <p className="font-semibold uppercase tracking-wide text-grey">Kitchen</p>
+                <p className="mt-1 text-sm font-bold text-charcoal">
+                  {tracking.kitchen.status.replaceAll("_", " ")}
+                </p>
+              </div>
+            )}
+            {tracking.pickup && (
+              <div className="rounded-[12px] border border-border-warm bg-white p-4 text-xs">
+                <p className="font-semibold uppercase tracking-wide text-grey">Pickup</p>
+                <p className="mt-1 text-sm font-bold text-charcoal">
+                  {tracking.pickup.ready ? "READY FOR PICKUP" : tracking.pickup.status}
+                </p>
+              </div>
+            )}
+            {tracking.delivery && (
+              <div className="rounded-[12px] border border-border-warm bg-white p-4 text-xs">
+                <p className="font-semibold uppercase tracking-wide text-grey">Delivery</p>
+                <p className="mt-1 text-sm font-bold text-charcoal">
+                  {tracking.delivery.status.replaceAll("_", " ")}
+                </p>
+                {tracking.delivery.rider?.firstName && (
+                  <p className="mt-0.5 text-grey">
+                    Partner: {tracking.delivery.rider.firstName}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {!redacted && order.status === "ACCEPTED" && (
+          <div className="mt-5 rounded-[12px] border border-border-warm bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-charcoal">
+                  Handover Verification Code
+                </p>
+                <p className="text-xs text-grey">
+                  Required to confirm pickup handover or delivery completion.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void generateVerificationCode()}
+                className="min-h-[38px] rounded-[8px] bg-maroon px-3.5 text-xs font-semibold text-cream hover:bg-maroon-deep"
+              >
+                {verifyCode ? "Regenerate Code" : "Generate Code"}
+              </button>
+            </div>
+            {verifyCode && (
+              <p className="mt-3 font-mono text-2xl font-bold tracking-[0.25em] text-maroon">
+                {verifyCode}
+              </p>
+            )}
+            {codeMsg && <p className="mt-1 text-xs text-grey">{codeMsg}</p>}
+          </div>
+        )}
 
         {!redacted && order.customerName ? (
           <div className="mt-5 rounded-[12px] border border-border-warm bg-white p-4 text-xs text-grey">
@@ -144,12 +263,38 @@ export function OrderTrackingClient({
           </span>
         </div>
 
+        {tracking && tracking.timeline.length > 0 && (
+          <div className="mt-6 border-t border-border-warm pt-5">
+            <h2 className="font-serif text-lg font-semibold text-charcoal">
+              Timeline
+            </h2>
+            <ul className="mt-3 space-y-2 text-xs">
+              {tracking.timeline.map((ev, idx) => (
+                <li key={`${ev.timestamp}-${idx}`} className="flex justify-between gap-3">
+                  <span className="text-charcoal">
+                    <strong>{ev.status}</strong> — {ev.message}
+                  </span>
+                  <span className="shrink-0 text-grey">
+                    {new Date(ev.timestamp).toLocaleTimeString()}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <div className="mt-8 flex flex-wrap gap-3">
           <Link
             href="/menu"
             className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-maroon px-5 py-2.5 text-sm font-semibold text-cream hover:bg-maroon-deep"
           >
             Explore Menu
+          </Link>
+          <Link
+            href="/account"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] border border-border-warm bg-white px-5 py-2.5 text-sm font-semibold text-charcoal hover:bg-parchment"
+          >
+            My Orders
           </Link>
         </div>
       </div>
