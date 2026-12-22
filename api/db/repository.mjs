@@ -139,7 +139,7 @@ async function fetchStoreFromDb() {
        ORDER BY created_at ASC, id ASC`
     ),
     pool.query(
-      `SELECT menu_item_id, label, short_label, multiplier, override_rate, available, sort_order
+      `SELECT id, menu_item_id, label, short_label, multiplier, override_rate, available, sort_order
        FROM menu_item_variants
        WHERE available = TRUE
        ORDER BY menu_item_id ASC, sort_order ASC, id ASC`
@@ -157,9 +157,11 @@ async function fetchStoreFromDb() {
   for (const v of variantRes.rows) {
     const list = variantsByItem.get(v.menu_item_id) || [];
     list.push({
+      id: Number(v.id),
       label: v.label,
       shortLabel: v.short_label,
       multiplier: Number(v.multiplier),
+      available: Boolean(v.available),
       ...(v.override_rate !== null ? { overrideRate: Number(v.override_rate) } : {}),
     });
     variantsByItem.set(v.menu_item_id, list);

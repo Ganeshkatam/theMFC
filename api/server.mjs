@@ -36,6 +36,14 @@ import {
   updateBranchMembership,
 } from "./db/staffAuthzRepository.mjs";
 import {
+  listBranchCatalogue,
+  listCataloguePriceAuditLogs,
+  loadBranchOverrides,
+  upsertBranchItemOverride,
+  upsertBranchVariantOverride,
+} from "./db/cataloguePricingRepository.mjs";
+import { resolveEffectiveLinePrice } from "./lib/pricingEngine.mjs";
+import {
   evaluateBranchAuthorization,
   isValidMembershipStatus,
   isValidOperationalRole,
@@ -226,7 +234,7 @@ function getAllowedOrigin(req) {
 function corsHeaders(req) {
   const origin = getAllowedOrigin(req);
   const headers = {
-    "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers":
       "Content-Type, Authorization, X-Client-Version, X-CSRF-Token, X-Order-Token, Idempotency-Key",
     Vary: "Origin",
@@ -307,34 +315,6 @@ function checkRateLimit(ip) {
   if (entry.count >= RATE_MAX_ATTEMPTS) return false;
   entry.count += 1;
   return true;
-}
-
-function resolveOrderLinePack(menuItem, reqItem) {
-  const raw = reqItem?.packMultiplier;
-  if (raw === undefined || raw === null || raw === 1) {
-    return { ok: true, unitRate: menuItem.rate, unit: menuItem.unit, multiplier: 1 };
-  }
-  const mult = Number(raw);
-  const variants = Array.isArray(menuItem.variants) ? menuItem.variants : [];
-  const matched = variants.find((v) => Number(v.multiplier) === mult);
-  if (!matched) {
-    return {
-      ok: false,
-      error: `Invalid pack size selected for ${menuItem.name}.`,
-    };
-  }
-  const unitRate =
-    matched.overrideRate !== undefined && matched.overrideRate !== null
-      ? Number(matched.overrideRate)
-      : menuItem.rate !== null
-        ? Math.round(menuItem.rate * mult)
-        : null;
-  return {
-    ok: true,
-    unitRate,
-    unit: matched.label,
-    multiplier: mult,
-  };
 }
 
 function formatMenuItemRate(item) {
@@ -836,6 +816,7 @@ const server = http.createServer(async (req, res) => {
         branch = routed.assignedBranch;
       }
 
+      const branchOverrides = await loadBranchOverrides(branch.id);
       const lines = [];
       const unavailableItems = [];
       let knownSubtotal = 0;
@@ -854,16 +835,21 @@ const server = http.createServer(async (req, res) => {
             error: "One or more selected items are invalid.",
           });
         }
-        if (!menuItem.available) {
-          unavailableItems.push(menuItem.name);
-          continue;
-        }
-        const pack = resolveOrderLinePack(menuItem, reqItem);
-        if (!pack.ok) {
-          return sendJson(req, res, 400, { error: pack.error });
+        const priced = resolveEffectiveLinePrice({
+          item: menuItem,
+          itemOverride: branchOverrides.itemOverridesById.get(menuItem.id) ?? null,
+          variantOverridesById: branchOverrides.variantOverridesById,
+          packMultiplier: reqItem?.packMultiplier,
+        });
+        if (!priced.ok) {
+          if (priced.status === 409) {
+            unavailableItems.push(menuItem.name);
+            continue;
+          }
+          return sendJson(req, res, priced.status, { error: priced.error });
         }
         const lineSubtotal =
-          pack.unitRate !== null ? pack.unitRate * qty : null;
+          priced.unitRate !== null ? priced.unitRate * qty : null;
         if (lineSubtotal !== null) {
           knownSubtotal += lineSubtotal;
         } else {
@@ -873,12 +859,13 @@ const server = http.createServer(async (req, res) => {
           productId: menuItem.id,
           name: menuItem.name,
           quantity: qty,
-          unitRate: pack.unitRate,
-          unit: pack.unit,
+          unitRate: priced.unitRate,
+          unit: priced.unit,
           rateLabel:
-            pack.unitRate !== null
-              ? `₹${pack.unitRate} ${pack.unit}`
+            priced.unitRate !== null
+              ? `₹${priced.unitRate} ${priced.unit}`
               : formatMenuItemRate(menuItem),
+          priceSource: priced.priceSource,
           lineSubtotal,
         });
       }
@@ -1006,6 +993,7 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
+      const branchOverrides = await loadBranchOverrides(branch.id);
       const lines = [];
       let knownSubtotal = 0;
       let hasUnlistedRates = false;
@@ -1018,19 +1006,22 @@ const server = http.createServer(async (req, res) => {
           });
         }
         const menuItem = store.menu.find((m) => m.id === reqItem?.productId);
-        if (!menuItem || !menuItem.available) {
+        if (!menuItem) {
           return sendJson(req, res, 409, {
-            error: menuItem
-              ? `${menuItem.name} is currently unavailable.`
-              : "One or more selected items are invalid.",
+            error: "One or more selected items are invalid.",
           });
         }
-        const pack = resolveOrderLinePack(menuItem, reqItem);
-        if (!pack.ok) {
-          return sendJson(req, res, 400, { error: pack.error });
+        const priced = resolveEffectiveLinePrice({
+          item: menuItem,
+          itemOverride: branchOverrides.itemOverridesById.get(menuItem.id) ?? null,
+          variantOverridesById: branchOverrides.variantOverridesById,
+          packMultiplier: reqItem?.packMultiplier,
+        });
+        if (!priced.ok) {
+          return sendJson(req, res, priced.status, { error: priced.error });
         }
         const lineSubtotal =
-          pack.unitRate !== null ? pack.unitRate * qty : null;
+          priced.unitRate !== null ? priced.unitRate * qty : null;
         if (lineSubtotal !== null) {
           knownSubtotal += lineSubtotal;
         } else {
@@ -1040,11 +1031,11 @@ const server = http.createServer(async (req, res) => {
           productId: menuItem.id,
           name: menuItem.name,
           quantity: qty,
-          unitRate: pack.unitRate,
-          unit: pack.unit,
+          unitRate: priced.unitRate,
+          unit: priced.unit,
           rateLabel:
-            pack.unitRate !== null
-              ? `₹${pack.unitRate} ${pack.unit}`
+            priced.unitRate !== null
+              ? `₹${priced.unitRate} ${priced.unit}`
               : formatMenuItemRate(menuItem),
           lineSubtotal,
         });
@@ -1745,6 +1736,153 @@ const server = http.createServer(async (req, res) => {
       const ok = await authorizeBranch(branchId, "audit.view");
       if (!ok) return;
       const logs = await listAuthzAuditLogs(branchId, url.searchParams.get("limit"));
+      return sendJson(req, res, 200, { logs });
+    }
+
+    // --- B3.2–B3.7: Branch-Specific Catalogue Overrides & Immutable Price Audit ---
+    const branchCatalogueMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/catalogue$/
+    );
+    if (req.method === "GET" && branchCatalogueMatch) {
+      const branchId = decodeURIComponent(branchCatalogueMatch[1]);
+      const ok = await authorizeBranch(branchId, "catalogue.view");
+      if (!ok) return;
+      const store = await getFreshStore();
+      if (!store.branches.some((b) => b.id === branchId)) {
+        return sendJson(req, res, 404, { error: "Branch not found." });
+      }
+      const items = await listBranchCatalogue(branchId, store);
+      return sendJson(req, res, 200, {
+        branchId,
+        items,
+        updatedAt: store.updatedAt,
+      });
+    }
+
+    const branchCatalogueItemMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/catalogue\/items\/([^/]+)$/
+    );
+    if (
+      (req.method === "PATCH" || req.method === "PUT") &&
+      branchCatalogueItemMatch
+    ) {
+      const branchId = decodeURIComponent(branchCatalogueItemMatch[1]);
+      const itemId = decodeURIComponent(branchCatalogueItemMatch[2]);
+      const ok = await authorizeBranch(branchId, "catalogue.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+
+      if (
+        body.overrideRate !== undefined &&
+        body.overrideRate !== null &&
+        (typeof body.overrideRate !== "number" ||
+          !Number.isInteger(body.overrideRate) ||
+          body.overrideRate < 0)
+      ) {
+        return sendJson(req, res, 400, {
+          error: "overrideRate must be null or a non-negative integer.",
+        });
+      }
+      if (
+        body.available !== undefined &&
+        body.available !== null &&
+        typeof body.available !== "boolean"
+      ) {
+        return sendJson(req, res, 400, {
+          error: "available must be a boolean or null.",
+        });
+      }
+      if (body.visible !== undefined && typeof body.visible !== "boolean") {
+        return sendJson(req, res, 400, {
+          error: "visible must be a boolean.",
+        });
+      }
+
+      const result = await upsertBranchItemOverride({
+        actor: ok.auth.user,
+        branchId,
+        itemId,
+        overrideRate: body.overrideRate,
+        available: body.available,
+        visible: body.visible,
+        reason: typeof body.reason === "string" ? body.reason : null,
+      });
+      if (result.notFound === "branch") {
+        return sendJson(req, res, 404, { error: "Branch not found." });
+      }
+      if (result.notFound === "item") {
+        return sendJson(req, res, 404, { error: "Menu item not found." });
+      }
+      return sendJson(req, res, 200, result);
+    }
+
+    const branchCatalogueVariantMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/catalogue\/variants\/([^/]+)$/
+    );
+    if (
+      (req.method === "PATCH" || req.method === "PUT") &&
+      branchCatalogueVariantMatch
+    ) {
+      const branchId = decodeURIComponent(branchCatalogueVariantMatch[1]);
+      const variantId = decodeURIComponent(branchCatalogueVariantMatch[2]);
+      const ok = await authorizeBranch(branchId, "catalogue.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+
+      if (
+        body.overrideRate !== undefined &&
+        body.overrideRate !== null &&
+        (typeof body.overrideRate !== "number" ||
+          !Number.isInteger(body.overrideRate) ||
+          body.overrideRate < 0)
+      ) {
+        return sendJson(req, res, 400, {
+          error: "overrideRate must be null or a non-negative integer.",
+        });
+      }
+      if (
+        body.available !== undefined &&
+        body.available !== null &&
+        typeof body.available !== "boolean"
+      ) {
+        return sendJson(req, res, 400, {
+          error: "available must be a boolean or null.",
+        });
+      }
+
+      const result = await upsertBranchVariantOverride({
+        actor: ok.auth.user,
+        branchId,
+        variantId,
+        overrideRate: body.overrideRate,
+        available: body.available,
+        reason: typeof body.reason === "string" ? body.reason : null,
+      });
+      if (result.invalidVariantId) {
+        return sendJson(req, res, 400, {
+          error: "variantId must be a positive integer.",
+        });
+      }
+      if (result.notFound === "branch") {
+        return sendJson(req, res, 404, { error: "Branch not found." });
+      }
+      if (result.notFound === "variant") {
+        return sendJson(req, res, 404, { error: "Variant not found." });
+      }
+      return sendJson(req, res, 200, result);
+    }
+
+    const branchCatalogueAuditMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/catalogue\/audit-logs$/
+    );
+    if (req.method === "GET" && branchCatalogueAuditMatch) {
+      const branchId = decodeURIComponent(branchCatalogueAuditMatch[1]);
+      const ok = await authorizeBranch(branchId, "audit.view");
+      if (!ok) return;
+      const logs = await listCataloguePriceAuditLogs(
+        branchId,
+        url.searchParams.get("limit")
+      );
       return sendJson(req, res, 200, { logs });
     }
 

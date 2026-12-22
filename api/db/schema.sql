@@ -279,6 +279,64 @@ CREATE TABLE IF NOT EXISTS authorization_audit_logs (
 
 CREATE INDEX IF NOT EXISTS idx_authz_audit_branch_created ON authorization_audit_logs(branch_id, created_at DESC);
 
+-- B3.2–B3.4 & B3.7: Branch-specific catalogue item/variant overrides and immutable price-change audit logs
+CREATE TABLE IF NOT EXISTS branch_menu_item_overrides (
+  id BIGSERIAL PRIMARY KEY,
+  branch_id TEXT NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+  menu_item_id TEXT NOT NULL REFERENCES menu_items(id) ON DELETE CASCADE,
+  override_rate INTEGER CHECK (override_rate IS NULL OR override_rate >= 0),
+  available BOOLEAN,
+  visible BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (branch_id, menu_item_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_branch_item_overrides_branch ON branch_menu_item_overrides(branch_id);
+CREATE INDEX IF NOT EXISTS idx_branch_item_overrides_item ON branch_menu_item_overrides(menu_item_id);
+
+CREATE TABLE IF NOT EXISTS branch_variant_overrides (
+  id BIGSERIAL PRIMARY KEY,
+  branch_id TEXT NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+  variant_id BIGINT NOT NULL REFERENCES menu_item_variants(id) ON DELETE CASCADE,
+  override_rate INTEGER CHECK (override_rate IS NULL OR override_rate >= 0),
+  available BOOLEAN,
+  updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (branch_id, variant_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_branch_variant_overrides_branch ON branch_variant_overrides(branch_id);
+CREATE INDEX IF NOT EXISTS idx_branch_variant_overrides_variant ON branch_variant_overrides(variant_id);
+
+CREATE TABLE IF NOT EXISTS catalogue_price_audit_logs (
+  id TEXT PRIMARY KEY,
+  actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  actor_email TEXT NOT NULL,
+  branch_id TEXT NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+  entity_type TEXT NOT NULL CHECK (entity_type IN ('item', 'variant')),
+  entity_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  previous_state JSONB,
+  new_state JSONB,
+  reason TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_cat_price_audit_branch_created ON catalogue_price_audit_logs(branch_id, created_at DESC);
+
+CREATE OR REPLACE FUNCTION prevent_catalogue_audit_mutation()
+RETURNS TRIGGER AS $$
+BEGIN
+  RAISE EXCEPTION 'catalogue_price_audit_logs is append-only and immutable';
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_cat_price_audit_immutable ON catalogue_price_audit_logs;
+CREATE TRIGGER trg_cat_price_audit_immutable
+  BEFORE UPDATE OR DELETE ON catalogue_price_audit_logs
+  FOR EACH ROW EXECUTE FUNCTION prevent_catalogue_audit_mutation();
+
 CREATE OR REPLACE FUNCTION prevent_authz_audit_mutation()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -308,5 +366,8 @@ ALTER TABLE customer_tokens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE staff_branch_memberships ENABLE ROW LEVEL SECURITY;
 ALTER TABLE staff_invitations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE authorization_audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE branch_menu_item_overrides ENABLE ROW LEVEL SECURITY;
+ALTER TABLE branch_variant_overrides ENABLE ROW LEVEL SECURITY;
+ALTER TABLE catalogue_price_audit_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE order_status_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
