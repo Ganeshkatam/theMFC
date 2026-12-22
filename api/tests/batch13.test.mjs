@@ -20,6 +20,7 @@ test("DEF-020: every SQL table matches privilege-manifest.json and migration 010
     "utf-8"
   );
   assert.ok(mig010.includes("ALTER ROLE mfc_app_role NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS"));
+  assert.ok(mig010.includes("ELSIF r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolinherit OR r.rolbypassrls"));
   assert.ok(mig010.includes("ALTER DEFAULT PRIVILEGES IN SCHEMA public"));
 });
 

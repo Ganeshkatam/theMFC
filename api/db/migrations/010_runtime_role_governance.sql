@@ -18,10 +18,19 @@
 BEGIN;
 
 DO $$
+DECLARE
+  r RECORD;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mfc_app_role') THEN
+  SELECT rolsuper, rolcreatedb, rolcreaterole, rolinherit, rolbypassrls
+  INTO r
+  FROM pg_roles
+  WHERE rolname = 'mfc_app_role';
+
+  IF NOT FOUND THEN
     CREATE ROLE mfc_app_role NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
-  ELSE
+  ELSIF r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolinherit OR r.rolbypassrls THEN
+    -- Attempt remediation on superuser Postgres; raises explicitly on managed Postgres (e.g. Supabase)
+    -- if a pre-existing role holds unsafe attributes instead of silently ignoring them.
     ALTER ROLE mfc_app_role NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
   END IF;
 END $$;
