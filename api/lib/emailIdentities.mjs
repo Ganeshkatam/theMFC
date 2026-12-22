@@ -1,0 +1,85 @@
+/**
+ * Centralized MFC Public Email Identity Registry.
+ *
+ * Directory:
+ *   - notifications : MFC Notifications <noreply@mfc.grkone.in>       (verification, password reset, security alerts)
+ *   - orders        : MFC Orders <orders@mfc.grkone.in>               (order confirmations, updates, cancellations)
+ *   - support       : MFC Customer Support <support@mfc.grkone.in>    (complaints, queries, customer assistance)
+ *   - accounts      : MFC Accounts <accounts@mfc.grkone.in>           (billing, payments, refunds, financial enquiries)
+ *
+ * NOTE: The private owner account (MFC Administrator) is intentionally excluded from
+ * public outgoing senders and customer-facing templates.
+ */
+
+const DEFAULT_IDENTITIES = Object.freeze({
+  notifications: Object.freeze({
+    key: "notifications",
+    displayName: "MFC Notifications",
+    defaultAddress: "noreply@mfc.grkone.in",
+    envKeys: ["RESEND_AUTH_FROM_EMAIL", "MFC_EMAIL_NOTIFICATIONS"],
+    allowReply: false,
+  }),
+  orders: Object.freeze({
+    key: "orders",
+    displayName: "MFC Orders",
+    defaultAddress: "orders@mfc.grkone.in",
+    envKeys: ["RESEND_FROM_EMAIL", "MFC_EMAIL_ORDERS"],
+    allowReply: true,
+  }),
+  support: Object.freeze({
+    key: "support",
+    displayName: "MFC Customer Support",
+    defaultAddress: "support@mfc.grkone.in",
+    envKeys: ["MFC_EMAIL_SUPPORT"],
+    allowReply: true,
+  }),
+  accounts: Object.freeze({
+    key: "accounts",
+    displayName: "MFC Accounts",
+    defaultAddress: "accounts@mfc.grkone.in",
+    envKeys: ["MFC_EMAIL_ACCOUNTS"],
+    allowReply: true,
+  }),
+});
+
+/**
+ * Strips any existing display-name wrapper (`Name <addr>`) to extract bare email address.
+ */
+function extractAddress(raw) {
+  const s = String(raw || "").trim();
+  const match = s.match(/<([^>]+)>/);
+  return (match ? match[1] : s).trim().toLowerCase();
+}
+
+export function getEmailIdentity(key, env = process.env) {
+  const def = DEFAULT_IDENTITIES[key];
+  if (!def) {
+    throw new Error(`Unknown MFC email identity '${key}'.`);
+  }
+
+  let configured = "";
+  for (const envKey of def.envKeys) {
+    const val = String(env[envKey] || "").trim();
+    if (val) {
+      configured = val;
+      break;
+    }
+  }
+
+  const address = extractAddress(configured || def.defaultAddress);
+  const formatted = configured.includes("<")
+    ? configured
+    : `${def.displayName} <${address}>`;
+
+  return {
+    key: def.key,
+    displayName: def.displayName,
+    address,
+    formatted,
+    allowReply: def.allowReply,
+  };
+}
+
+export function listPublicEmailIdentities(env = process.env) {
+  return Object.keys(DEFAULT_IDENTITIES).map((key) => getEmailIdentity(key, env));
+}

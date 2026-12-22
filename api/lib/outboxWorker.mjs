@@ -12,6 +12,8 @@ import {
   wasNotificationAlreadySent,
 } from "../db/outboxRepository.mjs";
 import { defaultDispatcher } from "./notificationProviders.mjs";
+import { getEmailIdentity } from "./emailIdentities.mjs";
+import { renderOrderEmail } from "./emailTemplates.mjs";
 
 function logWorker(level, event, meta = {}) {
   const line = JSON.stringify({
@@ -74,11 +76,25 @@ export async function processClaimedEvent(ev, dispatcher = defaultDispatcher) {
       ? renderNotificationTemplate(tpl.subjectTemplate, vars)
       : null;
     const body = renderNotificationTemplate(tpl.bodyTemplate, vars);
+    const support = getEmailIdentity("support");
+    const html =
+      tpl.channel === "email"
+        ? renderOrderEmail({
+            eventType: ev.eventType,
+            orderId: vars.orderId,
+            branchName: vars.branchName,
+            subject,
+            message: body,
+            reason: vars.reason,
+          })
+        : undefined;
 
     const res = await dispatcher.dispatch(tpl.channel, {
       to: tpl.channel === "email" ? recipientEmail : ev.customerId,
       subject,
       body,
+      html,
+      replyTo: tpl.channel === "email" ? support.address : undefined,
       eventType: ev.eventType,
       orderId: vars.orderId,
       idempotencyKey: `${ev.id}:${tpl.channel}`,

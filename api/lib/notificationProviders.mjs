@@ -1,4 +1,5 @@
 import { createResendEmailProvider } from "./resendProvider.mjs";
+import { getEmailIdentity } from "./emailIdentities.mjs";
 
 /**
  * Independently replaceable notification providers (Batch 7 + Batch 8 Remediation).
@@ -92,7 +93,8 @@ export function createInAppProvider() {
 }
 
 export function createDefaultEmailProvider() {
-  return createResendEmailProvider();
+  const orders = getEmailIdentity("orders");
+  return createResendEmailProvider({ from: orders.formatted });
 }
 
 export function createDefaultSmsProvider() {

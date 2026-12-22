@@ -11,7 +11,7 @@ const MAX_WEBHOOK_AGE_SEC = 300; // 5-minute replay tolerance
  */
 export function createResendEmailProvider({
   apiKey = process.env.RESEND_API_KEY?.trim() || "",
-  from = process.env.RESEND_FROM_EMAIL?.trim() || "orders@mfc.example",
+  from = process.env.RESEND_FROM_EMAIL?.trim() || "",
   apiUrl = RESEND_API_URL,
   fetchImpl = fetch,
 } = {}) {
@@ -19,7 +19,7 @@ export function createResendEmailProvider({
   return {
     name: configured ? "resend" : "resend-unconfigured",
     supportsAbort: true,
-    async send({ to, subject, body, idempotencyKey, signal }) {
+    async send({ to, subject, body, html, replyTo, idempotencyKey, signal }) {
       if (!configured) {
         return {
           ok: true,
@@ -27,6 +27,14 @@ export function createResendEmailProvider({
           providerName: "resend-unconfigured",
           providerMessageId: null,
           reason: "RESEND_API_KEY not configured",
+        };
+      }
+      if (!from || typeof from !== "string" || !from.includes("@")) {
+        return {
+          ok: false,
+          providerName: "resend",
+          providerMessageId: null,
+          error: "Sender email address (from) is required.",
         };
       }
       if (!to || typeof to !== "string" || !to.includes("@")) {
@@ -46,16 +54,24 @@ export function createResendEmailProvider({
         headers["Idempotency-Key"] = String(idempotencyKey).slice(0, 256);
       }
 
+      const payload = {
+        from,
+        to: [to],
+        subject: String(subject || "MFC Notification"),
+        text: String(body || ""),
+      };
+      if (html && typeof html === "string") {
+        payload.html = html;
+      }
+      if (replyTo && typeof replyTo === "string" && replyTo.includes("@")) {
+        payload.reply_to = replyTo.trim();
+      }
+
       const res = await fetchImpl(apiUrl, {
         method: "POST",
         headers,
         signal,
-        body: JSON.stringify({
-          from,
-          to: [to],
-          subject: String(subject || "MFC Notification"),
-          text: String(body || ""),
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json().catch(() => ({}));

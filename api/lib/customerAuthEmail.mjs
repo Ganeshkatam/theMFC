@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
 import { createResendEmailProvider } from "./resendProvider.mjs";
+import { getEmailIdentity } from "./emailIdentities.mjs";
+import { renderNotificationEmail } from "./emailTemplates.mjs";
 
 export const AUTH_EMAIL_TYPES = Object.freeze({
   EMAIL_VERIFICATION: "CUSTOMER_EMAIL_VERIFICATION",
@@ -7,11 +9,8 @@ export const AUTH_EMAIL_TYPES = Object.freeze({
 });
 
 function createDefaultAuthEmailProvider() {
-  const from =
-    process.env.RESEND_AUTH_FROM_EMAIL?.trim() ||
-    process.env.RESEND_FROM_EMAIL?.trim() ||
-    "noreply@mfc.grkone.in";
-  return createResendEmailProvider({ from });
+  const notifications = getEmailIdentity("notifications");
+  return createResendEmailProvider({ from: notifications.formatted });
 }
 
 export function getStorefrontBaseUrl() {
@@ -57,10 +56,14 @@ export function buildCustomerAuthEmail({
       ? "24 hours"
       : "30 minutes";
 
+  const notifications = getEmailIdentity("notifications");
+  const support = getEmailIdentity("support");
+
   if (type === AUTH_EMAIL_TYPES.EMAIL_VERIFICATION) {
     const link = buildActionUrl("/verify-email", rawToken);
     return {
       type,
+      from: notifications.formatted,
       to,
       subject: "Verify your MFC account email",
       body: [
@@ -71,7 +74,24 @@ export function buildCustomerAuthEmail({
         "",
         `This single-use link expires at ${expText}.`,
         "If you did not create this account, you can safely ignore this email.",
+        "",
+        "—",
+        "MFC Notifications",
+        "Sri Manikanta Sweets, Bakery & Catering LLP",
+        `This is an automated message from ${notifications.address}. Do not reply directly.`,
+        `Need help? Contact ${support.address}.`,
       ].join("\n"),
+      html: renderNotificationEmail({
+        title: "Email Verification",
+        greetingName: safeName,
+        introLines: [
+          "Please verify your email address to activate your Sri Manikanta (MFC) account.",
+        ],
+        ctaLabel: "Verify Email Address",
+        ctaUrl: link,
+        expiryText: expText,
+        securityNote: "If you did not create this account, you can safely ignore this email.",
+      }),
       // Derived from SHA-256 of the token so raw secrets are never placed in headers
       idempotencyKey: `auth_verify:${hashForIdempotency(rawToken)}`,
     };
@@ -81,6 +101,7 @@ export function buildCustomerAuthEmail({
     const link = buildActionUrl("/reset-password", rawToken);
     return {
       type,
+      from: notifications.formatted,
       to,
       subject: "Reset your MFC account password",
       body: [
@@ -92,7 +113,25 @@ export function buildCustomerAuthEmail({
         "",
         `This link expires at ${expText}.`,
         "If you did not request a password reset, you can safely ignore this email.",
+        "",
+        "—",
+        "MFC Notifications",
+        "Sri Manikanta Sweets, Bakery & Catering LLP",
+        `This is an automated message from ${notifications.address}. Do not reply directly.`,
+        `Need help? Contact ${support.address}.`,
       ].join("\n"),
+      html: renderNotificationEmail({
+        title: "Password Reset Request",
+        greetingName: safeName,
+        introLines: [
+          "We received a request to reset the password for your Sri Manikanta (MFC) account.",
+          "Click the button below to choose a new password.",
+        ],
+        ctaLabel: "Reset Password",
+        ctaUrl: link,
+        expiryText: expText,
+        securityNote: "If you did not request a password reset, you can safely ignore this email.",
+      }),
       idempotencyKey: `auth_reset:${hashForIdempotency(rawToken)}`,
     };
   }
@@ -114,6 +153,7 @@ export async function sendCustomerAuthEmail(
       to: email.to,
       subject: email.subject,
       body: email.body,
+      html: email.html,
       idempotencyKey: email.idempotencyKey,
       signal: controller.signal,
     });
