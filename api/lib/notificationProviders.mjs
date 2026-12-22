@@ -9,21 +9,32 @@ import { createResendEmailProvider } from "./resendProvider.mjs";
  *   - In-App: Persisted directly in PostgreSQL `notification_deliveries`.
  */
 
-function withProviderTimeout(promise, timeoutMs = 5_000) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error(`Notification provider timeout after ${timeoutMs}ms`));
+async function callProviderWithAbort(provider, message, timeoutMs = 5_000) {
+  const controller = new AbortController();
+  let timer = null;
+
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error(`Notification provider timeout after ${timeoutMs}ms`);
+      controller.abort(err);
+      reject(err);
     }, timeoutMs);
-    Promise.resolve(promise)
-      .then((res) => {
-        clearTimeout(timer);
-        resolve(res);
-      })
-      .catch((err) => {
-        clearTimeout(timer);
-        reject(err);
-      });
+    timer.unref?.();
   });
+
+  try {
+    return await Promise.race([
+      Promise.resolve().then(() => provider.send({ ...message, signal: controller.signal })),
+      timeoutPromise,
+    ]);
+  } catch (err) {
+    if (controller.signal.aborted || err?.name === "AbortError") {
+      throw new Error(`Notification provider timeout after ${timeoutMs}ms`);
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 export function createInAppProvider() {
@@ -81,7 +92,7 @@ export function createNotificationDispatcher({
         };
       }
       try {
-        const res = await withProviderTimeout(provider.send(message), timeoutMs);
+        const res = await callProviderWithAbort(provider, message, timeoutMs);
         return {
           ok: Boolean(res?.ok),
           skipped: Boolean(res?.skipped),

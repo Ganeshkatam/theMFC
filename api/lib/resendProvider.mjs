@@ -17,7 +17,7 @@ export function createResendEmailProvider({
   const configured = Boolean(apiKey);
   return {
     name: configured ? "resend" : "resend-unconfigured",
-    async send({ to, subject, body, idempotencyKey }) {
+    async send({ to, subject, body, idempotencyKey, signal }) {
       if (!configured) {
         return {
           ok: true,
@@ -47,6 +47,7 @@ export function createResendEmailProvider({
       const res = await fetchImpl(RESEND_API_URL, {
         method: "POST",
         headers,
+        signal,
         body: JSON.stringify({
           from,
           to: [to],

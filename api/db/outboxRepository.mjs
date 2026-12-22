@@ -119,6 +119,19 @@ export async function claimOutboxEvents({
   }
 }
 
+export async function renewOutboxLease({ eventId, workerId, leaseMs = 30_000 }) {
+  const pool = getPool();
+  const lockedUntil = new Date(Date.now() + leaseMs).toISOString();
+  const res = await pool.query(
+    `UPDATE outbox_events
+     SET locked_until = $3::timestamptz,
+         updated_at = NOW()
+     WHERE id = $1 AND status = 'PROCESSING' AND locked_by = $2`,
+    [eventId, String(workerId), lockedUntil]
+  );
+  return res.rowCount === 1;
+}
+
 export async function markOutboxSent({ eventId, workerId }) {
   const pool = getPool();
   const res = await pool.query(

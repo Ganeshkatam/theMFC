@@ -7,6 +7,7 @@ import {
   markOutboxRetryOrDeadLetter,
   markOutboxSent,
   recordNotificationDeliveryAttempt,
+  renewOutboxLease,
   renderNotificationTemplate,
   wasNotificationAlreadySent,
 } from "../db/outboxRepository.mjs";
@@ -110,20 +111,46 @@ export async function processClaimedEvent(ev, dispatcher = defaultDispatcher) {
 export async function processOutboxBatch({
   workerId = `wkr_${crypto.randomBytes(4).toString("hex")}`,
   dispatcher = defaultDispatcher,
-  batchSize = 10,
+  batchSize = 5,
   leaseMs = 30_000,
+  leaseRenewFn = renewOutboxLease,
+  processEventFn = processClaimedEvent,
 } = {}) {
   const events = await claimOutboxEvents({ workerId, batchSize, leaseMs });
   let sent = 0;
   let failed = 0;
   let deadLettered = 0;
+  let leaseLost = 0;
+  const heartbeatEveryMs = Math.max(250, Math.floor(leaseMs / 3));
 
   for (const ev of events) {
+    let heartbeatActive = true;
+    const heartbeat = setInterval(() => {
+      if (!heartbeatActive) return;
+      void leaseRenewFn({ eventId: ev.id, workerId, leaseMs }).catch((err) => {
+        logWorker("error", "outbox_lease_renew_failed", {
+          workerId,
+          eventId: ev.id,
+          error: err instanceof Error ? err.message : "Lease renew failed",
+        });
+      });
+    }, heartbeatEveryMs);
+    heartbeat.unref?.();
+
     try {
-      const res = await processClaimedEvent(ev, dispatcher);
+      const res = await processEventFn(ev, dispatcher);
       if (res.ok) {
-        await markOutboxSent({ eventId: ev.id, workerId });
-        sent += 1;
+        const marked = await markOutboxSent({ eventId: ev.id, workerId });
+        if (marked) {
+          sent += 1;
+        } else {
+          leaseLost += 1;
+          logWorker("error", "outbox_lease_lost", {
+            workerId,
+            eventId: ev.id,
+            action: "mark_sent",
+          });
+        }
       } else {
         const updated = await markOutboxRetryOrDeadLetter({
           eventId: ev.id,
@@ -132,7 +159,14 @@ export async function processOutboxBatch({
           maxAttempts: ev.maxAttempts,
           errorMessage: res.error,
         });
-        if (updated.outcome.status === "DEAD_LETTER") {
+        if (!updated.updated) {
+          leaseLost += 1;
+          logWorker("error", "outbox_lease_lost", {
+            workerId,
+            eventId: ev.id,
+            action: "mark_retry",
+          });
+        } else if (updated.outcome.status === "DEAD_LETTER") {
           deadLettered += 1;
           logWorker("error", "outbox_dead_letter", {
             workerId,
@@ -154,22 +188,35 @@ export async function processOutboxBatch({
         maxAttempts: ev.maxAttempts,
         errorMessage: msg,
       });
-      if (updated.outcome.status === "DEAD_LETTER") deadLettered += 1;
-      else failed += 1;
+      if (!updated.updated) {
+        leaseLost += 1;
+        logWorker("error", "outbox_lease_lost", {
+          workerId,
+          eventId: ev.id,
+          action: "mark_error",
+        });
+      } else if (updated.outcome.status === "DEAD_LETTER") {
+        deadLettered += 1;
+      } else {
+        failed += 1;
+      }
       logWorker("error", "outbox_processing_error", {
         workerId,
         eventId: ev.id,
         error: msg,
       });
+    } finally {
+      heartbeatActive = false;
+      clearInterval(heartbeat);
     }
   }
 
-  return { claimed: events.length, sent, failed, deadLettered };
+  return { claimed: events.length, sent, failed, deadLettered, leaseLost };
 }
 
 export function startOutboxWorker({
   intervalMs = Number(process.env.OUTBOX_POLL_INTERVAL_MS || 10_000),
-  batchSize = 10,
+  batchSize = 5,
   leaseMs = 30_000,
   dispatcher = defaultDispatcher,
 } = {}) {
