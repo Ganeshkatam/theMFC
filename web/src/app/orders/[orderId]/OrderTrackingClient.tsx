@@ -96,7 +96,14 @@ export function OrderTrackingClient({
     setCodeMsg("");
     try {
       const headers: Record<string, string> = {};
-      if (orderToken) headers["X-Order-Token"] = orderToken;
+      if (orderToken) {
+        headers["X-Order-Token"] = orderToken;
+      } else {
+        try {
+          const csrf = window.sessionStorage.getItem("mfc_customer_csrf") || "";
+          if (csrf) headers["X-CSRF-Token"] = csrf;
+        } catch {}
+      }
       const res = await fetch(
         `${getPublicApiBase()}/orders/${encodeURIComponent(order.id)}/verification-code`,
         { method: "POST", headers, credentials: "include" }

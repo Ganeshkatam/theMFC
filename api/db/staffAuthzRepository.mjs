@@ -89,6 +89,13 @@ export async function createStaffInvitation({
   if (!isValidOperationalRole(role)) {
     throw new Error("Invalid operational role.");
   }
+  // Only central owner may invite branch_manager accounts (prevents peer/vertical escalation)
+  if (actor?.role !== "owner" && role === "branch_manager") {
+    return {
+      forbidden: "role_escalation",
+      error: "Only owners can invite branch_manager accounts.",
+    };
+  }
   const normalizedEmail = String(email || "").trim().toLowerCase();
   const cleanExtras = sanitizeExtraPermissions(role, extraPermissions);
   const rawToken = crypto.randomBytes(32).toString("base64url");
@@ -111,11 +118,19 @@ export async function createStaffInvitation({
 
     let userId;
     const existingUser = await client.query(
-      "SELECT id FROM users WHERE email = $1 LIMIT 1",
+      "SELECT id, role, active FROM users WHERE email = $1 LIMIT 1",
       [normalizedEmail]
     );
     if (existingUser.rows.length > 0) {
-      userId = existingUser.rows[0].id;
+      const targetUser = existingUser.rows[0];
+      if (targetUser.role === "owner") {
+        await client.query("ROLLBACK");
+        return {
+          forbidden: "owner_target",
+          error: "Owner accounts cannot be invited through branch staff invitations.",
+        };
+      }
+      userId = targetUser.id;
     } else {
       userId = `usr_${crypto.randomBytes(8).toString("hex")}`;
       await client.query(
@@ -190,12 +205,24 @@ export async function acceptStaffInvitation({ rawToken, passwordHash }) {
     }
 
     const inv = rows[0];
-    await client.query(
-      `UPDATE users
-       SET password_hash = $2, active = TRUE
-       WHERE id = $1`,
-      [inv.user_id, passwordHash]
+    const userRes = await client.query(
+      "SELECT id, role, active FROM users WHERE id = $1 FOR UPDATE",
+      [inv.user_id]
     );
+    if (userRes.rows.length === 0 || userRes.rows[0].role === "owner") {
+      await client.query("ROLLBACK");
+      return null;
+    }
+
+    // Never overwrite an already-active user's password; only initialize newly invited inactive accounts.
+    if (!userRes.rows[0].active) {
+      await client.query(
+        `UPDATE users
+         SET password_hash = $2, active = TRUE
+         WHERE id = $1`,
+        [inv.user_id, passwordHash]
+      );
+    }
 
     const { rows: memRows } = await client.query(
       `UPDATE staff_branch_memberships
@@ -259,6 +286,38 @@ export async function updateBranchMembership({
       return null;
     }
     const cur = curRes.rows[0];
+    const targetUserRes = await client.query(
+      "SELECT id, role FROM users WHERE id = $1 LIMIT 1",
+      [targetUserId]
+    );
+    const targetRole = targetUserRes.rows[0]?.role;
+    if (actor?.role !== "owner") {
+      if (targetRole === "owner") {
+        await client.query("ROLLBACK");
+        return {
+          forbidden: "owner_target",
+          error: "Only owners can modify owner memberships.",
+        };
+      }
+      if (actor?.id && actor.id === targetUserId) {
+        await client.query("ROLLBACK");
+        return {
+          forbidden: "self_escalation",
+          error: "Staff members cannot modify their own branch membership.",
+        };
+      }
+      if (
+        (role !== undefined && role === "branch_manager") ||
+        cur.role === "branch_manager"
+      ) {
+        await client.query("ROLLBACK");
+        return {
+          forbidden: "role_escalation",
+          error: "Only owners can manage branch_manager memberships.",
+        };
+      }
+    }
+
     const nextRole = role ?? cur.role;
     const nextStatus = status ?? cur.status;
     const nextExtras =

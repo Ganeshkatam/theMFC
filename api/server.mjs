@@ -466,6 +466,16 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", `http://localhost:${PORT}`);
   const pathname = url.pathname;
 
+  const requireCustomerCsrf = (session) => {
+    const provided = String(req.headers["x-csrf-token"] || "").trim();
+    return verifyCsrfToken(provided, session.csrfTokenHash);
+  };
+
+  const getClientIp = () =>
+    String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
+    req.socket?.remoteAddress ||
+    "unknown";
+
   try {
     // DEF-009: Reject cross-origin state-changing requests carrying browser session cookies
     if (
@@ -1326,7 +1336,12 @@ const server = http.createServer(async (req, res) => {
       }
       if (!authorized && order.customerId) {
         const customerSession = await readCustomerAuth(req);
-        authorized = customerSession?.customer?.id === order.customerId;
+        if (customerSession?.customer?.id === order.customerId) {
+          if (!requireCustomerCsrf(customerSession)) {
+            return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+          }
+          authorized = true;
+        }
       }
       if (!authorized) {
         const auth = await authenticateRequest(req);
@@ -1911,6 +1926,16 @@ const server = http.createServer(async (req, res) => {
     };
 
     if (req.method === "POST" && pathname === "/auth/invitations/accept") {
+      const rl = await staffLoginLimiter.consume(`invite:${getClientIp()}`);
+      if (!rl.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { error: "Too many invitation attempts. Please wait and try again." },
+          { "Retry-After": String(rl.retryAfterSec) }
+        );
+      }
       const body = await readBody(req);
       const rawToken = String(body.token || "").trim();
       const password = String(body.password || "");
@@ -1979,6 +2004,9 @@ const server = http.createServer(async (req, res) => {
       if (invited.notFound === "branch") {
         return sendJson(req, res, 404, { error: "Branch not found." });
       }
+      if (invited.forbidden) {
+        return sendJson(req, res, 403, { error: invited.error || "Forbidden." });
+      }
       return sendJson(req, res, 201, {
         invitationId: invited.invitationId,
         expiresAt: invited.expiresAt,
@@ -2010,6 +2038,9 @@ const server = http.createServer(async (req, res) => {
         if (!result) {
           return sendJson(req, res, 404, { error: "Membership not found." });
         }
+        if (result.forbidden) {
+          return sendJson(req, res, 403, { error: result.error || "Forbidden." });
+        }
         return sendJson(req, res, 200, result);
       }
 
@@ -2035,6 +2066,9 @@ const server = http.createServer(async (req, res) => {
       });
       if (!result) {
         return sendJson(req, res, 404, { error: "Membership not found." });
+      }
+      if (result.forbidden) {
+        return sendJson(req, res, 403, { error: result.error || "Forbidden." });
       }
       return sendJson(req, res, 200, result);
     }
@@ -2537,7 +2571,12 @@ const server = http.createServer(async (req, res) => {
       }
       if (!authorized && order.customerId) {
         const customerSession = await readCustomerAuth(req);
-        authorized = customerSession?.customer?.id === order.customerId;
+        if (customerSession?.customer?.id === order.customerId) {
+          if (!requireCustomerCsrf(customerSession)) {
+            return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+          }
+          authorized = true;
+        }
       }
       if (!authorized) {
         return sendJson(req, res, 403, { error: "Order authorization required." });
@@ -3004,16 +3043,6 @@ const server = http.createServer(async (req, res) => {
       );
       return sendJson(req, res, 200, { orders });
     }
-
-    const requireCustomerCsrf = (session) => {
-      const provided = String(req.headers["x-csrf-token"] || "").trim();
-      return verifyCsrfToken(provided, session.csrfTokenHash);
-    };
-
-    const getClientIp = () =>
-      String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
-      req.socket?.remoteAddress ||
-      "unknown";
 
     if (req.method === "POST" && pathname === "/customer/auth/register") {
       const rl = await customerRegisterLimiter.consume(getClientIp());
