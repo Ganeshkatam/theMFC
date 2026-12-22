@@ -315,6 +315,10 @@ function getAllowedOrigin(req) {
   if (reqOrigin && allowlist.includes(reqOrigin)) {
     return reqOrigin;
   }
+  // Allow native Capacitor WebView origins for the MFC Rider mobile app
+  if (reqOrigin === "https://localhost" || reqOrigin === "capacitor://localhost") {
+    return reqOrigin;
+  }
   return "";
 }
 
@@ -2752,7 +2756,7 @@ const server = http.createServer(async (req, res) => {
         req,
         res,
         200,
-        { rider: safeRider },
+        { rider: safeRider, token: session.rawToken },
         {
           "Set-Cookie": buildNamedCookieHeader(
             req,

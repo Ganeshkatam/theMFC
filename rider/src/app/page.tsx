@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { LogOut, MapPin, RefreshCw, Truck } from "lucide-react";
-import { riderFetch, RiderDelivery, RiderProfile } from "@/lib/api";
+import { riderFetch, RiderDelivery, RiderProfile, setRiderToken } from "@/lib/api";
 
 export default function RiderAppPage() {
   const [rider, setRider] = useState<RiderProfile | null>(null);
@@ -58,11 +58,12 @@ export default function RiderAppPage() {
     setNotice("");
     setBusy(true);
     try {
-      const res = await riderFetch<{ rider: RiderProfile }>("/rider/auth/login", {
+      const res = await riderFetch<{ rider: RiderProfile; token?: string }>("/rider/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), password }),
       });
+      if (res.token) setRiderToken(res.token);
       setRider(res.rider);
       setPassword("");
       await loadMe();
@@ -77,6 +78,7 @@ export default function RiderAppPage() {
     try {
       await riderFetch("/rider/auth/logout", { method: "POST" });
     } catch {}
+    setRiderToken(null);
     setRider(null);
     setDeliveries([]);
     setNotice("");

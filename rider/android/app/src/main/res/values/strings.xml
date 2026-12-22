@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MFC Rider</string>
+    <string name="title_activity_main">MFC Rider</string>
+    <string name="package_name">in.grkone.mfc.rider</string>
+    <string name="custom_url_scheme">in.grkone.mfc.rider</string>
+</resources>

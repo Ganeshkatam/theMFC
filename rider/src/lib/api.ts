@@ -1,6 +1,23 @@
 export const API_BASE = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000"
+  process.env.NEXT_PUBLIC_API_URL || "https://api.mfc.grkone.in"
 ).replace(/\/+$/, "");
+
+const RIDER_TOKEN_KEY = "mfc_rider_token";
+
+export function getRiderToken(): string {
+  try {
+    return window.localStorage.getItem(RIDER_TOKEN_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setRiderToken(token: string | null) {
+  try {
+    if (token) window.localStorage.setItem(RIDER_TOKEN_KEY, token);
+    else window.localStorage.removeItem(RIDER_TOKEN_KEY);
+  } catch {}
+}
 
 export interface RiderProfile {
   id: string;
@@ -24,8 +41,14 @@ export interface RiderDelivery {
 }
 
 export async function riderFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  const token = typeof window !== "undefined" ? getRiderToken() : "";
+  if (token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
+    headers,
     credentials: "include",
     cache: "no-store",
   });
