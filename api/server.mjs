@@ -27,6 +27,19 @@ import {
   revokeOtherCustomerSessions,
   verifyCsrfToken,
 } from "./db/customerRepository.mjs";
+import {
+  acceptStaffInvitation,
+  createStaffInvitation,
+  listAuthzAuditLogs,
+  listBranchMemberships,
+  listUserMemberships,
+  updateBranchMembership,
+} from "./db/staffAuthzRepository.mjs";
+import {
+  evaluateBranchAuthorization,
+  isValidMembershipStatus,
+  isValidOperationalRole,
+} from "./lib/permissions.mjs";
 import { getBranchLiveStatus } from "./lib/branchHours.mjs";
 import {
   isVerifiedDestinationSource,
@@ -1572,6 +1585,167 @@ const server = http.createServer(async (req, res) => {
         details: Object.keys(body).join(", "),
       });
       return sendJson(req, res, 200, updated);
+    }
+
+    // --- B2.4–B2.7: Branch-Scoped Staff Membership, Invitations & Immutable Authz Audit ---
+    const authorizeBranch = async (branchId, requiredPermission) => {
+      const auth = await authenticateRequest(req);
+      if (!auth) {
+        sendJson(req, res, 401, { error: "Authentication required." });
+        return null;
+      }
+      const memberships = await listUserMemberships(auth.user.id);
+      const decision = evaluateBranchAuthorization({
+        user: auth.user,
+        memberships,
+        targetBranchId: branchId,
+        requiredPermission,
+      });
+      if (!decision.allowed) {
+        sendJson(req, res, decision.status, { error: decision.reason });
+        return null;
+      }
+      return { auth, decision };
+    };
+
+    if (req.method === "POST" && pathname === "/auth/invitations/accept") {
+      const body = await readBody(req);
+      const rawToken = String(body.token || "").trim();
+      const password = String(body.password || "");
+      if (!rawToken) {
+        return sendJson(req, res, 400, { error: "Invitation token is required." });
+      }
+      if (!isStrongPassword(password)) {
+        return sendJson(req, res, 400, {
+          error: "Password must be between 8 and 128 characters.",
+        });
+      }
+      const accepted = await acceptStaffInvitation({
+        rawToken,
+        passwordHash: hashPassword(password),
+      });
+      if (!accepted) {
+        return sendJson(req, res, 400, {
+          error: "Invitation link is invalid, already used, or expired.",
+        });
+      }
+      return sendJson(req, res, 200, {
+        ok: true,
+        membership: accepted.membership,
+      });
+    }
+
+    const branchMemListMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/staff-memberships$/
+    );
+    if (req.method === "GET" && branchMemListMatch) {
+      const branchId = decodeURIComponent(branchMemListMatch[1]);
+      const ok = await authorizeBranch(branchId, "staff.view");
+      if (!ok) return;
+      const memberships = await listBranchMemberships(branchId);
+      return sendJson(req, res, 200, { memberships });
+    }
+
+    const branchInviteMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/staff-invitations$/
+    );
+    if (req.method === "POST" && branchInviteMatch) {
+      const branchId = decodeURIComponent(branchInviteMatch[1]);
+      const ok = await authorizeBranch(branchId, "staff.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const name = String(body.name || "").trim();
+      const role = String(body.role || "").trim();
+      if (!isValidEmail(email)) {
+        return sendJson(req, res, 400, { error: "Valid email address is required." });
+      }
+      if (!isValidOperationalRole(role)) {
+        return sendJson(req, res, 400, {
+          error: "Role must be branch_manager, order_handover_staff, or kitchen_staff.",
+        });
+      }
+      const invited = await createStaffInvitation({
+        actor: ok.auth.user,
+        name: name || email.split("@")[0],
+        email,
+        branchId,
+        role,
+        extraPermissions: body.extraPermissions,
+        tempPasswordHash: hashPassword(crypto.randomBytes(24).toString("hex")),
+      });
+      if (invited.notFound === "branch") {
+        return sendJson(req, res, 404, { error: "Branch not found." });
+      }
+      return sendJson(req, res, 201, {
+        invitationId: invited.invitationId,
+        expiresAt: invited.expiresAt,
+        membership: invited.membership,
+        ...(!IS_HOSTED ? { invitationToken: invited.rawToken } : {}),
+      });
+    }
+
+    const branchMemItemMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/staff-memberships\/([^/]+)$/
+    );
+    if (
+      (req.method === "PATCH" || req.method === "DELETE") &&
+      branchMemItemMatch
+    ) {
+      const branchId = decodeURIComponent(branchMemItemMatch[1]);
+      const targetUserId = decodeURIComponent(branchMemItemMatch[2]);
+      const ok = await authorizeBranch(branchId, "staff.manage");
+      if (!ok) return;
+
+      if (req.method === "DELETE") {
+        const result = await updateBranchMembership({
+          actor: ok.auth.user,
+          branchId,
+          targetUserId,
+          status: "revoked",
+          reason: "Revoked via API",
+        });
+        if (!result) {
+          return sendJson(req, res, 404, { error: "Membership not found." });
+        }
+        return sendJson(req, res, 200, result);
+      }
+
+      const body = await readBody(req);
+      if (body.role !== undefined && !isValidOperationalRole(body.role)) {
+        return sendJson(req, res, 400, {
+          error: "Invalid operational role.",
+        });
+      }
+      if (body.status !== undefined && !isValidMembershipStatus(body.status)) {
+        return sendJson(req, res, 400, {
+          error: "Invalid membership status.",
+        });
+      }
+      const result = await updateBranchMembership({
+        actor: ok.auth.user,
+        branchId,
+        targetUserId,
+        role: body.role,
+        status: body.status,
+        extraPermissions: body.extraPermissions,
+        reason: typeof body.reason === "string" ? body.reason : null,
+      });
+      if (!result) {
+        return sendJson(req, res, 404, { error: "Membership not found." });
+      }
+      return sendJson(req, res, 200, result);
+    }
+
+    const branchAuditMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/authz-audit-logs$/
+    );
+    if (req.method === "GET" && branchAuditMatch) {
+      const branchId = decodeURIComponent(branchAuditMatch[1]);
+      const ok = await authorizeBranch(branchId, "audit.view");
+      if (!ok) return;
+      const logs = await listAuthzAuditLogs(branchId, url.searchParams.get("limit"));
+      return sendJson(req, res, 200, { logs });
     }
 
     // --- B1.5–B1.8: Customer Identity & Authentication (Email + Password, isolated from staff `users`) ---
