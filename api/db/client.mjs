@@ -38,11 +38,13 @@ export function getPool() {
       connectionString.includes("127.0.0.1");
 
     const caCert = process.env.DATABASE_SSL_CA?.trim();
-    const sslConfig = isLocal
+    const disableSsl =
+      isLocal || process.env.DATABASE_SSL_MODE?.trim().toLowerCase() === "disable";
+    const sslConfig = disableSsl
       ? false
       : caCert
-        ? { ca: caCert, rejectUnauthorized: true }
-        : { rejectUnauthorized: false };
+        ? { ca: caCert.replace(/\\n/g, "\n"), rejectUnauthorized: true }
+        : { rejectUnauthorized: true };
 
     pool = new Pool({
       connectionString,

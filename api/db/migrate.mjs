@@ -57,6 +57,12 @@ export async function runMigrationsAndSeed() {
     "utf-8"
   );
   await pool.query(batch7Sql);
+  // Batch 8 Remediation migration: least-privilege mfc_app_role & revoke unintended anon/authenticated grants
+  const batch8Sql = await fs.readFile(
+    path.join(__dirname, "migrations", "008_database_privilege_hardening.sql"),
+    "utf-8"
+  );
+  await pool.query(batch8Sql);
   await pool.query(`
     INSERT INTO menu_item_variants (menu_item_id, label, short_label, multiplier, sort_order)
     SELECT m.id, v.label, v.short_label, v.multiplier, v.sort_order
