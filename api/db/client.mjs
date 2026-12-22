@@ -1,8 +1,33 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import pg from "pg";
 
 const { Pool } = pg;
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SUPABASE_ROOT_CA_PATH = path.join(__dirname, "certs", "supabase-root-2021.crt");
 
 let pool = null;
+
+function isSupabaseHost(connectionString) {
+  try {
+    const host = new URL(connectionString).hostname.toLowerCase();
+    return host.endsWith(".supabase.com") || host.endsWith(".supabase.co");
+  } catch {
+    return false;
+  }
+}
+
+function loadBundledSupabaseCa() {
+  try {
+    if (fs.existsSync(SUPABASE_ROOT_CA_PATH)) {
+      return fs.readFileSync(SUPABASE_ROOT_CA_PATH, "utf-8");
+    }
+  } catch {
+    // Fall back to default system CA bundle
+  }
+  return null;
+}
 
 export function hasDatabase() {
   return Boolean(process.env.DATABASE_URL?.trim());
@@ -40,11 +65,17 @@ export function getPool() {
     const caCert = process.env.DATABASE_SSL_CA?.trim();
     const disableSsl =
       isLocal || process.env.DATABASE_SSL_MODE?.trim().toLowerCase() === "disable";
+    const bundledSupabaseCa =
+      !disableSsl && !caCert && isSupabaseHost(connectionString)
+        ? loadBundledSupabaseCa()
+        : null;
     const sslConfig = disableSsl
       ? false
       : caCert
         ? { ca: caCert.replace(/\\n/g, "\n"), rejectUnauthorized: true }
-        : { rejectUnauthorized: true };
+        : bundledSupabaseCa
+          ? { ca: bundledSupabaseCa, rejectUnauthorized: true }
+          : { rejectUnauthorized: true };
 
     pool = new Pool({
       connectionString,
