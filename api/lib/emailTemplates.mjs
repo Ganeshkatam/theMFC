@@ -143,6 +143,9 @@ function getOrderStatusStyle(eventType) {
   if (eventType === "ORDER_ACCEPTED") {
     return { label: "Accepted", bg: COLORS.successBg, fg: COLORS.successText };
   }
+  if (eventType === "DELIVERY_DELIVERED") {
+    return { label: "Delivered", bg: COLORS.successBg, fg: COLORS.successText };
+  }
   if (eventType === "ORDER_REJECTED") {
     return { label: "Unable to Fulfill", bg: COLORS.dangerBg, fg: COLORS.dangerText };
   }

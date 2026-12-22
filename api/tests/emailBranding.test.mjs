@@ -61,6 +61,17 @@ test("Notification and Order HTML templates are distinctly branded and escape un
   assert.ok(orderHtml.includes("accounts@mfc.grkone.in"));
   assert.ok(!orderHtml.includes("<img src=x"));
   assert.ok(!orderHtml.includes("zohomail.in"));
+
+  const deliveredHtml = renderOrderEmail({
+    eventType: "DELIVERY_DELIVERED",
+    orderId: "T-20261222-002",
+    branchName: "Thagarapuvalasa",
+    subject: "MFC Order T-20261222-002 Delivered",
+    message: "Your order T-20261222-002 from Thagarapuvalasa has been delivered. Enjoy your meal!",
+  });
+  assert.ok(deliveredHtml.includes("Delivered"));
+  assert.ok(deliveredHtml.includes("T-20261222-002"));
+  assert.ok(!deliveredHtml.includes("Order Received"));
 });
 
 test("Resend adapter sends html + reply_to and fails closed with no default sender", async () => {

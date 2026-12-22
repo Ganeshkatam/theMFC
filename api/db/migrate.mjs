@@ -75,6 +75,12 @@ export async function runMigrationsAndSeed() {
     "utf-8"
   );
   await pool.query(mig010Sql);
+  // Migration 011: enable email template for DELIVERY_DELIVERED
+  const mig011Sql = await fs.readFile(
+    path.join(__dirname, "migrations", "011_delivery_delivered_email_template.sql"),
+    "utf-8"
+  );
+  await pool.query(mig011Sql);
   await pool.query(`
     INSERT INTO menu_item_variants (menu_item_id, label, short_label, multiplier, sort_order)
     SELECT m.id, v.label, v.short_label, v.multiplier, v.sort_order
