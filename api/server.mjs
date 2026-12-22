@@ -196,11 +196,6 @@ function isSecureRequest(req) {
   return Boolean(IS_HOSTED || proto === "https" || req.socket?.encrypted);
 }
 
-// In-memory login rate limiter: max 10 attempts per 15 min per IP
-const loginAttempts = new Map();
-const RATE_WINDOW_MS = 15 * 60 * 1000;
-const RATE_MAX_ATTEMPTS = 10;
-
 async function readCustomerAuth(req) {
   const cookies = parseCookies(req);
   const rawToken = cookies[CUSTOMER_COOKIE_NAME] || "";
@@ -258,7 +253,12 @@ function parseCookies(req) {
     if (idx === -1) continue;
     const key = pair.slice(0, idx).trim();
     const val = pair.slice(idx + 1).trim();
-    if (key) out[key] = decodeURIComponent(val);
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      // Ignore malformed percent-encoding instead of crashing with 500
+    }
   }
   return out;
 }
@@ -349,12 +349,23 @@ async function readBody(req, maxBytes = 1024 * 1024) {
   for await (const chunk of req) {
     totalBytes += chunk.length;
     if (totalBytes > maxBytes) {
-      throw new Error("Payload too large");
+      const err = new Error("Payload too large");
+      err.httpStatus = 413;
+      err.code = "PAYLOAD_TOO_LARGE";
+      throw err;
     }
     chunks.push(chunk);
   }
   const text = Buffer.concat(chunks).toString("utf-8");
-  return text ? JSON.parse(text) : {};
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    const err = new Error("Invalid JSON request body.");
+    err.httpStatus = 400;
+    err.code = "INVALID_JSON";
+    throw err;
+  }
 }
 
 function extractSessionToken(req) {
@@ -376,16 +387,10 @@ async function authenticateRequest(req) {
   return { user, tokenHash };
 }
 
-function checkRateLimit(ip) {
-  const now = Date.now();
-  const entry = loginAttempts.get(ip);
-  if (!entry || now - entry.windowStart > RATE_WINDOW_MS) {
-    loginAttempts.set(ip, { windowStart: now, count: 1 });
-    return true;
-  }
-  if (entry.count >= RATE_MAX_ATTEMPTS) return false;
-  entry.count += 1;
-  return true;
+function hasValidMutationOrigin(req) {
+  const origin = String(req.headers.origin || "").trim();
+  if (!origin) return true; // Non-browser / same-origin server-to-server requests
+  return Boolean(getAllowedOrigin(req));
 }
 
 function formatMenuItemRate(item) {
@@ -433,6 +438,19 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname;
 
   try {
+    // DEF-009: Reject cross-origin state-changing requests carrying browser session cookies
+    if (
+      ["POST", "PUT", "PATCH", "DELETE"].includes(req.method) &&
+      req.headers.cookie &&
+      req.headers.origin &&
+      !hasValidMutationOrigin(req)
+    ) {
+      return sendJson(req, res, 403, {
+        code: "CSRF_ORIGIN_REJECTED",
+        error: "Cross-origin state-changing request rejected.",
+      });
+    }
+
     if ((req.method === "GET" || req.method === "HEAD") && pathname === "/health") {
       if (req.method === "HEAD") {
         res.writeHead(200, {
@@ -475,14 +493,28 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "POST" && pathname === "/auth/setup-owner") {
+      const setupIp =
+        String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
+        req.socket.remoteAddress ||
+        "unknown";
+      const rl = await staffLoginLimiter.consume(`setup:${setupIp}`);
+      if (!rl.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { error: "Too many setup attempts. Please wait and try again." },
+          { "Retry-After": String(rl.retryAfterSec) }
+        );
+      }
       const body = await readBody(req);
       const name = String(body.name || "").trim();
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
 
-      if (name.length < 2 || !email.includes("@") || password.length < 8) {
+      if (name.length < 2 || name.length > 120 || !isValidEmail(email) || !isStrongPassword(password)) {
         return sendJson(req, res, 400, {
-          error: "Name, valid email, and password (8+ characters) are required.",
+          error: "Valid name, email, and password (8–128 characters) are required.",
         });
       }
 
@@ -3152,6 +3184,13 @@ const server = http.createServer(async (req, res) => {
 
     sendJson(req, res, 404, { error: "Not found" });
   } catch (err) {
+    if (err?.httpStatus && (err.httpStatus === 400 || err.httpStatus === 413)) {
+      return sendJson(req, res, err.httpStatus, {
+        code: err.code || (err.httpStatus === 413 ? "PAYLOAD_TOO_LARGE" : "BAD_REQUEST"),
+        error: err.message,
+        requestId: req._requestId,
+      });
+    }
     // B1.2: Safe client error envelope with correlation ID; full detail logged server-side only
     console.error(
       JSON.stringify({

@@ -333,8 +333,15 @@ export function computeOrderFingerprint({
     .map((i) => ({
       productId: String(i.productId || ""),
       quantity: Number(i.quantity),
+      packMultiplier:
+        i.packMultiplier !== undefined && i.packMultiplier !== null
+          ? Number(i.packMultiplier)
+          : 1,
     }))
-    .sort((a, b) => a.productId.localeCompare(b.productId));
+    .sort((a, b) =>
+      a.productId.localeCompare(b.productId) ||
+      a.packMultiplier - b.packMultiplier
+    );
 
   const canonical = JSON.stringify({
     branchId: String(branchId || ""),
