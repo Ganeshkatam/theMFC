@@ -17,6 +17,7 @@ export interface MenuItem {
   rate: number | null;
   unit: string;
   available: boolean;
+  description?: string;
   imageUrl: string;
 }
 

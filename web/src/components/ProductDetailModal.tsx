@@ -207,9 +207,10 @@ export function ProductDetailModal({
                     {item.name}
                   </h2>
 
-                  {/* Real description / note */}
+                  {/* Product description */}
                   <p className="mt-2.5 text-sm leading-relaxed text-[#4B3A32]">
-                    {item.note ||
+                    {item.description ||
+                      item.note ||
                       category?.subtitle ||
                       "Prepared fresh using authentic MFC recipes."}
                   </p>
@@ -417,7 +418,8 @@ export function ProductDetailModal({
                       About this Item
                     </h3>
                     <p className="mt-1.5 text-sm leading-relaxed text-[#4B3A32]">
-                      {item.note ||
+                      {item.description ||
+                        item.note ||
                         category?.subtitle ||
                         "Freshly prepared at Sri Manikanta Sweets & Bakery / MFC kitchens."}
                     </p>

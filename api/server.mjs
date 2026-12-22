@@ -1410,6 +1410,7 @@ const server = http.createServer(async (req, res) => {
         available: body.available,
         rate: body.rate,
         unit: body.unit,
+        description: body.description,
         note: body.note,
         imageUrl: nextImageUrl,
       });
@@ -1466,6 +1467,10 @@ const server = http.createServer(async (req, res) => {
             : "unlisted",
         available: body.available ?? true,
         featured: body.featured ?? false,
+        description:
+          typeof body.description === "string" && body.description.trim()
+            ? body.description.trim().slice(0, 600)
+            : undefined,
         note: body.note ? String(body.note).trim() : undefined,
         imageUrl,
       };

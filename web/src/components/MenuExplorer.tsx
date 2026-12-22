@@ -137,6 +137,7 @@ export function MenuExplorer({
       if (
         q &&
         !item.name.toLowerCase().includes(q) &&
+        !(item.description ?? "").toLowerCase().includes(q) &&
         !(item.note ?? "").toLowerCase().includes(q)
       ) {
         return false;

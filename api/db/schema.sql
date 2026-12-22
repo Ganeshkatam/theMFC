@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS menu_items (
   rate_source TEXT NOT NULL DEFAULT 'unlisted' CHECK (rate_source IN ('indiamart-ref', 'in-store-confirmed', 'unlisted')),
   available BOOLEAN NOT NULL DEFAULT TRUE,
   featured BOOLEAN NOT NULL DEFAULT FALSE,
+  description TEXT,
   note TEXT,
   image_url TEXT NOT NULL CHECK (btrim(image_url) <> ''),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

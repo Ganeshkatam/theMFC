@@ -38,12 +38,14 @@ export function CatalogView() {
   const [newDiet, setNewDiet] = useState<"veg" | "non-veg">("veg");
   const [newRate, setNewRate] = useState("");
   const [newUnit, setNewUnit] = useState("per kg");
+  const [newDescription, setNewDescription] = useState("");
   const [newImageUrl, setNewImageUrl] = useState("");
 
   // Edit drawer state (no direct inline edit fields in list)
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [editRate, setEditRate] = useState("");
   const [editUnit, setEditUnit] = useState("");
+  const [editDescription, setEditDescription] = useState("");
   const [editAvailable, setEditAvailable] = useState(true);
   const [editImageUrl, setEditImageUrl] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -100,6 +102,7 @@ export function CatalogView() {
     setEditingItem(item);
     setEditRate(item.rate !== null ? String(item.rate) : "");
     setEditUnit(item.unit || "in-store");
+    setEditDescription(item.description || "");
     setEditAvailable(item.available);
     setEditImageUrl(item.imageUrl || "");
   };
@@ -116,6 +119,7 @@ export function CatalogView() {
           id: editingItem.id,
           rate: val !== null && Number.isFinite(val) ? val : null,
           unit: editUnit.trim() || "in-store",
+          description: editDescription.trim(),
           available: editAvailable,
           imageUrl: editImageUrl.trim(),
         }),
@@ -146,12 +150,14 @@ export function CatalogView() {
           dietary: newDiet,
           rate: Number.isFinite(parsedRate) ? parsedRate : null,
           unit: newUnit.trim() || "in-store",
+          description: newDescription.trim(),
           imageUrl: newImageUrl.trim(),
         }),
       });
       setMenu((prev) => [...prev, data.item]);
       setNewName("");
       setNewRate("");
+      setNewDescription("");
       setNewImageUrl("");
       setAddOpen(false);
       setStatusMsg(`Added ${data.item.name}.`);
@@ -171,7 +177,8 @@ export function CatalogView() {
       if (!q) return true;
       return (
         m.name.toLowerCase().includes(q) ||
-        m.category.toLowerCase().includes(q)
+        m.category.toLowerCase().includes(q) ||
+        (m.description ?? "").toLowerCase().includes(q)
       );
     });
   }, [menu, localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
@@ -348,6 +355,11 @@ export function CatalogView() {
                     <p className="text-xs text-muted">
                       {item.category} · {item.unit}
                     </p>
+                    {item.description && (
+                      <p className="mt-0.5 line-clamp-1 max-w-md text-xs text-muted/80">
+                        {item.description}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2.5">
@@ -460,6 +472,20 @@ export function CatalogView() {
                     onChange={(e) => setEditUnit(e.target.value)}
                     placeholder="per kg / per plate"
                     className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-ink">
+                    Description
+                  </label>
+                  <textarea
+                    rows={3}
+                    maxLength={600}
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                    placeholder="Short appetizing description shown on the product modal"
+                    className="w-full resize-none rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
                   />
                 </div>
 
@@ -648,6 +674,20 @@ export function CatalogView() {
                       className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-ink">
+                    Description
+                  </label>
+                  <textarea
+                    rows={3}
+                    maxLength={600}
+                    value={newDescription}
+                    onChange={(e) => setNewDescription(e.target.value)}
+                    placeholder="Short appetizing description shown on the product modal"
+                    className="w-full resize-none rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
+                  />
                 </div>
 
                 <div>

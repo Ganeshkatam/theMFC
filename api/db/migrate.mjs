@@ -63,6 +63,12 @@ export async function runMigrationsAndSeed() {
     "utf-8"
   );
   await pool.query(batch8Sql);
+  // Migration 009: dedicated menu_items description column + idempotent backfill
+  const mig009Sql = await fs.readFile(
+    path.join(__dirname, "migrations", "009_menu_item_descriptions.sql"),
+    "utf-8"
+  );
+  await pool.query(mig009Sql);
   await pool.query(`
     INSERT INTO menu_item_variants (menu_item_id, label, short_label, multiplier, sort_order)
     SELECT m.id, v.label, v.short_label, v.multiplier, v.sort_order

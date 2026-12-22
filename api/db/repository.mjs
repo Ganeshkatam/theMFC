@@ -83,6 +83,7 @@ function mapMenuRow(r, variants = []) {
     available: r.available,
     featured: r.featured,
     imageUrl: r.image_url,
+    ...(r.description ? { description: r.description } : {}),
     ...(r.note ? { note: r.note } : {}),
     ...(variants.length > 0 ? { variants } : {}),
   };
@@ -141,7 +142,7 @@ async function fetchStoreFromDb() {
     pool.query("SELECT id, label, floor, subtitle FROM categories ORDER BY sort_order ASC"),
     pool.query(
       `SELECT id, name, category_id, floor, dietary, rate, unit,
-              rate_source, available, featured, note, image_url
+              rate_source, available, featured, description, note, image_url
        FROM menu_items
        ORDER BY created_at ASC, id ASC`
     ),
@@ -210,9 +211,16 @@ export async function updateMenuItem(id, patch) {
         ? "in-store-confirmed"
         : cur.rate_source;
 
+  const nextDescription =
+    patch.description !== undefined
+      ? typeof patch.description === "string" && patch.description.trim()
+        ? patch.description.trim().slice(0, 600)
+        : null
+      : cur.description;
+
   const { rows } = await pool.query(
     `UPDATE menu_items
-     SET available = $2, rate = $3, unit = $4, note = $5, rate_source = $6, image_url = $7, updated_at = NOW()
+     SET available = $2, rate = $3, unit = $4, note = $5, rate_source = $6, image_url = $7, description = $8, updated_at = NOW()
      WHERE id = $1
      RETURNING *`,
     [
@@ -223,6 +231,7 @@ export async function updateMenuItem(id, patch) {
       patch.note !== undefined ? patch.note : cur.note,
       updatedRateSource,
       patch.imageUrl !== undefined ? patch.imageUrl : cur.image_url,
+      nextDescription,
     ]
   );
 
@@ -235,8 +244,8 @@ export async function createMenuItem(newItem) {
   const pool = getPool();
   const { rows } = await pool.query(
     `INSERT INTO menu_items (
-      id, name, category_id, floor, dietary, rate, unit, rate_source, available, featured, note, image_url
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      id, name, category_id, floor, dietary, rate, unit, rate_source, available, featured, description, note, image_url
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
     RETURNING *`,
     [
       newItem.id,
@@ -249,6 +258,7 @@ export async function createMenuItem(newItem) {
       newItem.rateSource,
       newItem.available,
       Boolean(newItem.featured),
+      newItem.description ? String(newItem.description).trim().slice(0, 600) : null,
       newItem.note ?? null,
       newItem.imageUrl ?? null,
     ]

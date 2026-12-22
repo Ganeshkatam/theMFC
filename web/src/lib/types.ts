@@ -42,6 +42,7 @@ export interface MenuItem {
   rateSource: RateSource;
   available: boolean;
   featured?: boolean;
+  description?: string;
   note?: string;
   imageUrl?: string;
   variants?: MenuItemVariant[];

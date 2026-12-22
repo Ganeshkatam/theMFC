@@ -197,7 +197,8 @@ test("8. Failed mutation does not trigger invalidation in repository", async () 
   );
   // Ensure invalidateProduct/invalidateBranch/invalidateHomepage only run AFTER query succeeds
   const updateIdx = repoSource.indexOf("export async function updateMenuItem");
-  const updateSlice = repoSource.slice(updateIdx, updateIdx + 1200);
+  const nextFnIdx = repoSource.indexOf("export async function createMenuItem", updateIdx);
+  const updateSlice = repoSource.slice(updateIdx, nextFnIdx);
   assert.ok(updateSlice.indexOf("RETURNING *") < updateSlice.indexOf("invalidateProduct"));
 });
 

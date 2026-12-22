@@ -46,6 +46,7 @@ export const MenuItemSchema = z.object({
   rateSource: RateSourceSchema,
   available: z.boolean(),
   featured: z.boolean().optional(),
+  description: z.string().optional(),
   note: z.string().optional(),
   imageUrl: z.string().optional(),
   variants: z.array(MenuItemVariantSchema).optional(),
