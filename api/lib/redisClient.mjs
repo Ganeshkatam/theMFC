@@ -10,17 +10,30 @@ let initialized = false;
 let lastErrorLoggedAt = 0;
 
 export function getCacheConfig(env = process.env) {
-  const rawEnabled = String(env.CACHE_ENABLED ?? "true").trim().toLowerCase();
-  const enabled = rawEnabled !== "false" && rawEnabled !== "0";
   const redisUrl = String(env.REDIS_URL || "").trim();
+  const rawEnabled = String(env.CACHE_ENABLED ?? "auto").trim().toLowerCase();
+  const enabled =
+    rawEnabled === "" || rawEnabled === "auto"
+      ? Boolean(redisUrl)
+      : rawEnabled !== "false" && rawEnabled !== "0";
   const namespace =
     String(env.CACHE_NAMESPACE || DEFAULT_NAMESPACE)
       .trim()
       .replace(/[^a-zA-Z0-9_-]/g, "") || DEFAULT_NAMESPACE;
+  const rawVersion = String(env.CACHE_VERSION || "auto").trim();
+  const deployCommit = String(
+    env.RENDER_GIT_COMMIT || env.VERCEL_GIT_COMMIT_SHA || ""
+  )
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")
+    .slice(0, 8);
   const version =
-    String(env.CACHE_VERSION || DEFAULT_VERSION)
-      .trim()
-      .replace(/[^a-zA-Z0-9._-]/g, "") || DEFAULT_VERSION;
+    !rawVersion || rawVersion.toLowerCase() === "auto"
+      ? deployCommit
+        ? `v-${deployCommit}`
+        : DEFAULT_VERSION
+      : rawVersion.replace(/[^a-zA-Z0-9._-]/g, "") || DEFAULT_VERSION;
 
   const isTls = redisUrl.startsWith("rediss://");
   return {

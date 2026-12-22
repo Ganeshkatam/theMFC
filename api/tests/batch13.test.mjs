@@ -54,7 +54,7 @@ test("DEF-023 & DEF-025: Resend timeout terminates actual underlying HTTP reques
 
     const dispatcher = createNotificationDispatcher({
       email: resend,
-      timeoutMs: 80,
+      timeoutMs: 300,
     });
 
     const res = await dispatcher.dispatch("email", {

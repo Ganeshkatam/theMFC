@@ -301,4 +301,23 @@ test("Boundary values: TTL clamping, empty results, null values, invalid keys, m
   assert.equal(cfg.isTls, true);
   assert.equal(cfg.enabled, false);
   assert.equal(cfg.version, "v2");
+
+  // Auto-configuration: enables when REDIS_URL is set, disables when missing, rotates version on deploy commit
+  const autoWithRedis = getCacheConfig({
+    REDIS_URL: "rediss://default:secret@example.upstash.io:6379",
+    CACHE_ENABLED: "auto",
+    CACHE_VERSION: "auto",
+    RENDER_GIT_COMMIT: "923d959abcdef1234",
+  });
+  assert.equal(autoWithRedis.enabled, true);
+  assert.equal(autoWithRedis.configured, true);
+  assert.equal(autoWithRedis.version, "v-923d959a");
+
+  const autoNoRedis = getCacheConfig({
+    CACHE_ENABLED: "auto",
+    CACHE_VERSION: "auto",
+  });
+  assert.equal(autoNoRedis.enabled, false);
+  assert.equal(autoNoRedis.configured, false);
+  assert.equal(autoNoRedis.version, "v1");
 });
