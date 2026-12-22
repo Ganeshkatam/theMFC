@@ -1,10 +1,18 @@
 import crypto from "node:crypto";
-import { createDefaultEmailProvider } from "./notificationProviders.mjs";
+import { createResendEmailProvider } from "./resendProvider.mjs";
 
 export const AUTH_EMAIL_TYPES = Object.freeze({
   EMAIL_VERIFICATION: "CUSTOMER_EMAIL_VERIFICATION",
   PASSWORD_RESET: "CUSTOMER_PASSWORD_RESET",
 });
+
+function createDefaultAuthEmailProvider() {
+  const from =
+    process.env.RESEND_AUTH_FROM_EMAIL?.trim() ||
+    process.env.RESEND_FROM_EMAIL?.trim() ||
+    "noreply@mfc.grkone.in";
+  return createResendEmailProvider({ from });
+}
 
 export function getStorefrontBaseUrl() {
   const configured =
@@ -94,7 +102,7 @@ export function buildCustomerAuthEmail({
 
 export async function sendCustomerAuthEmail(
   { type, name, to, rawToken, expiresAt, requestId = null },
-  { provider = createDefaultEmailProvider(), timeoutMs = 5_000 } = {}
+  { provider = createDefaultAuthEmailProvider(), timeoutMs = 5_000 } = {}
 ) {
   const email = buildCustomerAuthEmail({ type, name, to, rawToken, expiresAt });
   const controller = new AbortController();
