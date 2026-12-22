@@ -43,6 +43,7 @@ async function callProviderWithAbort(provider, message, timeoutMs = 5_000, track
   );
 
   const timeoutPromise = new Promise((_, reject) => {
+    // Do NOT unref() request-scoped timeout timers; clearTimeout() in finally cleans them up.
     timer = setTimeout(() => {
       timedOut = true;
       const err = new Error(
@@ -54,7 +55,6 @@ async function callProviderWithAbort(provider, message, timeoutMs = 5_000, track
       controller.abort(err);
       reject(err);
     }, timeoutMs);
-    timer.unref?.();
   });
 
   try {

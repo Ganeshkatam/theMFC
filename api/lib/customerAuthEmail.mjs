@@ -98,8 +98,8 @@ export async function sendCustomerAuthEmail(
 ) {
   const email = buildCustomerAuthEmail({ type, name, to, rawToken, expiresAt });
   const controller = new AbortController();
+  // Do NOT unref() request-scoped timeout timers; clearTimeout() in finally cleans them up.
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  timer.unref?.();
 
   try {
     const res = await provider.send({
