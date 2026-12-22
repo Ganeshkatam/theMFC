@@ -14,6 +14,13 @@ import {
 import { defaultDispatcher } from "./notificationProviders.mjs";
 import { getEmailIdentity } from "./emailIdentities.mjs";
 import { renderOrderEmail } from "./emailTemplates.mjs";
+import { createFcmPushProvider } from "./fcmProvider.mjs";
+import {
+  deactivatePushTokenValue,
+  listActiveRiderDeviceTokens,
+} from "../db/riderAuthRepository.mjs";
+
+const defaultFcmProvider = createFcmPushProvider();
 
 function logWorker(level, event, meta = {}) {
   const line = JSON.stringify({
@@ -27,100 +34,155 @@ function logWorker(level, event, meta = {}) {
   else console.log(line);
 }
 
+export async function dispatchRiderPushForEvent(ev, fcmProvider = defaultFcmProvider) {
+  if (ev.eventType !== "RIDER_ASSIGNED" && ev.eventType !== "RIDER_REASSIGNED") {
+    return 0;
+  }
+  let sent = 0;
+  try {
+    const deliveryId = ev.payload?.deliveryId || ev.aggregateId;
+    const pool = getPool();
+    const dRes = await pool.query(
+      `SELECT current_rider_id, order_id FROM deliveries WHERE id = $1 LIMIT 1`,
+      [deliveryId]
+    );
+    const riderId = dRes.rows[0]?.current_rider_id;
+    const orderId = dRes.rows[0]?.order_id || ev.payload?.orderId || "";
+    if (riderId) {
+      const tokens = await listActiveRiderDeviceTokens(riderId);
+      for (const row of tokens) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5_000);
+        try {
+          const pushRes = await fcmProvider.send({
+            token: row.token,
+            title:
+              ev.eventType === "RIDER_REASSIGNED" ? "Delivery Updated" : "New Delivery Assigned",
+            body: `Order ${orderId} is assigned to you. Tap to view details.`,
+            data: { eventType: ev.eventType, deliveryId, orderId },
+            signal: controller.signal,
+          });
+          if (pushRes.ok && !pushRes.skipped) {
+            sent += 1;
+          } else if (!pushRes.ok && pushRes.unregistered) {
+            await deactivatePushTokenValue(row.token);
+          } else if (!pushRes.ok) {
+            logWorker("error", "rider_fcm_failed", {
+              deliveryId,
+              riderId,
+              error: pushRes.error,
+            });
+          }
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    }
+  } catch (err) {
+    logWorker("error", "rider_fcm_exception", {
+      eventId: ev.id,
+      error: err instanceof Error ? err.message : "FCM dispatch error",
+    });
+  }
+  return sent;
+}
+
 /**
  * Processes a single claimed outbox event outside any business transaction.
  * Deduplicates notifications per (outboxEventId, channel) so retries never resend already-sent channels.
  */
 export async function processClaimedEvent(ev, dispatcher = defaultDispatcher) {
   const templates = await getActiveTemplatesForEvent(ev.eventType);
-  if (templates.length === 0) {
-    return { ok: true, dispatched: 0 };
-  }
-
-  const prefs = ev.customerId
-    ? await getCustomerNotificationPreferences(ev.customerId)
-    : { emailEnabled: false, smsEnabled: false, inAppEnabled: false };
-
-  let recipientEmail = null;
-  if (ev.customerId && prefs.emailEnabled) {
-    const pool = getPool();
-    const cRes = await pool.query("SELECT email FROM customers WHERE id = $1 LIMIT 1", [
-      ev.customerId,
-    ]);
-    recipientEmail = cRes.rows[0]?.email ?? null;
-  }
-
   let dispatched = 0;
   const failures = [];
 
-  for (const tpl of templates) {
-    const channelAllowed =
-      (tpl.channel === "email" && prefs.emailEnabled) ||
-      (tpl.channel === "sms" && prefs.smsEnabled) ||
-      (tpl.channel === "in_app" && prefs.inAppEnabled);
+  if (templates.length > 0) {
+    const prefs = ev.customerId
+      ? await getCustomerNotificationPreferences(ev.customerId)
+      : { emailEnabled: false, smsEnabled: false, inAppEnabled: false };
 
-    if (!channelAllowed) {
-      continue;
+    let recipientEmail = null;
+    if (ev.customerId && prefs.emailEnabled) {
+      const pool = getPool();
+      const cRes = await pool.query("SELECT email FROM customers WHERE id = $1 LIMIT 1", [
+        ev.customerId,
+      ]);
+      recipientEmail = cRes.rows[0]?.email ?? null;
     }
 
-    if (await wasNotificationAlreadySent(ev.id, tpl.channel)) {
-      continue;
+    for (const tpl of templates) {
+      const channelAllowed =
+        (tpl.channel === "email" && prefs.emailEnabled) ||
+        (tpl.channel === "sms" && prefs.smsEnabled) ||
+        (tpl.channel === "in_app" && prefs.inAppEnabled);
+
+      if (!channelAllowed) {
+        continue;
+      }
+
+      if (await wasNotificationAlreadySent(ev.id, tpl.channel)) {
+        continue;
+      }
+
+      const vars = {
+        orderId: ev.payload?.orderId || ev.aggregateId,
+        branchName: ev.payload?.branchName || ev.branchId || "MFC",
+        reason: ev.payload?.reason || "",
+      };
+      const subject = tpl.subjectTemplate
+        ? renderNotificationTemplate(tpl.subjectTemplate, vars)
+        : null;
+      const body = renderNotificationTemplate(tpl.bodyTemplate, vars);
+      const support = getEmailIdentity("support");
+      const html =
+        tpl.channel === "email"
+          ? renderOrderEmail({
+              eventType: ev.eventType,
+              orderId: vars.orderId,
+              branchName: vars.branchName,
+              subject,
+              message: body,
+              reason: vars.reason,
+            })
+          : undefined;
+
+      const res = await dispatcher.dispatch(tpl.channel, {
+        to: tpl.channel === "email" ? recipientEmail : ev.customerId,
+        subject,
+        body,
+        html,
+        replyTo: tpl.channel === "email" ? support.address : undefined,
+        eventType: ev.eventType,
+        orderId: vars.orderId,
+        idempotencyKey: `${ev.id}:${tpl.channel}`,
+      });
+
+      await recordNotificationDeliveryAttempt({
+        outboxEventId: ev.id,
+        customerId: ev.customerId,
+        orderId: ev.payload?.orderId || null,
+        channel: tpl.channel,
+        templateKey: tpl.templateKey,
+        subject,
+        body,
+        status: res.ok ? (res.skipped ? "SKIPPED" : "SENT") : "FAILED",
+        providerName: res.providerName,
+        providerMessageId: res.providerMessageId,
+        errorMessage: res.error,
+      });
+
+      if (res.ok) dispatched += 1;
+      else failures.push(`${tpl.channel}: ${res.error}`);
     }
-
-    const vars = {
-      orderId: ev.payload?.orderId || ev.aggregateId,
-      branchName: ev.payload?.branchName || ev.branchId || "MFC",
-      reason: ev.payload?.reason || "",
-    };
-    const subject = tpl.subjectTemplate
-      ? renderNotificationTemplate(tpl.subjectTemplate, vars)
-      : null;
-    const body = renderNotificationTemplate(tpl.bodyTemplate, vars);
-    const support = getEmailIdentity("support");
-    const html =
-      tpl.channel === "email"
-        ? renderOrderEmail({
-            eventType: ev.eventType,
-            orderId: vars.orderId,
-            branchName: vars.branchName,
-            subject,
-            message: body,
-            reason: vars.reason,
-          })
-        : undefined;
-
-    const res = await dispatcher.dispatch(tpl.channel, {
-      to: tpl.channel === "email" ? recipientEmail : ev.customerId,
-      subject,
-      body,
-      html,
-      replyTo: tpl.channel === "email" ? support.address : undefined,
-      eventType: ev.eventType,
-      orderId: vars.orderId,
-      idempotencyKey: `${ev.id}:${tpl.channel}`,
-    });
-
-    await recordNotificationDeliveryAttempt({
-      outboxEventId: ev.id,
-      customerId: ev.customerId,
-      orderId: ev.payload?.orderId || null,
-      channel: tpl.channel,
-      templateKey: tpl.templateKey,
-      subject,
-      body,
-      status: res.ok ? (res.skipped ? "SKIPPED" : "SENT") : "FAILED",
-      providerName: res.providerName,
-      providerMessageId: res.providerMessageId,
-      errorMessage: res.error,
-    });
-
-    if (res.ok) dispatched += 1;
-    else failures.push(`${tpl.channel}: ${res.error}`);
   }
 
   if (failures.length > 0) {
     return { ok: false, dispatched, error: failures.join("; ") };
   }
+
+  // Always run rider FCM push even if there are no customer notification templates
+  await dispatchRiderPushForEvent(ev);
+
   return { ok: true, dispatched };
 }
 

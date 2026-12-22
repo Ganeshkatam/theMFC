@@ -13,6 +13,10 @@ import {
   User,
 } from "lucide-react";
 import { riderFetch, RiderDelivery, RiderProfile, setRiderToken } from "@/lib/api";
+import {
+  initRiderPushNotifications,
+  unregisterRiderPushToken,
+} from "@/lib/pushNotifications";
 
 type RiderTab = "active" | "history" | "profile";
 
@@ -63,7 +67,21 @@ export default function RiderMobileApp() {
     const id = window.setInterval(() => {
       if (document.visibilityState === "visible") void loadDeliveries();
     }, 15_000);
-    return () => window.clearInterval(id);
+    let cancelled = false;
+    let cleanupPush: (() => void) | null = null;
+    void initRiderPushNotifications({
+      onDeliveryUpdate: () => {
+        void loadDeliveries();
+      },
+    }).then((fn) => {
+      if (cancelled) fn();
+      else cleanupPush = fn;
+    });
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      if (cleanupPush) cleanupPush();
+    };
   }, [rider, loadDeliveries]);
 
   const activeDeliveries = useMemo(
@@ -97,6 +115,7 @@ export default function RiderMobileApp() {
   };
 
   const handleLogout = async () => {
+    await unregisterRiderPushToken();
     try {
       await riderFetch("/rider/auth/logout", { method: "POST" });
     } catch {}

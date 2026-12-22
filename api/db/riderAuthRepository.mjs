@@ -231,3 +231,55 @@ export async function setRiderAvailability(riderId, available) {
   );
   return rows[0] ? mapRiderRow(rows[0]) : null;
 }
+
+export async function upsertRiderDeviceToken({ riderId, token, platform = "android" }) {
+  const safePlatform = ["android", "ios", "web"].includes(platform) ? platform : "android";
+  const pool = getPool();
+  const id = `rdt_${crypto.randomBytes(8).toString("hex")}`;
+  const { rows } = await pool.query(
+    `INSERT INTO rider_device_tokens (id, rider_id, platform, token, active, last_seen_at, updated_at)
+     VALUES ($1, $2, $3, $4, TRUE, NOW(), NOW())
+     ON CONFLICT (token)
+     DO UPDATE SET
+       rider_id = EXCLUDED.rider_id,
+       platform = EXCLUDED.platform,
+       active = TRUE,
+       last_seen_at = NOW(),
+       updated_at = NOW()
+     RETURNING id, platform, active, last_seen_at`,
+    [id, riderId, safePlatform, String(token).trim()]
+  );
+  return rows[0];
+}
+
+export async function deactivateRiderDeviceToken({ riderId, token }) {
+  const pool = getPool();
+  const res = await pool.query(
+    `UPDATE rider_device_tokens
+     SET active = FALSE, updated_at = NOW()
+     WHERE rider_id = $1 AND token = $2`,
+    [riderId, String(token).trim()]
+  );
+  return res.rowCount > 0;
+}
+
+export async function deactivatePushTokenValue(token) {
+  const pool = getPool();
+  await pool.query(
+    `UPDATE rider_device_tokens
+     SET active = FALSE, updated_at = NOW()
+     WHERE token = $1`,
+    [String(token).trim()]
+  );
+}
+
+export async function listActiveRiderDeviceTokens(riderId) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT token, platform
+     FROM rider_device_tokens
+     WHERE rider_id = $1 AND active = TRUE`,
+    [riderId]
+  );
+  return rows;
+}

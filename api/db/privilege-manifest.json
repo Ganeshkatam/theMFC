@@ -36,6 +36,7 @@
     "outbox_events",
     "pickup_handovers",
     "rider_branch_memberships",
+    "rider_device_tokens",
     "rider_sessions",
     "riders",
     "sessions",

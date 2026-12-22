@@ -30,6 +30,8 @@ import {
   revokeRiderSessionByToken,
   setRiderAvailability,
   updateRiderAccountStatus,
+  upsertRiderDeviceToken,
+  deactivateRiderDeviceToken,
 } from "./db/riderAuthRepository.mjs";
 import {
   assignRiderToDelivery,
@@ -2808,6 +2810,35 @@ const server = http.createServer(async (req, res) => {
       const updated = await setRiderAvailability(session.rider.id, body.available);
       if (!updated) return sendJson(req, res, 403, { error: "Rider account is not active." });
       return sendJson(req, res, 200, { rider: updated });
+    }
+
+    if (req.method === "POST" && pathname === "/rider/me/push-token") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const body = await readBody(req);
+      const token = String(body.token || "").trim();
+      const platform = String(body.platform || "android").trim().toLowerCase();
+      if (token.length < 16 || token.length > 4096) {
+        return sendJson(req, res, 400, { error: "Valid push token is required." });
+      }
+      const saved = await upsertRiderDeviceToken({
+        riderId: session.rider.id,
+        token,
+        platform,
+      });
+      return sendJson(req, res, 200, { ok: true, device: saved });
+    }
+
+    if (req.method === "DELETE" && pathname === "/rider/me/push-token") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const body = await readBody(req);
+      const token = String(body.token || "").trim();
+      if (!token) {
+        return sendJson(req, res, 400, { error: "Push token is required." });
+      }
+      await deactivateRiderDeviceToken({ riderId: session.rider.id, token });
+      return sendJson(req, res, 200, { ok: true });
     }
 
     if (req.method === "GET" && pathname === "/rider/deliveries") {
