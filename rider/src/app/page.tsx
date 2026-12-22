@@ -1,14 +1,27 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { LogOut, MapPin, RefreshCw, Truck } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  CheckCircle2,
+  History,
+  LogOut,
+  MapPin,
+  Navigation,
+  Phone,
+  RefreshCw,
+  Truck,
+  User,
+} from "lucide-react";
 import { riderFetch, RiderDelivery, RiderProfile, setRiderToken } from "@/lib/api";
 
-export default function RiderAppPage() {
+type RiderTab = "active" | "history" | "profile";
+
+export default function RiderMobileApp() {
   const [rider, setRider] = useState<RiderProfile | null>(null);
   const [branches, setBranches] = useState<string[]>([]);
   const [deliveries, setDeliveries] = useState<RiderDelivery[]>([]);
   const [checking, setChecking] = useState(true);
+  const [tab, setTab] = useState<RiderTab>("active");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [codes, setCodes] = useState<Record<string, string>>({});
@@ -20,7 +33,7 @@ export default function RiderAppPage() {
       const res = await riderFetch<{ deliveries: RiderDelivery[] }>("/rider/deliveries");
       setDeliveries(res.deliveries || []);
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Could not load deliveries.");
+      setNotice(err instanceof Error ? err.message : "Could not sync deliveries.");
     }
   }, []);
 
@@ -53,6 +66,15 @@ export default function RiderAppPage() {
     return () => window.clearInterval(id);
   }, [rider, loadDeliveries]);
 
+  const activeDeliveries = useMemo(
+    () => deliveries.filter((d) => d.status !== "DELIVERED"),
+    [deliveries]
+  );
+  const completedDeliveries = useMemo(
+    () => deliveries.filter((d) => d.status === "DELIVERED"),
+    [deliveries]
+  );
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setNotice("");
@@ -82,6 +104,7 @@ export default function RiderAppPage() {
     setRider(null);
     setDeliveries([]);
     setNotice("");
+    setTab("active");
   };
 
   const toggleAvailability = async () => {
@@ -96,7 +119,7 @@ export default function RiderAppPage() {
       setRider(res.rider);
       setNotice(res.rider.available ? "You are now Online." : "You are now Offline.");
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Could not update availability.");
+      setNotice(err instanceof Error ? err.message : "Could not update status.");
     }
   };
 
@@ -109,7 +132,7 @@ export default function RiderAppPage() {
     if (action === "deliver") {
       const code = (codes[delivery.id] || "").trim();
       if (!/^\d{6}$/.test(code)) {
-        setNotice("Enter the customer's 6-digit delivery verification code.");
+        setNotice("Enter the 6-digit delivery code from the customer.");
         return;
       }
       payload.verificationCode = code;
@@ -120,7 +143,11 @@ export default function RiderAppPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      setNotice(`Delivery ${delivery.orderId} updated (${action}).`);
+      setNotice(
+        action === "deliver"
+          ? `Order ${delivery.orderId} marked Delivered.`
+          : `Order ${delivery.orderId} updated (${action}).`
+      );
       await loadDeliveries();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Action failed.");
@@ -129,24 +156,29 @@ export default function RiderAppPage() {
 
   if (checking) {
     return (
-      <div className="flex min-h-screen items-center justify-center p-6 text-sm text-muted">
-        Checking rider session…
+      <div className="flex min-h-screen flex-col items-center justify-center bg-brand-dark text-white">
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-brand shadow-lg">
+          <Truck className="h-8 w-8" aria-hidden="true" />
+        </div>
+        <p className="mt-4 text-sm font-semibold tracking-wide">MFC Rider</p>
+        <p className="mt-1 text-xs text-border">Connecting…</p>
       </div>
     );
   }
 
   if (!rider) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-10">
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-          <div className="mb-5 flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand text-white">
-              <Truck className="h-5 w-5" aria-hidden="true" />
+      <main
+        className="flex min-h-screen flex-col justify-center bg-brand-dark px-5 py-10"
+        style={{ paddingTop: "max(2rem, env(safe-area-inset-top))" }}
+      >
+        <div className="mx-auto w-full max-w-sm rounded-3xl bg-card p-6 shadow-xl">
+          <div className="mb-6 flex flex-col items-center text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand text-white shadow-sm">
+              <Truck className="h-7 w-7" aria-hidden="true" />
             </span>
-            <div>
-              <h1 className="text-lg font-bold text-ink">MFC Rider</h1>
-              <p className="text-xs text-muted">Delivery Partner Console</p>
-            </div>
+            <h1 className="mt-3 text-xl font-bold text-brand-dark">MFC Rider</h1>
+            <p className="text-xs text-muted">Sign in to start your shift</p>
           </div>
 
           <form onSubmit={handleLogin} className="space-y-4">
@@ -158,7 +190,7 @@ export default function RiderAppPage() {
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="min-h-[46px] w-full rounded-xl border border-border bg-page px-3.5 text-sm outline-none focus:border-brand"
+                className="min-h-[48px] w-full rounded-xl border border-border bg-page px-3.5 text-sm outline-none focus:border-brand"
               />
             </div>
             <div>
@@ -169,7 +201,7 @@ export default function RiderAppPage() {
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="min-h-[46px] w-full rounded-xl border border-border bg-page px-3.5 text-sm outline-none focus:border-brand"
+                className="min-h-[48px] w-full rounded-xl border border-border bg-page px-3.5 text-sm outline-none focus:border-brand"
               />
             </div>
             {notice && (
@@ -180,7 +212,7 @@ export default function RiderAppPage() {
             <button
               type="submit"
               disabled={busy}
-              className="min-h-[46px] w-full rounded-xl bg-brand text-sm font-bold text-white disabled:opacity-50"
+              className="min-h-[50px] w-full rounded-xl bg-brand text-sm font-bold text-white active:opacity-90 disabled:opacity-50"
             >
               {busy ? "Signing in…" : "Sign In"}
             </button>
@@ -191,139 +223,274 @@ export default function RiderAppPage() {
   }
 
   return (
-    <main className="mx-auto max-w-lg px-4 py-6">
-      <header className="flex items-center justify-between gap-3 rounded-2xl bg-brand-dark p-4 text-white">
-        <div>
-          <p className="text-[11px] uppercase tracking-wider text-border">MFC Rider</p>
-          <h1 className="text-lg font-bold">{rider.name}</h1>
-          {branches.length > 0 && (
-            <p className="text-xs text-border">Branch: {branches.join(", ")}</p>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={() => void handleLogout()}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/10 px-3 text-xs font-semibold text-white"
-        >
-          <LogOut className="h-4 w-4" aria-hidden="true" />
-          Sign Out
-        </button>
-      </header>
-
-      <section className="mt-4 flex items-center justify-between rounded-2xl border border-border bg-card p-4">
-        <div>
-          <p className="text-xs font-medium text-muted">Duty Status</p>
-          <p className="text-sm font-bold text-ink">
-            {rider.available ? "Online — Ready for Assignments" : "Offline"}
+    <div className="flex min-h-screen flex-col bg-page">
+      {/* Native-style Top App Bar */}
+      <header
+        className="sticky top-0 z-30 flex items-center justify-between gap-2 bg-brand-dark px-4 pb-3 text-white shadow-sm"
+        style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}
+      >
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-border">
+            MFC Rider
           </p>
+          <h1 className="truncate text-base font-bold leading-tight">{rider.name}</h1>
         </div>
-        <button
-          type="button"
-          onClick={() => void toggleAvailability()}
-          className={`min-h-[40px] rounded-full px-4 text-xs font-bold text-white ${
-            rider.available ? "bg-[#14663b]" : "bg-[#57534e]"
-          }`}
-        >
-          {rider.available ? "Go Offline" : "Go Online"}
-        </button>
-      </section>
 
-      {notice && (
-        <p className="mt-3 rounded-xl border border-border bg-card p-3 text-xs font-medium text-ink">
-          {notice}
-        </p>
-      )}
-
-      <section className="mt-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-ink">
-            My Deliveries ({deliveries.length})
-          </h2>
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
-            onClick={() => void loadDeliveries()}
-            className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-ink"
+            onClick={() => void toggleAvailability()}
+            className={`min-h-[36px] rounded-full px-3.5 text-xs font-bold text-white ${
+              rider.available ? "bg-[#15803d]" : "bg-[#57534e]"
+            }`}
           >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Refresh
+            {rider.available ? "● Online" : "○ Offline"}
+          </button>
+          <button
+            type="button"
+            aria-label="Refresh deliveries"
+            onClick={() => void loadDeliveries()}
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white active:bg-white/20"
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
+      </header>
 
-        {deliveries.length === 0 ? (
-          <div className="rounded-2xl border border-border bg-card p-6 text-center text-xs text-muted">
-            No deliveries assigned right now. Stay online to receive assignments from your branch.
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {deliveries.map((d) => (
-              <div
-                key={d.id}
-                className="rounded-2xl border border-border bg-card p-4 shadow-xs"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-ink">{d.orderId}</span>
-                  <span className="rounded-full bg-page px-2.5 py-0.5 text-[11px] font-bold text-brand-dark">
-                    {d.status}
-                  </span>
-                </div>
-                {d.customerName && (
-                  <p className="mt-1.5 text-xs font-medium text-ink">
-                    {d.customerName}
-                    {d.customerPhone ? ` · ${d.customerPhone}` : ""}
-                  </p>
-                )}
-                {d.deliveryAddress && (
-                  <p className="mt-1 flex items-start gap-1.5 text-xs text-muted">
-                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
-                    {d.deliveryAddress}
-                  </p>
-                )}
-
-                {d.status === "ASSIGNED" && (
-                  <button
-                    type="button"
-                    onClick={() => void runAction(d, "accept")}
-                    className="mt-4 min-h-[42px] w-full rounded-xl bg-brand text-xs font-bold text-white"
-                  >
-                    Accept Delivery
-                  </button>
-                )}
-                {d.status === "ACCEPTED" && (
-                  <button
-                    type="button"
-                    onClick={() => void runAction(d, "pickup")}
-                    className="mt-4 min-h-[42px] w-full rounded-xl bg-brand-dark text-xs font-bold text-white"
-                  >
-                    Mark Picked Up
-                  </button>
-                )}
-                {d.status === "PICKED_UP" && (
-                  <div className="mt-4 flex gap-2">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      placeholder="6-digit code"
-                      value={codes[d.id] || ""}
-                      onChange={(e) =>
-                        setCodes((prev) => ({ ...prev, [d.id]: e.target.value }))
-                      }
-                      className="min-h-[42px] flex-1 rounded-xl border border-border bg-page px-3 text-center font-mono text-sm tracking-widest outline-none focus:border-brand"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void runAction(d, "deliver")}
-                      className="min-h-[42px] rounded-xl bg-[#14663b] px-4 text-xs font-bold text-white"
-                    >
-                      Complete
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+      {/* Scrollable App Content */}
+      <main className="mx-auto w-full max-w-lg flex-1 px-4 pb-24 pt-4">
+        {notice && (
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3.5 py-2.5 text-xs font-medium text-ink shadow-xs">
+            <span>{notice}</span>
+            <button
+              type="button"
+              onClick={() => setNotice("")}
+              className="text-muted underline"
+            >
+              OK
+            </button>
           </div>
         )}
-      </section>
-    </main>
+
+        {tab === "active" && (
+          <div className="space-y-3">
+            {activeDeliveries.length === 0 ? (
+              <div className="rounded-2xl border border-border bg-card p-8 text-center">
+                <Truck className="mx-auto h-8 w-8 text-brand/60" aria-hidden="true" />
+                <p className="mt-3 text-sm font-bold text-ink">No active deliveries</p>
+                <p className="mt-1 text-xs text-muted">
+                  {rider.available
+                    ? "You're online. New assignments will sync automatically."
+                    : "Switch Online to receive delivery assignments."}
+                </p>
+              </div>
+            ) : (
+              activeDeliveries.map((d) => {
+                const mapsUrl = d.deliveryAddress
+                  ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                      d.deliveryAddress
+                    )}`
+                  : null;
+                return (
+                  <article
+                    key={d.id}
+                    className="rounded-2xl border border-border bg-card p-4 shadow-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-base font-bold text-brand-dark">
+                        {d.orderId}
+                      </span>
+                      <span className="rounded-full bg-page px-2.5 py-0.5 text-[11px] font-bold text-brand">
+                        {d.status.replaceAll("_", " ")}
+                      </span>
+                    </div>
+
+                    {d.customerName && (
+                      <p className="mt-2 text-sm font-semibold text-ink">{d.customerName}</p>
+                    )}
+
+                    {d.deliveryAddress && (
+                      <p className="mt-1 flex items-start gap-1.5 text-xs leading-relaxed text-muted">
+                        <MapPin
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand"
+                          aria-hidden="true"
+                        />
+                        <span>{d.deliveryAddress}</span>
+                      </p>
+                    )}
+
+                    {/* Native quick actions */}
+                    {(d.customerPhone || mapsUrl) && (
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        {d.customerPhone ? (
+                          <a
+                            href={`tel:${d.customerPhone}`}
+                            className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-border bg-page text-xs font-bold text-ink active:bg-border/40"
+                          >
+                            <Phone className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+                            Call
+                          </a>
+                        ) : (
+                          <span />
+                        )}
+                        {mapsUrl && (
+                          <a
+                            href={mapsUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-border bg-page text-xs font-bold text-ink active:bg-border/40"
+                          >
+                            <Navigation className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+                            Navigate
+                          </a>
+                        )}
+                      </div>
+                    )}
+
+                    {d.status === "ASSIGNED" && (
+                      <button
+                        type="button"
+                        onClick={() => void runAction(d, "accept")}
+                        className="mt-3 min-h-[48px] w-full rounded-xl bg-brand text-sm font-bold text-white active:opacity-90"
+                      >
+                        Accept Delivery
+                      </button>
+                    )}
+                    {d.status === "ACCEPTED" && (
+                      <button
+                        type="button"
+                        onClick={() => void runAction(d, "pickup")}
+                        className="mt-3 min-h-[48px] w-full rounded-xl bg-brand-dark text-sm font-bold text-white active:opacity-90"
+                      >
+                        Confirm Picked Up
+                      </button>
+                    )}
+                    {d.status === "PICKED_UP" && (
+                      <div className="mt-3 flex gap-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          placeholder="6-digit code"
+                          value={codes[d.id] || ""}
+                          onChange={(e) =>
+                            setCodes((prev) => ({ ...prev, [d.id]: e.target.value }))
+                          }
+                          className="min-h-[48px] flex-1 rounded-xl border border-border bg-page px-3 text-center font-mono text-base font-bold tracking-[0.2em] outline-none focus:border-brand"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void runAction(d, "deliver")}
+                          className="min-h-[48px] rounded-xl bg-[#15803d] px-5 text-sm font-bold text-white active:opacity-90"
+                        >
+                          Deliver
+                        </button>
+                      </div>
+                    )}
+                  </article>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {tab === "history" && (
+          <div className="space-y-3">
+            {completedDeliveries.length === 0 ? (
+              <div className="rounded-2xl border border-border bg-card p-8 text-center text-xs text-muted">
+                Completed deliveries will appear here.
+              </div>
+            ) : (
+              completedDeliveries.map((d) => (
+                <div
+                  key={d.id}
+                  className="flex items-center justify-between rounded-2xl border border-border bg-card p-4"
+                >
+                  <div>
+                    <p className="text-sm font-bold text-ink">{d.orderId}</p>
+                    <p className="text-xs text-muted">
+                      {d.deliveryAddress || d.customerName || "Delivered"}
+                    </p>
+                  </div>
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-[#15803d]" aria-hidden="true" />
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {tab === "profile" && (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-border bg-card p-5">
+              <h2 className="text-lg font-bold text-brand-dark">{rider.name}</h2>
+              <p className="mt-1 text-xs text-muted">{rider.email}</p>
+              <p className="text-xs text-muted">{rider.phone}</p>
+              {branches.length > 0 && (
+                <p className="mt-3 rounded-xl bg-page px-3 py-2 text-xs font-medium text-ink">
+                  Branch: <strong>{branches.join(", ")}</strong>
+                </p>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void toggleAvailability()}
+              className={`min-h-[48px] w-full rounded-xl text-sm font-bold text-white ${
+                rider.available ? "bg-[#57534e]" : "bg-[#15803d]"
+              }`}
+            >
+              {rider.available ? "Go Offline" : "Go Online"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#F3C8CD] bg-[#FCECED] text-sm font-bold text-[#991B1B]"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              Sign Out
+            </button>
+          </div>
+        )}
+      </main>
+
+      {/* Fixed Native Bottom Tab Bar */}
+      <nav
+        aria-label="Rider navigation"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card shadow-[0_-2px_10px_rgba(67,20,7,0.06)]"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        <div className="mx-auto grid max-w-lg grid-cols-3">
+          {[
+            { id: "active" as const, label: "Deliveries", count: activeDeliveries.length, icon: Truck },
+            { id: "history" as const, label: "History", count: completedDeliveries.length, icon: History },
+            { id: "profile" as const, label: "Profile", count: 0, icon: User },
+          ].map((item) => {
+            const Icon = item.icon;
+            const selected = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
+                  selected ? "text-brand" : "text-muted"
+                }`}
+              >
+                <span className="relative">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                  {item.count > 0 && item.id === "active" && (
+                    <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[9px] font-bold text-white">
+                      {item.count}
+                    </span>
+                  )}
+                </span>
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
   );
 }
