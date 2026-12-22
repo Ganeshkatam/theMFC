@@ -16,14 +16,14 @@ const DEFAULT_IDENTITIES = Object.freeze({
     key: "notifications",
     displayName: "MFC Notifications",
     defaultAddress: "noreply@mfc.grkone.in",
-    envKeys: ["RESEND_AUTH_FROM_EMAIL", "MFC_EMAIL_NOTIFICATIONS"],
+    envKeys: ["MFC_EMAIL_NOTIFICATIONS"],
     allowReply: false,
   }),
   orders: Object.freeze({
     key: "orders",
     displayName: "MFC Orders",
     defaultAddress: "orders@mfc.grkone.in",
-    envKeys: ["RESEND_FROM_EMAIL", "MFC_EMAIL_ORDERS"],
+    envKeys: ["MFC_EMAIL_ORDERS"],
     allowReply: true,
   }),
   support: Object.freeze({

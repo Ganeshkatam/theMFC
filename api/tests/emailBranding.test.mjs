@@ -63,7 +63,23 @@ test("Notification and Order HTML templates are distinctly branded and escape un
   assert.ok(!orderHtml.includes("zohomail.in"));
 });
 
-test("Resend adapter sends html + reply_to and fails closed when from is missing", async () => {
+test("Resend adapter sends html + reply_to and fails closed with no default sender", async () => {
+  const prevDefault = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_FROM_EMAIL = "orders@mfc.grkone.in";
+  try {
+    const omittedFrom = createResendEmailProvider({ apiKey: "re_test" });
+    const omittedRes = await omittedFrom.send({
+      to: "cust@example.com",
+      subject: "Hi",
+      body: "Body",
+    });
+    assert.equal(omittedRes.ok, false);
+    assert.match(omittedRes.error, /Sender email address/i);
+  } finally {
+    if (prevDefault === undefined) delete process.env.RESEND_FROM_EMAIL;
+    else process.env.RESEND_FROM_EMAIL = prevDefault;
+  }
+
   const missingFrom = createResendEmailProvider({ apiKey: "re_test", from: "" });
   const failRes = await missingFrom.send({
     to: "cust@example.com",

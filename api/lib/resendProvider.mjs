@@ -11,7 +11,7 @@ const MAX_WEBHOOK_AGE_SEC = 300; // 5-minute replay tolerance
  */
 export function createResendEmailProvider({
   apiKey = process.env.RESEND_API_KEY?.trim() || "",
-  from = process.env.RESEND_FROM_EMAIL?.trim() || "",
+  from = "",
   apiUrl = RESEND_API_URL,
   fetchImpl = fetch,
 } = {}) {
