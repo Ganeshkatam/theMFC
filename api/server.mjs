@@ -1614,15 +1614,48 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 201, { url: publicUrl });
     }
 
-    if (req.method === "PATCH" && pathname === "/branches") {
+    // Enforce branch membership permissions strictly for V1 operational staff on legacy routes.
+    const authorizeLegacyBranchOp = async (reqBranchId, requiredPermission) => {
       const auth = await authenticateRequest(req);
-      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
-
-      const body = await readBody(req);
-      const scope = resolveBranchScope(auth.user, body.id);
-      if (scope.error) {
-        return sendJson(req, res, scope.status, { error: scope.error });
+      if (!auth) {
+        sendJson(req, res, 401, { error: "Authentication required." });
+        return null;
       }
+      if (auth.user.role === "owner") {
+        const reqB = reqBranchId ? String(reqBranchId).trim() : null;
+        return { auth, branchId: reqB && reqB !== "all" ? reqB : null };
+      }
+      const memberships = await listUserMemberships(auth.user.id);
+      if (memberships.length > 0) {
+        const targetBranchId =
+          reqBranchId && String(reqBranchId).trim() !== "all"
+            ? String(reqBranchId).trim()
+            : auth.user.branchId;
+        const decision = evaluateBranchAuthorization({
+          user: auth.user,
+          memberships,
+          targetBranchId,
+          requiredPermission,
+        });
+        if (!decision.allowed) {
+          sendJson(req, res, decision.status, { error: decision.reason });
+          return null;
+        }
+        return { auth, branchId: targetBranchId };
+      }
+      const scope = resolveBranchScope(auth.user, reqBranchId);
+      if (scope.error) {
+        sendJson(req, res, scope.status, { error: scope.error });
+        return null;
+      }
+      return { auth, branchId: scope.branchId };
+    };
+
+    if (req.method === "PATCH" && pathname === "/branches") {
+      const body = await readBody(req);
+      const scoped = await authorizeLegacyBranchOp(body.id, "catalogue.manage");
+      if (!scoped) return;
+      const { auth } = scoped;
 
       const updated = await updateBranch(body.id, {
         hoursSummary: body.hoursSummary,
@@ -1650,17 +1683,12 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "GET" && pathname === "/admin/orders") {
-      const auth = await authenticateRequest(req);
-      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
-
-      const scope = resolveBranchScope(
-        auth.user,
-        url.searchParams.get("branchId")
+      const scoped = await authorizeLegacyBranchOp(
+        url.searchParams.get("branchId"),
+        "orders.view"
       );
-      if (scope.error) {
-        return sendJson(req, res, scope.status, { error: scope.error });
-      }
-      const orders = await listOrders(scope.branchId);
+      if (!scoped) return;
+      const orders = await listOrders(scoped.branchId);
       return sendJson(req, res, 200, { orders });
     }
 
@@ -1730,13 +1758,12 @@ const server = http.createServer(async (req, res) => {
 
     // --- Admin Analytics Endpoints (Branch-scoped, bounded date ranges) ---
     if (req.method === "GET" && ANALYTICS_HANDLERS[pathname]) {
-      const auth = await authenticateRequest(req);
-      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
-
-      const branchRes = resolveBranchScope(auth.user, url.searchParams.get("branchId"));
-      if (branchRes.error) {
-        return sendJson(req, res, branchRes.status, { error: branchRes.error });
-      }
+      const scoped = await authorizeLegacyBranchOp(
+        url.searchParams.get("branchId"),
+        "audit.view"
+      );
+      if (!scoped) return;
+      const branchRes = { branchId: scoped.branchId };
 
       const rangeRes = resolveDateRange({
         period: url.searchParams.get("period"),
