@@ -176,7 +176,19 @@ const ANALYTICS_HANDLERS = {
   "/admin/analytics/branches": computeBranchPerformance,
 };
 
-const PORT = Number(process.env.PORT || 4000);
+function resolvePort(env = process.env) {
+  const raw = String(env.PORT ?? "auto").trim().toLowerCase();
+  if (!raw || raw === "auto") {
+    return env.RENDER || env.RENDER_EXTERNAL_URL ? 10000 : 4000;
+  }
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
+    throw new Error(`Invalid PORT value '${env.PORT}'. Use 'auto' or 1-65535.`);
+  }
+  return parsed;
+}
+
+const PORT = resolvePort();
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const COOKIE_NAME = "mfc_session";
 const CUSTOMER_COOKIE_NAME = "mfc_customer_session";
