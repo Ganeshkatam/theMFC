@@ -19,6 +19,7 @@ import {
 } from "./db/outboxRepository.mjs";
 import { startOutboxWorker } from "./lib/outboxWorker.mjs";
 import { verifyResendWebhookSignature } from "./lib/resendProvider.mjs";
+import { AUTH_EMAIL_TYPES, sendCustomerAuthEmail } from "./lib/customerAuthEmail.mjs";
 import {
   createRider,
   createRiderSession,
@@ -49,6 +50,7 @@ import {
   createCustomerAddress,
   createCustomerSession,
   createPasswordResetToken,
+  reissueEmailVerificationToken,
   deleteCustomerAddress,
   findActiveCustomerSession,
   findCustomerByEmail,
@@ -2966,13 +2968,58 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
+      const emailDispatch = await sendCustomerAuthEmail({
+        type: AUTH_EMAIL_TYPES.EMAIL_VERIFICATION,
+        name: result.customer.name,
+        to: result.customer.email,
+        rawToken: result.verificationToken,
+        expiresAt: result.verificationExpiresAt,
+        requestId: req._requestId,
+      });
+
       // Never return password hash or raw tokens in hosted production responses
       return sendJson(req, res, 201, {
         customer: result.customer,
         verificationRequired: true,
+        verificationEmailSent: emailDispatch.ok && !emailDispatch.skipped,
         ...(!IS_HOSTED
           ? { verificationToken: result.verificationToken }
           : {}),
+      });
+    }
+
+    if (req.method === "POST" && pathname === "/customer/auth/resend-verification") {
+      const rl = await customerResetLimiter.consume(getClientIp());
+      if (!rl.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { error: "Too many verification email requests. Please try again later." },
+          { "Retry-After": String(rl.retryAfterSec) }
+        );
+      }
+      const body = await readBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const issued = isValidEmail(email)
+        ? await reissueEmailVerificationToken(email)
+        : null;
+      if (issued) {
+        await sendCustomerAuthEmail({
+          type: AUTH_EMAIL_TYPES.EMAIL_VERIFICATION,
+          name: issued.name,
+          to: issued.email,
+          rawToken: issued.verificationToken,
+          expiresAt: issued.expiresAt,
+          requestId: req._requestId,
+        });
+      }
+      // Generic response prevents account enumeration
+      return sendJson(req, res, 200, {
+        ok: true,
+        message:
+          "If an unverified account exists for this email, a verification link has been sent.",
+        ...(!IS_HOSTED && issued ? { verificationToken: issued.verificationToken } : {}),
       });
     }
 
@@ -3137,11 +3184,21 @@ const server = http.createServer(async (req, res) => {
       const issued = isValidEmail(email)
         ? await createPasswordResetToken(email)
         : null;
+      if (issued) {
+        await sendCustomerAuthEmail({
+          type: AUTH_EMAIL_TYPES.PASSWORD_RESET,
+          name: issued.name,
+          to: issued.email,
+          rawToken: issued.resetToken,
+          expiresAt: issued.expiresAt,
+          requestId: req._requestId,
+        });
+      }
       // Always return generic success to prevent account enumeration
       return sendJson(req, res, 200, {
         ok: true,
         message:
-          "If an account exists for this email, a password reset link has been generated.",
+          "If an account exists for this email, a password reset link has been sent.",
         ...(!IS_HOSTED && issued ? { resetToken: issued.resetToken } : {}),
       });
     }

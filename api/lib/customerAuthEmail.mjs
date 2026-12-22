@@ -1,0 +1,165 @@
+import crypto from "node:crypto";
+import { createDefaultEmailProvider } from "./notificationProviders.mjs";
+
+export const AUTH_EMAIL_TYPES = Object.freeze({
+  EMAIL_VERIFICATION: "CUSTOMER_EMAIL_VERIFICATION",
+  PASSWORD_RESET: "CUSTOMER_PASSWORD_RESET",
+});
+
+export function getStorefrontBaseUrl() {
+  const configured =
+    process.env.STOREFRONT_URL?.trim() ||
+    process.env.PUBLIC_APP_URL?.trim() ||
+    "";
+  if (configured) {
+    return configured.replace(/\/+$/, "");
+  }
+  const corsFirst = String(process.env.CORS_ORIGIN || "")
+    .split(",")
+    .map((s) => s.trim())
+    .find((s) => /^https?:\/\//.test(s));
+  return (corsFirst || "http://localhost:3000").replace(/\/+$/, "");
+}
+
+function buildActionUrl(pathname, token) {
+  const url = new URL(pathname, `${getStorefrontBaseUrl()}/`);
+  url.searchParams.set("token", String(token));
+  return url.toString();
+}
+
+function hashForIdempotency(value) {
+  return crypto.createHash("sha256").update(String(value)).digest("hex").slice(0, 24);
+}
+
+/**
+ * Dispatches transactional customer auth emails directly through the email provider (Resend)
+ * WITHOUT writing plaintext tokens into `outbox_events` or logs.
+ */
+export function buildCustomerAuthEmail({
+  type,
+  name,
+  to,
+  rawToken,
+  expiresAt,
+}) {
+  const safeName = String(name || "Customer").trim().slice(0, 80);
+  const expText = expiresAt
+    ? new Date(expiresAt).toUTCString()
+    : type === AUTH_EMAIL_TYPES.EMAIL_VERIFICATION
+      ? "24 hours"
+      : "30 minutes";
+
+  if (type === AUTH_EMAIL_TYPES.EMAIL_VERIFICATION) {
+    const link = buildActionUrl("/verify-email", rawToken);
+    return {
+      type,
+      to,
+      subject: "Verify your MFC account email",
+      body: [
+        `Hello ${safeName},`,
+        "",
+        "Please verify your email address to activate your Sri Manikanta (MFC) account:",
+        link,
+        "",
+        `This single-use link expires at ${expText}.`,
+        "If you did not create this account, you can safely ignore this email.",
+      ].join("\n"),
+      // Derived from SHA-256 of the token so raw secrets are never placed in headers
+      idempotencyKey: `auth_verify:${hashForIdempotency(rawToken)}`,
+    };
+  }
+
+  if (type === AUTH_EMAIL_TYPES.PASSWORD_RESET) {
+    const link = buildActionUrl("/reset-password", rawToken);
+    return {
+      type,
+      to,
+      subject: "Reset your MFC account password",
+      body: [
+        `Hello ${safeName},`,
+        "",
+        "We received a request to reset the password for your Sri Manikanta (MFC) account.",
+        "Use the single-use link below to choose a new password:",
+        link,
+        "",
+        `This link expires at ${expText}.`,
+        "If you did not request a password reset, you can safely ignore this email.",
+      ].join("\n"),
+      idempotencyKey: `auth_reset:${hashForIdempotency(rawToken)}`,
+    };
+  }
+
+  throw new Error(`Unsupported customer auth email type: ${type}`);
+}
+
+export async function sendCustomerAuthEmail(
+  { type, name, to, rawToken, expiresAt, requestId = null },
+  { provider = createDefaultEmailProvider(), timeoutMs = 5_000 } = {}
+) {
+  const email = buildCustomerAuthEmail({ type, name, to, rawToken, expiresAt });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  timer.unref?.();
+
+  try {
+    const res = await provider.send({
+      to: email.to,
+      subject: email.subject,
+      body: email.body,
+      idempotencyKey: email.idempotencyKey,
+      signal: controller.signal,
+    });
+    if (!res?.ok) {
+      console.error(
+        JSON.stringify({
+          ts: new Date().toISOString(),
+          level: "error",
+          component: "customer-auth-email",
+          event: "auth_email_failed",
+          type,
+          requestId,
+          providerName: res?.providerName || provider?.name || "unknown",
+          error: res?.error || "Email dispatch failed",
+        })
+      );
+      return {
+        ok: false,
+        skipped: false,
+        providerName: res?.providerName || provider?.name || "unknown",
+        error: res?.error || "Email dispatch failed",
+      };
+    }
+    return {
+      ok: true,
+      skipped: Boolean(res?.skipped),
+      providerName: res?.providerName || provider?.name || "unknown",
+      providerMessageId: res?.providerMessageId ?? null,
+    };
+  } catch (err) {
+    const msg =
+      err?.name === "AbortError"
+        ? `Auth email timeout after ${timeoutMs}ms`
+        : err instanceof Error
+          ? err.message
+          : "Auth email dispatch error";
+    console.error(
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        level: "error",
+        component: "customer-auth-email",
+        event: "auth_email_exception",
+        type,
+        requestId,
+        error: msg,
+      })
+    );
+    return {
+      ok: false,
+      skipped: false,
+      providerName: provider?.name || "unknown",
+      error: msg,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}

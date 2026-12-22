@@ -143,11 +143,61 @@ export async function consumeCustomerToken({ rawToken, purpose }) {
   }
 }
 
+export async function reissueEmailVerificationToken(email) {
+  const pool = getPool();
+  const client = await pool.connect();
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `SELECT id, name, email FROM customers
+       WHERE email = $1 AND active = TRUE AND email_verified = FALSE
+       LIMIT 1`,
+      [normalizedEmail]
+    );
+    if (rows.length === 0) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+
+    const customer = rows[0];
+    const rawToken = crypto.randomBytes(32).toString("base64url");
+    const tokenHash = sha256(rawToken);
+    const expiresAt = new Date(Date.now() + EMAIL_VERIFY_TTL_MS).toISOString();
+
+    await client.query(
+      `UPDATE customer_tokens
+       SET used_at = NOW()
+       WHERE customer_id = $1 AND purpose = 'email_verify' AND used_at IS NULL`,
+      [customer.id]
+    );
+    await client.query(
+      `INSERT INTO customer_tokens (id, customer_id, purpose, token_hash, expires_at)
+       VALUES ($1, $2, 'email_verify', $3, $4::timestamptz)`,
+      [`ctok_${crypto.randomBytes(8).toString("hex")}`, customer.id, tokenHash, expiresAt]
+    );
+    await client.query("COMMIT");
+
+    return {
+      customerId: customer.id,
+      name: customer.name,
+      email: customer.email,
+      verificationToken: rawToken,
+      expiresAt,
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 export async function createPasswordResetToken(email) {
   const pool = getPool();
   const normalizedEmail = String(email || "").trim().toLowerCase();
   const { rows } = await pool.query(
-    "SELECT id FROM customers WHERE email = $1 AND active = TRUE LIMIT 1",
+    "SELECT id, name, email FROM customers WHERE email = $1 AND active = TRUE LIMIT 1",
     [normalizedEmail]
   );
   if (rows.length === 0) return null;
@@ -170,7 +220,13 @@ export async function createPasswordResetToken(email) {
     [`ctok_${crypto.randomBytes(8).toString("hex")}`, customerId, tokenHash, expiresAt]
   );
 
-  return { customerId, resetToken: rawToken, expiresAt };
+  return {
+    customerId,
+    name: rows[0].name,
+    email: rows[0].email,
+    resetToken: rawToken,
+    expiresAt,
+  };
 }
 
 export async function resetCustomerPassword({ rawToken, newPasswordHash }) {
