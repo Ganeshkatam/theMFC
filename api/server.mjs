@@ -66,6 +66,8 @@ import {
   revokeCustomerSessionById,
   revokeCustomerSessionByToken,
   revokeOtherCustomerSessions,
+  upsertCustomerDeviceToken,
+  deactivateCustomerDeviceToken,
   verifyCsrfToken,
 } from "./db/customerRepository.mjs";
 import {
@@ -2954,6 +2956,41 @@ const server = http.createServer(async (req, res) => {
         inAppEnabled: body.inAppEnabled,
       });
       return sendJson(req, res, 200, { preferences });
+    }
+
+    if (req.method === "POST" && pathname === "/customer/me/push-token") {
+      const session = await getCustomerAuth();
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const body = await readBody(req);
+      const token = String(body.token || "").trim();
+      const platform = String(body.platform || "web").trim().toLowerCase();
+      if (token.length < 16 || token.length > 4096) {
+        return sendJson(req, res, 400, { error: "Valid push token is required." });
+      }
+      const saved = await upsertCustomerDeviceToken({
+        customerId: session.customer.id,
+        token,
+        platform,
+      });
+      return sendJson(req, res, 200, { ok: true, device: saved });
+    }
+
+    if (req.method === "DELETE" && pathname === "/customer/me/push-token") {
+      const session = await getCustomerAuth();
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const body = await readBody(req);
+      const token = String(body.token || "").trim();
+      if (!token) {
+        return sendJson(req, res, 400, { error: "Push token is required." });
+      }
+      await deactivateCustomerDeviceToken({ customerId: session.customer.id, token });
+      return sendJson(req, res, 200, { ok: true });
     }
 
     if (req.method === "GET" && pathname === "/customer/orders") {

@@ -4,6 +4,14 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Bell, LogOut, MapPin, Package, Shield, Trash2 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
+import {
+  getSavedCustomerPushToken,
+  isWebPushConfigured,
+  isWebPushSupported,
+  listenForegroundWebPush,
+  registerCustomerWebPush,
+  unregisterCustomerWebPush,
+} from "@/lib/pushNotifications";
 
 type AccountTab = "orders" | "addresses" | "notifications" | "sessions";
 
@@ -59,6 +67,10 @@ export function AccountClient() {
   const [sessions, setSessions] = useState<CustomerSession[]>([]);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushSupported, setPushSupported] = useState(false);
+  const [pushConfigured, setPushConfigured] = useState(false);
 
   const [tag, setTag] = useState<"Home" | "Work" | "Other">("Home");
   const [doorNo, setDoorNo] = useState("");
@@ -105,6 +117,29 @@ export function AccountClient() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    setPushSupported(isWebPushSupported());
+    setPushConfigured(isWebPushConfigured());
+    setPushEnabled(Boolean(getSavedCustomerPushToken()));
+  }, []);
+
+  useEffect(() => {
+    if (!customer) return;
+    let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
+    void listenForegroundWebPush((msg) => {
+      setNotice(msg.title ? `${msg.title}${msg.body ? ` — ${msg.body}` : ""}` : "New order update received.");
+      void loadData();
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unsubscribe = fn;
+    });
+    return () => {
+      cancelled = true;
+      if (unsubscribe) unsubscribe();
+    };
+  }, [customer, loadData]);
 
   if (loading) {
     return (
@@ -192,6 +227,32 @@ export function AccountClient() {
       const data = (await res.json()) as { preferences?: NotificationPrefs };
       if (data.preferences) setPrefs(data.preferences);
       setNotice("Notification preferences updated.");
+    }
+  };
+
+  const handleToggleBrowserPush = async () => {
+    if (!csrfToken) {
+      setNotice("Please sign in again to update browser push alerts.");
+      return;
+    }
+    setPushBusy(true);
+    setNotice("");
+    try {
+      if (pushEnabled) {
+        await unregisterCustomerWebPush(authedFetch);
+        setPushEnabled(false);
+        setNotice("Browser push notifications turned off for this device.");
+      } else {
+        const res = await registerCustomerWebPush(authedFetch);
+        if (res.ok) {
+          setPushEnabled(true);
+          setNotice("Browser push notifications enabled for order updates.");
+        } else {
+          setNotice(res.error || "Could not enable browser push notifications.");
+        }
+      }
+    } finally {
+      setPushBusy(false);
     }
   };
 
@@ -405,23 +466,45 @@ export function AccountClient() {
 
         {tab === "notifications" && (
           <div className="space-y-6">
-            <div className="flex flex-wrap gap-6 rounded-[12px] border border-border-warm bg-white p-4 text-xs">
-              <label className="flex items-center gap-2 font-medium text-charcoal">
-                <input
-                  type="checkbox"
-                  checked={prefs.emailEnabled}
-                  onChange={(e) => void handleTogglePref("emailEnabled", e.target.checked)}
-                />
-                Email notifications (MFC Orders)
-              </label>
-              <label className="flex items-center gap-2 font-medium text-charcoal">
-                <input
-                  type="checkbox"
-                  checked={prefs.inAppEnabled}
-                  onChange={(e) => void handleTogglePref("inAppEnabled", e.target.checked)}
-                />
-                In-app notifications
-              </label>
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-[12px] border border-border-warm bg-white p-4 text-xs">
+              <div className="flex flex-wrap gap-6">
+                <label className="flex items-center gap-2 font-medium text-charcoal">
+                  <input
+                    type="checkbox"
+                    checked={prefs.emailEnabled}
+                    onChange={(e) => void handleTogglePref("emailEnabled", e.target.checked)}
+                  />
+                  Email notifications (MFC Orders)
+                </label>
+                <label className="flex items-center gap-2 font-medium text-charcoal">
+                  <input
+                    type="checkbox"
+                    checked={prefs.inAppEnabled}
+                    onChange={(e) => void handleTogglePref("inAppEnabled", e.target.checked)}
+                  />
+                  In-app &amp; push notifications
+                </label>
+              </div>
+              <button
+                type="button"
+                disabled={pushBusy || !pushSupported || !pushConfigured}
+                onClick={() => void handleToggleBrowserPush()}
+                className={`min-h-[36px] rounded-[8px] px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  pushEnabled
+                    ? "border border-border-warm bg-parchment text-charcoal hover:bg-white"
+                    : "bg-maroon text-cream hover:bg-maroon-deep"
+                }`}
+              >
+                {pushBusy
+                  ? "Updating…"
+                  : !pushSupported
+                    ? "Push unsupported"
+                    : !pushConfigured
+                      ? "Push unavailable"
+                      : pushEnabled
+                        ? "Disable browser alerts"
+                        : "Enable browser alerts"}
+              </button>
             </div>
 
             <div className="space-y-2">

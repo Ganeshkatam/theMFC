@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { getPublicApiBase } from "@/lib/env";
+import { unregisterCustomerWebPush } from "@/lib/pushNotifications";
 
 export interface CustomerProfile {
   id: string;
@@ -126,14 +127,27 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
 
   const logout = useCallback(async () => {
     try {
+      const headers = new Headers();
+      if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
+      await unregisterCustomerWebPush((path, init = {}) => {
+        const merged = new Headers(init.headers);
+        if (csrfToken) merged.set("X-CSRF-Token", csrfToken);
+        return fetch(`${getPublicApiBase()}${path}`, {
+          ...init,
+          headers: merged,
+          credentials: "include",
+          cache: "no-store",
+        });
+      });
       await fetch(`${getPublicApiBase()}/customer/auth/logout`, {
         method: "POST",
+        headers,
         credentials: "include",
       });
     } catch {}
     setCustomer(null);
     persistCsrf("");
-  }, [persistCsrf]);
+  }, [csrfToken, persistCsrf]);
 
   const authedFetch = useCallback(
     async (path: string, init: RequestInit = {}) => {

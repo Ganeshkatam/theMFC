@@ -87,6 +87,12 @@ export async function runMigrationsAndSeed() {
     "utf-8"
   );
   await pool.query(mig012Sql);
+  // Migration 013: customer FCM web/mobile device push tokens
+  const mig013Sql = await fs.readFile(
+    path.join(__dirname, "migrations", "013_customer_push_tokens.sql"),
+    "utf-8"
+  );
+  await pool.query(mig013Sql);
   await pool.query(`
     INSERT INTO menu_item_variants (menu_item_id, label, short_label, multiplier, sort_order)
     SELECT m.id, v.label, v.short_label, v.multiplier, v.sort_order

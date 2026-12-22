@@ -465,3 +465,55 @@ export async function deleteCustomerAddress(customerId, addressId) {
   );
   return rowCount > 0;
 }
+
+export async function upsertCustomerDeviceToken({ customerId, token, platform = "web" }) {
+  const safePlatform = ["web", "android", "ios"].includes(platform) ? platform : "web";
+  const pool = getPool();
+  const id = `cdt_${crypto.randomBytes(8).toString("hex")}`;
+  const { rows } = await pool.query(
+    `INSERT INTO customer_device_tokens (id, customer_id, platform, token, active, last_seen_at, updated_at)
+     VALUES ($1, $2, $3, $4, TRUE, NOW(), NOW())
+     ON CONFLICT (token)
+     DO UPDATE SET
+       customer_id = EXCLUDED.customer_id,
+       platform = EXCLUDED.platform,
+       active = TRUE,
+       last_seen_at = NOW(),
+       updated_at = NOW()
+     RETURNING id, platform, active, last_seen_at`,
+    [id, customerId, safePlatform, String(token).trim()]
+  );
+  return rows[0];
+}
+
+export async function deactivateCustomerDeviceToken({ customerId, token }) {
+  const pool = getPool();
+  const res = await pool.query(
+    `UPDATE customer_device_tokens
+     SET active = FALSE, updated_at = NOW()
+     WHERE customer_id = $1 AND token = $2`,
+    [customerId, String(token).trim()]
+  );
+  return res.rowCount > 0;
+}
+
+export async function deactivateCustomerPushTokenValue(token) {
+  const pool = getPool();
+  await pool.query(
+    `UPDATE customer_device_tokens
+     SET active = FALSE, updated_at = NOW()
+     WHERE token = $1`,
+    [String(token).trim()]
+  );
+}
+
+export async function listActiveCustomerDeviceTokens(customerId) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT token, platform
+     FROM customer_device_tokens
+     WHERE customer_id = $1 AND active = TRUE`,
+    [customerId]
+  );
+  return rows;
+}

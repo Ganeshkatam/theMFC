@@ -102,7 +102,7 @@ export function createFcmPushProvider({
   return {
     name: config.configured ? "fcm-http-v1" : "fcm-unconfigured",
     supportsAbort: true,
-    async send({ token, title, body, data = {}, signal }) {
+    async send({ token, platform = "android", title, body, data = {}, link = "", signal }) {
       if (!config.configured) {
         return {
           ok: true,
@@ -126,6 +126,41 @@ export function createFcmPushProvider({
       for (const [k, v] of Object.entries(data || {})) {
         stringData[k] = String(v ?? "");
       }
+      if (link) {
+        stringData.url = String(link);
+      }
+
+      const message = {
+        token,
+        notification: {
+          title: String(title || "MFC"),
+          body: String(body || ""),
+        },
+        data: stringData,
+      };
+
+      if (platform === "web") {
+        message.webpush = {
+          headers: { Urgency: "high" },
+          notification: {
+            title: String(title || "MFC"),
+            body: String(body || ""),
+            icon: "/images/mfc-logo.webp",
+            badge: "/images/mfc-logo.webp",
+            data: stringData,
+          },
+          ...(link ? { fcm_options: { link: String(link) } } : {}),
+        };
+      } else {
+        message.android = {
+          priority: "HIGH",
+          notification: {
+            channel_id: RIDER_NOTIFICATION_CHANNEL_ID,
+            sound: "default",
+            default_vibrate_timings: true,
+          },
+        };
+      }
 
       const res = await fetchImpl(endpoint, {
         method: "POST",
@@ -134,24 +169,7 @@ export function createFcmPushProvider({
           "Content-Type": "application/json",
         },
         signal,
-        body: JSON.stringify({
-          message: {
-            token,
-            notification: {
-              title: String(title || "MFC Rider"),
-              body: String(body || ""),
-            },
-            data: stringData,
-            android: {
-              priority: "HIGH",
-              notification: {
-                channel_id: RIDER_NOTIFICATION_CHANNEL_ID,
-                sound: "default",
-                default_vibrate_timings: true,
-              },
-            },
-          },
-        }),
+        body: JSON.stringify({ message }),
       });
 
       const resp = await res.json().catch(() => ({}));

@@ -16,6 +16,7 @@
     "brand_settings",
     "categories",
     "customer_addresses",
+    "customer_device_tokens",
     "customer_notification_preferences",
     "customer_sessions",
     "customer_tokens",

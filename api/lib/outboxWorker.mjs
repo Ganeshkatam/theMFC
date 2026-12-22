@@ -19,8 +19,113 @@ import {
   deactivatePushTokenValue,
   listActiveRiderDeviceTokens,
 } from "../db/riderAuthRepository.mjs";
+import {
+  deactivateCustomerPushTokenValue,
+  listActiveCustomerDeviceTokens,
+} from "../db/customerRepository.mjs";
 
 const defaultFcmProvider = createFcmPushProvider();
+
+const CUSTOMER_PUSH_COPY = {
+  ORDER_SUBMITTED: {
+    title: "Order Received",
+    body: (id) => `Your order ${id} was submitted and is awaiting branch review.`,
+  },
+  ORDER_ACCEPTED: {
+    title: "Order Accepted",
+    body: (id) => `Great news! Your order ${id} has been accepted by the branch.`,
+  },
+  ORDER_REJECTED: {
+    title: "Order Update",
+    body: (id) => `Your order ${id} could not be fulfilled. Tap to see details.`,
+  },
+  KITCHEN_READY: {
+    title: "Order Ready",
+    body: (id) => `Your order ${id} is freshly prepared and ready!`,
+  },
+  RIDER_ASSIGNED: {
+    title: "Delivery Partner Assigned",
+    body: (id) => `A delivery partner has been assigned to order ${id}.`,
+  },
+  RIDER_REASSIGNED: {
+    title: "Delivery Partner Updated",
+    body: (id) => `Your delivery partner for order ${id} has been updated.`,
+  },
+  DELIVERY_PICKED_UP: {
+    title: "Out for Delivery",
+    body: (id) => `Your order ${id} has been picked up and is on the way.`,
+  },
+  DELIVERY_DELIVERED: {
+    title: "Order Delivered",
+    body: (id) => `Your order ${id} has been delivered. Enjoy your meal!`,
+  },
+  PICKUP_COMPLETED: {
+    title: "Order Picked Up",
+    body: (id) => `Your pickup order ${id} has been handed over. Thank you!`,
+  },
+};
+
+export async function dispatchCustomerPushForEvent(
+  ev,
+  {
+    fcmProvider = defaultFcmProvider,
+    getPrefsFn = getCustomerNotificationPreferences,
+    listTokensFn = listActiveCustomerDeviceTokens,
+    deactivateTokenFn = deactivateCustomerPushTokenValue,
+    storefrontUrl = process.env.STOREFRONT_URL || "https://mfc.grkone.in",
+  } = {}
+) {
+  const copy = CUSTOMER_PUSH_COPY[ev.eventType];
+  if (!ev.customerId || !copy) return 0;
+
+  let sent = 0;
+  try {
+    const prefs = await getPrefsFn(ev.customerId);
+    if (!prefs?.inAppEnabled) return 0;
+
+    const tokens = await listTokensFn(ev.customerId);
+    if (!tokens || tokens.length === 0) return 0;
+
+    const orderId = String(ev.payload?.orderId || ev.aggregateId || "");
+    const base = String(storefrontUrl || "https://mfc.grkone.in").replace(/\/+$/, "");
+    const link = orderId ? `${base}/orders/${encodeURIComponent(orderId)}` : `${base}/account`;
+
+    for (const row of tokens) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5_000);
+      try {
+        const pushRes = await fcmProvider.send({
+          token: row.token,
+          platform: row.platform || "web",
+          title: copy.title,
+          body: copy.body(orderId || "MFC"),
+          data: { eventType: ev.eventType, orderId, url: link },
+          link,
+          signal: controller.signal,
+        });
+        if (pushRes.ok && !pushRes.skipped) {
+          sent += 1;
+        } else if (!pushRes.ok && pushRes.unregistered) {
+          await deactivateTokenFn(row.token);
+        } else if (!pushRes.ok) {
+          logWorker("error", "customer_fcm_failed", {
+            eventId: ev.id,
+            eventType: ev.eventType,
+            error: pushRes.error,
+          });
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  } catch (err) {
+    logWorker("error", "customer_fcm_exception", {
+      eventId: ev.id,
+      error: err instanceof Error ? err.message : "Customer FCM dispatch error",
+    });
+  }
+  return sent;
+}
 
 function logWorker(level, event, meta = {}) {
   const line = JSON.stringify({
@@ -180,8 +285,9 @@ export async function processClaimedEvent(ev, dispatcher = defaultDispatcher) {
     return { ok: false, dispatched, error: failures.join("; ") };
   }
 
-  // Always run rider FCM push even if there are no customer notification templates
+  // Always run rider & customer FCM pushes even if there are no customer email/in-app templates
   await dispatchRiderPushForEvent(ev);
+  await dispatchCustomerPushForEvent(ev);
 
   return { ok: true, dispatched };
 }
