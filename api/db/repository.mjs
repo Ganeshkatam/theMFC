@@ -2,6 +2,12 @@ import crypto from "node:crypto";
 import { getPool } from "./client.mjs";
 import { runMigrationsAndSeed } from "./migrate.mjs";
 import { publicCache, DOMAIN_TTL_SECONDS } from "../lib/cache.mjs";
+import {
+  ALLOWED_ORDER_TRANSITIONS,
+  evaluateOrderTransition,
+} from "../lib/orderLifecycle.mjs";
+
+export { ALLOWED_ORDER_TRANSITIONS };
 
 const SUPABASE_PUBLIC_BUCKET =
   "https://iufrorvgbxundoxeoome.supabase.co/storage/v1/object/public/menu-images";
@@ -297,16 +303,6 @@ export async function updateBranch(id, patch) {
   return { branch: updatedBranch, updatedAt: new Date().toISOString() };
 }
 
-export const ALLOWED_ORDER_TRANSITIONS = {
-  ORDER_PLACED: new Set(["CONFIRMED", "CANCELLED"]),
-  CONFIRMED: new Set(["PREPARING", "CANCELLED"]),
-  PREPARING: new Set(["READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "CANCELLED"]),
-  READY_FOR_PICKUP: new Set(["DELIVERED", "CANCELLED"]),
-  OUT_FOR_DELIVERY: new Set(["DELIVERED", "CANCELLED"]),
-  DELIVERED: new Set([]),
-  CANCELLED: new Set([]),
-};
-
 export function generateUniqueOrderId(branch) {
   const raw =
     typeof branch === "string"
@@ -354,7 +350,12 @@ export function computeOrderFingerprint({
 
 export async function createOrder(
   order,
-  { idempotencyKey = null, idempotencyFingerprint = null, accessTokenHash = null } = {}
+  {
+    idempotencyKey = null,
+    idempotencyFingerprint = null,
+    accessTokenHash = null,
+    customerId = null,
+  } = {}
 ) {
   const pool = getPool();
   const client = await pool.connect();
@@ -365,8 +366,8 @@ export async function createOrder(
         id, branch_id, branch_name, branch_phone, fulfillment,
         customer_name, customer_phone, delivery_address, instructions,
         known_subtotal, has_unlisted_rates, status, customer_message,
-        idempotency_key, idempotency_fingerprint, access_token_hash, created_at, updated_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+        customer_id, idempotency_key, idempotency_fingerprint, access_token_hash, created_at, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
       [
         order.id,
         order.branchId,
@@ -381,6 +382,7 @@ export async function createOrder(
         order.hasUnlistedRates,
         order.status,
         order.customerMessage,
+        customerId,
         idempotencyKey,
         idempotencyFingerprint,
         accessTokenHash,
@@ -440,8 +442,17 @@ async function hydrateOrderRows(pool, orderRows) {
     fulfillment: o.fulfillment,
     customerName: o.customer_name,
     customerPhone: o.customer_phone,
+    ...(o.customer_id ? { customerId: o.customer_id } : {}),
     ...(o.delivery_address ? { deliveryAddress: o.delivery_address } : {}),
     ...(o.instructions ? { instructions: o.instructions } : {}),
+    ...(o.rejection_reason ? { rejectionReason: o.rejection_reason } : {}),
+    ...(o.reviewed_by ? { reviewedBy: o.reviewed_by } : {}),
+    ...(o.reviewed_at
+      ? {
+          reviewedAt:
+            o.reviewed_at instanceof Date ? o.reviewed_at.toISOString() : o.reviewed_at,
+        }
+      : {}),
     lines: itemsRes.rows
       .filter((i) => i.order_id === o.id)
       .map((i) => ({
@@ -461,7 +472,9 @@ async function hydrateOrderRows(pool, orderRows) {
       .filter((e) => e.order_id === o.id)
       .map((e) => ({
         status: e.status,
+        ...(e.from_status ? { fromStatus: e.from_status } : {}),
         message: e.message,
+        ...(e.reason ? { reason: e.reason } : {}),
         timestamp:
           e.created_at instanceof Date ? e.created_at.toISOString() : e.created_at,
       })),
@@ -525,26 +538,27 @@ export async function updateOrderStatus(orderId, nextStatus, customerMessage) {
       return null;
     }
     const currentStatus = currentRes.rows[0].status;
-    if (currentStatus !== nextStatus) {
-      const allowed = ALLOWED_ORDER_TRANSITIONS[currentStatus];
-      if (!allowed || !allowed.has(nextStatus)) {
-        await client.query("ROLLBACK");
-        return { error: "INVALID_TRANSITION", from: currentStatus, to: nextStatus };
-      }
+    const check = evaluateOrderTransition({
+      currentStatus,
+      nextStatus,
+      reason: customerMessage,
+    });
+    if (!check.allowed) {
+      await client.query("ROLLBACK");
+      return { error: "INVALID_TRANSITION", from: currentStatus, to: nextStatus, code: check.code };
     }
+    const nextMessage = customerMessage || check.customerMessage;
     await client.query(
       `UPDATE orders
        SET status = $2, customer_message = $3, updated_at = NOW()
-       WHERE id = $1`,
-      [orderId, nextStatus, customerMessage]
+       WHERE id = $1 AND status = $4`,
+      [orderId, nextStatus, nextMessage, currentStatus]
     );
-    if (currentStatus !== nextStatus) {
-      await client.query(
-        `INSERT INTO order_status_events (order_id, status, message)
-         VALUES ($1, $2, $3)`,
-        [orderId, nextStatus, customerMessage]
-      );
-    }
+    await client.query(
+      `INSERT INTO order_status_events (order_id, status, from_status, message)
+       VALUES ($1, $2, $3, $4)`,
+      [orderId, nextStatus, currentStatus, nextMessage]
+    );
     await client.query("COMMIT");
     return getOrderById(orderId);
   } catch (err) {

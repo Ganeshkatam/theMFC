@@ -36,6 +36,16 @@ import {
   updateBranchMembership,
 } from "./db/staffAuthzRepository.mjs";
 import {
+  listCustomerOrders,
+  listOrderLifecycleAuditLogs,
+  transitionOrderStatus,
+} from "./db/orderLifecycleRepository.mjs";
+import {
+  INITIAL_ORDER_STATUS,
+  ORDER_STATUS_MESSAGES,
+  isCanonicalOrderStatus,
+} from "./lib/orderLifecycle.mjs";
+import {
   listBranchCatalogue,
   listCataloguePriceAuditLogs,
   loadBranchOverrides,
@@ -89,7 +99,6 @@ import {
   updateBranch,
   updateBrandSettings,
   updateMenuItem,
-  updateOrderStatus,
   updateUserPassword,
   updateUserProfile,
 } from "./db/repository.mjs";
@@ -142,15 +151,12 @@ const loginAttempts = new Map();
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 const RATE_MAX_ATTEMPTS = 10;
 
-const ORDER_STATUS_MESSAGES = {
-  ORDER_PLACED: "We've received your order.",
-  CONFIRMED: "Your order is confirmed.",
-  PREPARING: "We're preparing your order.",
-  READY_FOR_PICKUP: "Your order is ready for pickup.",
-  OUT_FOR_DELIVERY: "Your order is on its way.",
-  DELIVERED: "Your order has been delivered.",
-  CANCELLED: "Your order has been cancelled.",
-};
+async function readCustomerAuth(req) {
+  const cookies = parseCookies(req);
+  const rawToken = cookies[CUSTOMER_COOKIE_NAME] || "";
+  if (!rawToken) return null;
+  return findActiveCustomerSession(rawToken);
+}
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -1045,6 +1051,10 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 400, { error: "Your cart is empty." });
       }
 
+      // Bind customer identity strictly from authenticated customer session cookie (never from body)
+      const customerSession = await readCustomerAuth(req);
+      const authenticatedCustomerId = customerSession?.customer?.id ?? null;
+
       const now = new Date().toISOString();
       const orderId = generateUniqueOrderId(branch);
       const order = {
@@ -1055,17 +1065,18 @@ const server = http.createServer(async (req, res) => {
         fulfillment,
         customerName,
         customerPhone,
+        ...(authenticatedCustomerId ? { customerId: authenticatedCustomerId } : {}),
         deliveryAddress: fulfillment === "delivery" ? deliveryAddress : undefined,
         instructions: instructions || undefined,
         lines,
         knownSubtotal,
         hasUnlistedRates,
-        status: "ORDER_PLACED",
-        customerMessage: ORDER_STATUS_MESSAGES.ORDER_PLACED,
+        status: INITIAL_ORDER_STATUS,
+        customerMessage: ORDER_STATUS_MESSAGES.SUBMITTED,
         events: [
           {
-            status: "ORDER_PLACED",
-            message: ORDER_STATUS_MESSAGES.ORDER_PLACED,
+            status: INITIAL_ORDER_STATUS,
+            message: ORDER_STATUS_MESSAGES.SUBMITTED,
             timestamp: now,
           },
         ],
@@ -1081,6 +1092,7 @@ const server = http.createServer(async (req, res) => {
           idempotencyKey,
           idempotencyFingerprint,
           accessTokenHash,
+          customerId: authenticatedCustomerId,
         });
         return sendJson(req, res, 201, { order: savedOrder, accessToken });
       } catch (err) {
@@ -1124,11 +1136,24 @@ const server = http.createServer(async (req, res) => {
           crypto.timingSafeEqual(candidateBuf, storedBuf);
       }
 
+      if (!authorized && order.customerId) {
+        const customerSession = await readCustomerAuth(req);
+        if (customerSession?.customer?.id === order.customerId) {
+          authorized = true;
+        }
+      }
+
       if (!authorized) {
         const auth = await authenticateRequest(req);
         if (auth) {
-          const scope = resolveBranchScope(auth.user, order.branchId);
-          authorized = !scope.error;
+          const memberships = await listUserMemberships(auth.user.id);
+          const decision = evaluateBranchAuthorization({
+            user: auth.user,
+            memberships,
+            targetBranchId: order.branchId,
+            requiredPermission: "orders.view",
+          });
+          authorized = decision.allowed;
         }
       }
 
@@ -1136,12 +1161,14 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 200, { order });
       }
 
-      // Public redacted tracking view (no customer PII)
+      // Public redacted tracking view (no customer PII or internal actor IDs)
       const {
+        customerId: _cid,
         customerName: _cn,
         customerPhone: _cp,
         deliveryAddress: _da,
         instructions: _ins,
+        reviewedBy: _rb,
         ...publicOrder
       } = order;
       return sendJson(req, res, 200, { order: publicOrder, redacted: true });
@@ -1378,38 +1405,56 @@ const server = http.createServer(async (req, res) => {
         pathname.slice("/admin/orders/".length, -"/status".length)
       );
       const body = await readBody(req);
-      const nextStatus = String(body.status || "");
-      if (!ORDER_STATUS_MESSAGES[nextStatus]) {
-        return sendJson(req, res, 400, { error: "Invalid order status." });
+      const nextStatus = String(body.status || "").trim();
+      if (!isCanonicalOrderStatus(nextStatus)) {
+        return sendJson(req, res, 400, {
+          code: "INVALID_ORDER_STATUS",
+          error: "Invalid order status. Allowed canonical V1 statuses: SUBMITTED, ACCEPTED, REJECTED.",
+        });
       }
 
       const existing = await getOrderById(orderId);
       if (!existing) return sendJson(req, res, 404, { error: "Order not found." });
 
-      const scope = resolveBranchScope(auth.user, existing.branchId);
-      if (scope.error) {
-        return sendJson(req, res, scope.status, { error: scope.error });
+      const memberships = await listUserMemberships(auth.user.id);
+      const decision = evaluateBranchAuthorization({
+        user: auth.user,
+        memberships,
+        targetBranchId: existing.branchId,
+        requiredPermission: "orders.review",
+      });
+      if (!decision.allowed) {
+        return sendJson(req, res, decision.status, { error: decision.reason });
       }
 
-      const updatedOrder = await updateOrderStatus(
+      const result = await transitionOrderStatus({
         orderId,
+        branchId: existing.branchId,
         nextStatus,
-        ORDER_STATUS_MESSAGES[nextStatus]
-      );
-      if (updatedOrder?.error === "INVALID_TRANSITION") {
-        return sendJson(req, res, 409, {
-          error: `Cannot move order from ${updatedOrder.from} to ${updatedOrder.to}.`,
+        expectedCurrentStatus: body.expectedStatus ?? body.expectedCurrentStatus,
+        actor: auth.user,
+        reason: typeof body.reason === "string" ? body.reason : null,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+          ...(result.from ? { from: result.from } : {}),
+          ...(result.to ? { to: result.to } : {}),
         });
       }
 
       await appendAuditLog({
         actor: auth.user,
-        action: "ORDER_STATUS_UPDATED",
+        action: `ORDER_${nextStatus}`,
         targetId: orderId,
-        details: nextStatus,
+        details: `${result.transition.from} -> ${result.transition.to}${result.transition.reason ? ` (${result.transition.reason})` : ""}`,
       });
 
-      return sendJson(req, res, 200, { order: updatedOrder });
+      return sendJson(req, res, 200, {
+        order: result.order,
+        transition: result.transition,
+      });
     }
 
     // --- Admin Analytics Endpoints (Branch-scoped, bounded date ranges) ---
@@ -1886,13 +1931,102 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, { logs });
     }
 
+    // --- B4.2–B4.5: Canonical V1 Order Review & Lifecycle Endpoints ---
+    const branchOrdersListMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/orders$/
+    );
+    if (req.method === "GET" && branchOrdersListMatch) {
+      const branchId = decodeURIComponent(branchOrdersListMatch[1]);
+      const ok = await authorizeBranch(branchId, "orders.view");
+      if (!ok) return;
+      const orders = await listOrders(branchId);
+      return sendJson(req, res, 200, { orders });
+    }
+
+    const branchOrdersAuditMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/orders\/audit-logs$/
+    );
+    if (req.method === "GET" && branchOrdersAuditMatch) {
+      const branchId = decodeURIComponent(branchOrdersAuditMatch[1]);
+      const ok = await authorizeBranch(branchId, "audit.view");
+      if (!ok) return;
+      const logs = await listOrderLifecycleAuditLogs(
+        branchId,
+        null,
+        url.searchParams.get("limit")
+      );
+      return sendJson(req, res, 200, { logs });
+    }
+
+    const branchOrderAuditMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/orders\/([^/]+)\/audit-logs$/
+    );
+    if (req.method === "GET" && branchOrderAuditMatch) {
+      const branchId = decodeURIComponent(branchOrderAuditMatch[1]);
+      const orderId = decodeURIComponent(branchOrderAuditMatch[2]);
+      const ok = await authorizeBranch(branchId, "audit.view");
+      if (!ok) return;
+      const logs = await listOrderLifecycleAuditLogs(
+        branchId,
+        orderId,
+        url.searchParams.get("limit")
+      );
+      return sendJson(req, res, 200, { logs });
+    }
+
+    const branchOrderActionMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/orders\/([^/]+)\/(accept|reject)$/
+    );
+    if (req.method === "POST" && branchOrderActionMatch) {
+      const branchId = decodeURIComponent(branchOrderActionMatch[1]);
+      const orderId = decodeURIComponent(branchOrderActionMatch[2]);
+      const action = branchOrderActionMatch[3];
+      const ok = await authorizeBranch(branchId, "orders.review");
+      if (!ok) return;
+      const body = await readBody(req);
+      const nextStatus = action === "accept" ? "ACCEPTED" : "REJECTED";
+      const result = await transitionOrderStatus({
+        orderId,
+        branchId,
+        nextStatus,
+        expectedCurrentStatus: body.expectedStatus ?? body.expectedCurrentStatus,
+        actor: ok.auth.user,
+        reason: typeof body.reason === "string" ? body.reason : null,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+          ...(result.from ? { from: result.from } : {}),
+          ...(result.to ? { to: result.to } : {}),
+        });
+      }
+      await appendAuditLog({
+        actor: ok.auth.user,
+        action: `ORDER_${nextStatus}`,
+        targetId: orderId,
+        details: `${result.transition.from} -> ${result.transition.to}${result.transition.reason ? ` (${result.transition.reason})` : ""}`,
+      });
+      return sendJson(req, res, 200, {
+        order: result.order,
+        transition: result.transition,
+      });
+    }
+
     // --- B1.5–B1.8: Customer Identity & Authentication (Email + Password, isolated from staff `users`) ---
-    const getCustomerAuth = async () => {
-      const cookies = parseCookies(req);
-      const rawToken = cookies[CUSTOMER_COOKIE_NAME] || "";
-      if (!rawToken) return null;
-      return findActiveCustomerSession(rawToken);
-    };
+    const getCustomerAuth = async () => readCustomerAuth(req);
+
+    if (req.method === "GET" && pathname === "/customer/orders") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      const orders = await listCustomerOrders(
+        session.customer.id,
+        url.searchParams.get("limit")
+      );
+      return sendJson(req, res, 200, { orders });
+    }
 
     const requireCustomerCsrf = (session) => {
       const provided = String(req.headers["x-csrf-token"] || "").trim();

@@ -116,15 +116,16 @@ CREATE TABLE IF NOT EXISTS orders (
   known_subtotal INTEGER NOT NULL DEFAULT 0 CHECK (known_subtotal >= 0),
   has_unlisted_rates BOOLEAN NOT NULL DEFAULT FALSE,
   status TEXT NOT NULL CHECK (status IN (
-    'ORDER_PLACED',
-    'CONFIRMED',
-    'PREPARING',
-    'READY_FOR_PICKUP',
-    'OUT_FOR_DELIVERY',
-    'DELIVERED',
-    'CANCELLED'
+    'SUBMITTED',
+    'ACCEPTED',
+    'REJECTED'
   )),
   customer_message TEXT NOT NULL,
+  customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
+  legacy_status TEXT,
+  rejection_reason TEXT,
+  reviewed_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at TIMESTAMPTZ,
   idempotency_key TEXT UNIQUE,
   idempotency_fingerprint TEXT,
   access_token_hash TEXT,
@@ -152,7 +153,13 @@ CREATE TABLE IF NOT EXISTS order_status_events (
   id BIGSERIAL PRIMARY KEY,
   order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   status TEXT NOT NULL,
+  from_status TEXT,
   message TEXT NOT NULL,
+  actor_id TEXT,
+  actor_role TEXT,
+  actor_email TEXT,
+  reason TEXT,
+  legacy_status TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

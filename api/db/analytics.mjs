@@ -1,4 +1,5 @@
 import { getPool } from "./client.mjs";
+import { ACTIVE_ORDER_STATUSES as CANONICAL_ACTIVE_STATUSES } from "../lib/orderLifecycle.mjs";
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -6,13 +7,11 @@ const MAX_CUSTOM_DAYS = 366;
 
 export const REPORTING_TIMEZONE = "Asia/Kolkata";
 
-export const ACTIVE_ORDER_STATUSES = new Set([
-  "ORDER_PLACED",
-  "CONFIRMED",
-  "PREPARING",
-  "READY_FOR_PICKUP",
-  "OUT_FOR_DELIVERY",
-]);
+export const ACTIVE_ORDER_STATUSES = new Set(CANONICAL_ACTIVE_STATUSES);
+
+function isExcludedOrderStatus(status) {
+  return status === "REJECTED";
+}
 
 const VALID_PERIODS = new Set(["today", "last_7_days", "last_30_days", "custom"]);
 
@@ -249,13 +248,13 @@ function splitOrdersByWindow(orders, range) {
 export function computeOverview(dataset, range, branchScope) {
   const { current, previous } = splitOrdersByWindow(dataset.orders, range);
 
-  const validCurrent = current.filter((o) => o.status !== "CANCELLED");
-  const validPrevious = previous.filter((o) => o.status !== "CANCELLED");
+  const validCurrent = current.filter((o) => !isExcludedOrderStatus(o.status));
+  const validPrevious = previous.filter((o) => !isExcludedOrderStatus(o.status));
 
   const currentSubtotal = validCurrent.reduce((sum, o) => sum + Number(o.knownSubtotal || 0), 0);
   const previousSubtotal = validPrevious.reduce((sum, o) => sum + Number(o.knownSubtotal || 0), 0);
   const unlistedOrderCount = validCurrent.filter((o) => o.hasUnlistedRates).length;
-  const cancelledCount = current.filter((o) => o.status === "CANCELLED").length;
+  const rejectedCount = current.filter((o) => isExcludedOrderStatus(o.status)).length;
   const activeOrders = validCurrent.filter((o) => ACTIVE_ORDER_STATUSES.has(o.status)).length;
   const soldOutItems = dataset.menuItems.filter((m) => !m.available).length;
 
@@ -276,7 +275,8 @@ export function computeOverview(dataset, range, branchScope) {
       total: validCurrent.length,
       previousTotal: validPrevious.length,
       deltaPercent: computeDeltaPercent(validCurrent.length, validPrevious.length),
-      cancelledCount,
+      rejectedCount,
+      cancelledCount: rejectedCount,
     },
     activeOrders,
     soldOutItems,
@@ -287,8 +287,8 @@ export function computeOverview(dataset, range, branchScope) {
 
 export function computeSubtotalTrend(dataset, range, branchScope) {
   const { current, previous } = splitOrdersByWindow(dataset.orders, range);
-  const validCurrent = current.filter((o) => o.status !== "CANCELLED");
-  const validPrevious = previous.filter((o) => o.status !== "CANCELLED");
+  const validCurrent = current.filter((o) => !isExcludedOrderStatus(o.status));
+  const validPrevious = previous.filter((o) => !isExcludedOrderStatus(o.status));
 
   const isHourly = range.period === "today" || range.dayCount === 1;
   const buckets = [];
@@ -369,7 +369,7 @@ export function computeSubtotalTrend(dataset, range, branchScope) {
 
 export function computeFulfillment(dataset, range, branchScope) {
   const { current } = splitOrdersByWindow(dataset.orders, range);
-  const validCurrent = current.filter((o) => o.status !== "CANCELLED");
+  const validCurrent = current.filter((o) => !isExcludedOrderStatus(o.status));
 
   const counts = { pickup: 0, delivery: 0, other: 0 };
   for (const o of validCurrent) {
@@ -403,8 +403,8 @@ export function computeFulfillment(dataset, range, branchScope) {
 
 export function computeTopProducts(dataset, range, branchScope) {
   const { current, previous } = splitOrdersByWindow(dataset.orders, range);
-  const validCurrent = current.filter((o) => o.status !== "CANCELLED");
-  const validPrevious = previous.filter((o) => o.status !== "CANCELLED");
+  const validCurrent = current.filter((o) => !isExcludedOrderStatus(o.status));
+  const validPrevious = previous.filter((o) => !isExcludedOrderStatus(o.status));
 
   const prevUnitsMap = new Map();
   for (const o of validPrevious) {
@@ -466,7 +466,7 @@ export function computeTopProducts(dataset, range, branchScope) {
 
 export function computeCategoryPerformance(dataset, range, branchScope) {
   const { current } = splitOrdersByWindow(dataset.orders, range);
-  const validCurrent = current.filter((o) => o.status !== "CANCELLED");
+  const validCurrent = current.filter((o) => !isExcludedOrderStatus(o.status));
 
   const menuCatMap = new Map(dataset.menuItems.map((m) => [m.id, m.category]));
   const catLabelMap = new Map(dataset.categories.map((c) => [c.id, c.label]));
@@ -508,8 +508,8 @@ export function computeCategoryPerformance(dataset, range, branchScope) {
 
 export function computeBranchPerformance(dataset, range, branchScope) {
   const { current, previous } = splitOrdersByWindow(dataset.orders, range);
-  const validCurrent = current.filter((o) => o.status !== "CANCELLED");
-  const validPrevious = previous.filter((o) => o.status !== "CANCELLED");
+  const validCurrent = current.filter((o) => !isExcludedOrderStatus(o.status));
+  const validPrevious = previous.filter((o) => !isExcludedOrderStatus(o.status));
 
   const prevByBranch = new Map();
   for (const o of validPrevious) {

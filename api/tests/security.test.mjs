@@ -26,15 +26,11 @@ test("resolveBranchScope enforces branch equality for assigned managers and allo
   });
 });
 
-test("ALLOWED_ORDER_TRANSITIONS enforces exhaustive 7x7 order lifecycle matrix", () => {
+test("ALLOWED_ORDER_TRANSITIONS enforces exhaustive canonical 3x3 V1 order lifecycle matrix", () => {
   const expected = {
-    ORDER_PLACED: ["CONFIRMED", "CANCELLED"],
-    CONFIRMED: ["PREPARING", "CANCELLED"],
-    PREPARING: ["READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "CANCELLED"],
-    READY_FOR_PICKUP: ["DELIVERED", "CANCELLED"],
-    OUT_FOR_DELIVERY: ["DELIVERED", "CANCELLED"],
-    DELIVERED: [],
-    CANCELLED: [],
+    SUBMITTED: ["ACCEPTED", "REJECTED"],
+    ACCEPTED: [],
+    REJECTED: [],
   };
   const statuses = Object.keys(expected);
 

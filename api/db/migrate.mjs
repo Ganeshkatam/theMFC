@@ -33,6 +33,12 @@ export async function runMigrationsAndSeed() {
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency_key ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL;"
   );
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS access_token_hash TEXT;");
+  // Batch 4 versioned additive migration: canonical V1 order lifecycle (SUBMITTED -> ACCEPTED | REJECTED)
+  const batch4Sql = await fs.readFile(
+    path.join(__dirname, "migrations", "004_canonical_order_lifecycle.sql"),
+    "utf-8"
+  );
+  await pool.query(batch4Sql);
   await pool.query(`
     INSERT INTO menu_item_variants (menu_item_id, label, short_label, multiplier, sort_order)
     SELECT m.id, v.label, v.short_label, v.multiplier, v.sort_order

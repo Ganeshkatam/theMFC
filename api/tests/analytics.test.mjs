@@ -80,7 +80,7 @@ test("analytics aggregations reconcile subtotals, channels, deleted products, an
         fulfillment: "pickup",
         knownSubtotal: 850,
         hasUnlistedRates: false,
-        status: "DELIVERED",
+        status: "ACCEPTED",
         createdAt: "2026-12-12T10:00:00.000Z",
         lines: [
           {
@@ -99,7 +99,7 @@ test("analytics aggregations reconcile subtotals, channels, deleted products, an
         fulfillment: "delivery",
         knownSubtotal: 300,
         hasUnlistedRates: true,
-        status: "PREPARING",
+        status: "SUBMITTED",
         createdAt: "2026-12-13T05:00:00.000Z",
         lines: [
           {
@@ -112,13 +112,13 @@ test("analytics aggregations reconcile subtotals, channels, deleted products, an
         ],
       },
       {
-        id: "ORD-3-CANCELLED",
+        id: "ORD-3-REJECTED",
         branchId: "thagarapuvalasa",
         branchName: "MFC Thagarapuvalasa",
         fulfillment: "delivery",
         knownSubtotal: 5000,
         hasUnlistedRates: false,
-        status: "CANCELLED",
+        status: "REJECTED",
         createdAt: "2026-12-12T12:00:00.000Z",
         lines: [],
       },
@@ -129,7 +129,7 @@ test("analytics aggregations reconcile subtotals, channels, deleted products, an
         fulfillment: "pickup",
         knownSubtotal: 500,
         hasUnlistedRates: false,
-        status: "DELIVERED",
+        status: "ACCEPTED",
         createdAt: "2026-12-03T10:00:00.000Z",
         lines: [
           {
@@ -150,8 +150,9 @@ test("analytics aggregations reconcile subtotals, channels, deleted products, an
   assert.equal(overview.knownSubtotal.deltaPercent, 130);
   assert.equal(overview.knownSubtotal.unlistedOrderCount, 1);
   assert.equal(overview.orders.total, 2);
+  assert.equal(overview.orders.rejectedCount, 1);
   assert.equal(overview.orders.cancelledCount, 1);
-  assert.equal(overview.activeOrders, 1);
+  assert.equal(overview.activeOrders, 2);
   assert.equal(overview.soldOutItems, 1);
 
   const trend = computeSubtotalTrend(dataset, range, null);
