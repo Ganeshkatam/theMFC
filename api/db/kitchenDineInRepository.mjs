@@ -4,6 +4,7 @@ import {
   INITIAL_KITCHEN_STATUS,
   evaluateKitchenTransition,
 } from "../lib/kitchenWorkflow.mjs";
+import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
 
 function mapTableRow(r) {
   return {
@@ -549,6 +550,29 @@ export async function transitionKitchenTicket({
         note ? String(note).trim().slice(0, 500) : null,
       ]
     );
+
+    // B7.3: Publish KITCHEN_READY atomically when ticket reaches READY
+    if (check.to === "READY") {
+      const ordRes = await client.query(
+        `SELECT branch_name, customer_id, fulfillment FROM orders WHERE id = $1 LIMIT 1`,
+        [row.order_id]
+      );
+      const ord = ordRes.rows[0] ?? {};
+      await enqueueOutboxEventTx(client, {
+        eventType: "KITCHEN_READY",
+        aggregateType: "kitchen_ticket",
+        aggregateId: ticketId,
+        branchId,
+        customerId: ord.customer_id ?? null,
+        idempotencyKey: `kitchen:${ticketId}:ready`,
+        payload: {
+          orderId: row.order_id,
+          ticketId,
+          branchName: ord.branch_name || branchId,
+          fulfillment: ord.fulfillment || null,
+        },
+      });
+    }
 
     await client.query("COMMIT");
 

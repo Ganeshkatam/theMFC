@@ -8,6 +8,7 @@ import {
   hashVerificationCode,
   verifySecretCodeConstantTime,
 } from "../lib/deliveryWorkflow.mjs";
+import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
 
 const VERIFICATION_CODE_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 
@@ -326,6 +327,26 @@ export async function assignRiderToDelivery({
       reason,
     });
 
+    // B7.3: Atomic outbox event for assignment / reassignment (never include rider PII)
+    const ordAssignRes = await client.query(
+      `SELECT customer_id, branch_name FROM orders WHERE id = $1 LIMIT 1`,
+      [delivery.order_id]
+    );
+    const ordAssign = ordAssignRes.rows[0] ?? {};
+    await enqueueOutboxEventTx(client, {
+      eventType: isReassign ? "RIDER_REASSIGNED" : "RIDER_ASSIGNED",
+      aggregateType: "delivery",
+      aggregateId: deliveryId,
+      branchId,
+      customerId: ordAssign.customer_id ?? null,
+      idempotencyKey: `delivery:${deliveryId}:${isReassign ? "reassigned" : "assigned"}:${assignmentId}`,
+      payload: {
+        orderId: delivery.order_id,
+        deliveryId,
+        branchName: ordAssign.branch_name || branchId,
+      },
+    });
+
     await client.query("COMMIT");
     return { ok: true, delivery: mapDeliveryRow(updRes.rows[0]), assignmentId };
   } catch (err) {
@@ -493,6 +514,28 @@ export async function transitionRiderDelivery({
       fromStatus: check.from,
       toStatus: check.to,
       riderId: rider.id,
+    });
+
+    // B7.3: Atomic outbox event for delivery state progression
+    const ordDelRes = await client.query(
+      `SELECT customer_id, branch_name FROM orders WHERE id = $1 LIMIT 1`,
+      [delivery.order_id]
+    );
+    const ordDel = ordDelRes.rows[0] ?? {};
+    await enqueueOutboxEventTx(client, {
+      eventType: `DELIVERY_${check.to}`,
+      aggregateType: "delivery",
+      aggregateId: deliveryId,
+      branchId: delivery.branch_id,
+      customerId: ordDel.customer_id ?? null,
+      idempotencyKey: `delivery:${deliveryId}:${check.to.toLowerCase()}`,
+      payload: {
+        orderId: delivery.order_id,
+        deliveryId,
+        branchName: ordDel.branch_name || delivery.branch_id,
+        fromStatus: check.from,
+        toStatus: check.to,
+      },
     });
 
     await client.query("COMMIT");
@@ -679,6 +722,25 @@ export async function completePickupHandover({
         error: "This order has already been handed over.",
       };
     }
+
+    // B7.3: Atomic outbox event for pickup completion
+    const ordPkpRes = await client.query(
+      `SELECT customer_id, branch_name FROM orders WHERE id = $1 LIMIT 1`,
+      [orderId]
+    );
+    const ordPkp = ordPkpRes.rows[0] ?? {};
+    await enqueueOutboxEventTx(client, {
+      eventType: "PICKUP_COMPLETED",
+      aggregateType: "pickup_handover",
+      aggregateId: updRes.rows[0].id,
+      branchId,
+      customerId: ordPkp.customer_id ?? null,
+      idempotencyKey: `pickup:${orderId}:completed`,
+      payload: {
+        orderId,
+        branchName: ordPkp.branch_name || branchId,
+      },
+    });
 
     await client.query("COMMIT");
     return { ok: true, handover: mapHandoverRow(updRes.rows[0]) };

@@ -6,6 +6,7 @@ import {
   ALLOWED_ORDER_TRANSITIONS,
   evaluateOrderTransition,
 } from "../lib/orderLifecycle.mjs";
+import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
 
 export { ALLOWED_ORDER_TRANSITIONS };
 
@@ -448,6 +449,21 @@ export async function createOrder(
         [order.id, ev.status, ev.message, ev.timestamp]
       );
     }
+    // B7.3: Atomic outbox event inside order-submission transaction
+    await enqueueOutboxEventTx(client, {
+      eventType: "ORDER_SUBMITTED",
+      aggregateType: "order",
+      aggregateId: order.id,
+      branchId: order.branchId,
+      customerId,
+      idempotencyKey: `order:${order.id}:submitted`,
+      payload: {
+        orderId: order.id,
+        branchName: order.branchName,
+        fulfillment: order.fulfillment,
+        status: order.status,
+      },
+    });
     await client.query("COMMIT");
     return order;
   } catch (err) {

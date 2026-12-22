@@ -4,6 +4,7 @@ import { getOrderById } from "./repository.mjs";
 import { evaluateOrderTransition } from "../lib/orderLifecycle.mjs";
 import { createKitchenTicketForAcceptedOrderTx } from "./kitchenDineInRepository.mjs";
 import { initializeFulfillmentRecordTx } from "./pickupDeliveryRepository.mjs";
+import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
 
 function mapLifecycleAuditRow(r) {
   return {
@@ -47,7 +48,8 @@ export async function transitionOrderStatus({
     await client.query("BEGIN");
 
     const curRes = await client.query(
-      `SELECT id, branch_id, status, rejection_reason, fulfillment, dine_in_session_id, instructions
+      `SELECT id, branch_id, branch_name, customer_id, status, rejection_reason,
+              fulfillment, dine_in_session_id, instructions
        FROM orders
        WHERE id = $1
        FOR UPDATE`,
@@ -178,6 +180,24 @@ export async function transitionOrderStatus({
       deliveryId = fulRes.deliveryId ?? null;
       pickupHandoverId = fulRes.pickupHandoverId ?? null;
     }
+
+    // B7.3: Atomic outbox event inside acceptance/rejection transaction
+    await enqueueOutboxEventTx(client, {
+      eventType: check.to === "ACCEPTED" ? "ORDER_ACCEPTED" : "ORDER_REJECTED",
+      aggregateType: "order",
+      aggregateId: orderId,
+      branchId: row.branch_id,
+      customerId: row.customer_id ?? null,
+      idempotencyKey: `order:${orderId}:${check.to.toLowerCase()}`,
+      payload: {
+        orderId,
+        branchName: row.branch_name,
+        fulfillment: row.fulfillment,
+        fromStatus: check.from,
+        toStatus: check.to,
+        reason: check.reason,
+      },
+    });
 
     await client.query("COMMIT");
 

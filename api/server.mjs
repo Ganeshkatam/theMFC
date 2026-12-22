@@ -10,6 +10,15 @@ import {
   staffLoginLimiter,
 } from "./lib/rateLimit.mjs";
 import {
+  getCustomerNotificationPreferences,
+  getOrderTrackingProjection,
+  listBranchOutboxEvents,
+  listCustomerNotifications,
+  markCustomerNotificationRead,
+  updateCustomerNotificationPreferences,
+} from "./db/outboxRepository.mjs";
+import { startOutboxWorker } from "./lib/outboxWorker.mjs";
+import {
   createRider,
   createRiderSession,
   findActiveRiderSession,
@@ -389,6 +398,7 @@ function formatMenuItemRate(item) {
 
 let isDbReady = false;
 let dbInitError = null;
+let outboxWorker = null;
 const startupReadyPromise = (async () => {
   if (!hasDatabase()) {
     dbInitError = "DATABASE_URL is required.";
@@ -401,6 +411,9 @@ const startupReadyPromise = (async () => {
   console.log("[startup] database ready.");
   // Never block HTTP port binding on Redis connectivity
   void initRedis();
+  if (process.env.OUTBOX_WORKER_ENABLED !== "false") {
+    outboxWorker = startOutboxWorker();
+  }
 })().catch((err) => {
   dbInitError = err instanceof Error ? err.message : "Database initialization failed";
   console.error("[startup] database init failed:", dbInitError);
@@ -1194,6 +1207,48 @@ const server = http.createServer(async (req, res) => {
         }
         throw err;
       }
+    }
+
+    // --- B7.6: Unified Customer-Facing Order Tracking API (privacy-safe) ---
+    const orderTrackingMatch = pathname.match(/^\/orders\/([^/]+)\/tracking$/);
+    if (req.method === "GET" && orderTrackingMatch) {
+      const orderId = decodeURIComponent(orderTrackingMatch[1]);
+      const order = await getOrderById(orderId);
+      if (!order) {
+        return sendJson(req, res, 404, { error: "Order not found." });
+      }
+
+      const providedToken = String(req.headers["x-order-token"] || "").trim();
+      const storedHash = await getOrderAccessHash(orderId);
+      let authorized = false;
+
+      if (providedToken && storedHash) {
+        const candidateBuf = Buffer.from(sha256(providedToken));
+        const storedBuf = Buffer.from(storedHash);
+        authorized =
+          candidateBuf.length === storedBuf.length &&
+          crypto.timingSafeEqual(candidateBuf, storedBuf);
+      }
+      if (!authorized && order.customerId) {
+        const customerSession = await readCustomerAuth(req);
+        authorized = customerSession?.customer?.id === order.customerId;
+      }
+      if (!authorized) {
+        const auth = await authenticateRequest(req);
+        if (auth) {
+          const memberships = await listUserMemberships(auth.user.id);
+          authorized = evaluateBranchAuthorization({
+            user: auth.user,
+            memberships,
+            targetBranchId: order.branchId,
+            requiredPermission: "orders.view",
+          }).allowed;
+        }
+      }
+
+      const tracking = await getOrderTrackingProjection(orderId, { authorized });
+      if (!tracking) return sendJson(req, res, 404, { error: "Order not found." });
+      return sendJson(req, res, 200, { tracking });
     }
 
     if (req.method === "GET" && pathname.startsWith("/orders/")) {
@@ -2671,8 +2726,76 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    // --- B7.4: Branch Outbox Monitoring (audit.view) ---
+    const branchOutboxMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/outbox-events$/
+    );
+    if (req.method === "GET" && branchOutboxMatch) {
+      const branchId = decodeURIComponent(branchOutboxMatch[1]);
+      const ok = await authorizeBranch(branchId, "audit.view");
+      if (!ok) return;
+      const statusParam = url.searchParams.get("status");
+      const allowedOutbox = new Set(["PENDING", "PROCESSING", "SENT", "FAILED", "DEAD_LETTER"]);
+      const events = await listBranchOutboxEvents(branchId, {
+        status: allowedOutbox.has(statusParam) ? statusParam : null,
+        limit: url.searchParams.get("limit"),
+      });
+      return sendJson(req, res, 200, { events });
+    }
+
     // --- B1.5–B1.8: Customer Identity & Authentication (Email + Password, isolated from staff `users`) ---
     const getCustomerAuth = async () => readCustomerAuth(req);
+
+    // --- B7.7: Customer In-App Notifications & Preferences (strictly customer-scoped) ---
+    if (req.method === "GET" && pathname === "/customer/notifications") {
+      const session = await getCustomerAuth();
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const notifications = await listCustomerNotifications(
+        session.customer.id,
+        url.searchParams.get("limit")
+      );
+      return sendJson(req, res, 200, { notifications });
+    }
+
+    const notifReadMatch = pathname.match(/^\/customer\/notifications\/([^/]+)\/read$/);
+    if (req.method === "POST" && notifReadMatch) {
+      const session = await getCustomerAuth();
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const notifId = decodeURIComponent(notifReadMatch[1]);
+      const updated = await markCustomerNotificationRead(session.customer.id, notifId);
+      if (!updated) return sendJson(req, res, 404, { error: "Notification not found." });
+      return sendJson(req, res, 200, { notification: updated });
+    }
+
+    if (req.method === "GET" && pathname === "/customer/notification-preferences") {
+      const session = await getCustomerAuth();
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const preferences = await getCustomerNotificationPreferences(session.customer.id);
+      return sendJson(req, res, 200, { preferences });
+    }
+
+    if (req.method === "PATCH" && pathname === "/customer/notification-preferences") {
+      const session = await getCustomerAuth();
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const body = await readBody(req);
+      for (const k of ["emailEnabled", "smsEnabled", "inAppEnabled"]) {
+        if (body[k] !== undefined && typeof body[k] !== "boolean") {
+          return sendJson(req, res, 400, { error: `${k} must be a boolean.` });
+        }
+      }
+      const preferences = await updateCustomerNotificationPreferences(session.customer.id, {
+        emailEnabled: body.emailEnabled,
+        smsEnabled: body.smsEnabled,
+        inAppEnabled: body.inAppEnabled,
+      });
+      return sendJson(req, res, 200, { preferences });
+    }
 
     if (req.method === "GET" && pathname === "/customer/orders") {
       const session = await getCustomerAuth();
@@ -3050,11 +3173,13 @@ for (const sig of ["SIGTERM", "SIGINT"]) {
     if (shuttingDown) return;
     shuttingDown = true;
     server.close(async () => {
+      if (outboxWorker) await outboxWorker.stop();
       await closeRedis();
       process.exit(0);
     });
     // Hard safety exit so orchestrator isn't blocked on hung keep-alive sockets
     setTimeout(async () => {
+      if (outboxWorker) await outboxWorker.stop();
       await closeRedis();
       process.exit(0);
     }, 8000).unref();
