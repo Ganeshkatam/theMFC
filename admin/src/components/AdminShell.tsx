@@ -26,10 +26,15 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Home" },
   { href: "/orders", label: "Orders" },
+  { href: "/kitchen", label: "Kitchen" },
+  { href: "/pickup", label: "Pickup" },
+  { href: "/deliveries", label: "Deliveries" },
+  { href: "/tables", label: "Tables" },
+  { href: "/branch-pricing", label: "Pricing" },
   { href: "/catalog", label: "Products" },
   { href: "/branches", label: "Branches" },
-  { href: "/staff", label: "Staff" },
-  { href: "/audit", label: "Audit" },
+  { href: "/staff", label: "Staff", ownerOnly: true },
+  { href: "/audit", label: "Audit", ownerOnly: true },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {

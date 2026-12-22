@@ -1,0 +1,185 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import { useAdmin } from "@/components/AdminProvider";
+import {
+  DashboardEmptyState,
+  DashboardErrorState,
+  DashboardSkeleton,
+  SurfaceCard,
+  WidgetHeader,
+} from "@/components/ui/SurfaceCard";
+import { apiFetch } from "@/lib/api";
+
+interface KitchenTicketItem {
+  id?: string;
+  itemName: string;
+  variantLabel?: string | null;
+  quantity: number;
+  notes?: string | null;
+}
+
+interface KitchenTicket {
+  id: string;
+  orderId: string;
+  fulfillment?: string;
+  status: "QUEUED" | "IN_PREPARATION" | "READY";
+  items?: KitchenTicketItem[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+const NEXT_STAGE: Record<string, "IN_PREPARATION" | "READY" | null> = {
+  QUEUED: "IN_PREPARATION",
+  IN_PREPARATION: "READY",
+  READY: null,
+};
+
+export default function KitchenPage() {
+  const { branches, selectedBranchId, setStatusMsg } = useAdmin();
+  const branchId = selectedBranchId || branches[0]?.id || "";
+  const [tickets, setTickets] = useState<KitchenTicket[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState<"ALL" | "QUEUED" | "IN_PREPARATION" | "READY">("ALL");
+
+  const loadTickets = useCallback(async () => {
+    if (!branchId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const qs = filter === "ALL" ? "" : `?status=${filter}`;
+      const data = await apiFetch<{ tickets: KitchenTicket[] }>(
+        `/admin/v1/branches/${encodeURIComponent(branchId)}/kitchen/tickets${qs}`
+      );
+      setTickets(data.tickets || []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load kitchen queue.");
+    } finally {
+      setLoading(false);
+    }
+  }, [branchId, filter]);
+
+  useEffect(() => {
+    void loadTickets();
+  }, [loadTickets]);
+
+  const advanceTicket = async (ticket: KitchenTicket, nextStatus: "IN_PREPARATION" | "READY") => {
+    try {
+      const res = await apiFetch<{ ticket: KitchenTicket }>(
+        `/admin/v1/branches/${encodeURIComponent(branchId)}/kitchen/tickets/${encodeURIComponent(ticket.id)}/transition`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: nextStatus, expectedStatus: ticket.status }),
+        }
+      );
+      setTickets((prev) => prev.map((t) => (t.id === ticket.id ? res.ticket : t)));
+      setStatusMsg(`Ticket ${ticket.id} moved to ${nextStatus.replaceAll("_", " ")}.`);
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Unable to update ticket.");
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[26px] font-bold tracking-tight text-ink">Kitchen Queue</h1>
+          <p className="text-sm text-muted">
+            Prepare accepted tickets in sequence: QUEUED → IN PREPARATION → READY.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void loadTickets()}
+          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink hover:bg-subtle"
+        >
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          Refresh
+        </button>
+      </div>
+
+      <SurfaceCard>
+        <WidgetHeader
+          title={`Branch Tickets (${tickets.length})`}
+          subtitle={branchId ? `Branch: ${branchId}` : "Select a branch in the header"}
+          action={
+            <div className="flex flex-wrap gap-1.5">
+              {(["ALL", "QUEUED", "IN_PREPARATION", "READY"] as const).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setFilter(s)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                    filter === s
+                      ? "bg-brand text-white"
+                      : "bg-subtle text-ink hover:bg-brand-soft"
+                  }`}
+                >
+                  {s.replaceAll("_", " ")}
+                </button>
+              ))}
+            </div>
+          }
+        />
+
+        {loading ? (
+          <DashboardSkeleton lines={5} />
+        ) : error ? (
+          <DashboardErrorState message={error} onRetry={() => void loadTickets()} />
+        ) : tickets.length === 0 ? (
+          <DashboardEmptyState
+            title="Kitchen queue is clear"
+            description="Accepted orders automatically generate kitchen tickets here."
+          />
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {tickets.map((t) => {
+              const next = NEXT_STAGE[t.status];
+              return (
+                <div
+                  key={t.id}
+                  className="flex flex-col justify-between rounded-xl border border-border bg-page p-4"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-ink">{t.orderId}</span>
+                      <span className="rounded-full bg-subtle px-2.5 py-0.5 text-[11px] font-semibold text-ink">
+                        {t.status.replaceAll("_", " ")}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-muted">Ticket {t.id}</p>
+                    {t.items && t.items.length > 0 && (
+                      <ul className="mt-3 space-y-1 text-xs text-ink">
+                        {t.items.map((it, idx) => (
+                          <li key={it.id || idx}>
+                            {it.quantity} × {it.itemName}
+                            {it.variantLabel ? ` (${it.variantLabel})` : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  {next && (
+                    <button
+                      type="button"
+                      onClick={() => void advanceTicket(t, next)}
+                      className="mt-4 rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:opacity-90"
+                    >
+                      Mark {next.replaceAll("_", " ")}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </SurfaceCard>
+    </div>
+  );
+}

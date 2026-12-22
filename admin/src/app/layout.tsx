@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-import { AdminProvider } from "@/components/AdminProvider";
-import { AdminShell } from "@/components/AdminShell";
+import { AdminGate } from "@/components/AdminGate";
 import { DeploymentNotifier } from "@/components/DeploymentNotifier";
 import "./globals.css";
 
@@ -25,9 +24,7 @@ export default function AdminRootLayout({
   return (
     <html lang="en" className={`${inter.variable} h-full`}>
       <body className="min-h-full bg-page text-ink">
-        <AdminProvider>
-          <AdminShell>{children}</AdminShell>
-        </AdminProvider>
+        <AdminGate>{children}</AdminGate>
         <DeploymentNotifier />
       </body>
     </html>
