@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MessageCircle } from "lucide-react";
+import { MapPin, MessageCircle } from "lucide-react";
 import { useCart } from "@/components/CartContext";
+import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { useLocation } from "@/components/LocationContext";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { Button } from "@/components/ui/Button";
@@ -13,8 +15,27 @@ import { getPublicApiBase } from "@/lib/env";
 import type { OrderQuote } from "@/lib/api/schemas";
 import type { Branch } from "@/lib/types";
 
-export function CheckoutClient({ branches }: { branches: Branch[] }) {
+interface SavedCustomerAddress {
+  id: string;
+  tag: string;
+  doorNo: string;
+  street: string;
+  locality?: string;
+  pin: string;
+  latitude?: number;
+  longitude?: number;
+  isDefault: boolean;
+}
+
+export function CheckoutClient({
+  branches,
+  initialTable = "",
+}: {
+  branches: Branch[];
+  initialTable?: string;
+}) {
   const router = useRouter();
+  const { customer, authedFetch } = useCustomerAuth();
   const {
     entries,
     selectedBranchId,
@@ -27,6 +48,7 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
 
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [savedAddresses, setSavedAddresses] = useState<SavedCustomerAddress[]>([]);
   const [deliveryAddress, setDeliveryAddress] = useState(
     activeLocation?.address || ""
   );
@@ -40,7 +62,9 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
   );
   const [showMapOverride, setShowMapOverride] = useState(false);
   const [addressConfirmed, setAddressConfirmed] = useState(false);
-  const [instructions, setInstructions] = useState("");
+  const [instructions, setInstructions] = useState(
+    initialTable ? `Dine-in Table ${initialTable}` : ""
+  );
   const [quote, setQuote] = useState<OrderQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -65,6 +89,25 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
     setShowMapOverride(false);
     setAddressConfirmed(false);
   }, [activeLocation]);
+
+  // Prefill customer name and fetch saved account addresses when signed in
+  useEffect(() => {
+    if (!customer) {
+      setSavedAddresses([]);
+      return;
+    }
+    setCustomerName((prev) => prev || customer.name || "");
+    let cancelled = false;
+    void authedFetch("/customer/addresses")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { addresses?: SavedCustomerAddress[] } | null) => {
+        if (!cancelled && data?.addresses) setSavedAddresses(data.addresses);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [customer, authedFetch]);
 
   const apiBase = getPublicApiBase();
 
@@ -183,6 +226,7 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
     try {
       const res = await fetch(`${apiBase}/orders`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           "Idempotency-Key": idempotencyRef.current.key,
@@ -226,6 +270,19 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
     <form onSubmit={handlePlaceOrder} className="grid gap-8 lg:grid-cols-12">
       <div className="mfc-card-shadow space-y-6 rounded-[16px] border border-border-warm bg-surface p-6 sm:p-8 lg:col-span-7">
         {/* Fulfillment */}
+        {!customer && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-border-warm bg-parchment/70 px-4 py-3 text-xs text-charcoal">
+            <span>Sign in to save this order to your account and receive email &amp; push updates.</span>
+            <Link href="/login" className="font-semibold text-maroon underline">
+              Sign In
+            </Link>
+          </div>
+        )}
+        {initialTable && (
+          <div className="rounded-[12px] border border-gold/50 bg-parchment px-4 py-2.5 text-xs font-semibold text-maroon">
+            Dine-in table detected: Table {initialTable}
+          </div>
+        )}
         <div>
           <span className="block font-sans text-sm font-medium text-charcoal">
             Order Type
@@ -323,6 +380,40 @@ export function CheckoutClient({ branches }: { branches: Branch[] }) {
             placeholder="Enter your 10-digit mobile number"
           />
         </div>
+
+        {fulfillment === "delivery" && savedAddresses.length > 0 && (
+          <div className="space-y-2 rounded-[12px] border border-border-warm bg-white p-4">
+            <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-grey">
+              <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+              Saved Account Addresses
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {savedAddresses.map((addr) => {
+                const formatted = [addr.doorNo, addr.street, addr.locality, addr.pin]
+                  .filter(Boolean)
+                  .join(", ");
+                return (
+                  <button
+                    key={addr.id}
+                    type="button"
+                    onClick={() => {
+                      setDeliveryAddress(formatted);
+                      if (addr.latitude != null && addr.longitude != null) {
+                        setDeliveryCoords({ lat: addr.latitude, lng: addr.longitude });
+                      }
+                      setShowMapOverride(true);
+                      setAddressConfirmed(true);
+                      setErrorMsg("");
+                    }}
+                    className="rounded-full border border-border-warm bg-parchment/60 px-3 py-1.5 text-xs font-semibold text-charcoal transition hover:border-maroon hover:text-maroon"
+                  >
+                    {addr.tag} · {addr.pin}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {fulfillment === "delivery" &&
           (!hasSavedDeliveryAddress || showMapOverride) && (

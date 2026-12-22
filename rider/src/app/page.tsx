@@ -31,6 +31,19 @@ export default function RiderMobileApp() {
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [online, setOnline] = useState(true);
+
+  useEffect(() => {
+    setOnline(navigator.onLine);
+    const onUp = () => setOnline(true);
+    const onDown = () => setOnline(false);
+    window.addEventListener("online", onUp);
+    window.addEventListener("offline", onDown);
+    return () => {
+      window.removeEventListener("online", onUp);
+      window.removeEventListener("offline", onDown);
+    };
+  }, []);
 
   const loadDeliveries = useCallback(async () => {
     try {
@@ -223,7 +236,16 @@ export default function RiderMobileApp() {
                 className="min-h-[48px] w-full rounded-xl border border-border bg-page px-3.5 text-sm outline-none focus:border-brand"
               />
             </div>
-            {notice && (
+            {!online && (
+        <div
+          role="alert"
+          className="mb-3 rounded-xl border border-[#F3C8CD] bg-[#FEE2E2] px-3.5 py-2.5 text-xs font-semibold text-[#991B1B]"
+        >
+          You are offline. Reconnect to sync deliveries or mark orders delivered.
+        </div>
+      )}
+
+      {notice && (
               <p className="rounded-xl bg-[#FEE2E2] p-3 text-xs font-medium text-[#991B1B]">
                 {notice}
               </p>
@@ -278,7 +300,16 @@ export default function RiderMobileApp() {
 
       {/* Scrollable App Content */}
       <main className="mx-auto w-full max-w-lg flex-1 px-4 pb-24 pt-4">
-        {notice && (
+        {!online && (
+        <div
+          role="alert"
+          className="mb-3 rounded-xl border border-[#F3C8CD] bg-[#FEE2E2] px-3.5 py-2.5 text-xs font-semibold text-[#991B1B]"
+        >
+          You are offline. Reconnect to sync deliveries or mark orders delivered.
+        </div>
+      )}
+
+      {notice && (
           <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3.5 py-2.5 text-xs font-medium text-ink shadow-xs">
             <span>{notice}</span>
             <button

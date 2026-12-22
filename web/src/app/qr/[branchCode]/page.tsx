@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getBranchBySlug } from "@/features/branches/queries";
 import { getCatalogData } from "@/features/catalog/queries";
@@ -51,6 +52,16 @@ export default async function BranchQrPage({
           {branch.name}
         </h1>
         <p className="mt-1 text-xs text-grey">{branch.hoursSummary}</p>
+        {table && (
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Link
+              href={`/checkout?table=${encodeURIComponent(table)}`}
+              className="inline-flex min-h-[38px] items-center rounded-[10px] bg-maroon px-4 py-1.5 text-xs font-semibold text-cream hover:bg-maroon-deep"
+            >
+              Checkout for Table {table}
+            </Link>
+          </div>
+        )}
       </header>
 
       <MenuExplorer

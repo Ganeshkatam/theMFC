@@ -7,8 +7,13 @@ export const metadata: Metadata = {
   description: "Complete your pickup or local delivery order with Manikanta Food Court.",
 };
 
-export default async function CheckoutPage() {
-  const branches = await getBranches();
+export default async function CheckoutPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ table?: string }>;
+}) {
+  const [branches, sp] = await Promise.all([getBranches(), searchParams]);
+  const initialTable = sp?.table?.trim() || "";
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10">
@@ -21,7 +26,7 @@ export default async function CheckoutPage() {
         </h1>
       </header>
 
-      <CheckoutClient branches={branches} />
+      <CheckoutClient branches={branches} initialTable={initialTable} />
     </div>
   );
 }

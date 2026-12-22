@@ -120,6 +120,17 @@ export default function TablesPage() {
   };
 
   const openByTable = new Map(sessions.map((s) => [s.tableId, s]));
+  const branchSlug = branchId;
+
+  const handleCopyQr = async (code: string) => {
+    const qrUrl = `https://mfc.grkone.in/qr/${encodeURIComponent(branchSlug)}?table=${encodeURIComponent(code)}`;
+    try {
+      await navigator.clipboard.writeText(qrUrl);
+      setStatusMsg(`Copied QR link for Table ${code}.`);
+    } catch {
+      setStatusMsg(qrUrl);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -209,6 +220,23 @@ export default function TablesPage() {
                   <p className="mt-1 text-muted">
                     {t.label} · {t.capacity} seats
                   </p>
+                  <div className="mt-2.5 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyQr(t.tableCode)}
+                      className="flex-1 rounded-lg border border-border bg-card px-2 py-1 text-[11px] font-semibold text-ink hover:bg-subtle"
+                    >
+                      Copy QR Link
+                    </button>
+                    <a
+                      href={`https://mfc.grkone.in/qr/${encodeURIComponent(branchSlug)}?table=${encodeURIComponent(t.tableCode)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-lg border border-border bg-card px-2 py-1 text-[11px] font-semibold text-brand hover:bg-subtle"
+                    >
+                      Preview
+                    </a>
+                  </div>
                   {activeSes ? (
                     <button
                       type="button"
