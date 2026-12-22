@@ -36,6 +36,20 @@ import {
   updateBranchMembership,
 } from "./db/staffAuthzRepository.mjs";
 import {
+  closeDineInSession,
+  createDiningTable,
+  getDineInSession,
+  getKitchenTicket,
+  listDineInSessions,
+  listDiningTables,
+  listKitchenTicketEvents,
+  listKitchenTickets,
+  openDineInSession,
+  transitionKitchenTicket,
+  updateDiningTable,
+} from "./db/kitchenDineInRepository.mjs";
+import { isValidKitchenStatus } from "./lib/kitchenWorkflow.mjs";
+import {
   listCustomerOrders,
   listOrderLifecycleAuditLogs,
   transitionOrderStatus,
@@ -892,9 +906,25 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const customerName = String(body.customerName || "").trim();
       const customerPhone = String(body.customerPhone || "").replace(/\s+/g, "");
-      const fulfillment = body.fulfillment === "delivery" ? "delivery" : "pickup";
+      const fulfillment =
+        body.fulfillment === "delivery"
+          ? "delivery"
+          : body.fulfillment === "dine_in"
+            ? "dine_in"
+            : "pickup";
+      const dineInSessionId =
+        fulfillment === "dine_in" && typeof body.dineInSessionId === "string"
+          ? body.dineInSessionId.trim()
+          : null;
       const deliveryAddress = String(body.deliveryAddress || "").trim();
       const instructions = String(body.instructions || "").trim();
+
+      if (fulfillment === "dine_in" && !dineInSessionId) {
+        return sendJson(req, res, 400, {
+          code: "DINE_IN_SESSION_REQUIRED",
+          error: "A valid dine-in session ID is required for dine-in orders.",
+        });
+      }
 
       if (customerName.length < 2) {
         return sendJson(req, res, 400, { error: "Please enter your full name." });
@@ -1066,6 +1096,7 @@ const server = http.createServer(async (req, res) => {
         customerName,
         customerPhone,
         ...(authenticatedCustomerId ? { customerId: authenticatedCustomerId } : {}),
+        ...(dineInSessionId ? { dineInSessionId } : {}),
         deliveryAddress: fulfillment === "delivery" ? deliveryAddress : undefined,
         instructions: instructions || undefined,
         lines,
@@ -1093,9 +1124,16 @@ const server = http.createServer(async (req, res) => {
           idempotencyFingerprint,
           accessTokenHash,
           customerId: authenticatedCustomerId,
+          dineInSessionId,
         });
         return sendJson(req, res, 201, { order: savedOrder, accessToken });
       } catch (err) {
+        if (err?.httpStatus && err?.code) {
+          return sendJson(req, res, err.httpStatus, {
+            code: err.code,
+            error: err.message,
+          });
+        }
         if (idempotencyKey && err?.code === "23505") {
           const replay = await getOrderByIdempotencyKey(idempotencyKey);
           if (replay?.order) {
@@ -2009,6 +2047,244 @@ const server = http.createServer(async (req, res) => {
       });
       return sendJson(req, res, 200, {
         order: result.order,
+        transition: result.transition,
+      });
+    }
+
+    // --- B5.2–B5.7: Kitchen Queue, Dining Tables & Dine-In Sessions ---
+    const branchTablesMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/tables$/
+    );
+    if (req.method === "GET" && branchTablesMatch) {
+      const branchId = decodeURIComponent(branchTablesMatch[1]);
+      const ok = await authorizeBranch(branchId, "tables.view");
+      if (!ok) return;
+      const tables = await listDiningTables(branchId);
+      return sendJson(req, res, 200, { tables });
+    }
+    if (req.method === "POST" && branchTablesMatch) {
+      const branchId = decodeURIComponent(branchTablesMatch[1]);
+      const ok = await authorizeBranch(branchId, "tables.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+      const tableCode = String(body.tableCode || "").trim().slice(0, 32);
+      const label = String(body.label || tableCode).trim().slice(0, 80);
+      const capacity = Number(body.capacity);
+      if (!tableCode || !Number.isInteger(capacity) || capacity <= 0 || capacity > 50) {
+        return sendJson(req, res, 400, {
+          error: "tableCode and integer capacity (1–50) are required.",
+        });
+      }
+      const resTbl = await createDiningTable({
+        branchId,
+        tableCode,
+        label,
+        capacity,
+        available: body.available !== undefined ? Boolean(body.available) : true,
+        active: body.active !== undefined ? Boolean(body.active) : true,
+      });
+      if (resTbl.notFound === "branch") {
+        return sendJson(req, res, 404, { error: "Branch not found." });
+      }
+      if (resTbl.conflict) {
+        return sendJson(req, res, 409, {
+          code: "DUPLICATE_TABLE_CODE",
+          error: "A table with this tableCode already exists in this branch.",
+        });
+      }
+      return sendJson(req, res, 201, { table: resTbl.table });
+    }
+
+    const branchTableItemMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/tables\/([^/]+)$/
+    );
+    if (req.method === "PATCH" && branchTableItemMatch) {
+      const branchId = decodeURIComponent(branchTableItemMatch[1]);
+      const tableId = decodeURIComponent(branchTableItemMatch[2]);
+      const ok = await authorizeBranch(branchId, "tables.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+      if (
+        body.capacity !== undefined &&
+        (!Number.isInteger(body.capacity) || body.capacity <= 0 || body.capacity > 50)
+      ) {
+        return sendJson(req, res, 400, {
+          error: "capacity must be an integer between 1 and 50.",
+        });
+      }
+      if (body.available !== undefined && typeof body.available !== "boolean") {
+        return sendJson(req, res, 400, { error: "available must be a boolean." });
+      }
+      if (body.active !== undefined && typeof body.active !== "boolean") {
+        return sendJson(req, res, 400, { error: "active must be a boolean." });
+      }
+      const updated = await updateDiningTable({
+        branchId,
+        tableId,
+        label: typeof body.label === "string" ? body.label.trim().slice(0, 80) : undefined,
+        capacity: body.capacity,
+        available: body.available,
+        active: body.active,
+      });
+      if (!updated) {
+        return sendJson(req, res, 404, { error: "Dining table not found." });
+      }
+      return sendJson(req, res, 200, { table: updated });
+    }
+
+    const branchSessionsMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/dine-in-sessions$/
+    );
+    if (req.method === "GET" && branchSessionsMatch) {
+      const branchId = decodeURIComponent(branchSessionsMatch[1]);
+      const ok = await authorizeBranch(branchId, "tables.view");
+      if (!ok) return;
+      const statusFilter = url.searchParams.get("status");
+      const sessions = await listDineInSessions(branchId, {
+        status: statusFilter === "OPEN" || statusFilter === "CLOSED" ? statusFilter : null,
+      });
+      return sendJson(req, res, 200, { sessions });
+    }
+    if (req.method === "POST" && branchSessionsMatch) {
+      const branchId = decodeURIComponent(branchSessionsMatch[1]);
+      const ok = await authorizeBranch(branchId, "tables.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+      const tableId = String(body.tableId || "").trim();
+      const guestCount = body.guestCount !== undefined ? Number(body.guestCount) : 1;
+      if (!tableId || !Number.isInteger(guestCount) || guestCount <= 0 || guestCount > 50) {
+        return sendJson(req, res, 400, {
+          error: "tableId and integer guestCount (1–50) are required.",
+        });
+      }
+      const opened = await openDineInSession({
+        branchId,
+        tableId,
+        customerId: typeof body.customerId === "string" ? body.customerId.trim() || null : null,
+        guestCount,
+        actor: ok.auth.user,
+        notes: typeof body.notes === "string" ? body.notes : null,
+      });
+      if (!opened.ok) {
+        return sendJson(req, res, opened.status, {
+          code: opened.code,
+          error: opened.error,
+        });
+      }
+      return sendJson(req, res, 201, { session: opened.session });
+    }
+
+    const branchSessionDetailMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/dine-in-sessions\/([^/]+)$/
+    );
+    if (req.method === "GET" && branchSessionDetailMatch) {
+      const branchId = decodeURIComponent(branchSessionDetailMatch[1]);
+      const sessionId = decodeURIComponent(branchSessionDetailMatch[2]);
+      const ok = await authorizeBranch(branchId, "tables.view");
+      if (!ok) return;
+      const session = await getDineInSession(branchId, sessionId);
+      if (!session) {
+        return sendJson(req, res, 404, { error: "Dine-in session not found." });
+      }
+      return sendJson(req, res, 200, { session });
+    }
+
+    const branchSessionCloseMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/dine-in-sessions\/([^/]+)\/close$/
+    );
+    if (req.method === "POST" && branchSessionCloseMatch) {
+      const branchId = decodeURIComponent(branchSessionCloseMatch[1]);
+      const sessionId = decodeURIComponent(branchSessionCloseMatch[2]);
+      const ok = await authorizeBranch(branchId, "tables.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+      const closed = await closeDineInSession({
+        branchId,
+        sessionId,
+        actor: ok.auth.user,
+        notes: typeof body.notes === "string" ? body.notes : null,
+      });
+      if (!closed.ok) {
+        return sendJson(req, res, closed.status, {
+          code: closed.code,
+          error: closed.error,
+        });
+      }
+      return sendJson(req, res, 200, { session: closed.session });
+    }
+
+    const branchKitchenListMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/kitchen\/tickets$/
+    );
+    if (req.method === "GET" && branchKitchenListMatch) {
+      const branchId = decodeURIComponent(branchKitchenListMatch[1]);
+      const ok = await authorizeBranch(branchId, "kitchen.view");
+      if (!ok) return;
+      const statusParam = url.searchParams.get("status");
+      const tickets = await listKitchenTickets(branchId, {
+        status: isValidKitchenStatus(statusParam) ? statusParam : null,
+      });
+      return sendJson(req, res, 200, { tickets });
+    }
+
+    const branchKitchenDetailMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/kitchen\/tickets\/([^/]+)$/
+    );
+    if (req.method === "GET" && branchKitchenDetailMatch) {
+      const branchId = decodeURIComponent(branchKitchenDetailMatch[1]);
+      const ticketId = decodeURIComponent(branchKitchenDetailMatch[2]);
+      const ok = await authorizeBranch(branchId, "kitchen.view");
+      if (!ok) return;
+      const ticket = await getKitchenTicket(branchId, ticketId);
+      if (!ticket) {
+        return sendJson(req, res, 404, { error: "Kitchen ticket not found." });
+      }
+      return sendJson(req, res, 200, { ticket });
+    }
+
+    const branchKitchenEventsMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/kitchen\/tickets\/([^/]+)\/events$/
+    );
+    if (req.method === "GET" && branchKitchenEventsMatch) {
+      const branchId = decodeURIComponent(branchKitchenEventsMatch[1]);
+      const ticketId = decodeURIComponent(branchKitchenEventsMatch[2]);
+      const ok = await authorizeBranch(branchId, "kitchen.view");
+      if (!ok) return;
+      const events = await listKitchenTicketEvents(
+        branchId,
+        ticketId,
+        url.searchParams.get("limit")
+      );
+      return sendJson(req, res, 200, { events });
+    }
+
+    const branchKitchenTransitionMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/kitchen\/tickets\/([^/]+)\/transition$/
+    );
+    if (req.method === "POST" && branchKitchenTransitionMatch) {
+      const branchId = decodeURIComponent(branchKitchenTransitionMatch[1]);
+      const ticketId = decodeURIComponent(branchKitchenTransitionMatch[2]);
+      const ok = await authorizeBranch(branchId, "kitchen.transition");
+      if (!ok) return;
+      const body = await readBody(req);
+      const result = await transitionKitchenTicket({
+        branchId,
+        ticketId,
+        nextStatus: String(body.status || "").trim(),
+        expectedCurrentStatus: body.expectedStatus ?? body.expectedCurrentStatus,
+        actor: ok.auth.user,
+        note: typeof body.note === "string" ? body.note : null,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+          ...(result.from ? { from: result.from } : {}),
+          ...(result.to ? { to: result.to } : {}),
+        });
+      }
+      return sendJson(req, res, 200, {
+        ticket: result.ticket,
         transition: result.transition,
       });
     }

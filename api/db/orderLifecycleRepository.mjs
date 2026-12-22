@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { getPool } from "./client.mjs";
 import { getOrderById } from "./repository.mjs";
 import { evaluateOrderTransition } from "../lib/orderLifecycle.mjs";
+import { createKitchenTicketForAcceptedOrderTx } from "./kitchenDineInRepository.mjs";
 
 function mapLifecycleAuditRow(r) {
   return {
@@ -45,7 +46,7 @@ export async function transitionOrderStatus({
     await client.query("BEGIN");
 
     const curRes = await client.query(
-      `SELECT id, branch_id, status, rejection_reason
+      `SELECT id, branch_id, status, rejection_reason, fulfillment, dine_in_session_id, instructions
        FROM orders
        WHERE id = $1
        FOR UPDATE`,
@@ -152,6 +153,20 @@ export async function transitionOrderStatus({
       ]
     );
 
+    // B5.4: Generate kitchen ticket strictly inside the acceptance transaction (never on REJECTED)
+    let kitchenTicketId = null;
+    if (check.to === "ACCEPTED") {
+      const ticketRes = await createKitchenTicketForAcceptedOrderTx(client, {
+        orderId,
+        branchId: row.branch_id,
+        fulfillment: row.fulfillment,
+        dineInSessionId: row.dine_in_session_id ?? null,
+        actor,
+        instructions: row.instructions ?? null,
+      });
+      kitchenTicketId = ticketRes.ticketId;
+    }
+
     await client.query("COMMIT");
 
     const updatedOrder = await getOrderById(orderId);
@@ -163,6 +178,7 @@ export async function transitionOrderStatus({
         to: check.to,
         reason: check.reason,
         auditId,
+        ...(kitchenTicketId ? { kitchenTicketId } : {}),
       },
     };
   } catch (err) {

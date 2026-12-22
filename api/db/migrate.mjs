@@ -39,6 +39,12 @@ export async function runMigrationsAndSeed() {
     "utf-8"
   );
   await pool.query(batch4Sql);
+  // Batch 5 versioned additive migration: kitchen tickets, dining tables, and dine-in sessions
+  const batch5Sql = await fs.readFile(
+    path.join(__dirname, "migrations", "005_kitchen_and_dine_in.sql"),
+    "utf-8"
+  );
+  await pool.query(batch5Sql);
   await pool.query(`
     INSERT INTO menu_item_variants (menu_item_id, label, short_label, multiplier, sort_order)
     SELECT m.id, v.label, v.short_label, v.multiplier, v.sort_order

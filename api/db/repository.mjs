@@ -355,19 +355,50 @@ export async function createOrder(
     idempotencyFingerprint = null,
     accessTokenHash = null,
     customerId = null,
+    dineInSessionId = null,
   } = {}
 ) {
   const pool = getPool();
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+
+    // B5.3: Reject orders attached to missing, cross-branch, or closed dine-in sessions
+    if (dineInSessionId) {
+      const sesRes = await client.query(
+        `SELECT id, branch_id, status FROM dine_in_sessions WHERE id = $1 FOR SHARE`,
+        [dineInSessionId]
+      );
+      if (sesRes.rows.length === 0) {
+        await client.query("ROLLBACK");
+        const err = new Error("Dine-in session not found.");
+        err.code = "SESSION_NOT_FOUND";
+        err.httpStatus = 404;
+        throw err;
+      }
+      if (sesRes.rows[0].branch_id !== order.branchId) {
+        await client.query("ROLLBACK");
+        const err = new Error("Dine-in session does not belong to this branch.");
+        err.code = "SESSION_BRANCH_MISMATCH";
+        err.httpStatus = 403;
+        throw err;
+      }
+      if (sesRes.rows[0].status !== "OPEN") {
+        await client.query("ROLLBACK");
+        const err = new Error("Cannot place an order on a closed dine-in session.");
+        err.code = "SESSION_CLOSED";
+        err.httpStatus = 409;
+        throw err;
+      }
+    }
+
     await client.query(
       `INSERT INTO orders (
         id, branch_id, branch_name, branch_phone, fulfillment,
         customer_name, customer_phone, delivery_address, instructions,
         known_subtotal, has_unlisted_rates, status, customer_message,
-        customer_id, idempotency_key, idempotency_fingerprint, access_token_hash, created_at, updated_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+        customer_id, dine_in_session_id, idempotency_key, idempotency_fingerprint, access_token_hash, created_at, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
       [
         order.id,
         order.branchId,
@@ -383,6 +414,7 @@ export async function createOrder(
         order.status,
         order.customerMessage,
         customerId,
+        dineInSessionId,
         idempotencyKey,
         idempotencyFingerprint,
         accessTokenHash,
@@ -443,6 +475,7 @@ async function hydrateOrderRows(pool, orderRows) {
     customerName: o.customer_name,
     customerPhone: o.customer_phone,
     ...(o.customer_id ? { customerId: o.customer_id } : {}),
+    ...(o.dine_in_session_id ? { dineInSessionId: o.dine_in_session_id } : {}),
     ...(o.delivery_address ? { deliveryAddress: o.delivery_address } : {}),
     ...(o.instructions ? { instructions: o.instructions } : {}),
     ...(o.rejection_reason ? { rejectionReason: o.rejection_reason } : {}),

@@ -39,6 +39,8 @@ export const ALL_PERMISSIONS = Object.freeze([
   "audit.view",
   "catalogue.view",
   "catalogue.manage",
+  "tables.view",
+  "tables.manage",
 ]);
 
 const ROLE_PERMISSION_MAP = Object.freeze({
@@ -47,11 +49,14 @@ const ROLE_PERMISSION_MAP = Object.freeze({
     "orders.view",
     "orders.review",
     "orders.override",
+    "kitchen.view",
     "staff.view",
     "staff.manage",
     "audit.view",
     "catalogue.view",
     "catalogue.manage",
+    "tables.view",
+    "tables.manage",
   ]),
   order_handover_staff: Object.freeze([
     "branch.view",
@@ -59,6 +64,7 @@ const ROLE_PERMISSION_MAP = Object.freeze({
     "orders.create_assisted",
     "orders.handover",
     "catalogue.view",
+    "tables.view",
   ]),
   kitchen_staff: Object.freeze([
     "branch.view",

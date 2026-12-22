@@ -108,7 +108,7 @@ CREATE TABLE IF NOT EXISTS orders (
   branch_id TEXT NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
   branch_name TEXT NOT NULL,
   branch_phone TEXT NOT NULL,
-  fulfillment TEXT NOT NULL CHECK (fulfillment IN ('pickup', 'delivery')),
+  fulfillment TEXT NOT NULL CHECK (fulfillment IN ('pickup', 'delivery', 'dine_in')),
   customer_name TEXT NOT NULL,
   customer_phone TEXT NOT NULL,
   delivery_address TEXT,
