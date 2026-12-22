@@ -139,3 +139,33 @@ export function verifyResendWebhookSignature({
   }
   return false;
 }
+
+/**
+ * Verifies a Resend/Svix webhook against any configured identity webhook secret
+ * using constant-time HMAC comparison.
+ */
+export function verifyResendWebhookWithSecrets({
+  rawBody,
+  svixId,
+  svixTimestamp,
+  svixSignature,
+  secrets = [],
+  nowSec = Math.floor(Date.now() / 1000),
+}) {
+  if (!Array.isArray(secrets) || secrets.length === 0) return false;
+  for (const secret of secrets) {
+    if (
+      verifyResendWebhookSignature({
+        rawBody,
+        svixId,
+        svixTimestamp,
+        svixSignature,
+        secret,
+        nowSec,
+      })
+    ) {
+      return true;
+    }
+  }
+  return false;
+}

@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import crypto from "node:crypto";
 import {
   getEmailIdentity,
+  getEmailIdentityCredentials,
+  listConfiguredWebhookSecrets,
   listPublicEmailIdentities,
 } from "../lib/emailIdentities.mjs";
 import {
   renderNotificationEmail,
   renderOrderEmail,
 } from "../lib/emailTemplates.mjs";
-import { createResendEmailProvider } from "../lib/resendProvider.mjs";
+import {
+  createResendEmailProvider,
+  verifyResendWebhookWithSecrets,
+} from "../lib/resendProvider.mjs";
 
 test("MFC email directory defines exactly 4 business accounts and excludes personal owner inbox", () => {
   const all = listPublicEmailIdentities({});
@@ -127,4 +133,60 @@ test("Resend adapter sends html + reply_to and fails closed with no default send
   assert.equal(sentPayload.from, "MFC Orders <orders@mfc.grkone.in>");
   assert.equal(sentPayload.html, "<p>Accepted</p>");
   assert.equal(sentPayload.reply_to, "support@mfc.grkone.in");
+});
+
+test("Each email identity resolves independent API key and webhook secret without leaking into public metadata", () => {
+  const fakeEnv = {
+    RESEND_API_KEY_NOTIFICATIONS: "re_notif_key",
+    RESEND_WEBHOOK_SECRET_NOTIFICATIONS: "whsec_" + Buffer.from("notif_secret_123456").toString("base64"),
+    RESEND_API_KEY_ORDERS: "re_orders_key",
+    RESEND_WEBHOOK_SECRET_ORDERS: "whsec_" + Buffer.from("orders_secret_789012").toString("base64"),
+    RESEND_API_KEY: "re_shared_fallback",
+  };
+  assert.equal(getEmailIdentityCredentials("notifications", fakeEnv).apiKey, "re_notif_key");
+  assert.equal(getEmailIdentityCredentials("orders", fakeEnv).apiKey, "re_orders_key");
+  // Unset identity falls back to shared key only when explicitly absent
+  assert.equal(getEmailIdentityCredentials("support", fakeEnv).apiKey, "re_shared_fallback");
+
+  // Public directory never exposes secret values
+  const serialized = JSON.stringify(listPublicEmailIdentities(fakeEnv));
+  assert.ok(!serialized.includes("re_notif_key"));
+  assert.ok(!serialized.includes("re_orders_key"));
+  assert.ok(!serialized.includes("re_shared_fallback"));
+
+  const secrets = listConfiguredWebhookSecrets(fakeEnv);
+  assert.equal(secrets.length, 2);
+
+  // Verify signature generated with orders webhook secret succeeds while foreign secret fails
+  const rawOrders = fakeEnv.RESEND_WEBHOOK_SECRET_ORDERS.slice(6);
+  const rawBody = JSON.stringify({ type: "email.delivered", data: { email_id: "re_99" } });
+  const svixId = "msg_99";
+  const nowSec = 1_700_000_000;
+  const sig = crypto
+    .createHmac("sha256", Buffer.from(rawOrders, "base64"))
+    .update(`${svixId}.${nowSec}.${rawBody}`)
+    .digest("base64");
+
+  assert.equal(
+    verifyResendWebhookWithSecrets({
+      rawBody,
+      svixId,
+      svixTimestamp: String(nowSec),
+      svixSignature: `v1,${sig}`,
+      secrets,
+      nowSec,
+    }),
+    true
+  );
+  assert.equal(
+    verifyResendWebhookWithSecrets({
+      rawBody,
+      svixId,
+      svixTimestamp: String(nowSec),
+      svixSignature: `v1,${sig}`,
+      secrets: [fakeEnv.RESEND_WEBHOOK_SECRET_NOTIFICATIONS],
+      nowSec,
+    }),
+    false
+  );
 });

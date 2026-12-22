@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { createResendEmailProvider } from "./resendProvider.mjs";
-import { getEmailIdentity } from "./emailIdentities.mjs";
+import { getEmailIdentity, getEmailIdentityCredentials } from "./emailIdentities.mjs";
 import { renderNotificationEmail } from "./emailTemplates.mjs";
 
 export const AUTH_EMAIL_TYPES = Object.freeze({
@@ -10,7 +10,8 @@ export const AUTH_EMAIL_TYPES = Object.freeze({
 
 function createDefaultAuthEmailProvider() {
   const notifications = getEmailIdentity("notifications");
-  return createResendEmailProvider({ from: notifications.formatted });
+  const { apiKey } = getEmailIdentityCredentials("notifications");
+  return createResendEmailProvider({ apiKey, from: notifications.formatted });
 }
 
 export function getStorefrontBaseUrl() {

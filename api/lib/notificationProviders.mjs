@@ -1,5 +1,5 @@
 import { createResendEmailProvider } from "./resendProvider.mjs";
-import { getEmailIdentity } from "./emailIdentities.mjs";
+import { getEmailIdentity, getEmailIdentityCredentials } from "./emailIdentities.mjs";
 
 /**
  * Independently replaceable notification providers (Batch 7 + Batch 8 Remediation).
@@ -94,7 +94,8 @@ export function createInAppProvider() {
 
 export function createDefaultEmailProvider() {
   const orders = getEmailIdentity("orders");
-  return createResendEmailProvider({ from: orders.formatted });
+  const { apiKey } = getEmailIdentityCredentials("orders");
+  return createResendEmailProvider({ apiKey, from: orders.formatted });
 }
 
 export function createDefaultSmsProvider() {

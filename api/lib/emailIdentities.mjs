@@ -17,6 +17,8 @@ const DEFAULT_IDENTITIES = Object.freeze({
     displayName: "MFC Notifications",
     defaultAddress: "noreply@mfc.grkone.in",
     envKeys: ["MFC_EMAIL_NOTIFICATIONS"],
+    apiKeyEnv: "RESEND_API_KEY_NOTIFICATIONS",
+    webhookSecretEnv: "RESEND_WEBHOOK_SECRET_NOTIFICATIONS",
     allowReply: false,
   }),
   orders: Object.freeze({
@@ -24,6 +26,8 @@ const DEFAULT_IDENTITIES = Object.freeze({
     displayName: "MFC Orders",
     defaultAddress: "orders@mfc.grkone.in",
     envKeys: ["MFC_EMAIL_ORDERS"],
+    apiKeyEnv: "RESEND_API_KEY_ORDERS",
+    webhookSecretEnv: "RESEND_WEBHOOK_SECRET_ORDERS",
     allowReply: true,
   }),
   support: Object.freeze({
@@ -31,6 +35,8 @@ const DEFAULT_IDENTITIES = Object.freeze({
     displayName: "MFC Customer Support",
     defaultAddress: "support@mfc.grkone.in",
     envKeys: ["MFC_EMAIL_SUPPORT"],
+    apiKeyEnv: "RESEND_API_KEY_SUPPORT",
+    webhookSecretEnv: "RESEND_WEBHOOK_SECRET_SUPPORT",
     allowReply: true,
   }),
   accounts: Object.freeze({
@@ -38,6 +44,8 @@ const DEFAULT_IDENTITIES = Object.freeze({
     displayName: "MFC Accounts",
     defaultAddress: "accounts@mfc.grkone.in",
     envKeys: ["MFC_EMAIL_ACCOUNTS"],
+    apiKeyEnv: "RESEND_API_KEY_ACCOUNTS",
+    webhookSecretEnv: "RESEND_WEBHOOK_SECRET_ACCOUNTS",
     allowReply: true,
   }),
 });
@@ -77,7 +85,39 @@ export function getEmailIdentity(key, env = process.env) {
     address,
     formatted,
     allowReply: def.allowReply,
+    apiKeyEnv: def.apiKeyEnv,
+    webhookSecretEnv: def.webhookSecretEnv,
   };
+}
+
+/**
+ * Resolves independent Resend API key and webhook secret for a specific identity.
+ * Falls back to legacy shared RESEND_API_KEY / RESEND_WEBHOOK_SECRET only if the
+ * identity-specific variable is unset. Never log or return these values in responses.
+ */
+export function getEmailIdentityCredentials(key, env = process.env) {
+  const def = DEFAULT_IDENTITIES[key];
+  if (!def) {
+    throw new Error(`Unknown MFC email identity '${key}'.`);
+  }
+  const apiKey =
+    String(env[def.apiKeyEnv] || "").trim() ||
+    String(env.RESEND_API_KEY || "").trim();
+  const webhookSecret =
+    String(env[def.webhookSecretEnv] || "").trim() ||
+    String(env.RESEND_WEBHOOK_SECRET || "").trim();
+  return { apiKey, webhookSecret };
+}
+
+export function listConfiguredWebhookSecrets(env = process.env) {
+  const secrets = new Set();
+  for (const def of Object.values(DEFAULT_IDENTITIES)) {
+    const val = String(env[def.webhookSecretEnv] || "").trim();
+    if (val) secrets.add(val);
+  }
+  const shared = String(env.RESEND_WEBHOOK_SECRET || "").trim();
+  if (shared) secrets.add(shared);
+  return [...secrets];
 }
 
 export function listPublicEmailIdentities(env = process.env) {

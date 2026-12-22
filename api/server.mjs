@@ -18,7 +18,8 @@ import {
   updateCustomerNotificationPreferences,
 } from "./db/outboxRepository.mjs";
 import { startOutboxWorker } from "./lib/outboxWorker.mjs";
-import { verifyResendWebhookSignature } from "./lib/resendProvider.mjs";
+import { verifyResendWebhookWithSecrets } from "./lib/resendProvider.mjs";
+import { listConfiguredWebhookSecrets } from "./lib/emailIdentities.mjs";
 import { AUTH_EMAIL_TYPES, sendCustomerAuthEmail } from "./lib/customerAuthEmail.mjs";
 import {
   createRider,
@@ -514,11 +515,12 @@ const server = http.createServer(async (req, res) => {
         chunks.push(chunk);
       }
       const rawBody = Buffer.concat(chunks).toString("utf-8");
-      const valid = verifyResendWebhookSignature({
+      const valid = verifyResendWebhookWithSecrets({
         rawBody,
         svixId: String(req.headers["svix-id"] || ""),
         svixTimestamp: String(req.headers["svix-timestamp"] || ""),
         svixSignature: String(req.headers["svix-signature"] || ""),
+        secrets: listConfiguredWebhookSecrets(),
       });
       if (!valid) {
         return sendJson(req, res, 401, {
