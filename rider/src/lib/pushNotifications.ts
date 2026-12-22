@@ -1,27 +1,40 @@
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { riderFetch } from "./api";
+import {
+  flushPendingRiderPushCleanupsWithApi,
+  getPendingRegister,
+  getSavedPushToken as getSavedPushTokenCore,
+  syncRiderPushTokenWithApi,
+  unregisterRiderPushTokenWithApi,
+} from "./pushTokenCore";
+import type { PushActionResult, StorageLike } from "./pushTokenCore";
 
-const PUSH_TOKEN_KEY = "mfc_rider_fcm_token";
+export type { PushActionResult, StorageLike };
 
-export function getSavedPushToken(): string {
+function getDefaultStorage(): StorageLike | null {
   try {
-    return window.localStorage.getItem(PUSH_TOKEN_KEY) || "";
+    return typeof window !== "undefined" ? window.localStorage : null;
   } catch {
-    return "";
+    return null;
   }
 }
 
-function savePushToken(token: string | null) {
-  try {
-    if (token) window.localStorage.setItem(PUSH_TOKEN_KEY, token);
-    else window.localStorage.removeItem(PUSH_TOKEN_KEY);
-  } catch {}
+export function getSavedPushToken(): string {
+  return getSavedPushTokenCore(getDefaultStorage());
+}
+
+export async function unregisterRiderPushToken(): Promise<PushActionResult> {
+  return unregisterRiderPushTokenWithApi(riderFetch, getDefaultStorage());
+}
+
+export async function flushPendingRiderPushCleanups() {
+  return flushPendingRiderPushCleanupsWithApi(riderFetch, getDefaultStorage());
 }
 
 /**
  * Registers the Android/iOS device with FCM and sends the token to `POST /rider/me/push-token`.
- * Safe no-op in non-native browsers or if Firebase `google-services.json` is not yet configured.
+ * Flushes any failed logout cleanups and retries any failed registration first.
  */
 export async function initRiderPushNotifications({
   onDeliveryUpdate,
@@ -32,8 +45,15 @@ export async function initRiderPushNotifications({
     return () => {};
   }
 
+  const storage = getDefaultStorage();
   const cleanupHandles: Array<{ remove: () => Promise<void> }> = [];
   try {
+    await flushPendingRiderPushCleanupsWithApi(riderFetch, storage);
+    const pendingReg = getPendingRegister(storage);
+    if (pendingReg) {
+      await syncRiderPushTokenWithApi(pendingReg.token, pendingReg.platform, riderFetch, storage);
+    }
+
     const platform = Capacitor.getPlatform();
     if (platform === "android") {
       await PushNotifications.createChannel({
@@ -59,16 +79,7 @@ export async function initRiderPushNotifications({
     cleanupHandles.push(
       await PushNotifications.addListener("registration", async ({ value }) => {
         if (!value) return;
-        savePushToken(value);
-        try {
-          await riderFetch("/rider/me/push-token", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ token: value, platform }),
-          });
-        } catch {
-          // Will re-attempt on next app launch
-        }
+        await syncRiderPushTokenWithApi(value, platform, riderFetch, storage);
       })
     );
 
@@ -86,7 +97,7 @@ export async function initRiderPushNotifications({
 
     await PushNotifications.register();
   } catch {
-    // Non-fatal if google-services.json is not yet present
+    // Non-fatal if Firebase setup is unavailable on the device
   }
 
   return () => {
@@ -94,17 +105,4 @@ export async function initRiderPushNotifications({
       void h.remove().catch(() => {});
     }
   };
-}
-
-export async function unregisterRiderPushToken(): Promise<void> {
-  const token = getSavedPushToken();
-  if (!token) return;
-  try {
-    await riderFetch("/rider/me/push-token", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
-    });
-  } catch {}
-  savePushToken(null);
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Bell, LogOut, MapPin, Package, Shield, Trash2 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import {
+  flushPendingCustomerPushCleanups,
   getSavedCustomerPushToken,
   isWebPushConfigured,
   isWebPushSupported,
@@ -126,6 +127,11 @@ export function AccountClient() {
 
   useEffect(() => {
     if (!customer) return;
+    if (csrfToken) {
+      void flushPendingCustomerPushCleanups(authedFetch).then(() => {
+        setPushEnabled(Boolean(getSavedCustomerPushToken()));
+      });
+    }
     let cancelled = false;
     let unsubscribe: (() => void) | null = null;
     void listenForegroundWebPush((msg) => {
@@ -139,7 +145,7 @@ export function AccountClient() {
       cancelled = true;
       if (unsubscribe) unsubscribe();
     };
-  }, [customer, loadData]);
+  }, [customer, csrfToken, authedFetch, loadData]);
 
   if (loading) {
     return (
@@ -239,9 +245,16 @@ export function AccountClient() {
     setNotice("");
     try {
       if (pushEnabled) {
-        await unregisterCustomerWebPush(authedFetch);
-        setPushEnabled(false);
-        setNotice("Browser push notifications turned off for this device.");
+        const res = await unregisterCustomerWebPush(authedFetch);
+        if (res.ok) {
+          setPushEnabled(false);
+          setNotice("Browser push notifications turned off for this device.");
+        } else {
+          setNotice(
+            res.error ||
+              "Could not turn off push notifications right now. We will retry automatically."
+          );
+        }
       } else {
         const res = await registerCustomerWebPush(authedFetch);
         if (res.ok) {
