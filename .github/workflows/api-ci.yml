@@ -1,4 +1,4 @@
-name: MFC API CI
+name: MFC Monorepo CI
 
 on:
   push:
@@ -36,7 +36,7 @@ jobs:
     env:
       DATABASE_SSL_MODE: disable
       REDIS_URL: redis://127.0.0.1:6379
-      CORS_ORIGIN: http://localhost:3000,http://localhost:3001
+      CORS_ORIGIN: http://localhost:3000,http://localhost:3001,http://localhost:3002,https://localhost,capacitor://localhost
       STOREFRONT_URL: http://localhost:3000
       OUTBOX_WORKER_ENABLED: "false"
       RUN_MIGRATIONS_ON_STARTUP: "false"
@@ -87,3 +87,83 @@ jobs:
           DATABASE_URL: postgresql://mfc_app_role:mfc_app_test_pw@127.0.0.1:5432/mfc_test
           VERIFY_RESTRICTED_ROLE: "true"
         run: node api/tests/e2e/workflows.e2e.mjs
+
+  web-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install web dependencies
+        run: npm --prefix web ci
+      - name: TypeScript check (web)
+        working-directory: web
+        run: npx tsc --noEmit
+      - name: Web push lifecycle behavioral tests (NEW-001, NEW-003)
+        run: node --experimental-strip-types --test web/tests/pushLifecycle.test.mjs
+      - name: Next.js production build (web)
+        run: npm --prefix web run build
+
+  admin-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+      - name: Install admin dependencies
+        run: npm --prefix admin ci
+      - name: TypeScript check (admin)
+        working-directory: admin
+        run: npx tsc --noEmit
+      - name: Next.js production build (admin)
+        run: npm --prefix admin run build
+
+  rider-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: rider/package-lock.json
+      - name: Install rider dependencies
+        run: npm --prefix rider ci
+      - name: TypeScript check (rider)
+        working-directory: rider
+        run: npx tsc --noEmit
+      - name: Rider push lifecycle behavioral tests (NEW-001, NEW-002)
+        run: node --experimental-strip-types --test rider/tests/pushLifecycle.test.mjs
+      - name: Next.js static export build (rider)
+        run: npm --prefix rider run build
+
+  rider-android-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: rider/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+      - name: Install rider dependencies & build static bundle
+        run: |
+          npm --prefix rider ci
+          npm --prefix rider run build
+      - name: Sync Capacitor Android project
+        working-directory: rider
+        run: npx cap sync android
+      - name: Build Android Debug APK (without secret google-services.json)
+        working-directory: rider/android
+        run: ./gradlew assembleDebug --no-daemon
