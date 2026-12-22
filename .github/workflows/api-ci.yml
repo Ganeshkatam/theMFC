@@ -1,0 +1,61 @@
+name: MFC API CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  api-certify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.12-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: mfc_test_password
+          POSTGRES_DB: mfc_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mfc_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:mfc_test_password@127.0.0.1:5432/mfc_test
+      DATABASE_SSL_MODE: disable
+      REDIS_URL: redis://127.0.0.1:6379
+      CORS_ORIGIN: http://localhost:3000,http://localhost:3001
+      OUTBOX_WORKER_ENABLED: "false"
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - name: Install API dependencies
+        run: npm --prefix api ci
+      - name: Run migrations twice (idempotency)
+        run: |
+          node api/db/migrate.mjs
+          node api/db/migrate.mjs
+      - name: API syntax build
+        run: npm --prefix api run build
+      - name: API unit & contract tests
+        run: npm --prefix api test
+      - name: E2E HTTP Workflows A-E (disposable PG17)
+        run: node api/tests/e2e/workflows.e2e.mjs

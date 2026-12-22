@@ -1,0 +1,30 @@
+# Disposable local integration test stack matching Supabase PostgreSQL 17.12
+# Usage: docker compose -f api/docker-compose.test.yml up -d
+services:
+  postgres-test:
+    image: postgres:17.12-alpine
+    container_name: mfc-postgres-test
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: mfc_test_password
+      POSTGRES_DB: mfc_test
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mfc_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  redis-test:
+    image: redis:7-alpine
+    container_name: mfc-redis-test
+    ports:
+      - "127.0.0.1:56379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15

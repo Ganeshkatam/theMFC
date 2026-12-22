@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { getPool } from "../db/client.mjs";
 import {
   claimOutboxEvents,
   getActiveTemplatesForEvent,
@@ -37,6 +38,15 @@ export async function processClaimedEvent(ev, dispatcher = defaultDispatcher) {
     ? await getCustomerNotificationPreferences(ev.customerId)
     : { emailEnabled: false, smsEnabled: false, inAppEnabled: false };
 
+  let recipientEmail = null;
+  if (ev.customerId && prefs.emailEnabled) {
+    const pool = getPool();
+    const cRes = await pool.query("SELECT email FROM customers WHERE id = $1 LIMIT 1", [
+      ev.customerId,
+    ]);
+    recipientEmail = cRes.rows[0]?.email ?? null;
+  }
+
   let dispatched = 0;
   const failures = [];
 
@@ -65,11 +75,12 @@ export async function processClaimedEvent(ev, dispatcher = defaultDispatcher) {
     const body = renderNotificationTemplate(tpl.bodyTemplate, vars);
 
     const res = await dispatcher.dispatch(tpl.channel, {
-      to: ev.customerId,
+      to: tpl.channel === "email" ? recipientEmail : ev.customerId,
       subject,
       body,
       eventType: ev.eventType,
       orderId: vars.orderId,
+      idempotencyKey: `${ev.id}:${tpl.channel}`,
     });
 
     await recordNotificationDeliveryAttempt({

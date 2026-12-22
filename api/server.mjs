@@ -18,6 +18,7 @@ import {
   updateCustomerNotificationPreferences,
 } from "./db/outboxRepository.mjs";
 import { startOutboxWorker } from "./lib/outboxWorker.mjs";
+import { verifyResendWebhookSignature } from "./lib/resendProvider.mjs";
 import {
   createRider,
   createRiderSession,
@@ -480,6 +481,53 @@ const server = http.createServer(async (req, res) => {
 
     if (!isDbReady && pathname !== "/version") {
       await startupReadyPromise;
+    }
+
+    // --- Resend Webhook Receiver (Svix HMAC-SHA256 verified) ---
+    if (req.method === "POST" && pathname === "/webhooks/resend") {
+      const chunks = [];
+      let total = 0;
+      for await (const chunk of req) {
+        total += chunk.length;
+        if (total > 256 * 1024) {
+          return sendJson(req, res, 413, { error: "Webhook payload too large." });
+        }
+        chunks.push(chunk);
+      }
+      const rawBody = Buffer.concat(chunks).toString("utf-8");
+      const valid = verifyResendWebhookSignature({
+        rawBody,
+        svixId: String(req.headers["svix-id"] || ""),
+        svixTimestamp: String(req.headers["svix-timestamp"] || ""),
+        svixSignature: String(req.headers["svix-signature"] || ""),
+      });
+      if (!valid) {
+        return sendJson(req, res, 401, {
+          code: "INVALID_WEBHOOK_SIGNATURE",
+          error: "Invalid webhook signature.",
+        });
+      }
+      let event;
+      try {
+        event = JSON.parse(rawBody || "{}");
+      } catch {
+        return sendJson(req, res, 400, { error: "Invalid webhook JSON." });
+      }
+      const type = String(event?.type || "");
+      const messageId = String(event?.data?.email_id || "");
+      if (messageId && (type === "email.bounced" || type === "email.delivery_delayed" || type === "email.complained")) {
+        const { getPool } = await import("./db/client.mjs");
+        const pool = getPool();
+        await pool.query(
+          `UPDATE notification_deliveries
+           SET status = CASE WHEN $2 = 'email.bounced' OR $2 = 'email.complained' THEN 'FAILED' ELSE status END,
+               error_message = $2,
+               updated_at = NOW()
+           WHERE provider_message_id = $1 AND channel = 'email'`,
+          [messageId, type]
+        );
+      }
+      return sendJson(req, res, 200, { received: true });
     }
 
     if (req.method === "GET" && pathname === "/version") {

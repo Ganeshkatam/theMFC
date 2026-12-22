@@ -1,8 +1,12 @@
+import { createResendEmailProvider } from "./resendProvider.mjs";
+
 /**
- * Independently replaceable notification providers (Batch 7).
+ * Independently replaceable notification providers (Batch 7 + Batch 8 Remediation).
  *
- * No hardcoded credentials. External providers stay inert/non-fatal until
- * real credentials/adapters are injected via environment or factory options.
+ * V1 Decision:
+ *   - Email: Resend REST API adapter (no hardcoded credentials).
+ *   - SMS: Explicitly excluded from V1 (always skipped safely).
+ *   - In-App: Persisted directly in PostgreSQL `notification_deliveries`.
  */
 
 function withProviderTimeout(promise, timeoutMs = 5_000) {
@@ -26,7 +30,6 @@ export function createInAppProvider() {
   return {
     name: "mfc-in-app-db",
     async send() {
-      // In-app notifications are persisted directly in `notification_deliveries`.
       return {
         ok: true,
         providerName: "mfc-in-app-db",
@@ -37,48 +40,19 @@ export function createInAppProvider() {
 }
 
 export function createDefaultEmailProvider() {
-  const configured = Boolean(process.env.EMAIL_PROVIDER_API_KEY?.trim());
-  return {
-    name: configured ? process.env.EMAIL_PROVIDER || "configured-email" : "unconfigured-email",
-    async send({ to, subject }) {
-      if (!configured) {
-        return {
-          ok: true,
-          skipped: true,
-          providerName: "unconfigured-email",
-          providerMessageId: null,
-          reason: "EMAIL_PROVIDER_API_KEY not configured",
-        };
-      }
-      // Placeholder hook for configured external provider adapter
-      return {
-        ok: true,
-        providerName: process.env.EMAIL_PROVIDER || "configured-email",
-        providerMessageId: `email_${Date.now().toString(36)}_${String(to || "").length}`,
-        subject,
-      };
-    },
-  };
+  return createResendEmailProvider();
 }
 
 export function createDefaultSmsProvider() {
-  const configured = Boolean(process.env.SMS_PROVIDER_API_KEY?.trim());
   return {
-    name: configured ? process.env.SMS_PROVIDER || "configured-sms" : "unconfigured-sms",
+    name: "sms-disabled-v1",
     async send() {
-      if (!configured) {
-        return {
-          ok: true,
-          skipped: true,
-          providerName: "unconfigured-sms",
-          providerMessageId: null,
-          reason: "SMS_PROVIDER_API_KEY not configured",
-        };
-      }
       return {
         ok: true,
-        providerName: process.env.SMS_PROVIDER || "configured-sms",
-        providerMessageId: `sms_${Date.now().toString(36)}`,
+        skipped: true,
+        providerName: "sms-disabled-v1",
+        providerMessageId: null,
+        reason: "SMS notifications are excluded from V1.",
       };
     },
   };
