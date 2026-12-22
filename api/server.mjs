@@ -6,8 +6,34 @@ import {
   customerLoginLimiter,
   customerRegisterLimiter,
   customerResetLimiter,
+  riderLoginLimiter,
   staffLoginLimiter,
 } from "./lib/rateLimit.mjs";
+import {
+  createRider,
+  createRiderSession,
+  findActiveRiderSession,
+  findRiderByEmail,
+  listBranchRiders,
+  revokeRiderSessionByToken,
+  setRiderAvailability,
+  updateRiderAccountStatus,
+} from "./db/riderAuthRepository.mjs";
+import {
+  assignRiderToDelivery,
+  completePickupHandover,
+  getOrderDeliverySummary,
+  issueFulfillmentVerificationCode,
+  listBranchDeliveries,
+  listDeliveryEvents,
+  listPickupReadyQueue,
+  listRiderDeliveries,
+  transitionRiderDelivery,
+} from "./db/pickupDeliveryRepository.mjs";
+import {
+  isValidDeliveryStatus,
+  isValidRiderStatus,
+} from "./lib/deliveryWorkflow.mjs";
 import {
   consumeCustomerToken,
   createCustomerAddress,
@@ -141,6 +167,7 @@ const PORT = Number(process.env.PORT || 4000);
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const COOKIE_NAME = "mfc_session";
 const CUSTOMER_COOKIE_NAME = "mfc_customer_session";
+const RIDER_COOKIE_NAME = "mfc_rider_session";
 const IS_HOSTED = isHostedDeployment();
 const RAW_RELEASE_ID =
   process.env.RENDER_GIT_COMMIT ||
@@ -170,6 +197,20 @@ async function readCustomerAuth(req) {
   const rawToken = cookies[CUSTOMER_COOKIE_NAME] || "";
   if (!rawToken) return null;
   return findActiveCustomerSession(rawToken);
+}
+
+async function readRiderAuth(req) {
+  const cookies = parseCookies(req);
+  const cookieToken = cookies[RIDER_COOKIE_NAME] || "";
+  if (cookieToken) {
+    return findActiveRiderSession(cookieToken);
+  }
+  const authHeader = String(req.headers.authorization || "");
+  if (authHeader.toLowerCase().startsWith("bearer ")) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return findActiveRiderSession(bearer);
+  }
+  return null;
 }
 
 function hashPassword(password) {
@@ -1196,7 +1237,14 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (authorized) {
-        return sendJson(req, res, 200, { order });
+        const delivery =
+          order.fulfillment === "delivery"
+            ? await getOrderDeliverySummary(orderId)
+            : null;
+        return sendJson(req, res, 200, {
+          order,
+          ...(delivery ? { delivery } : {}),
+        });
       }
 
       // Public redacted tracking view (no customer PII or internal actor IDs)
@@ -2285,6 +2333,340 @@ const server = http.createServer(async (req, res) => {
       }
       return sendJson(req, res, 200, {
         ticket: result.ticket,
+        transition: result.transition,
+      });
+    }
+
+    // --- B6.5 & B6.6: Verification Code Issuance (authorized customer/order-token holder ONLY) ---
+    const orderVerifyCodeMatch = pathname.match(/^\/orders\/([^/]+)\/verification-code$/);
+    if (req.method === "POST" && orderVerifyCodeMatch) {
+      const orderId = decodeURIComponent(orderVerifyCodeMatch[1]);
+      const order = await getOrderById(orderId);
+      if (!order) return sendJson(req, res, 404, { error: "Order not found." });
+
+      const providedToken = String(req.headers["x-order-token"] || "").trim();
+      const storedHash = await getOrderAccessHash(orderId);
+      let authorized = false;
+
+      if (providedToken && storedHash) {
+        const candidateBuf = Buffer.from(sha256(providedToken));
+        const storedBuf = Buffer.from(storedHash);
+        authorized =
+          candidateBuf.length === storedBuf.length &&
+          crypto.timingSafeEqual(candidateBuf, storedBuf);
+      }
+      if (!authorized && order.customerId) {
+        const customerSession = await readCustomerAuth(req);
+        authorized = customerSession?.customer?.id === order.customerId;
+      }
+      if (!authorized) {
+        return sendJson(req, res, 403, { error: "Order authorization required." });
+      }
+      if (order.status !== "ACCEPTED") {
+        return sendJson(req, res, 409, {
+          error: "Verification code is only available for accepted orders.",
+        });
+      }
+      const issued = await issueFulfillmentVerificationCode({
+        orderId,
+        fulfillment: order.fulfillment,
+      });
+      if (!issued) {
+        return sendJson(req, res, 409, {
+          error: "Verification code cannot be issued for this order state.",
+        });
+      }
+      // Returned ONCE to the authorized customer; only SHA-256 hash is stored
+      return sendJson(req, res, 200, {
+        code: issued.code,
+        expiresAt: issued.expiresAt,
+      });
+    }
+
+    // --- B6.2–B6.7: Branch Rider Management, Delivery Assignment & Pickup Handover ---
+    const branchRidersMatch = pathname.match(/^\/admin\/v1\/branches\/([^/]+)\/riders$/);
+    if (req.method === "GET" && branchRidersMatch) {
+      const branchId = decodeURIComponent(branchRidersMatch[1]);
+      const ok = await authorizeBranch(branchId, "deliveries.view");
+      if (!ok) return;
+      const riders = await listBranchRiders(branchId);
+      return sendJson(req, res, 200, { riders });
+    }
+    if (req.method === "POST" && branchRidersMatch) {
+      const branchId = decodeURIComponent(branchRidersMatch[1]);
+      const ok = await authorizeBranch(branchId, "deliveries.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+      const name = String(body.name || "").trim();
+      const email = String(body.email || "").trim().toLowerCase();
+      const phone = String(body.phone || "").replace(/\s+/g, "");
+      const password = String(body.password || "");
+      if (name.length < 2 || !isValidEmail(email) || !/^(\+91)?[6-9]\d{9}$/.test(phone) || !isStrongPassword(password)) {
+        return sendJson(req, res, 400, {
+          error: "Valid name, email, 10-digit Indian phone, and password (8+ chars) are required.",
+        });
+      }
+      const created = await createRider({
+        name,
+        email,
+        phone,
+        passwordHash: hashPassword(password),
+        branchId,
+      });
+      if (created.notFound === "branch") {
+        return sendJson(req, res, 404, { error: "Branch not found." });
+      }
+      if (created.conflict) {
+        return sendJson(req, res, 409, {
+          error: "A rider with this email or phone already exists.",
+        });
+      }
+      return sendJson(req, res, 201, { rider: created.rider, branchId: created.branchId });
+    }
+
+    const branchRiderStatusMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/riders\/([^/]+)$/
+    );
+    if (req.method === "PATCH" && branchRiderStatusMatch) {
+      const branchId = decodeURIComponent(branchRiderStatusMatch[1]);
+      const riderId = decodeURIComponent(branchRiderStatusMatch[2]);
+      const ok = await authorizeBranch(branchId, "deliveries.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+      if (!isValidRiderStatus(body.status)) {
+        return sendJson(req, res, 400, {
+          error: "status must be active, suspended, or revoked.",
+        });
+      }
+      const updated = await updateRiderAccountStatus({
+        branchId,
+        riderId,
+        status: body.status,
+      });
+      if (!updated) return sendJson(req, res, 404, { error: "Rider not found in this branch." });
+      return sendJson(req, res, 200, updated);
+    }
+
+    const branchDeliveriesMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/deliveries$/
+    );
+    if (req.method === "GET" && branchDeliveriesMatch) {
+      const branchId = decodeURIComponent(branchDeliveriesMatch[1]);
+      const ok = await authorizeBranch(branchId, "deliveries.view");
+      if (!ok) return;
+      const statusFilter = url.searchParams.get("status");
+      const deliveries = await listBranchDeliveries(branchId, {
+        status: isValidDeliveryStatus(statusFilter) ? statusFilter : null,
+      });
+      return sendJson(req, res, 200, { deliveries });
+    }
+
+    const branchDeliveryEventsMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/deliveries\/([^/]+)\/events$/
+    );
+    if (req.method === "GET" && branchDeliveryEventsMatch) {
+      const branchId = decodeURIComponent(branchDeliveryEventsMatch[1]);
+      const deliveryId = decodeURIComponent(branchDeliveryEventsMatch[2]);
+      const ok = await authorizeBranch(branchId, "deliveries.view");
+      if (!ok) return;
+      const events = await listDeliveryEvents(
+        branchId,
+        deliveryId,
+        url.searchParams.get("limit")
+      );
+      return sendJson(req, res, 200, { events });
+    }
+
+    const branchDeliveryAssignMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/deliveries\/([^/]+)\/(assign|reassign)$/
+    );
+    if (req.method === "POST" && branchDeliveryAssignMatch) {
+      const branchId = decodeURIComponent(branchDeliveryAssignMatch[1]);
+      const deliveryId = decodeURIComponent(branchDeliveryAssignMatch[2]);
+      const isReassign = branchDeliveryAssignMatch[3] === "reassign";
+      const ok = await authorizeBranch(branchId, "deliveries.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+      const riderId = String(body.riderId || "").trim();
+      if (!riderId) {
+        return sendJson(req, res, 400, { error: "riderId is required." });
+      }
+      const result = await assignRiderToDelivery({
+        branchId,
+        deliveryId,
+        riderId,
+        actor: ok.auth.user,
+        reason: typeof body.reason === "string" ? body.reason : null,
+        isReassign,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      return sendJson(req, res, 200, {
+        delivery: result.delivery,
+        assignmentId: result.assignmentId,
+      });
+    }
+
+    const branchPickupQueueMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/pickup-queue$/
+    );
+    if (req.method === "GET" && branchPickupQueueMatch) {
+      const branchId = decodeURIComponent(branchPickupQueueMatch[1]);
+      const ok = await authorizeBranch(branchId, "orders.handover");
+      if (!ok) return;
+      const queue = await listPickupReadyQueue(branchId);
+      return sendJson(req, res, 200, { queue });
+    }
+
+    const branchPickupHandoverMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/pickup\/([^/]+)\/handover$/
+    );
+    if (req.method === "POST" && branchPickupHandoverMatch) {
+      const branchId = decodeURIComponent(branchPickupHandoverMatch[1]);
+      const orderId = decodeURIComponent(branchPickupHandoverMatch[2]);
+      const ok = await authorizeBranch(branchId, "orders.handover");
+      if (!ok) return;
+      const body = await readBody(req);
+      const result = await completePickupHandover({
+        branchId,
+        orderId,
+        actor: ok.auth.user,
+        verificationCode: String(body.verificationCode || "").trim(),
+        notes: typeof body.notes === "string" ? body.notes : null,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      return sendJson(req, res, 200, { handover: result.handover });
+    }
+
+    // --- B6.2, B6.4 & B6.7: Separate Rider Auth & Self-Service Delivery Endpoints ---
+    if (req.method === "POST" && pathname === "/rider/auth/login") {
+      const ip =
+        String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
+        req.socket?.remoteAddress ||
+        "unknown";
+      const rl = await riderLoginLimiter.consume(ip);
+      if (!rl.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { error: "Too many sign-in attempts. Please wait and try again." },
+          { "Retry-After": String(rl.retryAfterSec) }
+        );
+      }
+      const body = await readBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+      const rider = await findRiderByEmail(email);
+      if (!rider || rider.status !== "active" || !verifyPassword(password, rider.passwordHash)) {
+        return sendJson(req, res, 401, { error: "Invalid email or password." });
+      }
+      const session = await createRiderSession({
+        riderId: rider.id,
+        userAgent: req.headers["user-agent"] || "",
+        ipAddress: ip,
+      });
+      const { passwordHash: _, ...safeRider } = rider;
+      return sendJson(
+        req,
+        res,
+        200,
+        { rider: safeRider },
+        {
+          "Set-Cookie": buildNamedCookieHeader(
+            req,
+            RIDER_COOKIE_NAME,
+            session.rawToken,
+            session.maxAgeSeconds
+          ),
+        }
+      );
+    }
+
+    if (req.method === "POST" && pathname === "/rider/auth/logout") {
+      const cookies = parseCookies(req);
+      await revokeRiderSessionByToken(cookies[RIDER_COOKIE_NAME] || "");
+      return sendJson(
+        req,
+        res,
+        200,
+        { ok: true },
+        {
+          "Set-Cookie": buildNamedCookieHeader(req, RIDER_COOKIE_NAME, "", 0),
+        }
+      );
+    }
+
+    if (req.method === "GET" && pathname === "/rider/auth/me") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      return sendJson(req, res, 200, {
+        rider: session.rider,
+        activeBranches: session.activeBranches,
+      });
+    }
+
+    if (req.method === "PATCH" && pathname === "/rider/me/availability") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const body = await readBody(req);
+      if (typeof body.available !== "boolean") {
+        return sendJson(req, res, 400, { error: "available must be a boolean." });
+      }
+      const updated = await setRiderAvailability(session.rider.id, body.available);
+      if (!updated) return sendJson(req, res, 403, { error: "Rider account is not active." });
+      return sendJson(req, res, 200, { rider: updated });
+    }
+
+    if (req.method === "GET" && pathname === "/rider/deliveries") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const deliveries = await listRiderDeliveries(session.rider.id);
+      return sendJson(req, res, 200, { deliveries });
+    }
+
+    const riderActionMatch = pathname.match(
+      /^\/rider\/deliveries\/([^/]+)\/(accept|pickup|deliver)$/
+    );
+    if (req.method === "POST" && riderActionMatch) {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const deliveryId = decodeURIComponent(riderActionMatch[1]);
+      const action = riderActionMatch[2];
+      const nextStatus =
+        action === "accept"
+          ? "ACCEPTED"
+          : action === "pickup"
+            ? "PICKED_UP"
+            : "DELIVERED";
+      const body = await readBody(req);
+      const result = await transitionRiderDelivery({
+        rider: session.rider,
+        deliveryId,
+        nextStatus,
+        expectedCurrentStatus: body.expectedStatus ?? body.expectedCurrentStatus,
+        verificationCode:
+          typeof body.verificationCode === "string" ? body.verificationCode : undefined,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+          ...(result.from ? { from: result.from } : {}),
+          ...(result.to ? { to: result.to } : {}),
+        });
+      }
+      return sendJson(req, res, 200, {
+        delivery: result.delivery,
         transition: result.transition,
       });
     }

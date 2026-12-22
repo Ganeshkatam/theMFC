@@ -1,0 +1,233 @@
+import crypto from "node:crypto";
+import { getPool } from "./client.mjs";
+import { isValidRiderStatus } from "../lib/deliveryWorkflow.mjs";
+
+const RIDER_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+function sha256(value) {
+  return crypto.createHash("sha256").update(String(value)).digest("hex");
+}
+
+function mapRiderRow(r) {
+  return {
+    id: r.id,
+    name: r.name,
+    email: r.email,
+    phone: r.phone,
+    status: r.status,
+    available: Boolean(r.available),
+    createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+    updatedAt: r.updated_at instanceof Date ? r.updated_at.toISOString() : r.updated_at,
+  };
+}
+
+export async function createRider({ name, email, phone, passwordHash, branchId }) {
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  const normalizedPhone = String(phone || "").replace(/\s+/g, "");
+  const pool = getPool();
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+    const branchRes = await client.query("SELECT id FROM branches WHERE id = $1 LIMIT 1", [
+      branchId,
+    ]);
+    if (branchRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { notFound: "branch" };
+    }
+
+    const riderId = `rdr_${crypto.randomBytes(8).toString("hex")}`;
+    const { rows } = await client.query(
+      `INSERT INTO riders (id, name, email, phone, password_hash, status, available)
+       VALUES ($1, $2, $3, $4, $5, 'active', FALSE)
+       RETURNING *`,
+      [riderId, String(name).trim(), normalizedEmail, normalizedPhone, passwordHash]
+    );
+
+    const memId = `rmem_${crypto.randomBytes(8).toString("hex")}`;
+    await client.query(
+      `INSERT INTO rider_branch_memberships (id, rider_id, branch_id, status)
+       VALUES ($1, $2, $3, 'active')`,
+      [memId, riderId, branchId]
+    );
+
+    await client.query("COMMIT");
+    return { rider: mapRiderRow(rows[0]), branchId };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    if (err?.code === "23505") {
+      return { conflict: true };
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function listBranchRiders(branchId) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT r.*, m.status AS membership_status, m.branch_id
+     FROM rider_branch_memberships m
+     JOIN riders r ON r.id = m.rider_id
+     WHERE m.branch_id = $1
+     ORDER BY r.name ASC`,
+    [branchId]
+  );
+  return rows.map((r) => ({
+    ...mapRiderRow(r),
+    branchId: r.branch_id,
+    membershipStatus: r.membership_status,
+  }));
+}
+
+export async function updateRiderAccountStatus({ branchId, riderId, status }) {
+  if (!isValidRiderStatus(status)) {
+    return { invalid: true };
+  }
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const memRes = await client.query(
+      `SELECT * FROM rider_branch_memberships
+       WHERE rider_id = $1 AND branch_id = $2
+       FOR UPDATE`,
+      [riderId, branchId]
+    );
+    if (memRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+
+    await client.query(
+      `UPDATE rider_branch_memberships
+       SET status = $3, updated_at = NOW()
+       WHERE rider_id = $1 AND branch_id = $2`,
+      [riderId, branchId, status]
+    );
+
+    const riderRes = await client.query(
+      `UPDATE riders
+       SET status = $2,
+           available = CASE WHEN $2 = 'active' THEN available ELSE FALSE END,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [riderId, status]
+    );
+
+    // Immediately revoke all rider sessions on suspend/revoke
+    let sessionsRevoked = false;
+    if (status !== "active") {
+      await client.query(
+        `UPDATE rider_sessions SET revoked_at = NOW() WHERE rider_id = $1 AND revoked_at IS NULL`,
+        [riderId]
+      );
+      sessionsRevoked = true;
+    }
+
+    await client.query("COMMIT");
+    return { rider: mapRiderRow(riderRes.rows[0]), membershipStatus: status, sessionsRevoked };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function findRiderByEmail(email) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT * FROM riders WHERE email = $1 LIMIT 1`,
+    [String(email || "").trim().toLowerCase()]
+  );
+  if (!rows[0]) return null;
+  return {
+    ...mapRiderRow(rows[0]),
+    passwordHash: rows[0].password_hash,
+  };
+}
+
+export async function createRiderSession({ riderId, userAgent = "", ipAddress = "" }) {
+  const rawToken = crypto.randomBytes(32).toString("base64url");
+  const tokenHash = sha256(rawToken);
+  const id = `rses_${crypto.randomBytes(8).toString("hex")}`;
+  const expiresAt = new Date(Date.now() + RIDER_SESSION_TTL_MS).toISOString();
+  const pool = getPool();
+
+  await pool.query(
+    `DELETE FROM rider_sessions WHERE expires_at <= NOW() OR revoked_at IS NOT NULL`
+  );
+  await pool.query(
+    `INSERT INTO rider_sessions (id, rider_id, token_hash, user_agent, ip_address, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6::timestamptz)`,
+    [
+      id,
+      riderId,
+      tokenHash,
+      String(userAgent).slice(0, 200),
+      String(ipAddress).slice(0, 80),
+      expiresAt,
+    ]
+  );
+
+  return {
+    sessionId: id,
+    rawToken,
+    maxAgeSeconds: Math.floor(RIDER_SESSION_TTL_MS / 1000),
+    expiresAt,
+  };
+}
+
+export async function findActiveRiderSession(rawToken) {
+  if (!rawToken) return null;
+  const tokenHash = sha256(rawToken);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT s.id AS session_id, r.*
+     FROM rider_sessions s
+     JOIN riders r ON r.id = s.rider_id
+     WHERE s.token_hash = $1
+       AND s.revoked_at IS NULL
+       AND s.expires_at > NOW()
+       AND r.status = 'active'
+     LIMIT 1`,
+    [tokenHash]
+  );
+  if (!rows[0]) return null;
+
+  const memRes = await pool.query(
+    `SELECT branch_id, status FROM rider_branch_memberships WHERE rider_id = $1 AND status = 'active'`,
+    [rows[0].id]
+  );
+
+  return {
+    sessionId: rows[0].session_id,
+    rider: mapRiderRow(rows[0]),
+    activeBranches: memRes.rows.map((m) => m.branch_id),
+  };
+}
+
+export async function revokeRiderSessionByToken(rawToken) {
+  if (!rawToken) return;
+  const pool = getPool();
+  await pool.query(
+    `UPDATE rider_sessions SET revoked_at = NOW() WHERE token_hash = $1 AND revoked_at IS NULL`,
+    [sha256(rawToken)]
+  );
+}
+
+export async function setRiderAvailability(riderId, available) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `UPDATE riders
+     SET available = $2, updated_at = NOW()
+     WHERE id = $1 AND status = 'active'
+     RETURNING *`,
+    [riderId, Boolean(available)]
+  );
+  return rows[0] ? mapRiderRow(rows[0]) : null;
+}

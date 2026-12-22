@@ -1,0 +1,691 @@
+import crypto from "node:crypto";
+import { getPool } from "./client.mjs";
+import {
+  INITIAL_DELIVERY_STATUS,
+  canReassignDelivery,
+  evaluateDeliveryTransition,
+  generateVerificationCode,
+  hashVerificationCode,
+  verifySecretCodeConstantTime,
+} from "../lib/deliveryWorkflow.mjs";
+
+const VERIFICATION_CODE_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+
+function mapDeliveryRow(r) {
+  // Never expose verification_code_hash!
+  return {
+    id: r.id,
+    orderId: r.order_id,
+    branchId: r.branch_id,
+    status: r.status,
+    currentRiderId: r.current_rider_id ?? null,
+    isVerified: Boolean(r.verified_at),
+    acceptedAt: r.accepted_at instanceof Date ? r.accepted_at.toISOString() : r.accepted_at ?? null,
+    pickedUpAt: r.picked_up_at instanceof Date ? r.picked_up_at.toISOString() : r.picked_up_at ?? null,
+    deliveredAt: r.delivered_at instanceof Date ? r.delivered_at.toISOString() : r.delivered_at ?? null,
+    createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+    updatedAt: r.updated_at instanceof Date ? r.updated_at.toISOString() : r.updated_at,
+  };
+}
+
+function mapDeliveryEventRow(r) {
+  return {
+    id: r.id,
+    deliveryId: r.delivery_id,
+    orderId: r.order_id,
+    branchId: r.branch_id,
+    actorType: r.actor_type,
+    actorId: r.actor_id ?? null,
+    actorEmail: r.actor_email,
+    action: r.action,
+    fromStatus: r.from_status ?? null,
+    toStatus: r.to_status,
+    riderId: r.rider_id ?? null,
+    reason: r.reason ?? null,
+    createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+  };
+}
+
+function mapHandoverRow(r) {
+  // Never expose verification_code_hash!
+  return {
+    id: r.id,
+    orderId: r.order_id,
+    branchId: r.branch_id,
+    status: r.status,
+    handedOverBy: r.handed_over_by ?? null,
+    handedOverAt:
+      r.handed_over_at instanceof Date ? r.handed_over_at.toISOString() : r.handed_over_at ?? null,
+    notes: r.notes ?? null,
+    createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+    updatedAt: r.updated_at instanceof Date ? r.updated_at.toISOString() : r.updated_at,
+  };
+}
+
+async function appendDeliveryEventTx(
+  client,
+  {
+    deliveryId,
+    orderId,
+    branchId,
+    actorType,
+    actorId = null,
+    actorEmail = "system",
+    action,
+    fromStatus = null,
+    toStatus,
+    riderId = null,
+    reason = null,
+  }
+) {
+  const id = `dev_${crypto.randomBytes(8).toString("hex")}`;
+  await client.query(
+    `INSERT INTO delivery_events (
+      id, delivery_id, order_id, branch_id, actor_type, actor_id, actor_email,
+      action, from_status, to_status, rider_id, reason
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    [
+      id,
+      deliveryId,
+      orderId,
+      branchId,
+      actorType,
+      actorId,
+      String(actorEmail || "system"),
+      action,
+      fromStatus,
+      toStatus,
+      riderId,
+      reason ? String(reason).trim().slice(0, 500) : null,
+    ]
+  );
+  return id;
+}
+
+/**
+ * Called atomically inside order-acceptance transaction for delivery/pickup orders.
+ */
+export async function initializeFulfillmentRecordTx(
+  client,
+  { orderId, branchId, fulfillment, actor = null }
+) {
+  if (fulfillment === "delivery") {
+    const id = `dlv_${crypto.randomBytes(8).toString("hex")}`;
+    const res = await client.query(
+      `INSERT INTO deliveries (id, order_id, branch_id, status)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (order_id) DO NOTHING
+       RETURNING id`,
+      [id, orderId, branchId, INITIAL_DELIVERY_STATUS]
+    );
+    if (res.rowCount === 1) {
+      await appendDeliveryEventTx(client, {
+        deliveryId: id,
+        orderId,
+        branchId,
+        actorType: actor ? "staff" : "system",
+        actorId: actor?.id ?? null,
+        actorEmail: actor?.email || "system",
+        action: "DELIVERY_CREATED",
+        fromStatus: null,
+        toStatus: INITIAL_DELIVERY_STATUS,
+      });
+    }
+    return { deliveryId: res.rows[0]?.id ?? null };
+  }
+
+  if (fulfillment === "pickup") {
+    const id = `pkp_${crypto.randomBytes(8).toString("hex")}`;
+    const res = await client.query(
+      `INSERT INTO pickup_handovers (id, order_id, branch_id, status)
+       VALUES ($1, $2, $3, 'PENDING')
+       ON CONFLICT (order_id) DO NOTHING
+       RETURNING id`,
+      [id, orderId, branchId]
+    );
+    return { pickupHandoverId: res.rows[0]?.id ?? null };
+  }
+
+  return {};
+}
+
+// --- Customer Verification Code Issuance (returned ONCE to verified customer only) ---
+export async function issueFulfillmentVerificationCode({ orderId, fulfillment }) {
+  const code = generateVerificationCode();
+  const codeHash = hashVerificationCode(code);
+  const expiresAt = new Date(Date.now() + VERIFICATION_CODE_TTL_MS).toISOString();
+  const pool = getPool();
+
+  if (fulfillment === "delivery") {
+    const { rows } = await pool.query(
+      `UPDATE deliveries
+       SET verification_code_hash = $2,
+           verification_expires_at = $3::timestamptz,
+           updated_at = NOW()
+       WHERE order_id = $1 AND status <> 'DELIVERED' AND verified_at IS NULL
+       RETURNING id`,
+      [orderId, codeHash, expiresAt]
+    );
+    if (rows.length === 0) return null;
+    return { code, expiresAt };
+  }
+
+  if (fulfillment === "pickup") {
+    const { rows } = await pool.query(
+      `UPDATE pickup_handovers
+       SET verification_code_hash = $2,
+           verification_expires_at = $3::timestamptz,
+           updated_at = NOW()
+       WHERE order_id = $1 AND status = 'PENDING'
+       RETURNING id`,
+      [orderId, codeHash, expiresAt]
+    );
+    if (rows.length === 0) return null;
+    return { code, expiresAt };
+  }
+
+  return null;
+}
+
+// --- B6.3: Atomic Rider Assignment & Reassignment ---
+export async function assignRiderToDelivery({
+  branchId,
+  deliveryId,
+  riderId,
+  actor,
+  reason = null,
+  isReassign = false,
+}) {
+  const pool = getPool();
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const delRes = await client.query(
+      `SELECT * FROM deliveries WHERE id = $1 FOR UPDATE`,
+      [deliveryId]
+    );
+    if (delRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { ok: false, status: 404, code: "DELIVERY_NOT_FOUND", error: "Delivery not found." };
+    }
+    const delivery = delRes.rows[0];
+    if (delivery.branch_id !== branchId) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 404,
+        code: "DELIVERY_NOT_FOUND_IN_BRANCH",
+        error: "Delivery not found in this branch.",
+      };
+    }
+
+    if (isReassign) {
+      if (!canReassignDelivery(delivery.status)) {
+        await client.query("ROLLBACK");
+        return {
+          ok: false,
+          status: 409,
+          code: "REASSIGNMENT_NOT_ALLOWED",
+          error: `Cannot reassign delivery in status ${delivery.status}.`,
+        };
+      }
+    } else if (delivery.status !== "UNASSIGNED") {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "DELIVERY_ALREADY_ASSIGNED",
+        error: `Delivery is already in status ${delivery.status}. Use reassign instead.`,
+      };
+    }
+
+    // Verify rider eligibility atomically (active account + available + active branch membership)
+    const riderRes = await client.query(
+      `SELECT r.id, r.status, r.available, m.status AS membership_status
+       FROM riders r
+       LEFT JOIN rider_branch_memberships m
+         ON m.rider_id = r.id AND m.branch_id = $2
+       WHERE r.id = $1
+       FOR UPDATE OF r`,
+      [riderId, branchId]
+    );
+    const rider = riderRes.rows[0];
+    if (!rider) {
+      await client.query("ROLLBACK");
+      return { ok: false, status: 404, code: "RIDER_NOT_FOUND", error: "Rider not found." };
+    }
+    if (rider.membership_status !== "active") {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 403,
+        code: "RIDER_NOT_IN_BRANCH",
+        error: "Rider does not have an active membership for this branch.",
+      };
+    }
+    if (rider.status !== "active" || !rider.available) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "RIDER_NOT_ELIGIBLE",
+        error: "Rider must be active and available (Online) to receive assignments.",
+      };
+    }
+
+    // Close existing active assignment if reassigning
+    if (isReassign) {
+      await client.query(
+        `UPDATE delivery_assignments
+         SET status = 'REASSIGNED', ended_at = NOW()
+         WHERE delivery_id = $1 AND status = 'ACTIVE'`,
+        [deliveryId]
+      );
+    }
+
+    const assignmentId = `das_${crypto.randomBytes(8).toString("hex")}`;
+    await client.query(
+      `INSERT INTO delivery_assignments (
+        id, delivery_id, order_id, branch_id, rider_id, status, assigned_by, reason
+      ) VALUES ($1, $2, $3, $4, $5, 'ACTIVE', $6, $7)`,
+      [
+        assignmentId,
+        deliveryId,
+        delivery.order_id,
+        branchId,
+        riderId,
+        actor?.id ?? null,
+        reason ? String(reason).trim().slice(0, 500) : null,
+      ]
+    );
+
+    const updRes = await client.query(
+      `UPDATE deliveries
+       SET status = 'ASSIGNED',
+           current_rider_id = $2,
+           accepted_at = NULL,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [deliveryId, riderId]
+    );
+
+    await appendDeliveryEventTx(client, {
+      deliveryId,
+      orderId: delivery.order_id,
+      branchId,
+      actorType: "staff",
+      actorId: actor?.id ?? null,
+      actorEmail: actor?.email || "system",
+      action: isReassign ? "RIDER_REASSIGNED" : "RIDER_ASSIGNED",
+      fromStatus: delivery.status,
+      toStatus: "ASSIGNED",
+      riderId,
+      reason,
+    });
+
+    await client.query("COMMIT");
+    return { ok: true, delivery: mapDeliveryRow(updRes.rows[0]), assignmentId };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    if (err?.code === "23505") {
+      return {
+        ok: false,
+        status: 409,
+        code: "DUPLICATE_ACTIVE_ASSIGNMENT",
+        error: "Delivery already has an active rider assignment.",
+      };
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+// --- B6.4 & B6.6: Rider Delivery Progression & Verification ---
+export async function listRiderDeliveries(riderId) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT * FROM deliveries
+     WHERE current_rider_id = $1 AND status IN ('ASSIGNED', 'ACCEPTED', 'PICKED_UP')
+     ORDER BY updated_at DESC`,
+    [riderId]
+  );
+  return rows.map(mapDeliveryRow);
+}
+
+export async function transitionRiderDelivery({
+  rider,
+  deliveryId,
+  nextStatus,
+  expectedCurrentStatus = undefined,
+  verificationCode = undefined,
+}) {
+  const pool = getPool();
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const delRes = await client.query(
+      `SELECT * FROM deliveries WHERE id = $1 FOR UPDATE`,
+      [deliveryId]
+    );
+    if (delRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { ok: false, status: 404, code: "DELIVERY_NOT_FOUND", error: "Delivery not found." };
+    }
+    const delivery = delRes.rows[0];
+
+    // Strict cross-rider isolation
+    if (delivery.current_rider_id !== rider.id) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 403,
+        code: "CROSS_RIDER_ACCESS_DENIED",
+        error: "You are not assigned to this delivery.",
+      };
+    }
+
+    const check = evaluateDeliveryTransition({
+      currentStatus: delivery.status,
+      nextStatus,
+      expectedCurrentStatus,
+    });
+    if (!check.allowed) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: check.status,
+        code: check.code,
+        error: check.error,
+        ...(check.from ? { from: check.from } : {}),
+        ...(check.to ? { to: check.to } : {}),
+      };
+    }
+
+    // Delivery completion requires single-use customer verification code
+    if (check.to === "DELIVERED") {
+      if (delivery.verified_at) {
+        await client.query("ROLLBACK");
+        return {
+          ok: false,
+          status: 409,
+          code: "VERIFICATION_ALREADY_USED",
+          error: "Delivery verification code has already been used.",
+        };
+      }
+      if (!delivery.verification_code_hash) {
+        await client.query("ROLLBACK");
+        return {
+          ok: false,
+          status: 409,
+          code: "VERIFICATION_CODE_NOT_ISSUED",
+          error: "Customer verification code has not been issued yet.",
+        };
+      }
+      if (
+        delivery.verification_expires_at &&
+        new Date(delivery.verification_expires_at).getTime() <= Date.now()
+      ) {
+        await client.query("ROLLBACK");
+        return {
+          ok: false,
+          status: 409,
+          code: "VERIFICATION_EXPIRED",
+          error: "Delivery verification code has expired.",
+        };
+      }
+      if (!verifySecretCodeConstantTime(verificationCode, delivery.verification_code_hash)) {
+        await client.query("ROLLBACK");
+        return {
+          ok: false,
+          status: 403,
+          code: "INVALID_VERIFICATION_CODE",
+          error: "Invalid delivery verification code.",
+        };
+      }
+    }
+
+    const updRes = await client.query(
+      `UPDATE deliveries
+       SET status = $3,
+           accepted_at = CASE WHEN $3 = 'ACCEPTED' THEN NOW() ELSE accepted_at END,
+           picked_up_at = CASE WHEN $3 = 'PICKED_UP' THEN NOW() ELSE picked_up_at END,
+           delivered_at = CASE WHEN $3 = 'DELIVERED' THEN NOW() ELSE delivered_at END,
+           verified_at = CASE WHEN $3 = 'DELIVERED' THEN NOW() ELSE verified_at END,
+           verification_code_hash = CASE WHEN $3 = 'DELIVERED' THEN NULL ELSE verification_code_hash END,
+           updated_at = NOW()
+       WHERE id = $1 AND status = $2 AND current_rider_id = $4
+       RETURNING *`,
+      [deliveryId, check.from, check.to, rider.id]
+    );
+    if (updRes.rowCount !== 1) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "DELIVERY_STATE_CONFLICT",
+        error: "Delivery was concurrently modified.",
+      };
+    }
+
+    if (check.to === "DELIVERED") {
+      await client.query(
+        `UPDATE delivery_assignments
+         SET status = 'COMPLETED', ended_at = NOW()
+         WHERE delivery_id = $1 AND rider_id = $2 AND status = 'ACTIVE'`,
+        [deliveryId, rider.id]
+      );
+    }
+
+    await appendDeliveryEventTx(client, {
+      deliveryId,
+      orderId: delivery.order_id,
+      branchId: delivery.branch_id,
+      actorType: "rider",
+      actorId: rider.id,
+      actorEmail: rider.email,
+      action: `DELIVERY_${check.to}`,
+      fromStatus: check.from,
+      toStatus: check.to,
+      riderId: rider.id,
+    });
+
+    await client.query("COMMIT");
+    return {
+      ok: true,
+      delivery: mapDeliveryRow(updRes.rows[0]),
+      transition: { from: check.from, to: check.to },
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function listBranchDeliveries(branchId, { status = null } = {}) {
+  const pool = getPool();
+  const { rows } = status
+    ? await pool.query(
+        `SELECT * FROM deliveries WHERE branch_id = $1 AND status = $2 ORDER BY created_at DESC LIMIT 200`,
+        [branchId, status]
+      )
+    : await pool.query(
+        `SELECT * FROM deliveries WHERE branch_id = $1 ORDER BY created_at DESC LIMIT 200`,
+        [branchId]
+      );
+  return rows.map(mapDeliveryRow);
+}
+
+export async function listDeliveryEvents(branchId, deliveryId = null, limit = 100) {
+  const safeLimit = Math.max(1, Math.min(200, Number(limit) || 100));
+  const pool = getPool();
+  const { rows } = deliveryId
+    ? await pool.query(
+        `SELECT * FROM delivery_events WHERE branch_id = $1 AND delivery_id = $2 ORDER BY created_at ASC LIMIT $3`,
+        [branchId, deliveryId, safeLimit]
+      )
+    : await pool.query(
+        `SELECT * FROM delivery_events WHERE branch_id = $1 ORDER BY created_at DESC LIMIT $2`,
+        [branchId, safeLimit]
+      );
+  return rows.map(mapDeliveryEventRow);
+}
+
+export async function getOrderDeliverySummary(orderId) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT status, accepted_at, picked_up_at, delivered_at, verified_at
+     FROM deliveries WHERE order_id = $1 LIMIT 1`,
+    [orderId]
+  );
+  if (!rows[0]) return null;
+  const r = rows[0];
+  return {
+    status: r.status,
+    isVerified: Boolean(r.verified_at),
+    acceptedAt: r.accepted_at instanceof Date ? r.accepted_at.toISOString() : r.accepted_at ?? null,
+    pickedUpAt: r.picked_up_at instanceof Date ? r.picked_up_at.toISOString() : r.picked_up_at ?? null,
+    deliveredAt: r.delivered_at instanceof Date ? r.delivered_at.toISOString() : r.delivered_at ?? null,
+  };
+}
+
+// --- B6.5: Pickup-Ready Queue & Secure Handover Completion ---
+export async function listPickupReadyQueue(branchId) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT p.*, k.status AS kitchen_status
+     FROM pickup_handovers p
+     LEFT JOIN kitchen_tickets k ON k.order_id = p.order_id
+     WHERE p.branch_id = $1 AND p.status = 'PENDING' AND k.status = 'READY'
+     ORDER BY p.created_at ASC
+     LIMIT 200`,
+    [branchId]
+  );
+  return rows.map((r) => ({
+    ...mapHandoverRow(r),
+    kitchenStatus: r.kitchen_status,
+  }));
+}
+
+export async function completePickupHandover({
+  branchId,
+  orderId,
+  actor,
+  verificationCode,
+  notes = null,
+}) {
+  const pool = getPool();
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const pkpRes = await client.query(
+      `SELECT p.*, k.status AS kitchen_status
+       FROM pickup_handovers p
+       LEFT JOIN kitchen_tickets k ON k.order_id = p.order_id
+       WHERE p.order_id = $1
+       FOR UPDATE OF p`,
+      [orderId]
+    );
+    if (pkpRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { ok: false, status: 404, code: "HANDOVER_NOT_FOUND", error: "Pickup handover record not found." };
+    }
+    const pkp = pkpRes.rows[0];
+    if (pkp.branch_id !== branchId) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 404,
+        code: "HANDOVER_NOT_FOUND_IN_BRANCH",
+        error: "Pickup handover record not found in this branch.",
+      };
+    }
+    if (pkp.status === "COMPLETED") {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "HANDOVER_ALREADY_COMPLETED",
+        error: "This order has already been handed over.",
+      };
+    }
+    if (pkp.kitchen_status !== "READY") {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "ORDER_NOT_READY_FOR_PICKUP",
+        error: "Order kitchen ticket is not READY yet.",
+      };
+    }
+    if (!pkp.verification_code_hash) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "VERIFICATION_CODE_NOT_ISSUED",
+        error: "Pickup verification code has not been issued yet.",
+      };
+    }
+    if (
+      pkp.verification_expires_at &&
+      new Date(pkp.verification_expires_at).getTime() <= Date.now()
+    ) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "VERIFICATION_EXPIRED",
+        error: "Pickup verification code has expired.",
+      };
+    }
+    if (!verifySecretCodeConstantTime(verificationCode, pkp.verification_code_hash)) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 403,
+        code: "INVALID_VERIFICATION_CODE",
+        error: "Invalid pickup verification code.",
+      };
+    }
+
+    const updRes = await client.query(
+      `UPDATE pickup_handovers
+       SET status = 'COMPLETED',
+           handed_over_by = $2,
+           handed_over_at = NOW(),
+           verification_code_hash = NULL,
+           notes = $3,
+           updated_at = NOW()
+       WHERE order_id = $1 AND status = 'PENDING'
+       RETURNING *`,
+      [orderId, actor?.id ?? null, notes ? String(notes).trim().slice(0, 500) : null]
+    );
+    if (updRes.rowCount !== 1) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "HANDOVER_ALREADY_COMPLETED",
+        error: "This order has already been handed over.",
+      };
+    }
+
+    await client.query("COMMIT");
+    return { ok: true, handover: mapHandoverRow(updRes.rows[0]) };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}

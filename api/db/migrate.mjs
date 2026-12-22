@@ -45,6 +45,12 @@ export async function runMigrationsAndSeed() {
     "utf-8"
   );
   await pool.query(batch5Sql);
+  // Batch 6 versioned additive migration: rider identity, delivery assignments/events, pickup handovers
+  const batch6Sql = await fs.readFile(
+    path.join(__dirname, "migrations", "006_pickup_and_rider_operations.sql"),
+    "utf-8"
+  );
+  await pool.query(batch6Sql);
   await pool.query(`
     INSERT INTO menu_item_variants (menu_item_id, label, short_label, multiplier, sort_order)
     SELECT m.id, v.label, v.short_label, v.multiplier, v.sort_order

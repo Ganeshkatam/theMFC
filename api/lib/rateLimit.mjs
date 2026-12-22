@@ -120,3 +120,9 @@ export const customerResetLimiter = createRateLimiter({
   maxAttempts: 5,
   namespace: "mfc:rl:cust-reset",
 });
+
+export const riderLoginLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxAttempts: 10,
+  namespace: "mfc:rl:rider-login",
+});

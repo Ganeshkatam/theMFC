@@ -1,0 +1,142 @@
+import crypto from "node:crypto";
+
+/**
+ * MFC V1 Delivery Workflow & Verification Helpers (Batch 6).
+ *
+ * Strictly separate from canonical order lifecycle (SUBMITTED/ACCEPTED/REJECTED)
+ * and kitchen ticket workflow (QUEUED/IN_PREPARATION/READY).
+ *
+ * Permitted delivery transitions:
+ *   UNASSIGNED -> ASSIGNED
+ *   ASSIGNED   -> ACCEPTED | UNASSIGNED (reassignment/unassign before pickup)
+ *   ACCEPTED   -> PICKED_UP | UNASSIGNED (reassignment/unassign before pickup)
+ *   PICKED_UP  -> DELIVERED
+ *   DELIVERED  -> (terminal)
+ */
+
+export const DELIVERY_STATUSES = Object.freeze([
+  "UNASSIGNED",
+  "ASSIGNED",
+  "ACCEPTED",
+  "PICKED_UP",
+  "DELIVERED",
+]);
+
+export const INITIAL_DELIVERY_STATUS = "UNASSIGNED";
+
+export const RIDER_ACCOUNT_STATUSES = Object.freeze([
+  "active",
+  "suspended",
+  "revoked",
+]);
+
+export const ALLOWED_DELIVERY_TRANSITIONS = Object.freeze({
+  UNASSIGNED: new Set(["ASSIGNED"]),
+  ASSIGNED: new Set(["ACCEPTED", "UNASSIGNED"]),
+  ACCEPTED: new Set(["PICKED_UP", "UNASSIGNED"]),
+  PICKED_UP: new Set(["DELIVERED"]),
+  DELIVERED: new Set([]),
+});
+
+export function isValidDeliveryStatus(status) {
+  return typeof status === "string" && DELIVERY_STATUSES.includes(status);
+}
+
+export function isValidRiderStatus(status) {
+  return typeof status === "string" && RIDER_ACCOUNT_STATUSES.includes(status);
+}
+
+export function canReassignDelivery(status) {
+  return status === "ASSIGNED" || status === "ACCEPTED";
+}
+
+export function generateVerificationCode() {
+  return String(crypto.randomInt(100000, 1000000));
+}
+
+export function hashVerificationCode(code) {
+  return crypto
+    .createHash("sha256")
+    .update(String(code || "").trim())
+    .digest("hex");
+}
+
+export function verifySecretCodeConstantTime(candidate, storedHash) {
+  if (!candidate || !storedHash || typeof candidate !== "string" || typeof storedHash !== "string") {
+    return false;
+  }
+  const candBuf = Buffer.from(hashVerificationCode(candidate));
+  const storedBuf = Buffer.from(storedHash);
+  if (candBuf.length !== storedBuf.length) return false;
+  return crypto.timingSafeEqual(candBuf, storedBuf);
+}
+
+export function evaluateDeliveryTransition({
+  currentStatus,
+  nextStatus,
+  expectedCurrentStatus = undefined,
+}) {
+  if (!isValidDeliveryStatus(nextStatus)) {
+    return {
+      allowed: false,
+      status: 400,
+      code: "INVALID_DELIVERY_STATUS",
+      error: `Invalid delivery status '${String(nextStatus)}'. Allowed: ${DELIVERY_STATUSES.join(", ")}.`,
+    };
+  }
+
+  if (!isValidDeliveryStatus(currentStatus)) {
+    return {
+      allowed: false,
+      status: 409,
+      code: "INVALID_CURRENT_DELIVERY_STATE",
+      error: `Delivery is in invalid state '${String(currentStatus)}'.`,
+    };
+  }
+
+  if (
+    expectedCurrentStatus !== undefined &&
+    expectedCurrentStatus !== null &&
+    expectedCurrentStatus !== ""
+  ) {
+    if (!isValidDeliveryStatus(expectedCurrentStatus)) {
+      return {
+        allowed: false,
+        status: 400,
+        code: "INVALID_EXPECTED_DELIVERY_STATUS",
+        error: `Invalid expectedCurrentStatus '${String(expectedCurrentStatus)}'.`,
+      };
+    }
+    if (currentStatus !== expectedCurrentStatus) {
+      return {
+        allowed: false,
+        status: 409,
+        code: "DELIVERY_STATE_CONFLICT",
+        error: `Delivery state mismatch: expected ${expectedCurrentStatus}, found ${currentStatus}.`,
+        from: currentStatus,
+        to: nextStatus,
+      };
+    }
+  }
+
+  const allowed = ALLOWED_DELIVERY_TRANSITIONS[currentStatus];
+  if (!allowed || !allowed.has(nextStatus)) {
+    return {
+      allowed: false,
+      status: 409,
+      code:
+        currentStatus === "DELIVERED"
+          ? "DELIVERY_ALREADY_DELIVERED"
+          : "INVALID_DELIVERY_TRANSITION",
+      error: `Cannot move delivery from ${currentStatus} to ${nextStatus}.`,
+      from: currentStatus,
+      to: nextStatus,
+    };
+  }
+
+  return {
+    allowed: true,
+    from: currentStatus,
+    to: nextStatus,
+  };
+}

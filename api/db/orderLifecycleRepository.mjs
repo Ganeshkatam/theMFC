@@ -3,6 +3,7 @@ import { getPool } from "./client.mjs";
 import { getOrderById } from "./repository.mjs";
 import { evaluateOrderTransition } from "../lib/orderLifecycle.mjs";
 import { createKitchenTicketForAcceptedOrderTx } from "./kitchenDineInRepository.mjs";
+import { initializeFulfillmentRecordTx } from "./pickupDeliveryRepository.mjs";
 
 function mapLifecycleAuditRow(r) {
   return {
@@ -153,8 +154,10 @@ export async function transitionOrderStatus({
       ]
     );
 
-    // B5.4: Generate kitchen ticket strictly inside the acceptance transaction (never on REJECTED)
+    // B5.4 & B6: Generate kitchen ticket and pickup/delivery tracking record atomically on ACCEPTED
     let kitchenTicketId = null;
+    let deliveryId = null;
+    let pickupHandoverId = null;
     if (check.to === "ACCEPTED") {
       const ticketRes = await createKitchenTicketForAcceptedOrderTx(client, {
         orderId,
@@ -165,6 +168,15 @@ export async function transitionOrderStatus({
         instructions: row.instructions ?? null,
       });
       kitchenTicketId = ticketRes.ticketId;
+
+      const fulRes = await initializeFulfillmentRecordTx(client, {
+        orderId,
+        branchId: row.branch_id,
+        fulfillment: row.fulfillment,
+        actor,
+      });
+      deliveryId = fulRes.deliveryId ?? null;
+      pickupHandoverId = fulRes.pickupHandoverId ?? null;
     }
 
     await client.query("COMMIT");
@@ -179,6 +191,8 @@ export async function transitionOrderStatus({
         reason: check.reason,
         auditId,
         ...(kitchenTicketId ? { kitchenTicketId } : {}),
+        ...(deliveryId ? { deliveryId } : {}),
+        ...(pickupHandoverId ? { pickupHandoverId } : {}),
       },
     };
   } catch (err) {
