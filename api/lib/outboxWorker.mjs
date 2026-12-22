@@ -9,12 +9,13 @@ import {
   recordNotificationDeliveryAttempt,
   renewOutboxLease,
   renderNotificationTemplate,
+  wasDeliveryKeyAlreadySent,
   wasNotificationAlreadySent,
 } from "../db/outboxRepository.mjs";
 import { defaultDispatcher } from "./notificationProviders.mjs";
 import { getEmailIdentity } from "./emailIdentities.mjs";
 import { renderOrderEmail } from "./emailTemplates.mjs";
-import { createFcmPushProvider } from "./fcmProvider.mjs";
+import { createFcmPushProvider, sanitizeFcmError } from "./fcmProvider.mjs";
 import {
   deactivatePushTokenValue,
   listActiveRiderDeviceTokens,
@@ -25,6 +26,22 @@ import {
 } from "../db/customerRepository.mjs";
 
 const defaultFcmProvider = createFcmPushProvider();
+
+function getFcmTimeoutMs() {
+  const n = Number(process.env.FCM_TIMEOUT_MS || 5_000);
+  if (!Number.isFinite(n)) return 5_000;
+  return Math.max(1_000, Math.min(15_000, Math.round(n)));
+}
+
+export function hashPushToken(token) {
+  return crypto.createHash("sha256").update(String(token || "")).digest("hex").slice(0, 16);
+}
+
+function resolveOrderIdForEvent(ev) {
+  if (ev.payload?.orderId) return String(ev.payload.orderId);
+  if (ev.aggregateType === "order" && ev.aggregateId) return String(ev.aggregateId);
+  return "";
+}
 
 const CUSTOMER_PUSH_COPY = {
   ORDER_SUBMITTED: {
@@ -72,59 +89,118 @@ export async function dispatchCustomerPushForEvent(
     getPrefsFn = getCustomerNotificationPreferences,
     listTokensFn = listActiveCustomerDeviceTokens,
     deactivateTokenFn = deactivateCustomerPushTokenValue,
+    wasKeySentFn = wasDeliveryKeyAlreadySent,
+    recordAttemptFn = recordNotificationDeliveryAttempt,
     storefrontUrl = process.env.STOREFRONT_URL || "https://mfc.grkone.in",
+    timeoutMs = getFcmTimeoutMs(),
   } = {}
 ) {
+  const summary = {
+    sent: 0,
+    skipped: 0,
+    failed: 0,
+    retryableFailures: 0,
+    unregisteredDeactivated: 0,
+    errors: [],
+  };
   const copy = CUSTOMER_PUSH_COPY[ev.eventType];
-  if (!ev.customerId || !copy) return 0;
+  if (!ev.customerId || !copy) return summary;
 
-  let sent = 0;
   try {
     const prefs = await getPrefsFn(ev.customerId);
-    if (!prefs?.inAppEnabled) return 0;
+    if (!prefs?.inAppEnabled) return summary;
 
     const tokens = await listTokensFn(ev.customerId);
-    if (!tokens || tokens.length === 0) return 0;
+    if (!tokens || tokens.length === 0) return summary;
 
-    const orderId = String(ev.payload?.orderId || ev.aggregateId || "");
+    const orderId = resolveOrderIdForEvent(ev);
     const base = String(storefrontUrl || "https://mfc.grkone.in").replace(/\/+$/, "");
     const link = orderId ? `${base}/orders/${encodeURIComponent(orderId)}` : `${base}/account`;
+    const title = copy.title;
+    const body = copy.body(orderId || "MFC");
 
     for (const row of tokens) {
+      const tokenHash = hashPushToken(row.token);
+      const dedupKey = `${ev.id}:push_customer:${tokenHash}`;
+      if (await wasKeySentFn(dedupKey)) {
+        summary.skipped += 1;
+        continue;
+      }
+
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5_000);
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let pushRes;
       try {
-        const pushRes = await fcmProvider.send({
+        pushRes = await fcmProvider.send({
           token: row.token,
           platform: row.platform || "web",
-          title: copy.title,
-          body: copy.body(orderId || "MFC"),
-          data: { eventType: ev.eventType, orderId, url: link },
+          title,
+          body,
+          data: { eventType: ev.eventType, ...(orderId ? { orderId } : {}), url: link },
           link,
           signal: controller.signal,
         });
-        if (pushRes.ok && !pushRes.skipped) {
-          sent += 1;
-        } else if (!pushRes.ok && pushRes.unregistered) {
-          await deactivateTokenFn(row.token);
-        } else if (!pushRes.ok) {
-          logWorker("error", "customer_fcm_failed", {
-            eventId: ev.id,
-            eventType: ev.eventType,
-            error: pushRes.error,
-          });
-        }
+      } catch (sendErr) {
+        pushRes = {
+          ok: false,
+          retryable: true,
+          unregistered: false,
+          providerName: fcmProvider.name || "fcm-http-v1",
+          error: sanitizeFcmError(sendErr?.message || "FCM send exception"),
+        };
       } finally {
         clearTimeout(timer);
       }
+
+      const safeError = pushRes.ok ? null : sanitizeFcmError(pushRes.error || "FCM send failed");
+      await recordAttemptFn({
+        outboxEventId: ev.id,
+        customerId: ev.customerId,
+        orderId: orderId || null,
+        channel: "push",
+        dedupKey,
+        templateKey: ev.eventType,
+        subject: title,
+        body,
+        status: pushRes.ok ? (pushRes.skipped ? "SKIPPED" : "SENT") : "FAILED",
+        providerName: pushRes.providerName || "fcm-http-v1",
+        providerMessageId: pushRes.providerMessageId ?? null,
+        errorMessage: safeError,
+      });
+
+      if (pushRes.ok) {
+        if (pushRes.skipped) summary.skipped += 1;
+        else summary.sent += 1;
+      } else if (pushRes.unregistered) {
+        summary.unregisteredDeactivated += 1;
+        await deactivateTokenFn(row.token);
+      } else {
+        summary.failed += 1;
+        if (pushRes.retryable) {
+          summary.retryableFailures += 1;
+          summary.errors.push(`customer_push(${tokenHash}): ${safeError}`);
+        }
+        logWorker("error", "customer_fcm_failed", {
+          eventId: ev.id,
+          eventType: ev.eventType,
+          tokenHash,
+          retryable: Boolean(pushRes.retryable),
+          errorCode: pushRes.errorCode || null,
+          error: safeError,
+        });
+      }
     }
   } catch (err) {
+    const safeError = sanitizeFcmError(err instanceof Error ? err.message : "Customer FCM dispatch error");
+    summary.failed += 1;
+    summary.retryableFailures += 1;
+    summary.errors.push(`customer_push: ${safeError}`);
     logWorker("error", "customer_fcm_exception", {
       eventId: ev.id,
-      error: err instanceof Error ? err.message : "Customer FCM dispatch error",
+      error: safeError,
     });
   }
-  return sent;
+  return summary;
 }
 
 function logWorker(level, event, meta = {}) {
@@ -139,57 +215,153 @@ function logWorker(level, event, meta = {}) {
   else console.log(line);
 }
 
-export async function dispatchRiderPushForEvent(ev, fcmProvider = defaultFcmProvider) {
+export async function dispatchRiderPushForEvent(ev, fcmProviderOrOpts = defaultFcmProvider) {
+  const isOpts =
+    fcmProviderOrOpts &&
+    typeof fcmProviderOrOpts === "object" &&
+    typeof fcmProviderOrOpts.send !== "function";
+  const {
+    fcmProvider = defaultFcmProvider,
+    getDeliveryFn = async (deliveryId) => {
+      const pool = getPool();
+      const dRes = await pool.query(
+        `SELECT current_rider_id, order_id, branch_id FROM deliveries WHERE id = $1 LIMIT 1`,
+        [deliveryId]
+      );
+      return dRes.rows[0] || null;
+    },
+    listTokensFn = listActiveRiderDeviceTokens,
+    deactivateTokenFn = deactivatePushTokenValue,
+    wasKeySentFn = wasDeliveryKeyAlreadySent,
+    recordAttemptFn = recordNotificationDeliveryAttempt,
+    timeoutMs = getFcmTimeoutMs(),
+  } = isOpts ? fcmProviderOrOpts : { fcmProvider: fcmProviderOrOpts };
+
+  const summary = {
+    sent: 0,
+    skipped: 0,
+    staleSkipped: false,
+    failed: 0,
+    retryableFailures: 0,
+    unregisteredDeactivated: 0,
+    errors: [],
+  };
+
   if (ev.eventType !== "RIDER_ASSIGNED" && ev.eventType !== "RIDER_REASSIGNED") {
-    return 0;
+    return summary;
   }
-  let sent = 0;
+
   try {
-    const deliveryId = ev.payload?.deliveryId || ev.aggregateId;
-    const pool = getPool();
-    const dRes = await pool.query(
-      `SELECT current_rider_id, order_id FROM deliveries WHERE id = $1 LIMIT 1`,
-      [deliveryId]
-    );
-    const riderId = dRes.rows[0]?.current_rider_id;
-    const orderId = dRes.rows[0]?.order_id || ev.payload?.orderId || "";
-    if (riderId) {
-      const tokens = await listActiveRiderDeviceTokens(riderId);
-      for (const row of tokens) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 5_000);
-        try {
-          const pushRes = await fcmProvider.send({
-            token: row.token,
-            title:
-              ev.eventType === "RIDER_REASSIGNED" ? "Delivery Updated" : "New Delivery Assigned",
-            body: `Order ${orderId} is assigned to you. Tap to view details.`,
-            data: { eventType: ev.eventType, deliveryId, orderId },
-            signal: controller.signal,
-          });
-          if (pushRes.ok && !pushRes.skipped) {
-            sent += 1;
-          } else if (!pushRes.ok && pushRes.unregistered) {
-            await deactivatePushTokenValue(row.token);
-          } else if (!pushRes.ok) {
-            logWorker("error", "rider_fcm_failed", {
-              deliveryId,
-              riderId,
-              error: pushRes.error,
-            });
-          }
-        } finally {
-          clearTimeout(timer);
+    const deliveryId = String(ev.payload?.deliveryId || ev.aggregateId || "");
+    if (!deliveryId) return summary;
+
+    const delivery = await getDeliveryFn(deliveryId);
+    if (!delivery || !delivery.current_rider_id) {
+      summary.skipped += 1;
+      return summary;
+    }
+
+    // Prevent stale assignment event from double-notifying a newly reassigned rider.
+    if (ev.payload?.riderId && delivery.current_rider_id !== ev.payload.riderId) {
+      summary.staleSkipped = true;
+      summary.skipped += 1;
+      return summary;
+    }
+
+    const riderId = delivery.current_rider_id;
+    const branchId = delivery.branch_id || ev.branchId || null;
+    const orderId = String(delivery.order_id || ev.payload?.orderId || "");
+    const tokens = await listTokensFn(riderId, branchId);
+    if (!tokens || tokens.length === 0) return summary;
+
+    const title =
+      ev.eventType === "RIDER_REASSIGNED" ? "Delivery Updated" : "New Delivery Assigned";
+    const body = orderId
+      ? `Order ${orderId} is assigned to you. Tap to view details.`
+      : "A delivery is assigned to you. Tap to view details.";
+
+    for (const row of tokens) {
+      const tokenHash = hashPushToken(row.token);
+      const dedupKey = `${ev.id}:push_rider:${tokenHash}`;
+      if (await wasKeySentFn(dedupKey)) {
+        summary.skipped += 1;
+        continue;
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let pushRes;
+      try {
+        pushRes = await fcmProvider.send({
+          token: row.token,
+          platform: row.platform || "android",
+          title,
+          body,
+          data: { eventType: ev.eventType, deliveryId, orderId },
+          signal: controller.signal,
+        });
+      } catch (sendErr) {
+        pushRes = {
+          ok: false,
+          retryable: true,
+          unregistered: false,
+          providerName: fcmProvider.name || "fcm-http-v1",
+          error: sanitizeFcmError(sendErr?.message || "FCM send exception"),
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+
+      const safeError = pushRes.ok ? null : sanitizeFcmError(pushRes.error || "FCM send failed");
+      await recordAttemptFn({
+        outboxEventId: ev.id,
+        customerId: null,
+        orderId: orderId || null,
+        channel: "push",
+        dedupKey,
+        templateKey: ev.eventType,
+        subject: title,
+        body,
+        status: pushRes.ok ? (pushRes.skipped ? "SKIPPED" : "SENT") : "FAILED",
+        providerName: pushRes.providerName || "fcm-http-v1",
+        providerMessageId: pushRes.providerMessageId ?? null,
+        errorMessage: safeError,
+      });
+
+      if (pushRes.ok) {
+        if (pushRes.skipped) summary.skipped += 1;
+        else summary.sent += 1;
+      } else if (pushRes.unregistered) {
+        summary.unregisteredDeactivated += 1;
+        await deactivateTokenFn(row.token);
+      } else {
+        summary.failed += 1;
+        if (pushRes.retryable) {
+          summary.retryableFailures += 1;
+          summary.errors.push(`rider_push(${tokenHash}): ${safeError}`);
         }
+        logWorker("error", "rider_fcm_failed", {
+          eventId: ev.id,
+          deliveryId,
+          riderId,
+          tokenHash,
+          retryable: Boolean(pushRes.retryable),
+          errorCode: pushRes.errorCode || null,
+          error: safeError,
+        });
       }
     }
   } catch (err) {
+    const safeError = sanitizeFcmError(err instanceof Error ? err.message : "FCM dispatch error");
+    summary.failed += 1;
+    summary.retryableFailures += 1;
+    summary.errors.push(`rider_push: ${safeError}`);
     logWorker("error", "rider_fcm_exception", {
       eventId: ev.id,
-      error: err instanceof Error ? err.message : "FCM dispatch error",
+      error: safeError,
     });
   }
-  return sent;
+  return summary;
 }
 
 /**
@@ -286,8 +458,15 @@ export async function processClaimedEvent(ev, dispatcher = defaultDispatcher) {
   }
 
   // Always run rider & customer FCM pushes even if there are no customer email/in-app templates
-  await dispatchRiderPushForEvent(ev);
-  await dispatchCustomerPushForEvent(ev);
+  const [riderPush, customerPush] = await Promise.all([
+    dispatchRiderPushForEvent(ev),
+    dispatchCustomerPushForEvent(ev),
+  ]);
+  dispatched += riderPush.sent + customerPush.sent;
+  const retryableErrors = [...riderPush.errors, ...customerPush.errors];
+  if (retryableErrors.length > 0) {
+    return { ok: false, dispatched, error: retryableErrors.join("; ") };
+  }
 
   return { ok: true, dispatched };
 }

@@ -258,11 +258,17 @@ export async function resetCustomerPassword({ rawToken, newPasswordHash }) {
        WHERE id = $1`,
       [customerId, newPasswordHash]
     );
-    // Revoke ALL existing customer sessions after password reset
+    // Revoke ALL existing customer sessions and deactivate push tokens after password reset
     await client.query(
       `UPDATE customer_sessions
        SET revoked_at = NOW()
        WHERE customer_id = $1 AND revoked_at IS NULL`,
+      [customerId]
+    );
+    await client.query(
+      `UPDATE customer_device_tokens
+       SET active = FALSE, updated_at = NOW()
+       WHERE customer_id = $1 AND active = TRUE`,
       [customerId]
     );
 
@@ -510,9 +516,10 @@ export async function deactivateCustomerPushTokenValue(token) {
 export async function listActiveCustomerDeviceTokens(customerId) {
   const pool = getPool();
   const { rows } = await pool.query(
-    `SELECT token, platform
-     FROM customer_device_tokens
-     WHERE customer_id = $1 AND active = TRUE`,
+    `SELECT t.token, t.platform
+     FROM customer_device_tokens t
+     JOIN customers c ON c.id = t.customer_id
+     WHERE t.customer_id = $1 AND t.active = TRUE AND c.active = TRUE`,
     [customerId]
   );
   return rows;

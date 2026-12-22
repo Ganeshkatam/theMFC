@@ -266,6 +266,7 @@ export async function recordNotificationDeliveryAttempt({
   customerId,
   orderId,
   channel,
+  dedupKey = `${outboxEventId}:${channel}`,
   templateKey,
   subject,
   body,
@@ -274,7 +275,6 @@ export async function recordNotificationDeliveryAttempt({
   providerMessageId = null,
   errorMessage = null,
 }) {
-  const dedupKey = `${outboxEventId}:${channel}`;
   const id = `ndv_${crypto.randomBytes(8).toString("hex")}`;
   const pool = getPool();
   const { rows } = await pool.query(
@@ -310,13 +310,17 @@ export async function recordNotificationDeliveryAttempt({
   return rows[0];
 }
 
-export async function wasNotificationAlreadySent(outboxEventId, channel) {
+export async function wasDeliveryKeyAlreadySent(dedupKey) {
   const pool = getPool();
   const { rows } = await pool.query(
     `SELECT status FROM notification_deliveries WHERE dedup_key = $1 LIMIT 1`,
-    [`${outboxEventId}:${channel}`]
+    [dedupKey]
   );
   return rows[0]?.status === "SENT" || rows[0]?.status === "SKIPPED";
+}
+
+export async function wasNotificationAlreadySent(outboxEventId, channel) {
+  return wasDeliveryKeyAlreadySent(`${outboxEventId}:${channel}`);
 }
 
 export async function listCustomerNotifications(customerId, limit = 50) {

@@ -343,6 +343,8 @@ export async function assignRiderToDelivery({
       payload: {
         orderId: delivery.order_id,
         deliveryId,
+        riderId,
+        assignmentId,
         branchName: ordAssign.branch_name || branchId,
       },
     });

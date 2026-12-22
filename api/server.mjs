@@ -2886,6 +2886,9 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const token = String(body.token || "").trim();
       const platform = String(body.platform || "android").trim().toLowerCase();
+      if (!["android", "ios", "web"].includes(platform)) {
+        return sendJson(req, res, 400, { error: "Platform must be android, ios, or web." });
+      }
       if (token.length < 16 || token.length > 4096) {
         return sendJson(req, res, 400, { error: "Valid push token is required." });
       }
@@ -3033,6 +3036,9 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const token = String(body.token || "").trim();
       const platform = String(body.platform || "web").trim().toLowerCase();
+      if (!["web", "android", "ios"].includes(platform)) {
+        return sendJson(req, res, 400, { error: "Platform must be web, android, or ios." });
+      }
       if (token.length < 16 || token.length > 4096) {
         return sendJson(req, res, 400, { error: "Valid push token is required." });
       }

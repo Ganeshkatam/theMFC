@@ -118,11 +118,15 @@ export async function updateRiderAccountStatus({ branchId, riderId, status }) {
       [riderId, status]
     );
 
-    // Immediately revoke all rider sessions on suspend/revoke
+    // Immediately revoke all rider sessions and deactivate push tokens on suspend/revoke
     let sessionsRevoked = false;
     if (status !== "active") {
       await client.query(
         `UPDATE rider_sessions SET revoked_at = NOW() WHERE rider_id = $1 AND revoked_at IS NULL`,
+        [riderId]
+      );
+      await client.query(
+        `UPDATE rider_device_tokens SET active = FALSE, updated_at = NOW() WHERE rider_id = $1 AND active = TRUE`,
         [riderId]
       );
       sessionsRevoked = true;
@@ -273,12 +277,25 @@ export async function deactivatePushTokenValue(token) {
   );
 }
 
-export async function listActiveRiderDeviceTokens(riderId) {
+export async function listActiveRiderDeviceTokens(riderId, branchId = null) {
   const pool = getPool();
+  if (branchId) {
+    const { rows } = await pool.query(
+      `SELECT t.token, t.platform
+       FROM rider_device_tokens t
+       JOIN riders r ON r.id = t.rider_id
+       JOIN rider_branch_memberships m
+         ON m.rider_id = r.id AND m.branch_id = $2 AND m.status = 'active'
+       WHERE t.rider_id = $1 AND t.active = TRUE AND r.status = 'active'`,
+      [riderId, branchId]
+    );
+    return rows;
+  }
   const { rows } = await pool.query(
-    `SELECT token, platform
-     FROM rider_device_tokens
-     WHERE rider_id = $1 AND active = TRUE`,
+    `SELECT t.token, t.platform
+     FROM rider_device_tokens t
+     JOIN riders r ON r.id = t.rider_id
+     WHERE t.rider_id = $1 AND t.active = TRUE AND r.status = 'active'`,
     [riderId]
   );
   return rows;
