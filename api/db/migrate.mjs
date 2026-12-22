@@ -1,19 +1,19 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { getPool, hasDatabase } from "./client.mjs";
+import { closePools, getMigrationPool, hasMigrationDatabase } from "./client.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_PATH = path.join(__dirname, "schema.sql");
 const SEED_STORE_PATH = path.join(__dirname, "..", "data", "mfc-store.json");
 
 export async function runMigrationsAndSeed() {
-  if (!hasDatabase()) {
-    console.log("DATABASE_URL not set; skipping Postgres migration.");
+  if (!hasMigrationDatabase()) {
+    console.log("MIGRATION_DATABASE_URL / DATABASE_URL not set; skipping Postgres migration.");
     return false;
   }
 
-  const pool = getPool();
+  const pool = getMigrationPool();
   const schemaSql = await fs.readFile(SCHEMA_PATH, "utf-8");
   await pool.query(schemaSql);
   await pool.query("ALTER TABLE branches ADD COLUMN IF NOT EXISTS image_url TEXT;");
@@ -211,12 +211,14 @@ export async function runMigrationsAndSeed() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   runMigrationsAndSeed()
-    .then((ran) => {
+    .then(async (ran) => {
       if (ran) console.log("Supabase PostgreSQL schema & seed verified.");
+      await closePools();
       process.exit(0);
     })
-    .catch((err) => {
+    .catch(async (err) => {
       console.error("Migration failed:", err);
+      await closePools();
       process.exit(1);
     });
 }

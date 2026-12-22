@@ -115,6 +115,7 @@ import {
   resolveFulfillment,
 } from "./lib/fulfillmentRouter.mjs";
 import {
+  closePools,
   hasDatabase,
   isHostedDeployment,
 } from "./db/client.mjs";
@@ -412,7 +413,11 @@ const startupReadyPromise = (async () => {
     console.error(dbInitError);
     process.exit(1);
   }
-  console.log("[startup] running database migrations...");
+  console.log(
+    process.env.RUN_MIGRATIONS_ON_STARTUP === "true"
+      ? "[startup] running database migrations (RUN_MIGRATIONS_ON_STARTUP=true)..."
+      : "[startup] verifying database connectivity (no DDL)..."
+  );
   await initRepository();
   isDbReady = true;
   console.log("[startup] database ready.");
@@ -3285,12 +3290,14 @@ for (const sig of ["SIGTERM", "SIGINT"]) {
     server.close(async () => {
       if (outboxWorker) await outboxWorker.stop();
       await closeRedis();
+      await closePools();
       process.exit(0);
     });
     // Hard safety exit so orchestrator isn't blocked on hung keep-alive sockets
     setTimeout(async () => {
       if (outboxWorker) await outboxWorker.stop();
       await closeRedis();
+      await closePools();
       process.exit(0);
     }, 8000).unref();
   });

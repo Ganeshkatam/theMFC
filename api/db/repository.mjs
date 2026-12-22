@@ -102,8 +102,20 @@ function mapUserRow(r) {
   };
 }
 
+/**
+ * Non-DDL runtime readiness probe safe for least-privilege `mfc_app_role`.
+ * Ordinary API startup must NOT execute schema migrations.
+ */
+export async function checkDatabaseReady() {
+  const pool = getPool();
+  await pool.query("SELECT 1");
+}
+
 export async function initRepository() {
-  await runMigrationsAndSeed();
+  if (process.env.RUN_MIGRATIONS_ON_STARTUP === "true") {
+    await runMigrationsAndSeed();
+  }
+  await checkDatabaseReady();
 }
 
 export async function hasAnyUser() {
