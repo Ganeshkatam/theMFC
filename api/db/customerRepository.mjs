@@ -1,0 +1,411 @@
+import crypto from "node:crypto";
+import { getPool } from "./client.mjs";
+
+const CUSTOMER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const EMAIL_VERIFY_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000; // 30 minutes
+
+function sha256(value) {
+  return crypto.createHash("sha256").update(String(value)).digest("hex");
+}
+
+function mapCustomerRow(r) {
+  return {
+    id: r.id,
+    name: r.name,
+    email: r.email,
+    emailVerified: Boolean(r.email_verified),
+    emailVerifiedAt:
+      r.email_verified_at instanceof Date
+        ? r.email_verified_at.toISOString()
+        : r.email_verified_at ?? null,
+    active: Boolean(r.active),
+    createdAt:
+      r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+  };
+}
+
+function mapAddressRow(r) {
+  return {
+    id: r.id,
+    tag: r.tag,
+    doorNo: r.door_no,
+    street: r.street,
+    locality: r.locality || "",
+    pin: r.pin,
+    ...(typeof r.latitude === "number" ? { latitude: r.latitude } : {}),
+    ...(typeof r.longitude === "number" ? { longitude: r.longitude } : {}),
+    isDefault: Boolean(r.is_default),
+    createdAt:
+      r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+  };
+}
+
+export function isValidEmail(email) {
+  const s = String(email || "").trim().toLowerCase();
+  return s.length >= 5 && s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+}
+
+export function isStrongPassword(password) {
+  const s = String(password || "");
+  return s.length >= 8 && s.length <= 128;
+}
+
+export async function findCustomerByEmail(email) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    "SELECT * FROM customers WHERE email = $1 LIMIT 1",
+    [String(email || "").trim().toLowerCase()]
+  );
+  return rows[0] ? { ...mapCustomerRow(rows[0]), passwordHash: rows[0].password_hash } : null;
+}
+
+export async function registerCustomer({ name, email, passwordHash }) {
+  const pool = getPool();
+  const client = await pool.connect();
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  const customerId = `cust_${crypto.randomBytes(10).toString("hex")}`;
+  const rawVerifyToken = crypto.randomBytes(32).toString("base64url");
+  const tokenHash = sha256(rawVerifyToken);
+  const expiresAt = new Date(Date.now() + EMAIL_VERIFY_TTL_MS).toISOString();
+
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `INSERT INTO customers (id, name, email, password_hash, email_verified, active)
+       VALUES ($1, $2, $3, $4, FALSE, TRUE)
+       RETURNING *`,
+      [customerId, String(name).trim(), normalizedEmail, passwordHash]
+    );
+
+    await client.query(
+      `INSERT INTO customer_tokens (id, customer_id, purpose, token_hash, expires_at)
+       VALUES ($1, $2, 'email_verify', $3, $4::timestamptz)`,
+      [`ctok_${crypto.randomBytes(8).toString("hex")}`, customerId, tokenHash, expiresAt]
+    );
+
+    await client.query("COMMIT");
+    return {
+      customer: mapCustomerRow(rows[0]),
+      verificationToken: rawVerifyToken,
+      verificationExpiresAt: expiresAt,
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    if (err && err.code === "23505") {
+      return { conflict: true };
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function consumeCustomerToken({ rawToken, purpose }) {
+  const pool = getPool();
+  const client = await pool.connect();
+  const tokenHash = sha256(rawToken);
+
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `UPDATE customer_tokens
+       SET used_at = NOW()
+       WHERE token_hash = $1
+         AND purpose = $2
+         AND used_at IS NULL
+         AND expires_at > NOW()
+       RETURNING customer_id`,
+      [tokenHash, purpose]
+    );
+    if (rows.length === 0) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+
+    const customerId = rows[0].customer_id;
+    if (purpose === "email_verify") {
+      await client.query(
+        `UPDATE customers
+         SET email_verified = TRUE, email_verified_at = NOW(), updated_at = NOW()
+         WHERE id = $1`,
+        [customerId]
+      );
+    }
+
+    await client.query("COMMIT");
+    return { customerId };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function createPasswordResetToken(email) {
+  const pool = getPool();
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  const { rows } = await pool.query(
+    "SELECT id FROM customers WHERE email = $1 AND active = TRUE LIMIT 1",
+    [normalizedEmail]
+  );
+  if (rows.length === 0) return null;
+
+  const customerId = rows[0].id;
+  const rawToken = crypto.randomBytes(32).toString("base64url");
+  const tokenHash = sha256(rawToken);
+  const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS).toISOString();
+
+  await pool.query(
+    `UPDATE customer_tokens
+     SET used_at = NOW()
+     WHERE customer_id = $1 AND purpose = 'password_reset' AND used_at IS NULL`,
+    [customerId]
+  );
+
+  await pool.query(
+    `INSERT INTO customer_tokens (id, customer_id, purpose, token_hash, expires_at)
+     VALUES ($1, $2, 'password_reset', $3, $4::timestamptz)`,
+    [`ctok_${crypto.randomBytes(8).toString("hex")}`, customerId, tokenHash, expiresAt]
+  );
+
+  return { customerId, resetToken: rawToken, expiresAt };
+}
+
+export async function resetCustomerPassword({ rawToken, newPasswordHash }) {
+  const pool = getPool();
+  const client = await pool.connect();
+  const tokenHash = sha256(rawToken);
+
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `UPDATE customer_tokens
+       SET used_at = NOW()
+       WHERE token_hash = $1
+         AND purpose = 'password_reset'
+         AND used_at IS NULL
+         AND expires_at > NOW()
+       RETURNING customer_id`,
+      [tokenHash]
+    );
+    if (rows.length === 0) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+
+    const customerId = rows[0].customer_id;
+    await client.query(
+      `UPDATE customers
+       SET password_hash = $2, updated_at = NOW()
+       WHERE id = $1`,
+      [customerId, newPasswordHash]
+    );
+    // Revoke ALL existing customer sessions after password reset
+    await client.query(
+      `UPDATE customer_sessions
+       SET revoked_at = NOW()
+       WHERE customer_id = $1 AND revoked_at IS NULL`,
+      [customerId]
+    );
+
+    await client.query("COMMIT");
+    return { customerId };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function createCustomerSession({
+  customerId,
+  userAgent = "",
+  ipAddress = "",
+}) {
+  const pool = getPool();
+  const sessionId = `cses_${crypto.randomBytes(10).toString("hex")}`;
+  const rawToken = crypto.randomBytes(32).toString("base64url");
+  const rawCsrf = crypto.randomBytes(24).toString("base64url");
+  const tokenHash = sha256(rawToken);
+  const csrfTokenHash = sha256(rawCsrf);
+  const expiresAt = new Date(Date.now() + CUSTOMER_SESSION_TTL_MS).toISOString();
+
+  await pool.query(
+    `DELETE FROM customer_sessions
+     WHERE expires_at <= NOW() OR revoked_at IS NOT NULL AND revoked_at < NOW() - INTERVAL '7 days'`
+  );
+
+  await pool.query(
+    `INSERT INTO customer_sessions (id, customer_id, token_hash, csrf_token_hash, user_agent, ip_address, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz)`,
+    [
+      sessionId,
+      customerId,
+      tokenHash,
+      csrfTokenHash,
+      String(userAgent || "").slice(0, 256) || null,
+      String(ipAddress || "").slice(0, 64) || null,
+      expiresAt,
+    ]
+  );
+
+  return {
+    sessionId,
+    rawToken,
+    csrfToken: rawCsrf,
+    expiresAt,
+    maxAgeSeconds: Math.floor(CUSTOMER_SESSION_TTL_MS / 1000),
+  };
+}
+
+export async function findActiveCustomerSession(rawToken) {
+  if (!rawToken) return null;
+  const pool = getPool();
+  const tokenHash = sha256(rawToken);
+  const { rows } = await pool.query(
+    `SELECT s.id AS session_id, s.csrf_token_hash, s.expires_at,
+            c.*
+     FROM customer_sessions s
+     JOIN customers c ON c.id = s.customer_id
+     WHERE s.token_hash = $1
+       AND s.revoked_at IS NULL
+       AND s.expires_at > NOW()
+       AND c.active = TRUE
+     LIMIT 1`,
+    [tokenHash]
+  );
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  return {
+    sessionId: r.session_id,
+    csrfTokenHash: r.csrf_token_hash,
+    expiresAt: r.expires_at instanceof Date ? r.expires_at.toISOString() : r.expires_at,
+    customer: mapCustomerRow(r),
+  };
+}
+
+export function verifyCsrfToken(providedToken, storedHash) {
+  if (!providedToken || !storedHash) return false;
+  const expected = Buffer.from(storedHash, "hex");
+  const actual = Buffer.from(sha256(providedToken), "hex");
+  if (expected.length !== actual.length) return false;
+  return crypto.timingSafeEqual(expected, actual);
+}
+
+export async function listCustomerSessions(customerId, currentSessionId) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT id, user_agent, created_at, last_seen_at, expires_at
+     FROM customer_sessions
+     WHERE customer_id = $1
+       AND revoked_at IS NULL
+       AND expires_at > NOW()
+     ORDER BY created_at DESC`,
+    [customerId]
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    userAgent: r.user_agent || "Unknown device",
+    createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+    lastSeenAt: r.last_seen_at instanceof Date ? r.last_seen_at.toISOString() : r.last_seen_at,
+    expiresAt: r.expires_at instanceof Date ? r.expires_at.toISOString() : r.expires_at,
+    current: r.id === currentSessionId,
+  }));
+}
+
+export async function revokeCustomerSessionById(customerId, sessionId) {
+  const pool = getPool();
+  const { rowCount } = await pool.query(
+    `UPDATE customer_sessions
+     SET revoked_at = NOW()
+     WHERE id = $1 AND customer_id = $2 AND revoked_at IS NULL`,
+    [sessionId, customerId]
+  );
+  return rowCount > 0;
+}
+
+export async function revokeCustomerSessionByToken(rawToken) {
+  if (!rawToken) return;
+  const pool = getPool();
+  await pool.query(
+    `UPDATE customer_sessions
+     SET revoked_at = NOW()
+     WHERE token_hash = $1 AND revoked_at IS NULL`,
+    [sha256(rawToken)]
+  );
+}
+
+export async function revokeOtherCustomerSessions(customerId, keepSessionId) {
+  const pool = getPool();
+  const { rowCount } = await pool.query(
+    `UPDATE customer_sessions
+     SET revoked_at = NOW()
+     WHERE customer_id = $1 AND id <> $2 AND revoked_at IS NULL`,
+    [customerId, keepSessionId]
+  );
+  return rowCount;
+}
+
+export async function listCustomerAddresses(customerId) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT * FROM customer_addresses
+     WHERE customer_id = $1
+     ORDER BY is_default DESC, created_at DESC`,
+    [customerId]
+  );
+  return rows.map(mapAddressRow);
+}
+
+export async function createCustomerAddress(customerId, input) {
+  const pool = getPool();
+  const client = await pool.connect();
+  const id = `caddr_${crypto.randomBytes(8).toString("hex")}`;
+
+  try {
+    await client.query("BEGIN");
+    if (input.isDefault) {
+      await client.query(
+        "UPDATE customer_addresses SET is_default = FALSE WHERE customer_id = $1",
+        [customerId]
+      );
+    }
+    const { rows } = await client.query(
+      `INSERT INTO customer_addresses (
+        id, customer_id, tag, door_no, street, locality, pin, latitude, longitude, is_default
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      RETURNING *`,
+      [
+        id,
+        customerId,
+        input.tag,
+        input.doorNo,
+        input.street,
+        input.locality || null,
+        input.pin,
+        input.latitude ?? null,
+        input.longitude ?? null,
+        Boolean(input.isDefault),
+      ]
+    );
+    await client.query("COMMIT");
+    return mapAddressRow(rows[0]);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function deleteCustomerAddress(customerId, addressId) {
+  const pool = getPool();
+  const { rowCount } = await pool.query(
+    "DELETE FROM customer_addresses WHERE id = $1 AND customer_id = $2",
+    [addressId, customerId]
+  );
+  return rowCount > 0;
+}

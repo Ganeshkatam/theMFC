@@ -2,6 +2,31 @@ import http from "node:http";
 import crypto from "node:crypto";
 import { publicCache } from "./lib/cache.mjs";
 import { closeRedis, initRedis } from "./lib/redisClient.mjs";
+import {
+  customerLoginLimiter,
+  customerRegisterLimiter,
+  customerResetLimiter,
+  staffLoginLimiter,
+} from "./lib/rateLimit.mjs";
+import {
+  consumeCustomerToken,
+  createCustomerAddress,
+  createCustomerSession,
+  createPasswordResetToken,
+  deleteCustomerAddress,
+  findActiveCustomerSession,
+  findCustomerByEmail,
+  isStrongPassword,
+  isValidEmail,
+  listCustomerAddresses,
+  listCustomerSessions,
+  registerCustomer,
+  resetCustomerPassword,
+  revokeCustomerSessionById,
+  revokeCustomerSessionByToken,
+  revokeOtherCustomerSessions,
+  verifyCsrfToken,
+} from "./db/customerRepository.mjs";
 import { getBranchLiveStatus } from "./lib/branchHours.mjs";
 import {
   isVerifiedDestinationSource,
@@ -71,6 +96,7 @@ const ANALYTICS_HANDLERS = {
 const PORT = Number(process.env.PORT || 4000);
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const COOKIE_NAME = "mfc_session";
+const CUSTOMER_COOKIE_NAME = "mfc_customer_session";
 const IS_HOSTED = isHostedDeployment();
 const RAW_RELEASE_ID =
   process.env.RENDER_GIT_COMMIT ||
@@ -146,10 +172,10 @@ function parseCookies(req) {
   return out;
 }
 
-function buildCookieHeader(req, token, maxAgeSeconds) {
+function buildNamedCookieHeader(req, name, token, maxAgeSeconds) {
   const secure = isSecureRequest(req);
   const parts = [
-    `${COOKIE_NAME}=${encodeURIComponent(token)}`,
+    `${name}=${encodeURIComponent(token)}`,
     "Path=/",
     "HttpOnly",
     `Max-Age=${maxAgeSeconds}`,
@@ -159,31 +185,50 @@ function buildCookieHeader(req, token, maxAgeSeconds) {
   return parts.join("; ");
 }
 
+function buildCookieHeader(req, token, maxAgeSeconds) {
+  return buildNamedCookieHeader(req, COOKIE_NAME, token, maxAgeSeconds);
+}
+
+// B1.1: Strict CORS allowlist — never reflect arbitrary Origin with Allow-Credentials
 function getAllowedOrigin(req) {
-  const reqOrigin = req.headers.origin;
-  const configured = (process.env.CORS_ORIGIN || "*").trim();
-  if (configured === "*") {
-    return reqOrigin || "*";
+  const reqOrigin = String(req.headers.origin || "").trim();
+  const configured = (process.env.CORS_ORIGIN || "").trim();
+  if (!configured || configured === "*") {
+    // Only allow explicit localhost origins when CORS_ORIGIN is unconfigured in local dev
+    if (!IS_HOSTED && /^http:\/\/localhost(:\d+)?$/.test(reqOrigin)) {
+      return reqOrigin;
+    }
+    return "";
   }
-  const allowlist = configured.split(",").map((s) => s.trim());
+  const allowlist = configured
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
   if (reqOrigin && allowlist.includes(reqOrigin)) {
     return reqOrigin;
   }
-  return allowlist[0] || "";
+  return "";
 }
 
 function corsHeaders(req) {
   const origin = getAllowedOrigin(req);
   const headers = {
-    "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Version",
-    "Access-Control-Allow-Credentials": "true",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers":
+      "Content-Type, Authorization, X-Client-Version, X-CSRF-Token, X-Order-Token, Idempotency-Key",
     Vary: "Origin",
   };
   if (origin) {
     headers["Access-Control-Allow-Origin"] = origin;
+    headers["Access-Control-Allow-Credentials"] = "true";
   }
   return headers;
+}
+
+function getRequestId(req) {
+  const incoming = String(req?.headers?.["x-request-id"] || "").trim();
+  if (incoming && /^[a-zA-Z0-9._-]{4,64}$/.test(incoming)) return incoming;
+  return `req_${crypto.randomBytes(8).toString("hex")}`;
 }
 
 function sendJson(req, res, status, payload, extraHeaders = {}) {
@@ -191,11 +236,13 @@ function sendJson(req, res, status, payload, extraHeaders = {}) {
   const cacheControl =
     extraHeaders["Cache-Control"] ||
     "no-store, no-cache, must-revalidate, private";
+  const requestId = req?._requestId || getRequestId(req);
 
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": cacheControl,
     "X-Content-Type-Options": "nosniff",
+    "X-Request-Id": requestId,
     ...(secure
       ? { "Strict-Transport-Security": "max-age=31536000; includeSubDomains" }
       : {}),
@@ -307,8 +354,9 @@ const startupReadyPromise = (async () => {
 });
 
 const server = http.createServer(async (req, res) => {
+  req._requestId = getRequestId(req);
   if (req.method === "OPTIONS") {
-    res.writeHead(204, corsHeaders(req));
+    res.writeHead(204, { ...corsHeaders(req), "X-Request-Id": req._requestId });
     res.end();
     return;
   }
@@ -418,10 +466,17 @@ const server = http.createServer(async (req, res) => {
         req.socket.remoteAddress ||
         "unknown";
 
-      if (!checkRateLimit(clientIp)) {
-        return sendJson(req, res, 429, {
-          error: "Too many sign-in attempts. Please wait 15 minutes and try again.",
-        });
+      const rl = await staffLoginLimiter.consume(clientIp);
+      if (!rl.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          {
+            error: "Too many sign-in attempts. Please wait 15 minutes and try again.",
+          },
+          { "Retry-After": String(rl.retryAfterSec) }
+        );
       }
 
       const body = await readBody(req);
@@ -1519,10 +1574,354 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, updated);
     }
 
+    // --- B1.5–B1.8: Customer Identity & Authentication (Email + Password, isolated from staff `users`) ---
+    const getCustomerAuth = async () => {
+      const cookies = parseCookies(req);
+      const rawToken = cookies[CUSTOMER_COOKIE_NAME] || "";
+      if (!rawToken) return null;
+      return findActiveCustomerSession(rawToken);
+    };
+
+    const requireCustomerCsrf = (session) => {
+      const provided = String(req.headers["x-csrf-token"] || "").trim();
+      return verifyCsrfToken(provided, session.csrfTokenHash);
+    };
+
+    const getClientIp = () =>
+      String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
+      req.socket?.remoteAddress ||
+      "unknown";
+
+    if (req.method === "POST" && pathname === "/customer/auth/register") {
+      const rl = await customerRegisterLimiter.consume(getClientIp());
+      if (!rl.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { error: "Too many registration attempts. Please try again later." },
+          { "Retry-After": String(rl.retryAfterSec) }
+        );
+      }
+      const body = await readBody(req);
+      const name = String(body.name || "").trim();
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+
+      if (name.length < 2 || name.length > 120) {
+        return sendJson(req, res, 400, { error: "Please enter a valid full name." });
+      }
+      if (!isValidEmail(email)) {
+        return sendJson(req, res, 400, { error: "Please enter a valid email address." });
+      }
+      if (!isStrongPassword(password)) {
+        return sendJson(req, res, 400, {
+          error: "Password must be between 8 and 128 characters.",
+        });
+      }
+
+      const result = await registerCustomer({
+        name,
+        email,
+        passwordHash: hashPassword(password),
+      });
+      if (result.conflict) {
+        return sendJson(req, res, 409, {
+          error: "An account with this email already exists.",
+        });
+      }
+
+      // Never return password hash or raw tokens in hosted production responses
+      return sendJson(req, res, 201, {
+        customer: result.customer,
+        verificationRequired: true,
+        ...(!IS_HOSTED
+          ? { verificationToken: result.verificationToken }
+          : {}),
+      });
+    }
+
+    if (req.method === "POST" && pathname === "/customer/auth/verify-email") {
+      const body = await readBody(req);
+      const rawToken = String(body.token || "").trim();
+      if (!rawToken) {
+        return sendJson(req, res, 400, { error: "Verification token is required." });
+      }
+      const verified = await consumeCustomerToken({
+        rawToken,
+        purpose: "email_verify",
+      });
+      if (!verified) {
+        return sendJson(req, res, 400, {
+          error: "Verification link is invalid or expired.",
+        });
+      }
+      return sendJson(req, res, 200, { ok: true, emailVerified: true });
+    }
+
+    if (req.method === "POST" && pathname === "/customer/auth/login") {
+      const ip = getClientIp();
+      const rl = await customerLoginLimiter.consume(ip);
+      if (!rl.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { error: "Too many sign-in attempts. Please wait 15 minutes and try again." },
+          { "Retry-After": String(rl.retryAfterSec) }
+        );
+      }
+      const body = await readBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+      const customer = await findCustomerByEmail(email);
+
+      if (!customer || !customer.active || !verifyPassword(password, customer.passwordHash)) {
+        return sendJson(req, res, 401, { error: "Invalid email or password." });
+      }
+      if (!customer.emailVerified) {
+        return sendJson(req, res, 403, {
+          error: "Please verify your email address before signing in.",
+          code: "EMAIL_NOT_VERIFIED",
+        });
+      }
+
+      const session = await createCustomerSession({
+        customerId: customer.id,
+        userAgent: req.headers["user-agent"] || "",
+        ipAddress: ip,
+      });
+      const safeCustomer = {
+        id: customer.id,
+        name: customer.name,
+        email: customer.email,
+        emailVerified: customer.emailVerified,
+      };
+      return sendJson(
+        req,
+        res,
+        200,
+        { customer: safeCustomer, csrfToken: session.csrfToken },
+        {
+          "Set-Cookie": buildNamedCookieHeader(
+            req,
+            CUSTOMER_COOKIE_NAME,
+            session.rawToken,
+            session.maxAgeSeconds
+          ),
+        }
+      );
+    }
+
+    if (req.method === "POST" && pathname === "/customer/auth/logout") {
+      const cookies = parseCookies(req);
+      await revokeCustomerSessionByToken(cookies[CUSTOMER_COOKIE_NAME] || "");
+      return sendJson(
+        req,
+        res,
+        200,
+        { ok: true },
+        {
+          "Set-Cookie": buildNamedCookieHeader(req, CUSTOMER_COOKIE_NAME, "", 0),
+        }
+      );
+    }
+
+    if (req.method === "GET" && pathname === "/customer/auth/me") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      return sendJson(req, res, 200, { customer: session.customer });
+    }
+
+    if (req.method === "GET" && pathname === "/customer/auth/sessions") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      const sessions = await listCustomerSessions(
+        session.customer.id,
+        session.sessionId
+      );
+      return sendJson(req, res, 200, { sessions });
+    }
+
+    if (
+      req.method === "DELETE" &&
+      pathname.startsWith("/customer/auth/sessions/")
+    ) {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const targetId = decodeURIComponent(
+        pathname.slice("/customer/auth/sessions/".length)
+      );
+      const ok = await revokeCustomerSessionById(session.customer.id, targetId);
+      if (!ok) {
+        return sendJson(req, res, 404, { error: "Session not found." });
+      }
+      return sendJson(req, res, 200, { ok: true });
+    }
+
+    if (
+      req.method === "POST" &&
+      pathname === "/customer/auth/revoke-other-sessions"
+    ) {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const revoked = await revokeOtherCustomerSessions(
+        session.customer.id,
+        session.sessionId
+      );
+      return sendJson(req, res, 200, { ok: true, revoked });
+    }
+
+    if (req.method === "POST" && pathname === "/customer/auth/forgot-password") {
+      const rl = await customerResetLimiter.consume(getClientIp());
+      if (!rl.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { error: "Too many reset requests. Please try again later." },
+          { "Retry-After": String(rl.retryAfterSec) }
+        );
+      }
+      const body = await readBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const issued = isValidEmail(email)
+        ? await createPasswordResetToken(email)
+        : null;
+      // Always return generic success to prevent account enumeration
+      return sendJson(req, res, 200, {
+        ok: true,
+        message:
+          "If an account exists for this email, a password reset link has been generated.",
+        ...(!IS_HOSTED && issued ? { resetToken: issued.resetToken } : {}),
+      });
+    }
+
+    if (req.method === "POST" && pathname === "/customer/auth/reset-password") {
+      const body = await readBody(req);
+      const rawToken = String(body.token || "").trim();
+      const newPassword = String(body.newPassword || "");
+      if (!rawToken) {
+        return sendJson(req, res, 400, { error: "Reset token is required." });
+      }
+      if (!isStrongPassword(newPassword)) {
+        return sendJson(req, res, 400, {
+          error: "Password must be between 8 and 128 characters.",
+        });
+      }
+      const reset = await resetCustomerPassword({
+        rawToken,
+        newPasswordHash: hashPassword(newPassword),
+      });
+      if (!reset) {
+        return sendJson(req, res, 400, {
+          error: "Reset link is invalid or expired.",
+        });
+      }
+      return sendJson(req, res, 200, { ok: true });
+    }
+
+    if (req.method === "GET" && pathname === "/customer/addresses") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      const addresses = await listCustomerAddresses(session.customer.id);
+      return sendJson(req, res, 200, { addresses });
+    }
+
+    if (req.method === "POST" && pathname === "/customer/addresses") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const body = await readBody(req);
+      const tag = ["Home", "Work", "Other"].includes(body.tag)
+        ? body.tag
+        : "Home";
+      const doorNo = String(body.doorNo || "").trim();
+      const street = String(body.street || "").trim();
+      const locality = String(body.locality || "").trim();
+      const pin = String(body.pin || "").trim();
+      if (!doorNo || street.length < 3 || !/^\d{6}$/.test(pin)) {
+        return sendJson(req, res, 400, {
+          error: "Door number, street/landmark, and 6-digit PIN code are required.",
+        });
+      }
+      const address = await createCustomerAddress(session.customer.id, {
+        tag,
+        doorNo,
+        street,
+        locality,
+        pin,
+        latitude:
+          typeof body.latitude === "number" && Number.isFinite(body.latitude)
+            ? body.latitude
+            : undefined,
+        longitude:
+          typeof body.longitude === "number" && Number.isFinite(body.longitude)
+            ? body.longitude
+            : undefined,
+        isDefault: Boolean(body.isDefault),
+      });
+      return sendJson(req, res, 201, { address });
+    }
+
+    if (
+      req.method === "DELETE" &&
+      pathname.startsWith("/customer/addresses/")
+    ) {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const addressId = decodeURIComponent(
+        pathname.slice("/customer/addresses/".length)
+      );
+      const deleted = await deleteCustomerAddress(session.customer.id, addressId);
+      if (!deleted) {
+        return sendJson(req, res, 404, { error: "Address not found." });
+      }
+      return sendJson(req, res, 200, { ok: true });
+    }
+
     sendJson(req, res, 404, { error: "Not found" });
   } catch (err) {
+    // B1.2: Safe client error envelope with correlation ID; full detail logged server-side only
+    console.error(
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        level: "error",
+        component: "api",
+        requestId: req._requestId,
+        method: req.method,
+        path: pathname,
+        message: err instanceof Error ? err.message : "Server error",
+      })
+    );
     sendJson(req, res, 500, {
-      error: err instanceof Error ? err.message : "Server error",
+      error: "An unexpected error occurred.",
+      requestId: req._requestId,
     });
   }
 });
