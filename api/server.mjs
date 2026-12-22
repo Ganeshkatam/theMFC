@@ -370,9 +370,10 @@ function extractSessionToken(req) {
 async function authenticateRequest(req) {
   const rawToken = extractSessionToken(req);
   if (!rawToken) return null;
-  const user = await findActiveSessionUser(sha256(rawToken));
+  const tokenHash = sha256(rawToken);
+  const user = await findActiveSessionUser(tokenHash);
   if (!user) return null;
-  return { user };
+  return { user, tokenHash };
 }
 
 function checkRateLimit(ip) {
@@ -674,25 +675,10 @@ const server = http.createServer(async (req, res) => {
         action: "ACCOUNT_PASSWORD_CHANGED",
         targetId: auth.user.id,
       });
-      const cacheStats = publicCache.getStats();
-      return sendJson(req, res, isDbReady ? 200 : 503, {
-        ok: isDbReady,
-        dbReady: isDbReady,
-        ...(dbInitError ? { dbError: dbInitError } : {}),
-        cache: {
-          enabled: cacheStats.enabled,
-          mode: cacheStats.mode,
-          redisReady: cacheStats.redisReady,
-          hitRatio: cacheStats.hitRatio,
-          invalidationFailures: cacheStats.invalidationFailures,
-          pendingInvalidations: cacheStats.pendingInvalidations,
-          avgRedisLatencyMs: cacheStats.avgRedisLatencyMs,
-        },
+      return sendJson(req, res, 200, {
+        ok: true,
+        sessionsRevoked: revokeOthers,
       });
-    }
-
-    if (!isDbReady && pathname !== "/version") {
-      await startupReadyPromise;
     }
 
     if (req.method === "GET" && pathname === "/auth/sessions") {
@@ -1319,6 +1305,11 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "PATCH" && pathname === "/menu") {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, {
+          error: "Owner permission required to modify the global menu. Use branch catalogue overrides for branch pricing.",
+        });
+      }
 
       const body = await readBody(req);
       if (!body.id) return sendJson(req, res, 400, { error: "Item id is required." });
@@ -1360,6 +1351,11 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && pathname === "/menu") {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, {
+          error: "Owner permission required to create global menu items.",
+        });
+      }
 
       const body = await readBody(req);
       if (!body.name || !body.category || !body.floor || !body.dietary) {
@@ -1412,6 +1408,11 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && pathname === "/admin/upload-image") {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, {
+          error: "Owner permission required to upload global menu images.",
+        });
+      }
 
       const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
       if (!serviceKey) {
@@ -1630,10 +1631,15 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, payload);
     }
 
-    // --- Staff Directory (Owner & Manager read; Owner write) & Audit Logs ---
+    // --- Staff Directory (Owner only globally; branch staff use scoped /admin/v1 endpoints) ---
     if (req.method === "GET" && pathname === "/admin/staff") {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, {
+          error: "Owner permission required to read the global staff directory.",
+        });
+      }
       const staff = (await listStaff()).map(({ passwordHash: _, ...safe }) => safe);
       return sendJson(req, res, 200, { staff });
     }
@@ -1733,6 +1739,11 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && pathname === "/admin/audit-logs") {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, {
+          error: "Owner permission required to read global audit logs.",
+        });
+      }
       const logs = await listAuditLogs();
       return sendJson(req, res, 200, { logs });
     }
@@ -2649,7 +2660,14 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === "POST" && pathname === "/rider/auth/logout") {
       const cookies = parseCookies(req);
-      await revokeRiderSessionByToken(cookies[RIDER_COOKIE_NAME] || "");
+      const authHeader = String(req.headers.authorization || "");
+      const bearerToken = authHeader.toLowerCase().startsWith("bearer ")
+        ? authHeader.slice(7).trim()
+        : "";
+      const tokenToRevoke = cookies[RIDER_COOKIE_NAME] || bearerToken;
+      if (tokenToRevoke) {
+        await revokeRiderSessionByToken(tokenToRevoke);
+      }
       return sendJson(
         req,
         res,

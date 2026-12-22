@@ -640,7 +640,7 @@ export async function createSession({ userId, tokenHash, expiresAt }) {
 export async function findActiveSessionUser(tokenHash) {
   const pool = getPool();
   const { rows } = await pool.query(
-    `SELECT u.id, u.name, u.email, u.role, u.branch_id
+    `SELECT u.id, u.name, u.email, u.role, u.branch_id, u.active
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = $1 AND s.expires_at > NOW() AND u.active = TRUE
@@ -654,6 +654,7 @@ export async function findActiveSessionUser(tokenHash) {
     email: rows[0].email,
     role: rows[0].role,
     branchId: rows[0].branch_id,
+    active: Boolean(rows[0].active),
   };
 }
 
