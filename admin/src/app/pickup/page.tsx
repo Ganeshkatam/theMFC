@@ -49,7 +49,12 @@ export default function PickupPage() {
 
   useEffect(() => {
     void loadQueue();
-  }, [loadQueue]);
+    if (!branchId) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadQueue();
+    }, 15_000);
+    return () => window.clearInterval(id);
+  }, [loadQueue, branchId]);
 
   const completeHandover = async (orderId: string) => {
     const verificationCode = (codes[orderId] || "").trim();

@@ -83,8 +83,12 @@ export function OrderTrackingClient({
     };
 
     void loadAuthorized();
+    const pollId = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadAuthorized();
+    }, 15_000);
     return () => {
       cancelled = true;
+      window.clearInterval(pollId);
     };
   }, [initialOrder.id]);
 

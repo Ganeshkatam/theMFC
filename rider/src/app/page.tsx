@@ -45,6 +45,14 @@ export default function RiderAppPage() {
     void loadMe();
   }, [loadMe]);
 
+  useEffect(() => {
+    if (!rider) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadDeliveries();
+    }, 15_000);
+    return () => window.clearInterval(id);
+  }, [rider, loadDeliveries]);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setNotice("");

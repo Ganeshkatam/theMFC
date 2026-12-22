@@ -71,7 +71,12 @@ export default function DeliveriesPage() {
 
   useEffect(() => {
     void loadAll();
-  }, [loadAll]);
+    if (!branchId) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadAll();
+    }, 15_000);
+    return () => window.clearInterval(id);
+  }, [loadAll, branchId]);
 
   const handleCreateRider = async (e: React.FormEvent) => {
     e.preventDefault();

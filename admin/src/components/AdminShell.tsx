@@ -20,21 +20,21 @@ import { formatDisplayName, getInitials } from "@/lib/api";
 interface NavItem {
   href: string;
   label: string;
-  ownerOnly?: boolean;
+  roles?: string[];
 }
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Home" },
-  { href: "/orders", label: "Orders" },
-  { href: "/kitchen", label: "Kitchen" },
-  { href: "/pickup", label: "Pickup" },
-  { href: "/deliveries", label: "Deliveries" },
-  { href: "/tables", label: "Tables" },
-  { href: "/branch-pricing", label: "Pricing" },
-  { href: "/catalog", label: "Products" },
-  { href: "/branches", label: "Branches" },
-  { href: "/staff", label: "Staff", ownerOnly: true },
-  { href: "/audit", label: "Audit", ownerOnly: true },
+  { href: "/orders", label: "Orders", roles: ["owner", "manager", "branch_manager", "order_handover_staff"] },
+  { href: "/kitchen", label: "Kitchen", roles: ["owner", "manager", "branch_manager", "kitchen_staff"] },
+  { href: "/pickup", label: "Pickup", roles: ["owner", "manager", "branch_manager", "order_handover_staff"] },
+  { href: "/deliveries", label: "Deliveries", roles: ["owner", "manager", "branch_manager"] },
+  { href: "/tables", label: "Tables", roles: ["owner", "manager", "branch_manager"] },
+  { href: "/branch-pricing", label: "Pricing", roles: ["owner", "manager", "branch_manager"] },
+  { href: "/catalog", label: "Products", roles: ["owner"] },
+  { href: "/branches", label: "Branches", roles: ["owner"] },
+  { href: "/staff", label: "Staff", roles: ["owner"] },
+  { href: "/audit", label: "Audit", roles: ["owner"] },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -77,7 +77,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const visibleNav = NAV_ITEMS.filter(
-    (item) => !item.ownerOnly || user.role === "owner"
+    (item) => !item.roles || item.roles.includes(user.role)
   );
 
   const isRouteActive = (href: string) => {

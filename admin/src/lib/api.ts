@@ -4,7 +4,7 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
-  role: "owner" | "manager";
+  role: "owner" | "manager" | "branch_manager" | "kitchen_staff" | "order_handover_staff";
   branchId: string | null;
 }
 

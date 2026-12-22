@@ -66,7 +66,12 @@ export default function KitchenPage() {
 
   useEffect(() => {
     void loadTickets();
-  }, [loadTickets]);
+    if (!branchId) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadTickets();
+    }, 15_000);
+    return () => window.clearInterval(id);
+  }, [loadTickets, branchId]);
 
   const advanceTicket = async (ticket: KitchenTicket, nextStatus: "IN_PREPARATION" | "READY") => {
     try {
