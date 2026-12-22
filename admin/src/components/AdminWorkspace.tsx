@@ -105,13 +105,9 @@ function authHeaders(extra: Record<string, string> = {}): Record<string, string>
 }
 
 const STATUS_BADGE: Record<string, string> = {
-  ORDER_PLACED: "bg-[#9e5705] text-white",
-  CONFIRMED: "bg-[#9e5705] text-white",
-  PREPARING: "bg-[#9e5705] text-white",
-  READY_FOR_PICKUP: "bg-[#14663b] text-white",
-  OUT_FOR_DELIVERY: "bg-[#14663b] text-white",
-  DELIVERED: "bg-[#14663b] text-white",
-  CANCELLED: "bg-[#b81429] text-white",
+  SUBMITTED: "bg-[#9e5705] text-white",
+  ACCEPTED: "bg-[#14663b] text-white",
+  REJECTED: "bg-[#b81429] text-white",
 };
 
 export function AdminWorkspace() {
@@ -322,7 +318,12 @@ export function AdminWorkspace() {
     setAuditLogs([]);
   };
 
-  const updateOrderStatus = async (orderId: string, status: string) => {
+  const updateOrderStatus = async (
+    orderId: string,
+    status: "ACCEPTED" | "REJECTED",
+    expectedStatus: string,
+    reason?: string
+  ) => {
     setStatusMsg("");
     const res = await fetch(
       `${API_BASE}/admin/orders/${encodeURIComponent(orderId)}/status`,
@@ -330,7 +331,13 @@ export function AdminWorkspace() {
         method: "PATCH",
         headers: authHeaders({ "Content-Type": "application/json" }),
         credentials: "include",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({
+          status,
+          expectedStatus,
+          ...(status === "REJECTED"
+            ? { reason: (reason || "Unable to fulfill").trim() }
+            : {}),
+        }),
       }
     );
     if (!res.ok) {
@@ -633,13 +640,9 @@ export function AdminWorkspace() {
     );
   }
 
-  const pendingCount = orders.filter((o) => o.status === "ORDER_PLACED").length;
-  const preparingCount = orders.filter(
-    (o) => o.status === "CONFIRMED" || o.status === "PREPARING"
-  ).length;
-  const readyCount = orders.filter(
-    (o) => o.status === "READY_FOR_PICKUP" || o.status === "OUT_FOR_DELIVERY"
-  ).length;
+  const pendingCount = orders.filter((o) => o.status === "SUBMITTED").length;
+  const preparingCount = orders.filter((o) => o.status === "ACCEPTED").length;
+  const readyCount = orders.filter((o) => o.status === "REJECTED").length;
   const availableCount = menu.filter((m) => m.available).length;
 
   const tabs: { id: AdminTab; label: string }[] = [
@@ -680,20 +683,20 @@ export function AdminWorkspace() {
       {/* Real-Record Operational Summary */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-[12px] border border-border-warm bg-white p-4">
-          <p className="text-xs font-medium text-grey">Pending Orders</p>
-          <p className="mt-1 text-2xl font-bold text-charcoal tabular-nums">
+          <p className="text-xs font-medium text-grey">Submitted</p>
+          <p className="mt-1 text-2xl font-bold text-gold tabular-nums">
             {pendingCount}
           </p>
         </div>
         <div className="rounded-[12px] border border-border-warm bg-white p-4">
-          <p className="text-xs font-medium text-grey">Preparing</p>
-          <p className="mt-1 text-2xl font-bold text-gold tabular-nums">
+          <p className="text-xs font-medium text-grey">Accepted</p>
+          <p className="mt-1 text-2xl font-bold text-success tabular-nums">
             {preparingCount}
           </p>
         </div>
         <div className="rounded-[12px] border border-border-warm bg-white p-4">
-          <p className="text-xs font-medium text-grey">Ready / Dispatched</p>
-          <p className="mt-1 text-2xl font-bold text-success tabular-nums">
+          <p className="text-xs font-medium text-grey">Rejected</p>
+          <p className="mt-1 text-2xl font-bold text-error tabular-nums">
             {readyCount}
           </p>
         </div>
@@ -793,59 +796,20 @@ export function AdminWorkspace() {
                   ))}
                 </ul>
 
-                {order.status !== "DELIVERED" && order.status !== "CANCELLED" && (
+                {order.status === "SUBMITTED" && (
                   <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border-warm pt-3">
-                    {order.status === "ORDER_PLACED" && (
-                      <button
-                        type="button"
-                        onClick={() => updateOrderStatus(order.id, "CONFIRMED")}
-                        className="min-h-[36px] rounded-[10px] bg-maroon px-3.5 py-1.5 text-xs font-semibold text-white"
-                      >
-                        Confirm Order
-                      </button>
-                    )}
-                    {order.status === "CONFIRMED" && (
-                      <button
-                        type="button"
-                        onClick={() => updateOrderStatus(order.id, "PREPARING")}
-                        className="min-h-[36px] rounded-[10px] bg-maroon px-3.5 py-1.5 text-xs font-semibold text-white"
-                      >
-                        Mark Preparing
-                      </button>
-                    )}
-                    {order.status === "PREPARING" && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateOrderStatus(
-                            order.id,
-                            order.fulfillment === "delivery"
-                              ? "OUT_FOR_DELIVERY"
-                              : "READY_FOR_PICKUP"
-                          )
-                        }
-                        className="min-h-[36px] rounded-[10px] bg-maroon px-3.5 py-1.5 text-xs font-semibold text-white"
-                      >
-                        {order.fulfillment === "delivery"
-                          ? "Out for Delivery"
-                          : "Mark as Ready"}
-                      </button>
-                    )}
-                    {(order.status === "READY_FOR_PICKUP" ||
-                      order.status === "OUT_FOR_DELIVERY") && (
-                      <button
-                        type="button"
-                        onClick={() => updateOrderStatus(order.id, "DELIVERED")}
-                        className="min-h-[36px] rounded-[10px] bg-maroon px-3.5 py-1.5 text-xs font-semibold text-white"
-                      >
-                        Mark Delivered
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => updateOrderStatus(order.id, "ACCEPTED", order.status)}
+                      className="min-h-[36px] rounded-[10px] bg-[#14663b] px-3.5 py-1.5 text-xs font-semibold text-white"
+                    >
+                      Accept Order
+                    </button>
 
                     {confirmCancelId === order.id ? (
                       <div className="ml-auto flex items-center gap-2">
                         <span className="text-xs font-medium text-error">
-                          Cancel this order?
+                          Reject this order?
                         </span>
                         <button
                           type="button"
@@ -856,10 +820,17 @@ export function AdminWorkspace() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => updateOrderStatus(order.id, "CANCELLED")}
+                          onClick={() =>
+                            updateOrderStatus(
+                              order.id,
+                              "REJECTED",
+                              order.status,
+                              "Unable to fulfill"
+                            )
+                          }
                           className="min-h-[36px] rounded-[10px] bg-error px-3 py-1.5 text-xs font-semibold text-white"
                         >
-                          Cancel Order
+                          Confirm Reject
                         </button>
                       </div>
                     ) : (
@@ -868,7 +839,7 @@ export function AdminWorkspace() {
                         onClick={() => setConfirmCancelId(order.id)}
                         className="ml-auto text-xs font-semibold text-error hover:underline"
                       >
-                        Cancel Order
+                        Reject Order
                       </button>
                     )}
                   </div>

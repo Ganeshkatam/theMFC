@@ -40,13 +40,9 @@ export function WidgetHeader({
 }
 
 const ORDER_STATUS_TONES: Record<string, string> = {
-  ORDER_PLACED: "bg-[#FDF3E7] text-[#B36A16] border-[#F4DEC0]",
-  CONFIRMED: "bg-[#FDF3E7] text-[#B36A16] border-[#F4DEC0]",
-  PREPARING: "bg-[#FDF3E7] text-[#B36A16] border-[#F4DEC0]",
-  READY_FOR_PICKUP: "bg-[#EAF6EE] text-[#24834A] border-[#C9E7D4]",
-  OUT_FOR_DELIVERY: "bg-[#EAF6EE] text-[#24834A] border-[#C9E7D4]",
-  DELIVERED: "bg-[#EAF6EE] text-[#24834A] border-[#C9E7D4]",
-  CANCELLED: "bg-[#FCECED] text-[#B42332] border-[#F3C8CD]",
+  SUBMITTED: "bg-[#FDF3E7] text-[#B36A16] border-[#F4DEC0]",
+  ACCEPTED: "bg-[#EAF6EE] text-[#24834A] border-[#C9E7D4]",
+  REJECTED: "bg-[#FCECED] text-[#B42332] border-[#F3C8CD]",
 };
 
 export function StatusBadge({ status }: { status: string }) {

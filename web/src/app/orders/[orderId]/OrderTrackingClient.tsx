@@ -58,9 +58,9 @@ export function OrderTrackingClient({
   }, [initialOrder.id]);
 
   const badgeStatus =
-    order.status === "CANCELLED"
+    order.status === "REJECTED"
       ? "Error"
-      : order.status === "DELIVERED" || order.status === "READY_FOR_PICKUP"
+      : order.status === "ACCEPTED"
         ? "Success"
         : "Warning";
 

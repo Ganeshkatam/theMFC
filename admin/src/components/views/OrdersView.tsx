@@ -14,15 +14,7 @@ import {
 } from "@/components/ui/SurfaceCard";
 import { apiFetch, formatInr, OrderRecord } from "@/lib/api";
 
-const ORDER_STATUSES = [
-  "ORDER_PLACED",
-  "CONFIRMED",
-  "PREPARING",
-  "READY_FOR_PICKUP",
-  "OUT_FOR_DELIVERY",
-  "DELIVERED",
-  "CANCELLED",
-];
+const ORDER_STATUSES = ["SUBMITTED", "ACCEPTED", "REJECTED"] as const;
 
 export function OrdersView() {
   const { selectedBranchId, searchQuery, setStatusMsg } = useAdmin();
@@ -33,6 +25,7 @@ export function OrdersView() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [fulfillmentFilter, setFulfillmentFilter] = useState<"ALL" | "pickup" | "delivery">("ALL");
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -51,19 +44,31 @@ export function OrdersView() {
     void loadOrders();
   }, [loadOrders]);
 
-  const updateOrderStatus = async (orderId: string, status: string) => {
+  const updateOrderStatus = async (
+    orderId: string,
+    status: "ACCEPTED" | "REJECTED",
+    expectedStatus: string,
+    reason?: string
+  ) => {
     try {
       const data = await apiFetch<{ order: OrderRecord }>(
         `/admin/orders/${encodeURIComponent(orderId)}/status`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status }),
+          body: JSON.stringify({
+            status,
+            expectedStatus,
+            ...(status === "REJECTED"
+              ? { reason: (reason || "Unable to fulfill").trim() }
+              : {}),
+          }),
         }
       );
       setOrders((prev) => prev.map((o) => (o.id === orderId ? data.order : o)));
       setConfirmCancelId(null);
-      setStatusMsg(`Order ${orderId} updated to ${status.replaceAll("_", " ")}.`);
+      setRejectReason("");
+      setStatusMsg(`Order ${orderId} updated to ${status}.`);
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not update order.");
     }
@@ -231,42 +236,69 @@ export function OrdersView() {
                     )}
                   </div>
 
-                  <CustomSelect
-                    ariaLabel={`Update status for ${order.id}`}
-                    value={order.status}
-                    onChange={(next) => {
-                      if (next === "CANCELLED") {
-                        setConfirmCancelId(order.id);
-                      } else {
-                        void updateOrderStatus(order.id, next);
-                      }
-                    }}
-                    options={ORDER_STATUSES.map((s) => ({
-                      value: s,
-                      label: s.replaceAll("_", " "),
-                    }))}
-                  />
-
-                  {confirmCancelId === order.id && (
-                    <div className="flex items-center gap-2 rounded-full border border-[#F3C8CD] bg-[#FCECED] px-3 py-1">
-                      <span className="text-[11px] font-semibold text-error">
-                        Cancel order?
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void updateOrderStatus(order.id, "CANCELLED")}
-                        className="rounded-full bg-error px-2.5 py-0.5 text-[11px] font-semibold text-white"
-                      >
-                        Confirm
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmCancelId(null)}
-                        className="text-[11px] font-medium text-ink underline"
-                      >
-                        Keep
-                      </button>
-                    </div>
+                  {order.status === "SUBMITTED" ? (
+                    confirmCancelId === order.id ? (
+                      <div className="flex flex-wrap items-center gap-2 rounded-full border border-[#F3C8CD] bg-[#FCECED] px-3 py-1">
+                        <input
+                          type="text"
+                          value={rejectReason}
+                          onChange={(e) => setRejectReason(e.target.value)}
+                          placeholder="Rejection reason…"
+                          aria-label="Rejection reason"
+                          className="w-36 bg-transparent text-[11px] text-ink outline-none placeholder:text-error/70"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void updateOrderStatus(
+                              order.id,
+                              "REJECTED",
+                              order.status,
+                              rejectReason || "Unable to fulfill"
+                            )
+                          }
+                          className="rounded-full bg-error px-2.5 py-0.5 text-[11px] font-semibold text-white"
+                        >
+                          Confirm Reject
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmCancelId(null);
+                            setRejectReason("");
+                          }}
+                          className="text-[11px] font-medium text-ink underline"
+                        >
+                          Keep
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void updateOrderStatus(order.id, "ACCEPTED", order.status)
+                          }
+                          className="rounded-full bg-[#14663b] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmCancelId(order.id);
+                            setRejectReason("");
+                          }}
+                          className="rounded-full border border-[#F3C8CD] bg-[#FCECED] px-3.5 py-1.5 text-xs font-semibold text-error hover:opacity-90"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    )
+                  ) : (
+                    <span className="text-[11px] font-medium text-muted">
+                      Final ({order.status})
+                    </span>
                   )}
                 </div>
               </div>
