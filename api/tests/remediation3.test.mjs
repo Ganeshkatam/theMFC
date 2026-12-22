@@ -1,3 +1,7 @@
+/**
+ * Behavioral fingerprint test (DEF-007) + lightweight structural checks (DEF-008..015).
+ * NOTE (DEF-024): Live HTTP assertions for DEF-007..009 execute in `api/tests/e2e/workflows.e2e.mjs`.
+ */
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";

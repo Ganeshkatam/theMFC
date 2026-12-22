@@ -1,3 +1,8 @@
+/**
+ * Lightweight structural checks for Remediation 1 (DEF-001, DEF-002, DEF-004, DEF-006, DEF-010).
+ * NOTE (DEF-024): These are NOT counted as behavioral certification.
+ * Live behavioral HTTP assertions execute in `api/tests/e2e/workflows.e2e.mjs` under `mfc_app_role`.
+ */
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";

@@ -1,3 +1,8 @@
+/**
+ * Lightweight structural checks for Remediation 2 (DEF-003, DEF-005).
+ * NOTE (DEF-024): Live role/privilege/RLS verification executes via `api/scripts/verify-privileges.mjs --live`
+ * and negative SQL checks in `api/tests/e2e/workflows.e2e.mjs` under `mfc_app_role`.
+ */
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";

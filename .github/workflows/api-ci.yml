@@ -34,11 +34,12 @@ jobs:
           --health-retries 10
 
     env:
-      DATABASE_URL: postgresql://postgres:mfc_test_password@127.0.0.1:5432/mfc_test
       DATABASE_SSL_MODE: disable
       REDIS_URL: redis://127.0.0.1:6379
       CORS_ORIGIN: http://localhost:3000,http://localhost:3001
+      STOREFRONT_URL: http://localhost:3000
       OUTBOX_WORKER_ENABLED: "false"
+      RUN_MIGRATIONS_ON_STARTUP: "false"
 
     steps:
       - uses: actions/checkout@v4
@@ -47,15 +48,42 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: api/package-lock.json
+
       - name: Install API dependencies
         run: npm --prefix api ci
-      - name: Run migrations twice (idempotency)
+
+      - name: Run migrations twice (idempotency via MIGRATION_DATABASE_URL)
+        env:
+          MIGRATION_DATABASE_URL: postgresql://postgres:mfc_test_password@127.0.0.1:5432/mfc_test
         run: |
           node api/db/migrate.mjs
           node api/db/migrate.mjs
+
+      - name: Verify database privilege manifest & role attributes (live PG17)
+        env:
+          MIGRATION_DATABASE_URL: postgresql://postgres:mfc_test_password@127.0.0.1:5432/mfc_test
+        run: node api/scripts/verify-privileges.mjs --live
+
+      - name: Provision test-only LOGIN for restricted mfc_app_role (DEF-018)
+        env:
+          MIGRATION_DATABASE_URL: postgresql://postgres:mfc_test_password@127.0.0.1:5432/mfc_test
+        run: |
+          node --input-type=module <<'EOF'
+          import { getMigrationPool, closePools } from "./api/db/client.mjs";
+          const pool = getMigrationPool();
+          await pool.query("ALTER ROLE mfc_app_role LOGIN PASSWORD 'mfc_app_test_pw'");
+          await closePools();
+          console.log("Provisioned LOGIN on mfc_app_role for disposable CI certification.");
+          EOF
+
       - name: API syntax build
         run: npm --prefix api run build
+
       - name: API unit & contract tests
         run: npm --prefix api test
-      - name: E2E HTTP Workflows A-E (disposable PG17)
+
+      - name: E2E HTTP Workflows A-E under restricted mfc_app_role (DEF-016, DEF-018, DEF-019)
+        env:
+          DATABASE_URL: postgresql://mfc_app_role:mfc_app_test_pw@127.0.0.1:5432/mfc_test
+          VERIFY_RESTRICTED_ROLE: "true"
         run: node api/tests/e2e/workflows.e2e.mjs
