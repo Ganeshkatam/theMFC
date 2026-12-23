@@ -650,16 +650,66 @@ export async function transitionRiderDelivery({
 
 export async function listBranchDeliveries(branchId, { status = null } = {}) {
   const pool = getPool();
-  const { rows } = status
-    ? await pool.query(
-        `SELECT * FROM deliveries WHERE branch_id = $1 AND status = $2 ORDER BY created_at DESC LIMIT 200`,
-        [branchId, status]
-      )
-    : await pool.query(
-        `SELECT * FROM deliveries WHERE branch_id = $1 ORDER BY created_at DESC LIMIT 200`,
-        [branchId]
-      );
-  return rows.map(mapDeliveryRow);
+  const params = status ? [branchId, status] : [branchId];
+  const statusClause = status ? "AND d.status = $2" : "";
+  const { rows } = await pool.query(
+    `SELECT d.id, d.order_id, d.branch_id, d.status, d.current_rider_id,
+            d.verified_at, d.accepted_at, d.picked_up_at, d.delivered_at,
+            d.created_at, d.updated_at,
+            o.customer_name, o.customer_phone, o.delivery_address,
+            o.known_subtotal, o.has_unlisted_rates, o.instructions,
+            r.name AS rider_name, r.phone AS rider_phone,
+            COALESCE(
+              (
+                SELECT json_agg(
+                  json_build_object(
+                    'productId', oi.product_id,
+                    'name', oi.name,
+                    'quantity', oi.quantity,
+                    'unit', oi.unit,
+                    'lineSubtotal', oi.line_subtotal
+                  )
+                  ORDER BY oi.id ASC
+                )
+                FROM order_items oi
+                WHERE oi.order_id = d.order_id
+              ),
+              '[]'::json
+            ) AS lines
+     FROM deliveries d
+     LEFT JOIN orders o ON o.id = d.order_id
+     LEFT JOIN riders r ON r.id = d.current_rider_id
+     WHERE d.branch_id = $1 ${statusClause}
+     ORDER BY d.created_at DESC, d.id DESC
+     LIMIT 200`,
+    params
+  );
+  return rows.map((row) => ({
+    ...mapDeliveryRow(row),
+    customerName: row.customer_name ?? null,
+    customerPhone: row.customer_phone ?? null,
+    deliveryAddress: row.delivery_address ?? null,
+    riderName: row.rider_name ?? null,
+    riderPhone: row.rider_phone ?? null,
+    knownSubtotal:
+      row.known_subtotal !== null && row.known_subtotal !== undefined
+        ? Number(row.known_subtotal)
+        : null,
+    hasUnlistedRates: Boolean(row.has_unlisted_rates),
+    instructions: row.instructions ?? null,
+    lines: Array.isArray(row.lines)
+      ? row.lines.map((l) => ({
+          productId: l.productId,
+          name: l.name,
+          quantity: Number(l.quantity),
+          unit: l.unit,
+          lineSubtotal:
+            l.lineSubtotal !== null && l.lineSubtotal !== undefined
+              ? Number(l.lineSubtotal)
+              : null,
+        }))
+      : [],
+  }));
 }
 
 export async function listDeliveryEvents(branchId, deliveryId = null, limit = 100) {
@@ -699,17 +749,59 @@ export async function getOrderDeliverySummary(orderId) {
 export async function listPickupReadyQueue(branchId) {
   const pool = getPool();
   const { rows } = await pool.query(
-    `SELECT p.*, k.status AS kitchen_status
+    `SELECT p.id, p.order_id, p.branch_id, p.status, p.handed_over_by,
+            p.handed_over_at, p.notes, p.created_at, p.updated_at,
+            k.status AS kitchen_status,
+            o.customer_name, o.customer_phone,
+            o.known_subtotal, o.has_unlisted_rates, o.instructions,
+            COALESCE(
+              (
+                SELECT json_agg(
+                  json_build_object(
+                    'productId', oi.product_id,
+                    'name', oi.name,
+                    'quantity', oi.quantity,
+                    'unit', oi.unit,
+                    'lineSubtotal', oi.line_subtotal
+                  )
+                  ORDER BY oi.id ASC
+                )
+                FROM order_items oi
+                WHERE oi.order_id = p.order_id
+              ),
+              '[]'::json
+            ) AS lines
      FROM pickup_handovers p
      LEFT JOIN kitchen_tickets k ON k.order_id = p.order_id
+     LEFT JOIN orders o ON o.id = p.order_id
      WHERE p.branch_id = $1 AND p.status = 'PENDING' AND k.status = 'READY'
-     ORDER BY p.created_at ASC
+     ORDER BY p.created_at ASC, p.id ASC
      LIMIT 200`,
     [branchId]
   );
   return rows.map((r) => ({
     ...mapHandoverRow(r),
     kitchenStatus: r.kitchen_status,
+    customerName: r.customer_name ?? null,
+    customerPhone: r.customer_phone ?? null,
+    knownSubtotal:
+      r.known_subtotal !== null && r.known_subtotal !== undefined
+        ? Number(r.known_subtotal)
+        : null,
+    hasUnlistedRates: Boolean(r.has_unlisted_rates),
+    instructions: r.instructions ?? null,
+    lines: Array.isArray(r.lines)
+      ? r.lines.map((l) => ({
+          productId: l.productId,
+          name: l.name,
+          quantity: Number(l.quantity),
+          unit: l.unit,
+          lineSubtotal:
+            l.lineSubtotal !== null && l.lineSubtotal !== undefined
+              ? Number(l.lineSubtotal)
+              : null,
+        }))
+      : [],
   }));
 }
 

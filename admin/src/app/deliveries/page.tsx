@@ -21,13 +21,29 @@ interface RiderRecord {
   available?: boolean;
 }
 
+interface QueueOrderLine {
+  productId: string;
+  name: string;
+  quantity: number;
+  unit: string;
+  lineSubtotal: number | null;
+}
+
 interface DeliveryRecord {
   id: string;
   orderId: string;
+  branchId: string;
   status: string;
-  currentRiderId?: string | null;
-  riderName?: string | null;
-  deliveryAddress?: string | null;
+  currentRiderId: string | null;
+  riderName: string | null;
+  riderPhone: string | null;
+  customerName: string | null;
+  customerPhone: string | null;
+  deliveryAddress: string | null;
+  knownSubtotal: number | null;
+  hasUnlistedRates: boolean;
+  instructions: string | null;
+  lines: QueueOrderLine[];
 }
 
 export default function DeliveriesPage() {
@@ -179,17 +195,34 @@ export default function DeliveriesPage() {
                 key={d.id}
                 className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-0 last:pb-0"
               >
-                <div>
+                <div className="space-y-0.5">
                   <p className="text-sm font-bold text-ink">
                     {d.orderId}{" "}
                     <span className="ml-1 rounded-full bg-subtle px-2 py-0.5 text-[11px] font-semibold">
                       {d.status}
                     </span>
+                    {d.knownSubtotal !== null && d.knownSubtotal > 0 && (
+                      <span className="ml-2 text-xs font-semibold tabular-nums text-brand">
+                        ₹{d.knownSubtotal}{d.hasUnlistedRates ? "+" : ""}
+                      </span>
+                    )}
                   </p>
                   <p className="text-xs text-muted">
+                    {d.customerName || "Customer"}
+                    {d.customerPhone ? ` · ${d.customerPhone}` : ""} ·{" "}
                     {d.riderName ? `Assigned: ${d.riderName}` : "Unassigned"}
                     {d.deliveryAddress ? ` · ${d.deliveryAddress}` : ""}
                   </p>
+                  {d.lines && d.lines.length > 0 && (
+                    <p className="text-[11px] text-ink">
+                      {d.lines.map((l) => `${l.quantity} × ${l.name}`).join(", ")}
+                    </p>
+                  )}
+                  {d.instructions && (
+                    <p className="text-[11px] italic text-muted">
+                      Note: {d.instructions}
+                    </p>
+                  )}
                 </div>
                 {d.status !== "DELIVERED" && (
                   <div className="flex items-center gap-2">

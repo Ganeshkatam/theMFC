@@ -12,12 +12,27 @@ import {
 } from "@/components/ui/SurfaceCard";
 import { apiFetch } from "@/lib/api";
 
+interface QueueOrderLine {
+  productId: string;
+  name: string;
+  quantity: number;
+  unit: string;
+  lineSubtotal: number | null;
+}
+
 interface PickupItem {
+  id: string;
   orderId: string;
-  customerName?: string;
-  kitchenStatus?: string;
-  status?: string;
-  createdAt?: string;
+  branchId: string;
+  customerName: string | null;
+  customerPhone: string | null;
+  knownSubtotal: number | null;
+  hasUnlistedRates: boolean;
+  instructions: string | null;
+  lines: QueueOrderLine[];
+  kitchenStatus: string;
+  status: string;
+  createdAt: string;
 }
 
 export default function PickupPage() {
@@ -118,12 +133,30 @@ export default function PickupPage() {
                 key={item.orderId}
                 className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-0 last:pb-0"
               >
-                <div>
-                  <p className="text-sm font-bold text-ink">{item.orderId}</p>
+                <div className="space-y-0.5">
+                  <p className="text-sm font-bold text-ink">
+                    {item.orderId}
+                    {item.knownSubtotal !== null && item.knownSubtotal > 0 && (
+                      <span className="ml-2 text-xs font-semibold tabular-nums text-brand">
+                        ₹{item.knownSubtotal}{item.hasUnlistedRates ? "+" : ""}
+                      </span>
+                    )}
+                  </p>
                   <p className="text-xs text-muted">
-                    {item.customerName || "Customer"} · Kitchen:{" "}
+                    {item.customerName || "Customer"}
+                    {item.customerPhone ? ` · ${item.customerPhone}` : ""} · Kitchen:{" "}
                     {item.kitchenStatus || item.status || "READY"}
                   </p>
+                  {item.lines && item.lines.length > 0 && (
+                    <p className="text-[11px] text-ink">
+                      {item.lines.map((l) => `${l.quantity} × ${l.name}`).join(", ")}
+                    </p>
+                  )}
+                  {item.instructions && (
+                    <p className="text-[11px] italic text-muted">
+                      Note: {item.instructions}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <input
