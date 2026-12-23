@@ -13,21 +13,25 @@ import {
 import { apiFetch } from "@/lib/api";
 
 interface KitchenTicketItem {
-  id?: string;
-  itemName: string;
-  variantLabel?: string | null;
+  id?: number;
+  productId: string;
+  name: string;
   quantity: number;
-  notes?: string | null;
+  unit: string;
+  note?: string | null;
 }
 
 interface KitchenTicket {
   id: string;
   orderId: string;
-  fulfillment?: string;
+  branchId: string;
+  fulfillment: "pickup" | "delivery" | "dine_in";
+  dineInSessionId: string | null;
   status: "QUEUED" | "IN_PREPARATION" | "READY";
-  items?: KitchenTicketItem[];
-  createdAt?: string;
-  updatedAt?: string;
+  priority: number;
+  items: KitchenTicketItem[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 const NEXT_STAGE: Record<string, "IN_PREPARATION" | "READY" | null> = {
@@ -162,9 +166,16 @@ export default function KitchenPage() {
                     {t.items && t.items.length > 0 && (
                       <ul className="mt-3 space-y-1 text-xs text-ink">
                         {t.items.map((it, idx) => (
-                          <li key={it.id || idx}>
-                            {it.quantity} × {it.itemName}
-                            {it.variantLabel ? ` (${it.variantLabel})` : ""}
+                          <li key={it.id ?? `${it.productId}-${idx}`}>
+                            <span>
+                              {it.quantity} × {it.name}
+                              {it.unit ? ` (${it.unit})` : ""}
+                            </span>
+                            {it.note && (
+                              <span className="mt-0.5 block text-[11px] italic text-muted">
+                                Note: {it.note}
+                              </span>
+                            )}
                           </li>
                         ))}
                       </ul>

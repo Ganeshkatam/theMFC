@@ -10,10 +10,11 @@ export const metadata: Metadata = {
 export default async function CheckoutPage({
   searchParams,
 }: {
-  searchParams: Promise<{ table?: string }>;
+  searchParams: Promise<{ table?: string; branch?: string }>;
 }) {
   const [branches, sp] = await Promise.all([getBranches(), searchParams]);
   const initialTable = sp?.table?.trim() || "";
+  const initialBranchId = sp?.branch?.trim() || "";
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10">
@@ -26,7 +27,11 @@ export default async function CheckoutPage({
         </h1>
       </header>
 
-      <CheckoutClient branches={branches} initialTable={initialTable} />
+      <CheckoutClient
+        branches={branches}
+        initialBranchId={initialBranchId}
+        initialTable={initialTable}
+      />
     </div>
   );
 }

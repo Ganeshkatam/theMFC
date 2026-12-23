@@ -55,7 +55,7 @@ export default async function BranchQrPage({
         {table && (
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <Link
-              href={`/checkout?table=${encodeURIComponent(table)}`}
+              href={`/checkout?branch=${encodeURIComponent(branch.id)}&table=${encodeURIComponent(table)}`}
               className="inline-flex min-h-[38px] items-center rounded-[10px] bg-maroon px-4 py-1.5 text-xs font-semibold text-cream hover:bg-maroon-deep"
             >
               Checkout for Table {table}

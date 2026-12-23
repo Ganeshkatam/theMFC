@@ -12,14 +12,30 @@ import {
 } from "@/components/ui/SurfaceCard";
 import { apiFetch } from "@/lib/api";
 
+interface BranchItemOverride {
+  id: number;
+  branchId: string;
+  menuItemId: string;
+  overrideRate: number | null;
+  available: boolean | null;
+  visible: boolean;
+  updatedBy: string | null;
+  updatedAt: string;
+}
+
 interface BranchCatalogueItem {
   id: string;
   name: string;
   category: string;
   globalRate: number | null;
-  effectiveRate: number | null;
-  overrideRate?: number | null;
-  effectiveAvailable: boolean;
+  globalAvailable: boolean;
+  visible: boolean;
+  /** Effective availability (globalAvailable && branchOverride.available !== false && visible). */
+  available: boolean;
+  /** Effective rate (branchOverride.overrideRate ?? globalRate). */
+  rate: number | null;
+  priceSource: "branch-item-override" | "global-item-rate" | "unlisted";
+  branchOverride: BranchItemOverride | null;
 }
 
 export default function BranchPricingPage() {
@@ -54,7 +70,17 @@ export default function BranchPricingPage() {
     void loadCatalogue();
   }, [loadCatalogue]);
 
-  const saveOverride = async (item: BranchCatalogueItem, rateOverride?: number | null, available?: boolean) => {
+  const saveOverride = async (
+    item: BranchCatalogueItem,
+    rateOverride?: number | null,
+    available?: boolean | null
+  ) => {
+    if (rateOverride !== undefined && rateOverride !== null) {
+      if (!Number.isInteger(rateOverride) || rateOverride < 0) {
+        setStatusMsg("Override price must be a non-negative whole number.");
+        return;
+      }
+    }
     try {
       await apiFetch(
         `/admin/v1/branches/${encodeURIComponent(branchId)}/catalogue/items/${encodeURIComponent(item.id)}`,
@@ -68,6 +94,13 @@ export default function BranchPricingPage() {
           }),
         }
       );
+      if (rateOverride !== undefined) {
+        setDraftRates((prev) => {
+          const next = { ...prev };
+          delete next[item.id];
+          return next;
+        });
+      }
       setStatusMsg(`Updated branch override for ${item.name}.`);
       await loadCatalogue();
     } catch (err) {
@@ -128,47 +161,74 @@ export default function BranchPricingPage() {
           />
         ) : (
           <div className="max-h-[540px] divide-y divide-border overflow-y-auto text-xs">
-            {filtered.map((it) => (
-              <div key={it.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div>
-                  <p className="font-semibold text-ink">{it.name}</p>
-                  <p className="text-muted">
-                    {it.category} · Global: {it.globalRate !== null ? `₹${it.globalRate}` : "—"} · Effective:{" "}
-                    {it.effectiveRate !== null ? `₹${it.effectiveRate}` : "—"}
-                  </p>
+            {filtered.map((it) => {
+              const savedOverrideRate = it.branchOverride?.overrideRate ?? null;
+              const draftVal = draftRates[it.id];
+              const inputValue =
+                draftVal !== undefined
+                  ? draftVal
+                  : savedOverrideRate !== null
+                    ? String(savedOverrideRate)
+                    : "";
+              const branchExplicitlyDisabled = it.branchOverride?.available === false;
+              const toggleTarget = branchExplicitlyDisabled ? true : false;
+              return (
+                <div key={it.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="font-semibold text-ink">{it.name}</p>
+                    <p className="text-muted">
+                      {it.category} · Global: {it.globalRate !== null ? `₹${it.globalRate}` : "—"} · Effective:{" "}
+                      {it.rate !== null ? `₹${it.rate}` : "—"}
+                      {it.priceSource === "branch-item-override" ? " (Branch override)" : ""}
+                      {!it.globalAvailable ? " · Sold out globally" : !it.visible ? " · Hidden in branch" : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      placeholder="Override ₹"
+                      aria-label={`Branch override price for ${it.name}`}
+                      value={inputValue}
+                      onChange={(e) =>
+                        setDraftRates((prev) => ({ ...prev, [it.id]: e.target.value }))
+                      }
+                      className="w-24 rounded-lg border border-border bg-page px-2.5 py-1.5 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const raw = (draftVal ?? (savedOverrideRate !== null ? String(savedOverrideRate) : "")).trim();
+                        const parsed = raw === "" ? null : Number(raw);
+                        void saveOverride(it, parsed);
+                      }}
+                      className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-white"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!it.globalAvailable || !it.visible}
+                      onClick={() => void saveOverride(it, undefined, toggleTarget)}
+                      className={`rounded-lg border px-3 py-1.5 font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                        it.available
+                          ? "border-[#C9E7D4] bg-[#EAF6EE] text-[#14663b]"
+                          : "border-[#F3C8CD] bg-[#FCECED] text-[#991B1B]"
+                      }`}
+                    >
+                      {!it.globalAvailable
+                        ? "Global Sold Out"
+                        : !it.visible
+                          ? "Hidden"
+                          : it.available
+                            ? "Available"
+                            : "Unavailable"}
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min={0}
-                    placeholder="Override ₹"
-                    value={draftRates[it.id] ?? (it.overrideRate ?? "")}
-                    onChange={(e) =>
-                      setDraftRates((prev) => ({ ...prev, [it.id]: e.target.value }))
-                    }
-                    className="w-24 rounded-lg border border-border bg-page px-2.5 py-1.5 text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const raw = draftRates[it.id];
-                      const parsed = raw === "" || raw === undefined ? null : Number(raw);
-                      void saveOverride(it, parsed);
-                    }}
-                    className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-white"
-                  >
-                    Save
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void saveOverride(it, undefined, !it.effectiveAvailable)}
-                    className="rounded-lg border border-border px-3 py-1.5 font-semibold text-ink"
-                  >
-                    {it.effectiveAvailable ? "Available" : "Hidden"}
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </SurfaceCard>

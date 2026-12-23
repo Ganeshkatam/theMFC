@@ -12,7 +12,9 @@
 
 MFC V1 has a **strong, hardened backend foundation** (`api/` + PostgreSQL migrations `004`–`014`, 40 tables, 45 RLS policies, 57 indexes, `mfc_app_role` separation, transactional outbox, FCM HTTP v1 safeguards, canonical state machines). However, **end-to-end feature completeness across the 4 applications is NOT ready for production launch** due to **6 P0/P1 frontend-to-backend integration breaks** that were hidden because UI screens existed and built cleanly without contract tests or live cross-app E2E verification.
 
-### Overall Weighted Readiness (Evidence-Based, Not Inflated)
+### Overall Weighted Planning Indicator (Not an Objective Release Metric)
+
+> **Note:** The percentage below is a planning indicator for prioritizing remediation, not an objective release certification metric. Release readiness is gated strictly by closing verified defects and passing full CI/E2E certification.
 
 | Domain | Features Audited | Weighted Score | Release Readiness |
 | --- | :---: | :---: | --- |
@@ -57,7 +59,7 @@ Statuses: `Fully Implemented`, `Partially Implemented`, `Missing`, `Broken`, `Un
 | C-06 | Checkout & authenticated order creation | **70%** | Partially Implemented | `CheckoutClient.tsx` sends `credentials: "include"` + `Idempotency-Key`, binds `customerId` strictly from session cookie (`api/server.mjs:1244-1246`), supports saved addresses. Gap: **no `paymentMethod` selector (COD vs online)** — `POST /orders` has COD validation (`api/server.mjs:1136`), but checkout never sends `paymentMethod`. No online payment gateway integrated. |
 | C-07 | Dine-in QR ordering & table-session association | **25%** | Broken | `web/src/app/qr/[branchCode]/page.tsx:56` links to `/checkout?table=<code>`. `CheckoutClient.tsx:66` only pre-fills `instructions: "Dine-in Table <code>"` and **never sends `fulfillment: "dine_in"` or `dineInSessionId`** to `POST /orders` (`api/server.mjs:1079` rejects `dine_in` without `dineInSessionId`). |
 | C-08 | Pickup & delivery selection | **80%** | Partially Implemented | `CartContext.tsx` and `CheckoutClient.tsx` support `pickup` and `delivery` toggle, map pin picker (`AddressMapPicker`), saved address confirm checkbox, and server-side branch routing. |
-| C-09 | Order history & tracking | **40%** | Broken | `AccountClient.tsx` lists orders (`GET /customer/orders`). However, `GET /orders/:id/tracking` (`api/server.mjs:1337-1342`) **wrongly enforces `requireCustomerCsrf` on a GET request**, and `OrderTrackingClient.tsx:55` sends no `X-CSRF-Token` — causing `403 Invalid CSRF token` for signed-in customers revisiting their orders without the original tab's `X-Order-Token`. |
+| C-09 | Order history & tracking | **40%** | Broken | `AccountClient.tsx` lists orders (`GET /customer/orders`). However, `GET /orders/:id/tracking` (`api/server.mjs:1337-1342`) **wrongly enforces `requireCustomerCsrf` on a safe, read-only GET request**, causing `403 Invalid CSRF token` for signed-in customers revisiting orders across tabs without the original tab's `X-Order-Token`. Correct fix: remove CSRF check from this GET route while keeping customer ownership, valid guest order-token, and branch staff auth checks intact. |
 | C-10 | Notifications & preferences | **75%** | Partially Implemented | `AccountClient.tsx` supports in-app notifications, mark-read, email/in-app preferences, and FCM Web Push toggle. Gap: `CustomerAuthContext.tsx:28` stores CSRF token only in `sessionStorage` (`mfc_customer_csrf`); refreshing in a new tab drops CSRF and blocks mutations until re-login. |
 | C-11 | Client-side CSRF session resilience | **50%** | Partially Implemented | `CustomerAuthContext.tsx:45-58` reads CSRF from `sessionStorage` only; `GET /customer/auth/me` does not re-issue CSRF token on reload in a new tab/window. |
 
@@ -133,7 +135,7 @@ Statuses: `Fully Implemented`, `Partially Implemented`, `Missing`, `Broken`, `Un
 
 | ID | Severity | Component | File & Line | Evidence & Impact |
 | --- | :---: | --- | --- | --- |
-| **B19-001** | **P0 — Critical** | Customer Tracking API | `api/server.mjs:1337-1342`, `web/src/app/orders/[orderId]/OrderTrackingClient.tsx:55` | `GET /orders/:id/tracking` enforces `requireCustomerCsrf` on a read-only GET request, and the client sends no `X-CSRF-Token`. Signed-in customers returning from `/account` receive `403 Invalid CSRF token` and cannot see kitchen/delivery/rider tracking or timeline. |
+| **B19-001** | **P0 — Critical** | Customer Tracking API | `api/server.mjs:1337-1342` | `GET /orders/:id/tracking` wrongly enforces `requireCustomerCsrf` on a safe, read-only GET request. Signed-in customers returning from `/account` or another tab receive `403 Invalid CSRF token`. **Correct remediation:** remove CSRF enforcement from the GET tracking route while preserving customer authentication + ownership, guest access strictly via valid `X-Order-Token`, and branch-scoped staff auth; ensure GET never mutates state. Do NOT work around by adding `X-CSRF-Token` to the tracking client. |
 | **B19-002** | **P0 — Critical** | Kitchen Display UI | `admin/src/app/kitchen/page.tsx:18,162`, `api/db/kitchenDineInRepository.mjs:409` | UI reads `it.itemName` & `it.variantLabel`, backend returns `{ id, productId, name, quantity, unit, note }`. Every kitchen ticket item name renders **blank** (`2 × `). |
 | **B19-003** | **P0 — Critical** | Branch Pricing UI | `admin/src/app/branch-pricing/page.tsx:17-22,131-162`, `api/lib/pricingEngine.mjs:78-91` | UI reads `effectiveRate`, `effectiveAvailable`, and top-level `overrideRate`. Backend returns `rate`, `available`, and `branchOverride.overrideRate`. Effective price shows `—`, every item displays `Hidden`, saved override inputs stay blank, and toggling always sends `available: true` (cannot hide items). |
 | **B19-004** | **P0 — Critical** | Rider Deliveries API & History | `api/db/pickupDeliveryRepository.mjs:372-380`, `rider/src/app/page.tsx:100-107,314-357` | `listRiderDeliveries()` does `SELECT * FROM deliveries` with **no JOIN to `orders`** and filters `status IN ('ASSIGNED','ACCEPTED','PICKED_UP')`. Customer name, phone, address, Call/Navigate buttons are blank, and the **History tab is permanently empty**. |
@@ -205,7 +207,7 @@ Statuses: `Fully Implemented`, `Partially Implemented`, `Missing`, `Broken`, `Un
 ## 8. Prioritized Implementation Roadmap
 
 ### Phase 1 — P0 Integration & Contract Fixes (Unblock Core Flows)
-1. **Fix `GET /orders/:id/tracking`** (`B19-001`): remove `requireCustomerCsrf` from read-only GET handler (keep ownership check) and add regression test.
+1. **Fix `GET /orders/:id/tracking`** (`B19-001`): remove `requireCustomerCsrf` from the safe, read-only GET handler (preserve customer ownership, valid guest order-token, and branch-scoped staff auth; do NOT add CSRF headers to GET client requests) and add regression test.
 2. **Fix Admin Kitchen Item Display** (`B19-002`): update `kitchen/page.tsx` to read `it.name` and `it.note` (plus add elapsed timer & button lock).
 3. **Fix Admin Branch Pricing Contract** (`B19-003`): update `branch-pricing/page.tsx` to read `rate`, `available`, and `branchOverride?.overrideRate`; add variant-level override editing.
 4. **Fix Rider Deliveries API & History** (`B19-004`): join `orders` in `listRiderDeliveries()` to return `customerName`, `customerPhone`, `deliveryAddress`, `knownSubtotal`, `instructions`, and line items; support `?includeHistory=true` or return recent `DELIVERED` rows for the History tab.

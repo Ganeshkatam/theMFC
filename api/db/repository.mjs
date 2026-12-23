@@ -345,6 +345,7 @@ export function generateUniqueOrderId(branch) {
 export function computeOrderFingerprint({
   branchId,
   fulfillment,
+  dineInSessionId = null,
   customerName,
   customerPhone,
   deliveryAddress = "",
@@ -368,6 +369,7 @@ export function computeOrderFingerprint({
   const canonical = JSON.stringify({
     branchId: String(branchId || ""),
     fulfillment: String(fulfillment || ""),
+    ...(dineInSessionId ? { dineInSessionId: String(dineInSessionId).trim() } : {}),
     customerName: String(customerName || "").trim(),
     customerPhone: String(customerPhone || "").replace(/\s+/g, ""),
     deliveryAddress: String(deliveryAddress || "").trim(),

@@ -27,11 +27,31 @@ interface SavedCustomerAddress {
   isDefault: boolean;
 }
 
+interface ResolvedDineInTable {
+  branchId: string;
+  branchSlug: string;
+  branchName: string;
+  tableId: string;
+  tableCode: string;
+  label: string;
+  capacity: number;
+  active: boolean;
+  available: boolean;
+  activeSession: {
+    id: string;
+    status: "OPEN";
+    guestCount: number;
+    openedAt: string;
+  } | null;
+}
+
 export function CheckoutClient({
   branches,
+  initialBranchId = "",
   initialTable = "",
 }: {
   branches: Branch[];
+  initialBranchId?: string;
   initialTable?: string;
 }) {
   const router = useRouter();
@@ -39,12 +59,29 @@ export function CheckoutClient({
   const {
     entries,
     selectedBranchId,
-    fulfillmentMode: fulfillment,
-    setFulfillmentMode: setFulfillment,
+    fulfillmentMode: cartFulfillment,
+    setFulfillmentMode: setCartFulfillment,
     clearCart,
     buildWhatsAppUrl,
   } = useCart();
   const { activeLocation, openPicker } = useLocation();
+
+  const hasQrTable = Boolean(initialTable && initialBranchId);
+  const [dineInActive, setDineInActive] = useState(hasQrTable);
+  const [tableLookupLoading, setTableLookupLoading] = useState(hasQrTable);
+  const [resolvedTable, setResolvedTable] = useState<ResolvedDineInTable | null>(null);
+  const [tableLookupError, setTableLookupError] = useState("");
+  const fulfillment: "pickup" | "delivery" | "dine_in" = dineInActive
+    ? "dine_in"
+    : cartFulfillment;
+  const setFulfillment = (mode: "pickup" | "delivery" | "dine_in") => {
+    if (mode === "dine_in") {
+      setDineInActive(true);
+    } else {
+      setDineInActive(false);
+      setCartFulfillment(mode);
+    }
+  };
 
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -62,9 +99,7 @@ export function CheckoutClient({
   );
   const [showMapOverride, setShowMapOverride] = useState(false);
   const [addressConfirmed, setAddressConfirmed] = useState(false);
-  const [instructions, setInstructions] = useState(
-    initialTable ? `Dine-in Table ${initialTable}` : ""
-  );
+  const [instructions, setInstructions] = useState("");
   const [quote, setQuote] = useState<OrderQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -111,8 +146,77 @@ export function CheckoutClient({
 
   const apiBase = getPublicApiBase();
 
+  // Resolve real table & active dine-in session when customer arrives via table QR code
+  useEffect(() => {
+    if (!initialTable) {
+      setResolvedTable(null);
+      setTableLookupError("");
+      setTableLookupLoading(false);
+      return;
+    }
+    if (!initialBranchId) {
+      setResolvedTable(null);
+      setDineInActive(true);
+      setTableLookupLoading(false);
+      setTableLookupError(
+        "Branch reference is missing from this table QR link. Please re-scan the QR code at your table."
+      );
+      return;
+    }
+
+    let cancelled = false;
+    setTableLookupLoading(true);
+    setTableLookupError("");
+    fetch(
+      `${apiBase}/branches/${encodeURIComponent(initialBranchId)}/tables/${encodeURIComponent(initialTable)}/session`,
+      { cache: "no-store" }
+    )
+      .then(async (res) => {
+        const data = (await res.json().catch(() => ({}))) as
+          | ResolvedDineInTable
+          | { error?: string };
+        if (cancelled) return;
+        if (!res.ok) {
+          setResolvedTable(null);
+          setTableLookupError(
+            ("error" in data && data.error) ||
+              "This dining table could not be verified. Please ask staff for assistance."
+          );
+          return;
+        }
+        const tableData = data as ResolvedDineInTable;
+        setResolvedTable(tableData);
+        if (!tableData.active || !tableData.available) {
+          setTableLookupError(
+            `Table ${tableData.tableCode} is currently unavailable for dine-in ordering.`
+          );
+        } else if (!tableData.activeSession) {
+          setTableLookupError(
+            `No open dine-in session for Table ${tableData.tableCode}. Please ask staff to open your table session before ordering.`
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setResolvedTable(null);
+          setTableLookupError("Unable to verify your table right now. Please retry.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setTableLookupLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBase, initialBranchId, initialTable]);
+
   useEffect(() => {
     if (entries.length === 0) {
+      setQuote(null);
+      return;
+    }
+    if (fulfillment === "dine_in" && !resolvedTable?.branchId) {
       setQuote(null);
       return;
     }
@@ -127,12 +231,18 @@ export function CheckoutClient({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             fulfillment,
-            location: {
-              pin: activeLocation?.pin || undefined,
-              lat: deliveryCoords?.lat ?? activeLocation?.lat ?? undefined,
-              lng: deliveryCoords?.lng ?? activeLocation?.lng ?? undefined,
-              source: activeLocation?.source || (deliveryCoords ? "geolocation" : "user-address"),
-            },
+            ...(fulfillment === "dine_in" && resolvedTable?.branchId
+              ? { branchId: resolvedTable.branchId }
+              : {
+                  location: {
+                    pin: activeLocation?.pin || undefined,
+                    lat: deliveryCoords?.lat ?? activeLocation?.lat ?? undefined,
+                    lng: deliveryCoords?.lng ?? activeLocation?.lng ?? undefined,
+                    source:
+                      activeLocation?.source ||
+                      (deliveryCoords ? "geolocation" : "user-address"),
+                  },
+                }),
             items: entries.map((e) => ({
               productId: e.item.id,
               quantity: e.quantity,
@@ -160,7 +270,7 @@ export function CheckoutClient({
     return () => {
       cancelled = true;
     };
-  }, [apiBase, entries, fulfillment, activeLocation, deliveryCoords]);
+  }, [apiBase, entries, fulfillment, activeLocation, deliveryCoords, resolvedTable]);
 
   if (entries.length === 0) {
     return (
@@ -176,6 +286,19 @@ export function CheckoutClient({
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
+    if (fulfillment === "dine_in") {
+      if (tableLookupLoading) {
+        setErrorMsg("Still verifying your table session. Please wait a moment.");
+        return;
+      }
+      if (!resolvedTable || !resolvedTable.activeSession) {
+        setErrorMsg(
+          tableLookupError ||
+            "A verified, open dine-in table session is required before placing a dine-in order."
+        );
+        return;
+      }
+    }
     if (
       fulfillment === "delivery" &&
       hasSavedDeliveryAddress &&
@@ -195,15 +318,24 @@ export function CheckoutClient({
 
     const requestBody = {
       fulfillment,
-      location: {
-        pin: activeLocation?.pin || undefined,
-        lat: deliveryCoords?.lat ?? activeLocation?.lat ?? undefined,
-        lng: deliveryCoords?.lng ?? activeLocation?.lng ?? undefined,
-        source: activeLocation?.source || (deliveryCoords ? "geolocation" : "user-address"),
-      },
+      ...(fulfillment === "dine_in" && resolvedTable?.activeSession
+        ? {
+            branchId: resolvedTable.branchId,
+            dineInSessionId: resolvedTable.activeSession.id,
+          }
+        : {
+            location: {
+              pin: activeLocation?.pin || undefined,
+              lat: deliveryCoords?.lat ?? activeLocation?.lat ?? undefined,
+              lng: deliveryCoords?.lng ?? activeLocation?.lng ?? undefined,
+              source:
+                activeLocation?.source ||
+                (deliveryCoords ? "geolocation" : "user-address"),
+            },
+          }),
       customerName,
       customerPhone,
-      deliveryAddress: resolvedAddress,
+      deliveryAddress: fulfillment === "delivery" ? resolvedAddress : "",
       instructions,
       items: entries.map((entry) => ({
         productId: entry.item.id,
@@ -279,16 +411,33 @@ export function CheckoutClient({
           </div>
         )}
         {initialTable && (
-          <div className="rounded-[12px] border border-gold/50 bg-parchment px-4 py-2.5 text-xs font-semibold text-maroon">
-            Dine-in table detected: Table {initialTable}
+          <div
+            className={`rounded-[12px] border px-4 py-2.5 text-xs font-semibold ${
+              tableLookupLoading
+                ? "border-border-warm bg-parchment text-charcoal"
+                : resolvedTable?.activeSession
+                  ? "border-[#C9E7D4] bg-[#EAF6EE] text-[#14663b]"
+                  : "border-[#F3C8CD] bg-[#FCECED] text-[#991B1B]"
+            }`}
+          >
+            {tableLookupLoading
+              ? `Verifying Table ${initialTable} session…`
+              : resolvedTable?.activeSession
+                ? `Dine-in verified: ${resolvedTable.branchName} · Table ${resolvedTable.tableCode} (${resolvedTable.label}) — Active session linked`
+                : tableLookupError || `Table ${initialTable} does not have an open session.`}
           </div>
         )}
         <div>
           <span className="block font-sans text-sm font-medium text-charcoal">
             Order Type
           </span>
-          <div className="mt-2 grid grid-cols-2 gap-3">
-            {(["pickup", "delivery"] as const).map((type) => (
+          <div
+            className={`mt-2 grid gap-3 ${initialTable ? "grid-cols-3" : "grid-cols-2"}`}
+          >
+            {(initialTable
+              ? (["dine_in", "pickup", "delivery"] as const)
+              : (["pickup", "delivery"] as const)
+            ).map((type) => (
               <button
                 key={type}
                 type="button"
@@ -299,13 +448,18 @@ export function CheckoutClient({
                     : "border-border-warm bg-cream text-charcoal hover:border-maroon"
                 }`}
               >
-                {type === "pickup" ? "Pickup at Branch" : "Local Delivery"}
+                {type === "dine_in"
+                  ? `Dine-In (${initialTable})`
+                  : type === "pickup"
+                    ? "Pickup at Branch"
+                    : "Local Delivery"}
               </button>
             ))}
           </div>
         </div>
 
-        {/* Customer Location (Server Routes Branch Internally) */}
+        {/* Customer Location (Server Routes Branch Internally for Pickup/Delivery) */}
+        {fulfillment !== "dine_in" && (
         <div className="space-y-3 rounded-[12px] border border-border-warm bg-parchment/60 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
@@ -362,6 +516,7 @@ export function CheckoutClient({
               </label>
             )}
         </div>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <TextInput
@@ -505,7 +660,11 @@ export function CheckoutClient({
           type="submit"
           variant="Primary"
           size="Medium"
-          disabled={submitting}
+          disabled={
+            submitting ||
+            (fulfillment === "dine_in" &&
+              (tableLookupLoading || !resolvedTable?.activeSession))
+          }
           className="w-full"
         >
           {submitting ? "Preparing your order…" : "Place Order"}

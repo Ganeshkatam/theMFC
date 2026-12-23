@@ -88,6 +88,7 @@ import {
   listKitchenTicketEvents,
   listKitchenTickets,
   openDineInSession,
+  resolveActiveDineInTable,
   transitionKitchenTicket,
   updateDiningTable,
 } from "./db/kitchenDineInRepository.mjs";
@@ -956,11 +957,49 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    // --- Public Dine-In Table & Active Session Lookup (Non-PII, read-only) ---
+    const publicTableSessionMatch = pathname.match(
+      /^\/branches\/([^/]+)\/tables\/([^/]+)\/session$/
+    );
+    if (req.method === "GET" && publicTableSessionMatch) {
+      const branchCode = decodeURIComponent(publicTableSessionMatch[1]).trim();
+      const tableCode = decodeURIComponent(publicTableSessionMatch[2]).trim();
+      if (
+        !branchCode ||
+        branchCode.length > 80 ||
+        !tableCode ||
+        tableCode.length > 32
+      ) {
+        return sendJson(req, res, 400, {
+          error: "Valid branchCode and tableCode are required.",
+        });
+      }
+      const resolved = await resolveActiveDineInTable({
+        branchIdentifier: branchCode,
+        tableCode,
+      });
+      if (!resolved) {
+        return sendJson(req, res, 404, {
+          code: "TABLE_NOT_FOUND",
+          error: "Dining table not found for this branch.",
+        });
+      }
+      return sendJson(req, res, 200, resolved, {
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+      });
+    }
+
     // --- Public Server-Authoritative Orders ---
     if (req.method === "POST" && pathname === "/orders/quote") {
       const body = await readBody(req);
       // Always bypass cache so prices and branch availability are authoritative from PostgreSQL
       const store = await getFreshStore();
+      const requestedFulfillment =
+        body.fulfillment === "delivery"
+          ? "delivery"
+          : body.fulfillment === "dine_in"
+            ? "dine_in"
+            : "pickup";
       const rawItems = Array.isArray(body.items) ? body.items : [];
       if (rawItems.length === 0) {
         return sendJson(req, res, 400, { error: "Your cart is empty." });
@@ -972,6 +1011,11 @@ const server = http.createServer(async (req, res) => {
         if (!branch) {
           return sendJson(req, res, 400, { error: "Please select a valid branch." });
         }
+      } else if (requestedFulfillment === "dine_in") {
+        return sendJson(req, res, 400, {
+          code: "BRANCH_REQUIRED_FOR_DINE_IN",
+          error: "Please scan a valid table QR code for dine-in orders.",
+        });
       } else {
         const routed = resolveFulfillment({
           branches: store.branches,
@@ -982,7 +1026,7 @@ const server = http.createServer(async (req, res) => {
             lng: body.lng,
             source: body.locationSource || "user-address",
           },
-          fulfillmentMode: body.fulfillment === "pickup" ? "pickup" : "delivery",
+          fulfillmentMode: requestedFulfillment,
           items: rawItems,
           rules: store.fulfillmentRules,
         });
@@ -1053,7 +1097,7 @@ const server = http.createServer(async (req, res) => {
         valid: lines.length > 0 && unavailableItems.length === 0,
         branchId: branch.id,
         branchName: branch.shortName,
-        fulfillment: body.fulfillment === "delivery" ? "delivery" : "pickup",
+        fulfillment: requestedFulfillment,
         lines,
         unavailableItems,
         knownSubtotal,
@@ -1163,6 +1207,7 @@ const server = http.createServer(async (req, res) => {
       const idempotencyFingerprint = computeOrderFingerprint({
         branchId: branch.id,
         fulfillment,
+        dineInSessionId,
         customerName,
         customerPhone,
         deliveryAddress: fulfillment === "delivery" ? deliveryAddress : "",
@@ -1335,11 +1380,9 @@ const server = http.createServer(async (req, res) => {
           crypto.timingSafeEqual(candidateBuf, storedBuf);
       }
       if (!authorized && order.customerId) {
+        // Safe, read-only GET endpoint: enforce authenticated ownership without CSRF check.
         const customerSession = await readCustomerAuth(req);
         if (customerSession?.customer?.id === order.customerId) {
-          if (!requireCustomerCsrf(customerSession)) {
-            return sendJson(req, res, 403, { error: "Invalid CSRF token." });
-          }
           authorized = true;
         }
       }
@@ -2915,7 +2958,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && pathname === "/rider/deliveries") {
       const session = await readRiderAuth(req);
       if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
-      const deliveries = await listRiderDeliveries(session.rider.id);
+      const includeHistory = url.searchParams.get("includeHistory") !== "false";
+      const historyLimit = url.searchParams.get("historyLimit");
+      const deliveries = await listRiderDeliveries(session.rider.id, {
+        includeHistory,
+        historyLimit,
+      });
       return sendJson(req, res, 200, { deliveries });
     }
 

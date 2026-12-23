@@ -79,6 +79,56 @@ export async function listDiningTables(branchId) {
   return rows.map(mapTableRow);
 }
 
+/**
+ * Safe, non-PII public lookup for QR dine-in checkout.
+ * Never returns customerId, notes, openedBy, or closed sessions.
+ */
+export async function resolveActiveDineInTable({ branchIdentifier, tableCode }) {
+  const pool = getPool();
+  const branchRef = String(branchIdentifier || "").trim();
+  const codeRef = String(tableCode || "").trim();
+  if (!branchRef || !codeRef) return null;
+
+  const { rows } = await pool.query(
+    `SELECT t.id AS table_id, t.branch_id, t.table_code, t.label, t.capacity,
+            t.active, t.available,
+            b.short_name AS branch_name, b.slug AS branch_slug,
+            s.id AS session_id, s.status AS session_status,
+            s.guest_count, s.opened_at
+     FROM dining_tables t
+     JOIN branches b ON b.id = t.branch_id
+     LEFT JOIN dine_in_sessions s
+       ON s.table_id = t.id AND s.status = 'OPEN'
+     WHERE (b.id = $1 OR b.slug = $1)
+       AND LOWER(btrim(t.table_code)) = LOWER(btrim($2))
+     LIMIT 1`,
+    [branchRef, codeRef]
+  );
+  const r = rows[0];
+  if (!r) return null;
+
+  return {
+    branchId: r.branch_id,
+    branchSlug: r.branch_slug,
+    branchName: r.branch_name,
+    tableId: r.table_id,
+    tableCode: r.table_code,
+    label: r.label,
+    capacity: Number(r.capacity),
+    active: Boolean(r.active),
+    available: Boolean(r.available),
+    activeSession: r.session_id
+      ? {
+          id: r.session_id,
+          status: r.session_status,
+          guestCount: Number(r.guest_count),
+          openedAt:
+            r.opened_at instanceof Date ? r.opened_at.toISOString() : r.opened_at,
+        }
+      : null,
+  };
+}
+
 export async function createDiningTable({
   branchId,
   tableCode,

@@ -28,15 +28,32 @@ export interface RiderProfile {
   available: boolean;
 }
 
+export interface RiderDeliveryLine {
+  productId: string;
+  name: string;
+  quantity: number;
+  unit: string;
+  lineSubtotal: number | null;
+}
+
 export interface RiderDelivery {
   id: string;
   orderId: string;
   branchId: string;
   status: "UNASSIGNED" | "ASSIGNED" | "ACCEPTED" | "PICKED_UP" | "DELIVERED";
-  deliveryAddress?: string | null;
-  customerName?: string | null;
-  customerPhone?: string | null;
-  knownSubtotal?: number;
+  currentRiderId?: string | null;
+  isVerified?: boolean;
+  deliveryAddress: string | null;
+  customerName: string | null;
+  customerPhone: string | null;
+  knownSubtotal: number | null;
+  hasUnlistedRates?: boolean;
+  instructions?: string | null;
+  lines?: RiderDeliveryLine[];
+  acceptedAt?: string | null;
+  pickedUpAt?: string | null;
+  deliveredAt?: string | null;
+  createdAt?: string;
   updatedAt?: string;
 }
 

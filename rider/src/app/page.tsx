@@ -369,6 +369,21 @@ export default function RiderMobileApp() {
                       </p>
                     )}
 
+                    {d.lines && d.lines.length > 0 && (
+                      <p className="mt-2 rounded-lg bg-page px-2.5 py-1.5 text-[11px] text-ink">
+                        {d.lines.map((l) => `${l.quantity} × ${l.name}`).join(", ")}
+                        {d.knownSubtotal !== null && d.knownSubtotal > 0
+                          ? ` · ₹${d.knownSubtotal}${d.hasUnlistedRates ? "+" : ""}`
+                          : ""}
+                      </p>
+                    )}
+
+                    {d.instructions && (
+                      <p className="mt-1.5 text-[11px] italic text-muted">
+                        Note: {d.instructions}
+                      </p>
+                    )}
+
                     {/* Native quick actions */}
                     {(d.customerPhone || mapsUrl) && (
                       <div className="mt-3 grid grid-cols-2 gap-2">
@@ -461,6 +476,11 @@ export default function RiderMobileApp() {
                     <p className="text-xs text-muted">
                       {d.deliveryAddress || d.customerName || "Delivered"}
                     </p>
+                    {d.deliveredAt && (
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        Delivered {new Date(d.deliveredAt).toLocaleString()}
+                      </p>
+                    )}
                   </div>
                   <CheckCircle2 className="h-5 w-5 shrink-0 text-[#15803d]" aria-hidden="true" />
                 </div>
