@@ -100,7 +100,10 @@ export function OrderTrackingClient({
         headers["X-Order-Token"] = orderToken;
       } else {
         try {
-          const csrf = window.sessionStorage.getItem("mfc_customer_csrf") || "";
+          const csrf =
+            window.localStorage.getItem("mfc_customer_csrf") ||
+            window.sessionStorage.getItem("mfc_customer_csrf") ||
+            "";
           if (csrf) headers["X-CSRF-Token"] = csrf;
         } catch {}
       }

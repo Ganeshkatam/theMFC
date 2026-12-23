@@ -357,6 +357,26 @@ export function verifyCsrfToken(providedToken, storedHash) {
   return crypto.timingSafeEqual(expected, actual);
 }
 
+/**
+ * Rotate CSRF token for an active customer session without storing plaintext in DB.
+ */
+export async function rotateCustomerCsrfToken(sessionId) {
+  if (!sessionId) return null;
+  const pool = getPool();
+  const rawCsrf = crypto.randomBytes(24).toString("base64url");
+  const csrfTokenHash = sha256(rawCsrf);
+  const { rowCount } = await pool.query(
+    `UPDATE customer_sessions
+     SET csrf_token_hash = $2
+     WHERE id = $1
+       AND revoked_at IS NULL
+       AND expires_at > NOW()`,
+    [sessionId, csrfTokenHash]
+  );
+  if (rowCount !== 1) return null;
+  return rawCsrf;
+}
+
 export async function listCustomerSessions(customerId, currentSessionId) {
   const pool = getPool();
   const { rows } = await pool.query(

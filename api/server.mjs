@@ -66,6 +66,7 @@ import {
   revokeCustomerSessionById,
   revokeCustomerSessionByToken,
   revokeOtherCustomerSessions,
+  rotateCustomerCsrfToken,
   upsertCustomerDeviceToken,
   deactivateCustomerDeviceToken,
   verifyCsrfToken,
@@ -3430,6 +3431,31 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 401, { error: "Authentication required." });
       }
       return sendJson(req, res, 200, { customer: session.customer });
+    }
+
+    // B19-009: Origin-restricted CSRF recovery endpoint (never weakens mutation CSRF checks).
+    if (req.method === "POST" && pathname === "/customer/auth/refresh-csrf") {
+      const allowedOrigin = getAllowedOrigin(req);
+      if (!allowedOrigin) {
+        return sendJson(req, res, 403, {
+          error: "Trusted origin required to refresh CSRF token.",
+        });
+      }
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      const newCsrf = await rotateCustomerCsrfToken(session.sessionId);
+      if (!newCsrf) {
+        return sendJson(req, res, 401, { error: "Session is no longer active." });
+      }
+      return sendJson(
+        req,
+        res,
+        200,
+        { csrfToken: newCsrf },
+        { "Cache-Control": "no-store, no-cache, must-revalidate, private" }
+      );
     }
 
     if (req.method === "GET" && pathname === "/customer/auth/sessions") {

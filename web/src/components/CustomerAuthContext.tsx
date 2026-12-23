@@ -36,23 +36,46 @@ export function useCustomerAuth(): CustomerAuthContextValue {
   return ctx;
 }
 
+function readStoredCsrf(): string {
+  try {
+    const fromLocal = window.localStorage.getItem(CSRF_STORAGE_KEY) || "";
+    if (fromLocal) return fromLocal;
+    const fromSession = window.sessionStorage.getItem(CSRF_STORAGE_KEY) || "";
+    if (fromSession) {
+      window.localStorage.setItem(CSRF_STORAGE_KEY, fromSession);
+      window.sessionStorage.removeItem(CSRF_STORAGE_KEY);
+      return fromSession;
+    }
+    return "";
+  } catch {
+    return "";
+  }
+}
+
 export function CustomerAuthProvider({ children }: { children: React.ReactNode }) {
   const [customer, setCustomer] = useState<CustomerProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [csrfToken, setCsrfToken] = useState("");
 
   useEffect(() => {
-    try {
-      const saved = window.sessionStorage.getItem(CSRF_STORAGE_KEY) || "";
-      if (saved) setCsrfToken(saved);
-    } catch {}
+    const saved = readStoredCsrf();
+    if (saved) setCsrfToken(saved);
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === CSRF_STORAGE_KEY) {
+        setCsrfToken(e.newValue || "");
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   const persistCsrf = useCallback((token: string) => {
     setCsrfToken(token);
     try {
-      if (token) window.sessionStorage.setItem(CSRF_STORAGE_KEY, token);
-      else window.sessionStorage.removeItem(CSRF_STORAGE_KEY);
+      window.sessionStorage.removeItem(CSRF_STORAGE_KEY);
+      if (token) window.localStorage.setItem(CSRF_STORAGE_KEY, token);
+      else window.localStorage.removeItem(CSRF_STORAGE_KEY);
     } catch {}
   }, []);
 
@@ -69,6 +92,21 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       }
       const data = (await res.json()) as { customer?: CustomerProfile };
       setCustomer(data.customer ?? null);
+      if (data.customer && !readStoredCsrf()) {
+        // Recover missing CSRF token cleanly via Origin-checked rotation endpoint
+        // and share it to all open same-origin tabs via localStorage.
+        const csrfRes = await fetch(`${getPublicApiBase()}/customer/auth/refresh-csrf`, {
+          method: "POST",
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (csrfRes.ok) {
+          const csrfData = (await csrfRes.json().catch(() => ({}))) as {
+            csrfToken?: string;
+          };
+          if (csrfData.csrfToken) persistCsrf(csrfData.csrfToken);
+        }
+      }
     } catch {
       setCustomer(null);
     } finally {
