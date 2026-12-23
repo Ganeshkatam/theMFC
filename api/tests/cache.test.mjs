@@ -241,7 +241,7 @@ test("12, 13 & 14. Checkout bypasses cache and protected endpoints stay private"
   const quoteIdx = serverSource.indexOf('pathname === "/orders/quote"');
   const orderIdx = serverSource.indexOf('req.method === "POST" && pathname === "/orders"');
   assert.ok(serverSource.slice(quoteIdx, quoteIdx + 500).includes("getFreshStore()"));
-  assert.ok(serverSource.slice(orderIdx, orderIdx + 2000).includes("getFreshStore()"));
+  assert.ok(serverSource.slice(orderIdx, orderIdx + 2500).includes("getFreshStore()"));
   assert.ok(serverSource.includes("no-store, no-cache, must-revalidate, private"));
   assert.ok(!serverSource.includes("FLUSHDB"));
 });

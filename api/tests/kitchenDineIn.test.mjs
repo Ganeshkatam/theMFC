@@ -200,8 +200,7 @@ test("B5.2–B5.7: migration, duplicate prevention, atomic acceptance ticket, cl
   assert.ok(kdRepo.includes("FOR UPDATE"));
   assert.ok(kdRepo.includes("WHERE id = $1 AND status = $2"));
 
-  // Closed-session rejection inside createOrder transaction
-  assert.ok(mainRepo.includes("FROM dine_in_sessions WHERE id = $1 FOR SHARE"));
-  assert.ok(mainRepo.includes("SESSION_CLOSED"));
-  assert.ok(mainRepo.includes("SESSION_BRANCH_MISMATCH"));
+  // Closed-session & table eligibility rejection inside createOrder transaction (R001/R003)
+  assert.ok(mainRepo.includes("FOR SHARE OF t, s"));
+  assert.ok(mainRepo.includes("canPlaceDineInOrder("));
 });

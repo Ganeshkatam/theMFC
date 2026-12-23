@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { TextInput } from "@/components/ui/TextInput";
 import { AddressMapPicker } from "./AddressMapPicker";
 import { getPublicApiBase } from "@/lib/env";
+import { canPlaceDineInOrder, type DineInTableResolution } from "@/lib/dineIn";
 import type { OrderQuote } from "@/lib/api/schemas";
 import type { Branch } from "@/lib/types";
 
@@ -25,24 +26,6 @@ interface SavedCustomerAddress {
   latitude?: number;
   longitude?: number;
   isDefault: boolean;
-}
-
-interface ResolvedDineInTable {
-  branchId: string;
-  branchSlug: string;
-  branchName: string;
-  tableId: string;
-  tableCode: string;
-  label: string;
-  capacity: number;
-  active: boolean;
-  available: boolean;
-  activeSession: {
-    id: string;
-    status: "OPEN";
-    guestCount: number;
-    openedAt: string;
-  } | null;
 }
 
 export function CheckoutClient({
@@ -69,8 +52,13 @@ export function CheckoutClient({
   const hasQrTable = Boolean(initialTable && initialBranchId);
   const [dineInActive, setDineInActive] = useState(hasQrTable);
   const [tableLookupLoading, setTableLookupLoading] = useState(hasQrTable);
-  const [resolvedTable, setResolvedTable] = useState<ResolvedDineInTable | null>(null);
+  const [resolvedTable, setResolvedTable] = useState<DineInTableResolution | null>(null);
   const [tableLookupError, setTableLookupError] = useState("");
+  const dineInEligibility = canPlaceDineInOrder(resolvedTable);
+  const dineInOk = dineInEligibility.ok;
+  const dineInBranchId = dineInEligibility.ok ? dineInEligibility.branchId : "";
+  const dineInTableId = dineInEligibility.ok ? dineInEligibility.tableId : "";
+  const dineInSessionId = dineInEligibility.ok ? dineInEligibility.sessionId : "";
   const fulfillment: "pickup" | "delivery" | "dine_in" = dineInActive
     ? "dine_in"
     : cartFulfillment;
@@ -173,7 +161,7 @@ export function CheckoutClient({
     )
       .then(async (res) => {
         const data = (await res.json().catch(() => ({}))) as
-          | ResolvedDineInTable
+          | DineInTableResolution
           | { error?: string };
         if (cancelled) return;
         if (!res.ok) {
@@ -184,17 +172,10 @@ export function CheckoutClient({
           );
           return;
         }
-        const tableData = data as ResolvedDineInTable;
+        const tableData = data as DineInTableResolution;
         setResolvedTable(tableData);
-        if (!tableData.active || !tableData.available) {
-          setTableLookupError(
-            `Table ${tableData.tableCode} is currently unavailable for dine-in ordering.`
-          );
-        } else if (!tableData.activeSession) {
-          setTableLookupError(
-            `No open dine-in session for Table ${tableData.tableCode}. Please ask staff to open your table session before ordering.`
-          );
-        }
+        const eligibility = canPlaceDineInOrder(tableData);
+        setTableLookupError(eligibility.ok ? "" : eligibility.error);
       })
       .catch(() => {
         if (!cancelled) {
@@ -216,7 +197,7 @@ export function CheckoutClient({
       setQuote(null);
       return;
     }
-    if (fulfillment === "dine_in" && !resolvedTable?.branchId) {
+    if (fulfillment === "dine_in" && (tableLookupLoading || !dineInEligibility.ok)) {
       setQuote(null);
       return;
     }
@@ -231,8 +212,12 @@ export function CheckoutClient({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             fulfillment,
-            ...(fulfillment === "dine_in" && resolvedTable?.branchId
-              ? { branchId: resolvedTable.branchId }
+            ...(fulfillment === "dine_in" && dineInEligibility.ok
+              ? {
+                  branchId: dineInEligibility.branchId,
+                  tableId: dineInEligibility.tableId,
+                  dineInSessionId: dineInEligibility.sessionId,
+                }
               : {
                   location: {
                     pin: activeLocation?.pin || undefined,
@@ -270,7 +255,18 @@ export function CheckoutClient({
     return () => {
       cancelled = true;
     };
-  }, [apiBase, entries, fulfillment, activeLocation, deliveryCoords, resolvedTable]);
+  }, [
+    apiBase,
+    entries,
+    fulfillment,
+    activeLocation,
+    deliveryCoords,
+    tableLookupLoading,
+    dineInOk,
+    dineInBranchId,
+    dineInTableId,
+    dineInSessionId,
+  ]);
 
   if (entries.length === 0) {
     return (
@@ -291,11 +287,8 @@ export function CheckoutClient({
         setErrorMsg("Still verifying your table session. Please wait a moment.");
         return;
       }
-      if (!resolvedTable || !resolvedTable.activeSession) {
-        setErrorMsg(
-          tableLookupError ||
-            "A verified, open dine-in table session is required before placing a dine-in order."
-        );
+      if (!dineInEligibility.ok) {
+        setErrorMsg(tableLookupError || dineInEligibility.error);
         return;
       }
     }
@@ -318,10 +311,11 @@ export function CheckoutClient({
 
     const requestBody = {
       fulfillment,
-      ...(fulfillment === "dine_in" && resolvedTable?.activeSession
+      ...(fulfillment === "dine_in" && dineInEligibility.ok
         ? {
-            branchId: resolvedTable.branchId,
-            dineInSessionId: resolvedTable.activeSession.id,
+            branchId: dineInEligibility.branchId,
+            tableId: dineInEligibility.tableId,
+            dineInSessionId: dineInEligibility.sessionId,
           }
         : {
             location: {
@@ -415,16 +409,16 @@ export function CheckoutClient({
             className={`rounded-[12px] border px-4 py-2.5 text-xs font-semibold ${
               tableLookupLoading
                 ? "border-border-warm bg-parchment text-charcoal"
-                : resolvedTable?.activeSession
+                : dineInEligibility.ok
                   ? "border-[#C9E7D4] bg-[#EAF6EE] text-[#14663b]"
                   : "border-[#F3C8CD] bg-[#FCECED] text-[#991B1B]"
             }`}
           >
             {tableLookupLoading
               ? `Verifying Table ${initialTable} session…`
-              : resolvedTable?.activeSession
+              : dineInEligibility.ok && resolvedTable
                 ? `Dine-in verified: ${resolvedTable.branchName} · Table ${resolvedTable.tableCode} (${resolvedTable.label}) — Active session linked`
-                : tableLookupError || `Table ${initialTable} does not have an open session.`}
+                : tableLookupError || (!dineInEligibility.ok ? dineInEligibility.error : "")}
           </div>
         )}
         <div>
@@ -663,7 +657,7 @@ export function CheckoutClient({
           disabled={
             submitting ||
             (fulfillment === "dine_in" &&
-              (tableLookupLoading || !resolvedTable?.activeSession))
+              (tableLookupLoading || !dineInEligibility.ok))
           }
           className="w-full"
         >

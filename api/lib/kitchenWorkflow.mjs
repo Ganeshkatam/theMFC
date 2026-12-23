@@ -93,3 +93,88 @@ export function evaluateKitchenTransition({
     to: nextStatus,
   };
 }
+
+/**
+ * Single canonical predicate determining whether a dine-in order may be quoted
+ * or placed against a dining table and session.
+ *
+ * Enforces:
+ *  - Table exists and is active === true AND available === true
+ *  - Session exists, is status === "OPEN"
+ *  - Session belongs to the exact table and branch (when expected IDs provided)
+ */
+export function canPlaceDineInOrder({
+  table = null,
+  session = null,
+  expectedBranchId = null,
+  expectedTableId = null,
+} = {}) {
+  if (!table) {
+    return {
+      ok: false,
+      status: 404,
+      code: "TABLE_NOT_FOUND",
+      error: "Dining table not found.",
+    };
+  }
+  if (!session) {
+    return {
+      ok: false,
+      status: 404,
+      code: "SESSION_NOT_FOUND",
+      error: "Dine-in session not found.",
+    };
+  }
+  if (expectedBranchId && session.branchId !== expectedBranchId) {
+    return {
+      ok: false,
+      status: 403,
+      code: "SESSION_BRANCH_MISMATCH",
+      error: "Dine-in session does not belong to this branch.",
+    };
+  }
+  if (table.branchId !== session.branchId) {
+    return {
+      ok: false,
+      status: 403,
+      code: "SESSION_BRANCH_MISMATCH",
+      error: "Dine-in session does not belong to this table's branch.",
+    };
+  }
+  if (
+    session.tableId !== table.id ||
+    (expectedTableId && session.tableId !== expectedTableId)
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      code: "TABLE_SESSION_MISMATCH",
+      error: "Dine-in session does not belong to this table.",
+    };
+  }
+  if (table.active !== true) {
+    return {
+      ok: false,
+      status: 409,
+      code: "TABLE_INACTIVE",
+      error: "This dining table is inactive and cannot accept dine-in orders.",
+    };
+  }
+  if (table.available !== true) {
+    return {
+      ok: false,
+      status: 409,
+      code: "TABLE_UNAVAILABLE",
+      error: "This dining table is currently unavailable for dine-in orders.",
+    };
+  }
+  if (session.status !== "OPEN") {
+    return {
+      ok: false,
+      status: 409,
+      code: "SESSION_CLOSED",
+      error: "Cannot place an order on a closed dine-in session.",
+    };
+  }
+  return { ok: true };
+}

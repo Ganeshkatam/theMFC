@@ -368,6 +368,16 @@ export async function assignRiderToDelivery({
 }
 
 // --- B6.4 & B6.6: Rider Delivery Progression & Verification ---
+/**
+ * R002: Single snapshot-consistent SQL query returning active deliveries and bounded
+ * delivered history for exactly one rider (`current_rider_id = $1`).
+ *
+ * - Single PostgreSQL MVCC snapshot prevents a delivery transitioning from
+ *   PICKED_UP -> DELIVERED mid-read from appearing twice or disappearing.
+ * - Disjoint status predicates + deliveries.id primary key guarantee uniqueness.
+ * - Deterministic tie-breaking via `id DESC`.
+ * - Never selects verification_code_hash, verification_expires_at, or access_token_hash.
+ */
 export async function listRiderDeliveries(
   riderId,
   { includeHistory = true, historyLimit = 50 } = {}
@@ -375,67 +385,69 @@ export async function listRiderDeliveries(
   const pool = getPool();
   const safeHistoryLimit = Math.max(1, Math.min(100, Number(historyLimit) || 50));
 
-  const activeRes = await pool.query(
-    `SELECT d.id, d.order_id, d.branch_id, d.status, d.current_rider_id,
-            d.verified_at, d.accepted_at, d.picked_up_at, d.delivered_at,
-            d.created_at, d.updated_at,
-            o.customer_name, o.customer_phone, o.delivery_address,
-            o.known_subtotal, o.has_unlisted_rates, o.instructions
-     FROM deliveries d
-     LEFT JOIN orders o ON o.id = d.order_id
-     WHERE d.current_rider_id = $1
-       AND d.status IN ('ASSIGNED', 'ACCEPTED', 'PICKED_UP')
-     ORDER BY d.updated_at DESC`,
-    [riderId]
+  const { rows } = await pool.query(
+    `WITH active_deliveries AS (
+       SELECT d.id, d.order_id, d.branch_id, d.status, d.current_rider_id,
+              d.verified_at, d.accepted_at, d.picked_up_at, d.delivered_at,
+              d.created_at, d.updated_at,
+              o.customer_name, o.customer_phone, o.delivery_address,
+              o.known_subtotal, o.has_unlisted_rates, o.instructions,
+              0 AS bucket_rank
+       FROM deliveries d
+       LEFT JOIN orders o ON o.id = d.order_id
+       WHERE d.current_rider_id = $1
+         AND d.status IN ('ASSIGNED', 'ACCEPTED', 'PICKED_UP')
+     ),
+     history_deliveries AS (
+       SELECT d.id, d.order_id, d.branch_id, d.status, d.current_rider_id,
+              d.verified_at, d.accepted_at, d.picked_up_at, d.delivered_at,
+              d.created_at, d.updated_at,
+              o.customer_name, o.customer_phone, o.delivery_address,
+              o.known_subtotal, o.has_unlisted_rates, o.instructions,
+              1 AS bucket_rank
+       FROM deliveries d
+       LEFT JOIN orders o ON o.id = d.order_id
+       WHERE $2::boolean = TRUE
+         AND d.current_rider_id = $1
+         AND d.status = 'DELIVERED'
+       ORDER BY d.delivered_at DESC NULLS LAST, d.updated_at DESC, d.id DESC
+       LIMIT $3
+     ),
+     combined AS (
+       SELECT * FROM active_deliveries
+       UNION ALL
+       SELECT * FROM history_deliveries
+     )
+     SELECT c.id, c.order_id, c.branch_id, c.status, c.current_rider_id,
+            c.verified_at, c.accepted_at, c.picked_up_at, c.delivered_at,
+            c.created_at, c.updated_at,
+            c.customer_name, c.customer_phone, c.delivery_address,
+            c.known_subtotal, c.has_unlisted_rates, c.instructions,
+            COALESCE(
+              (
+                SELECT json_agg(
+                  json_build_object(
+                    'productId', oi.product_id,
+                    'name', oi.name,
+                    'quantity', oi.quantity,
+                    'unit', oi.unit,
+                    'lineSubtotal', oi.line_subtotal
+                  )
+                  ORDER BY oi.id ASC
+                )
+                FROM order_items oi
+                WHERE oi.order_id = c.order_id
+              ),
+              '[]'::json
+            ) AS lines
+     FROM combined c
+     ORDER BY c.bucket_rank ASC,
+              CASE WHEN c.bucket_rank = 0 THEN c.updated_at ELSE COALESCE(c.delivered_at, c.updated_at) END DESC,
+              c.id DESC`,
+    [riderId, Boolean(includeHistory), safeHistoryLimit]
   );
 
-  const historyRows = includeHistory
-    ? (
-        await pool.query(
-          `SELECT d.id, d.order_id, d.branch_id, d.status, d.current_rider_id,
-                  d.verified_at, d.accepted_at, d.picked_up_at, d.delivered_at,
-                  d.created_at, d.updated_at,
-                  o.customer_name, o.customer_phone, o.delivery_address,
-                  o.known_subtotal, o.has_unlisted_rates, o.instructions
-           FROM deliveries d
-           LEFT JOIN orders o ON o.id = d.order_id
-           WHERE d.current_rider_id = $1
-             AND d.status = 'DELIVERED'
-           ORDER BY d.delivered_at DESC NULLS LAST, d.updated_at DESC
-           LIMIT $2`,
-          [riderId, safeHistoryLimit]
-        )
-      ).rows
-    : [];
-
-  const allRows = [...activeRes.rows, ...historyRows];
-  if (allRows.length === 0) return [];
-
-  const orderIds = [...new Set(allRows.map((r) => r.order_id).filter(Boolean))];
-  const itemsRes = orderIds.length
-    ? await pool.query(
-        `SELECT order_id, product_id, name, quantity, unit, line_subtotal
-         FROM order_items
-         WHERE order_id = ANY($1)
-         ORDER BY id ASC`,
-        [orderIds]
-      )
-    : { rows: [] };
-
-  const linesByOrderId = new Map();
-  for (const item of itemsRes.rows) {
-    const arr = linesByOrderId.get(item.order_id) || [];
-    arr.push({
-      productId: item.product_id,
-      name: item.name,
-      quantity: Number(item.quantity),
-      unit: item.unit,
-      lineSubtotal: item.line_subtotal !== null ? Number(item.line_subtotal) : null,
-    });
-    linesByOrderId.set(item.order_id, arr);
-  }
-
-  return allRows.map((r) => ({
+  return rows.map((r) => ({
     ...mapDeliveryRow(r),
     customerName: r.customer_name ?? null,
     customerPhone: r.customer_phone ?? null,
@@ -446,7 +458,18 @@ export async function listRiderDeliveries(
         : null,
     hasUnlistedRates: Boolean(r.has_unlisted_rates),
     instructions: r.instructions ?? null,
-    lines: linesByOrderId.get(r.order_id) || [],
+    lines: Array.isArray(r.lines)
+      ? r.lines.map((l) => ({
+          productId: l.productId,
+          name: l.name,
+          quantity: Number(l.quantity),
+          unit: l.unit,
+          lineSubtotal:
+            l.lineSubtotal !== null && l.lineSubtotal !== undefined
+              ? Number(l.lineSubtotal)
+              : null,
+        }))
+      : [],
   }));
 }
 

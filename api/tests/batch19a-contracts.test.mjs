@@ -167,16 +167,17 @@ test("B19-004: listRiderDeliveries joins orders, includes DELIVERED history, and
 
   const fnStart = repoSrc.indexOf("export async function listRiderDeliveries(");
   assert.ok(fnStart > 0);
-  const fnBlock = repoSrc.slice(fnStart, fnStart + 2800);
+  const fnEnd = repoSrc.indexOf("export async function transitionRiderDelivery(", fnStart);
+  const fnBlock = repoSrc.slice(fnStart, fnEnd > fnStart ? fnEnd : fnStart + 4500);
 
   assert.ok(fnBlock.includes("LEFT JOIN orders o ON o.id = d.order_id"));
   assert.ok(fnBlock.includes("d.current_rider_id = $1"), "Strict rider isolation required");
   assert.ok(fnBlock.includes("d.status = 'DELIVERED'"), "History must include DELIVERED records");
   assert.ok(fnBlock.includes("FROM order_items"), "Order line snapshots must be hydrated");
   assert.equal(
-    fnBlock.includes("verification_code_hash"),
+    fnBlock.includes("r.verification_code_hash") || fnBlock.includes("d.verification_code_hash"),
     false,
-    "Never expose verification_code_hash in rider deliveries"
+    "Never select or expose verification_code_hash in rider deliveries"
   );
   assert.ok(fnBlock.includes("customerName: r.customer_name ?? null"));
   assert.ok(fnBlock.includes("customerPhone: r.customer_phone ?? null"));
@@ -235,7 +236,9 @@ test("B19-005: Dine-in QR checkout validates table/session, rejects missing sess
 
   const checkoutClientSrc = await readText("web/src/features/checkout/CheckoutClient.tsx");
   assert.ok(checkoutClientSrc.includes("/tables/"));
-  assert.ok(checkoutClientSrc.includes("dineInSessionId: resolvedTable.activeSession.id"));
+  assert.ok(checkoutClientSrc.includes("canPlaceDineInOrder("));
+  assert.ok(checkoutClientSrc.includes("dineInSessionId: dineInEligibility.sessionId"));
+  assert.ok(checkoutClientSrc.includes("tableId: dineInEligibility.tableId"));
   assert.equal(
     checkoutClientSrc.includes("`Dine-in Table ${initialTable}`"),
     false,

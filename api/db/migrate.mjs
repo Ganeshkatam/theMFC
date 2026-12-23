@@ -99,6 +99,12 @@ export async function runMigrationsAndSeed() {
     "utf-8"
   );
   await pool.query(mig014Sql);
+  // Migration 015: composite FK enforcing dine_in_sessions(table_id, branch_id) integrity
+  const mig015Sql = await fs.readFile(
+    path.join(__dirname, "migrations", "015_dine_in_branch_table_integrity.sql"),
+    "utf-8"
+  );
+  await pool.query(mig015Sql);
   await pool.query(`
     INSERT INTO menu_item_variants (menu_item_id, label, short_label, multiplier, sort_order)
     SELECT m.id, v.label, v.short_label, v.multiplier, v.sort_order

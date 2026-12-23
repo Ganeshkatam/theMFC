@@ -87,12 +87,13 @@ import {
   listDiningTables,
   listKitchenTicketEvents,
   listKitchenTickets,
+  loadDineInSessionForEligibility,
   openDineInSession,
   resolveActiveDineInTable,
   transitionKitchenTicket,
   updateDiningTable,
 } from "./db/kitchenDineInRepository.mjs";
-import { isValidKitchenStatus } from "./lib/kitchenWorkflow.mjs";
+import { canPlaceDineInOrder, isValidKitchenStatus } from "./lib/kitchenWorkflow.mjs";
 import {
   listCustomerOrders,
   listOrderLifecycleAuditLogs,
@@ -1039,6 +1040,30 @@ const server = http.createServer(async (req, res) => {
         branch = routed.assignedBranch;
       }
 
+      // R001: Validate dine-in table/session eligibility during quote as well
+      if (requestedFulfillment === "dine_in" && body.dineInSessionId) {
+        const sid = String(body.dineInSessionId).trim();
+        const tid =
+          typeof body.tableId === "string" && body.tableId.trim()
+            ? body.tableId.trim()
+            : typeof body.dineInTableId === "string" && body.dineInTableId.trim()
+              ? body.dineInTableId.trim()
+              : null;
+        const { table, session } = await loadDineInSessionForEligibility(sid);
+        const eligibility = canPlaceDineInOrder({
+          table,
+          session,
+          expectedBranchId: branch.id,
+          expectedTableId: tid,
+        });
+        if (!eligibility.ok) {
+          return sendJson(req, res, eligibility.status, {
+            code: eligibility.code,
+            error: eligibility.error,
+          });
+        }
+      }
+
       const branchOverrides = await loadBranchOverrides(branch.id);
       const lines = [];
       const unavailableItems = [];
@@ -1119,6 +1144,14 @@ const server = http.createServer(async (req, res) => {
         fulfillment === "dine_in" && typeof body.dineInSessionId === "string"
           ? body.dineInSessionId.trim()
           : null;
+      const dineInTableId =
+        fulfillment === "dine_in"
+          ? typeof body.tableId === "string" && body.tableId.trim()
+            ? body.tableId.trim()
+            : typeof body.dineInTableId === "string" && body.dineInTableId.trim()
+              ? body.dineInTableId.trim()
+              : null
+          : null;
       const deliveryAddress = String(body.deliveryAddress || "").trim();
       const instructions = String(body.instructions || "").trim();
 
@@ -1126,6 +1159,12 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 400, {
           code: "DINE_IN_SESSION_REQUIRED",
           error: "A valid dine-in session ID is required for dine-in orders.",
+        });
+      }
+      if (fulfillment === "dine_in" && !(typeof body.branchId === "string" && body.branchId.trim())) {
+        return sendJson(req, res, 400, {
+          code: "BRANCH_REQUIRED_FOR_DINE_IN",
+          error: "A valid branch ID is required for dine-in orders.",
         });
       }
 
@@ -1208,6 +1247,7 @@ const server = http.createServer(async (req, res) => {
         branchId: branch.id,
         fulfillment,
         dineInSessionId,
+        dineInTableId,
         customerName,
         customerPhone,
         deliveryAddress: fulfillment === "delivery" ? deliveryAddress : "",
@@ -1329,6 +1369,7 @@ const server = http.createServer(async (req, res) => {
           accessTokenHash,
           customerId: authenticatedCustomerId,
           dineInSessionId,
+          dineInTableId,
         });
         return sendJson(req, res, 201, { order: savedOrder, accessToken });
       } catch (err) {

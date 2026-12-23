@@ -6,6 +6,7 @@ import {
   ALLOWED_ORDER_TRANSITIONS,
   evaluateOrderTransition,
 } from "../lib/orderLifecycle.mjs";
+import { canPlaceDineInOrder } from "../lib/kitchenWorkflow.mjs";
 import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
 
 export { ALLOWED_ORDER_TRANSITIONS };
@@ -346,6 +347,7 @@ export function computeOrderFingerprint({
   branchId,
   fulfillment,
   dineInSessionId = null,
+  dineInTableId = null,
   customerName,
   customerPhone,
   deliveryAddress = "",
@@ -370,6 +372,7 @@ export function computeOrderFingerprint({
     branchId: String(branchId || ""),
     fulfillment: String(fulfillment || ""),
     ...(dineInSessionId ? { dineInSessionId: String(dineInSessionId).trim() } : {}),
+    ...(dineInTableId ? { dineInTableId: String(dineInTableId).trim() } : {}),
     customerName: String(customerName || "").trim(),
     customerPhone: String(customerPhone || "").replace(/\s+/g, ""),
     deliveryAddress: String(deliveryAddress || "").trim(),
@@ -388,6 +391,7 @@ export async function createOrder(
     accessTokenHash = null,
     customerId = null,
     dineInSessionId = null,
+    dineInTableId = null,
   } = {}
 ) {
   const pool = getPool();
@@ -395,31 +399,46 @@ export async function createOrder(
   try {
     await client.query("BEGIN");
 
-    // B5.3: Reject orders attached to missing, cross-branch, or closed dine-in sessions
+    // R001 / R003: Atomically lock both dining table and dine-in session (same lock order as openDineInSession)
+    // and enforce active === true, available === true, open session, and exact table/branch match.
     if (dineInSessionId) {
       const sesRes = await client.query(
-        `SELECT id, branch_id, status FROM dine_in_sessions WHERE id = $1 FOR SHARE`,
+        `SELECT s.id AS session_id, s.branch_id AS session_branch_id,
+                s.table_id AS session_table_id, s.status AS session_status,
+                t.id AS table_id, t.branch_id AS table_branch_id,
+                t.active AS table_active, t.available AS table_available
+         FROM dine_in_sessions s
+         JOIN dining_tables t ON t.id = s.table_id
+         WHERE s.id = $1
+         FOR SHARE OF t, s`,
         [dineInSessionId]
       );
-      if (sesRes.rows.length === 0) {
+      const r = sesRes.rows[0] ?? null;
+      const check = canPlaceDineInOrder({
+        table: r
+          ? {
+              id: r.table_id,
+              branchId: r.table_branch_id,
+              active: Boolean(r.table_active),
+              available: Boolean(r.table_available),
+            }
+          : null,
+        session: r
+          ? {
+              id: r.session_id,
+              branchId: r.session_branch_id,
+              tableId: r.session_table_id,
+              status: r.session_status,
+            }
+          : null,
+        expectedBranchId: order.branchId,
+        expectedTableId: dineInTableId,
+      });
+      if (!check.ok) {
         await client.query("ROLLBACK");
-        const err = new Error("Dine-in session not found.");
-        err.code = "SESSION_NOT_FOUND";
-        err.httpStatus = 404;
-        throw err;
-      }
-      if (sesRes.rows[0].branch_id !== order.branchId) {
-        await client.query("ROLLBACK");
-        const err = new Error("Dine-in session does not belong to this branch.");
-        err.code = "SESSION_BRANCH_MISMATCH";
-        err.httpStatus = 403;
-        throw err;
-      }
-      if (sesRes.rows[0].status !== "OPEN") {
-        await client.query("ROLLBACK");
-        const err = new Error("Cannot place an order on a closed dine-in session.");
-        err.code = "SESSION_CLOSED";
-        err.httpStatus = 409;
+        const err = new Error(check.error);
+        err.code = check.code;
+        err.httpStatus = check.status;
         throw err;
       }
     }

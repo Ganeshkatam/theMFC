@@ -80,8 +80,8 @@ export async function listDiningTables(branchId) {
 }
 
 /**
- * Safe, non-PII public lookup for QR dine-in checkout.
- * Never returns customerId, notes, openedBy, or closed sessions.
+ * Safe, minimal, non-PII public lookup for QR dine-in checkout.
+ * Never returns customerId, notes, openedBy, guestCount, openedAt, capacity, or closed sessions.
  */
 export async function resolveActiveDineInTable({ branchIdentifier, tableCode }) {
   const pool = getPool();
@@ -90,15 +90,16 @@ export async function resolveActiveDineInTable({ branchIdentifier, tableCode }) 
   if (!branchRef || !codeRef) return null;
 
   const { rows } = await pool.query(
-    `SELECT t.id AS table_id, t.branch_id, t.table_code, t.label, t.capacity,
+    `SELECT t.id AS table_id, t.branch_id, t.table_code, t.label,
             t.active, t.available,
             b.short_name AS branch_name, b.slug AS branch_slug,
-            s.id AS session_id, s.status AS session_status,
-            s.guest_count, s.opened_at
+            s.id AS session_id, s.status AS session_status
      FROM dining_tables t
      JOIN branches b ON b.id = t.branch_id
      LEFT JOIN dine_in_sessions s
-       ON s.table_id = t.id AND s.status = 'OPEN'
+       ON s.table_id = t.id
+      AND s.branch_id = t.branch_id
+      AND s.status = 'OPEN'
      WHERE (b.id = $1 OR b.slug = $1)
        AND LOWER(btrim(t.table_code)) = LOWER(btrim($2))
      LIMIT 1`,
@@ -114,18 +115,49 @@ export async function resolveActiveDineInTable({ branchIdentifier, tableCode }) 
     tableId: r.table_id,
     tableCode: r.table_code,
     label: r.label,
-    capacity: Number(r.capacity),
     active: Boolean(r.active),
     available: Boolean(r.available),
     activeSession: r.session_id
       ? {
           id: r.session_id,
           status: r.session_status,
-          guestCount: Number(r.guest_count),
-          openedAt:
-            r.opened_at instanceof Date ? r.opened_at.toISOString() : r.opened_at,
         }
       : null,
+  };
+}
+
+/**
+ * Load table + session tuple for read-only quote eligibility validation.
+ * Final authoritative locking check always runs inside `createOrder()` transaction.
+ */
+export async function loadDineInSessionForEligibility(sessionId) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT s.id AS session_id, s.branch_id AS session_branch_id,
+            s.table_id AS session_table_id, s.status AS session_status,
+            t.id AS table_id, t.branch_id AS table_branch_id,
+            t.active AS table_active, t.available AS table_available
+     FROM dine_in_sessions s
+     JOIN dining_tables t ON t.id = s.table_id
+     WHERE s.id = $1
+     LIMIT 1`,
+    [sessionId]
+  );
+  const r = rows[0];
+  if (!r) return { table: null, session: null };
+  return {
+    table: {
+      id: r.table_id,
+      branchId: r.table_branch_id,
+      active: Boolean(r.table_active),
+      available: Boolean(r.table_available),
+    },
+    session: {
+      id: r.session_id,
+      branchId: r.session_branch_id,
+      tableId: r.session_table_id,
+      status: r.session_status,
+    },
   };
 }
 
