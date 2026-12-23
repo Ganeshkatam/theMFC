@@ -40,8 +40,15 @@ function getItemVariants(item: MenuItem) {
 
 function getVariantPrice(
   item: MenuItem,
-  variant: { multiplier: number; overrideRate?: number }
+  variant: {
+    multiplier: number;
+    overrideRate?: number | null;
+    effectiveRate?: number | null;
+  }
 ): number | null {
+  if (variant.effectiveRate !== undefined && variant.effectiveRate !== null) {
+    return variant.effectiveRate;
+  }
   if (variant.overrideRate !== undefined && variant.overrideRate !== null) {
     return variant.overrideRate;
   }

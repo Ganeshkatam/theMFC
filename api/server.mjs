@@ -111,7 +111,7 @@ import {
   upsertBranchItemOverride,
   upsertBranchVariantOverride,
 } from "./db/cataloguePricingRepository.mjs";
-import { resolveEffectiveLinePrice } from "./lib/pricingEngine.mjs";
+import { resolveEffectiveItem, resolveEffectiveLinePrice } from "./lib/pricingEngine.mjs";
 import {
   evaluateBranchAuthorization,
   isValidMembershipStatus,
@@ -863,13 +863,46 @@ const server = http.createServer(async (req, res) => {
       );
     }
 
+    const resolveBranchScopedMenu = async (store, rawBranchParam) => {
+      const requested = String(rawBranchParam || "").trim();
+      if (!requested) {
+        return { branch: null, menu: store.menu || [] };
+      }
+      const branch = (store.branches || []).find(
+        (b) => b.id === requested || b.slug === requested
+      );
+      if (!branch) {
+        return { notFound: true };
+      }
+      const { itemOverridesById, variantOverridesById } = await loadBranchOverrides(branch.id);
+      const effectiveMenu = (store.menu || [])
+        .map((item) =>
+          resolveEffectiveItem({
+            item,
+            itemOverride: itemOverridesById.get(item.id) ?? null,
+            variantOverridesById,
+          })
+        )
+        .filter((item) => item.visible !== false);
+      return { branch, menu: effectiveMenu };
+    };
+
     if (req.method === "GET" && pathname === "/store") {
-      const store = await getStore();
+      const branchParam =
+        url.searchParams.get("branchId") || url.searchParams.get("branch") || "";
+      const store = branchParam ? await getFreshStore() : await getStore();
+      const scoped = await resolveBranchScopedMenu(store, branchParam);
+      if (scoped.notFound) {
+        return sendJson(req, res, 404, {
+          code: "BRANCH_NOT_FOUND",
+          error: "Branch not found.",
+        });
+      }
       const branches = (store.branches || []).map((b) => ({
         ...b,
         liveStatus: getBranchLiveStatus(b),
       }));
-      const menu = (store.menu || []).map((item) => ({
+      const menu = scoped.menu.map((item) => ({
         ...item,
         rateLabel: formatMenuItemRate(item),
       }));
@@ -877,19 +910,37 @@ const server = http.createServer(async (req, res) => {
         req,
         res,
         200,
-        { ...store, branches, menu },
-        { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
+        {
+          ...store,
+          ...(scoped.branch ? { branchId: scoped.branch.id } : {}),
+          branches,
+          menu,
+        },
+        {
+          "Cache-Control": scoped.branch
+            ? "no-store, no-cache, must-revalidate"
+            : "public, max-age=0, s-maxage=15, stale-while-revalidate=30",
+        }
       );
     }
 
     if (req.method === "GET" && pathname === "/menu") {
-      const store = await getStore();
+      const branchParam =
+        url.searchParams.get("branchId") || url.searchParams.get("branch") || "";
+      const store = branchParam ? await getFreshStore() : await getStore();
+      const scoped = await resolveBranchScopedMenu(store, branchParam);
+      if (scoped.notFound) {
+        return sendJson(req, res, 404, {
+          code: "BRANCH_NOT_FOUND",
+          error: "Branch not found.",
+        });
+      }
       const category = url.searchParams.get("category");
       const dietary = url.searchParams.get("dietary");
       const floor = url.searchParams.get("floor");
       const availableOnly = url.searchParams.get("availableOnly") === "true";
 
-      let items = store.menu || [];
+      let items = scoped.menu;
       if (category) items = items.filter((i) => i.category === category);
       if (dietary) items = items.filter((i) => i.dietary === dietary);
       if (floor) items = items.filter((i) => i.floor === floor);
@@ -900,6 +951,7 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         {
+          ...(scoped.branch ? { branchId: scoped.branch.id } : {}),
           categories: store.categories,
           items: items.map((item) => ({
             ...item,
@@ -907,7 +959,11 @@ const server = http.createServer(async (req, res) => {
           })),
           updatedAt: store.updatedAt,
         },
-        { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
+        {
+          "Cache-Control": scoped.branch
+            ? "no-store, no-cache, must-revalidate"
+            : "public, max-age=0, s-maxage=15, stale-while-revalidate=30",
+        }
       );
     }
 

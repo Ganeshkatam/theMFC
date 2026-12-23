@@ -26,14 +26,13 @@ export default async function BranchQrPage({
 }) {
   const { branchCode } = await params;
   const { table } = await searchParams;
-  const [branch, catalog] = await Promise.all([
-    getBranchBySlug(branchCode),
-    getCatalogData(),
-  ]);
+  const branch = await getBranchBySlug(branchCode);
 
   if (!branch) {
     notFound();
   }
+
+  const catalog = await getCatalogData(branch.id);
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">

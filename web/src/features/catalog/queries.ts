@@ -1,8 +1,8 @@
 import { readStore } from "@/lib/store";
 import type { MenuCategory, MenuCategoryId, MenuItem } from "@/lib/types";
 
-export async function getCatalogData() {
-  const store = await readStore();
+export async function getCatalogData(branchId?: string) {
+  const store = await readStore(branchId);
   return {
     categories: store.categories,
     items: store.menu,

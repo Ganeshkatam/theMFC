@@ -28,10 +28,14 @@ export const RateSourceSchema = z.enum([
 ]);
 
 export const MenuItemVariantSchema = z.object({
+  id: z.number().optional(),
   label: z.string(),
   shortLabel: z.string(),
   multiplier: z.number(),
-  overrideRate: z.number().optional(),
+  overrideRate: z.number().nullable().optional(),
+  effectiveRate: z.number().nullable().optional(),
+  available: z.boolean().optional(),
+  priceSource: z.string().optional(),
 });
 
 export const MenuItemSchema = z.object({
@@ -41,10 +45,14 @@ export const MenuItemSchema = z.object({
   floor: FloorTypeSchema,
   dietary: DietaryTypeSchema,
   rate: z.number().nullable(),
+  globalRate: z.number().nullable().optional(),
   unit: z.string(),
   rateLabel: z.string().optional(),
   rateSource: RateSourceSchema,
+  priceSource: z.string().optional(),
   available: z.boolean(),
+  globalAvailable: z.boolean().optional(),
+  visible: z.boolean().optional(),
   featured: z.boolean().optional(),
   description: z.string().optional(),
   note: z.string().optional(),
@@ -135,6 +143,7 @@ export const FloorShowcaseSchema = z.object({
 });
 
 export const StoreDataSchema = z.object({
+  branchId: z.string().optional(),
   brand: BrandInfoSchema,
   floorShowcase: FloorShowcaseSchema,
   categories: z.array(MenuCategorySchema),
