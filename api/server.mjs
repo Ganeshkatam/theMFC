@@ -689,12 +689,21 @@ const server = http.createServer(async (req, res) => {
       const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
       await createSession({ userId: user.id, tokenHash, expiresAt });
 
+      const memberships = (await listUserMemberships(user.id))
+        .filter((m) => m.status === "active")
+        .map((m) => ({
+          id: m.id,
+          branchId: m.branchId,
+          role: m.role,
+          status: m.status,
+        }));
       const safeUser = {
         id: user.id,
         name: user.name,
         email: user.email,
         role: user.role,
-        branchId: user.branchId,
+        branchId: user.branchId ?? memberships[0]?.branchId ?? null,
+        memberships,
       };
       await appendAuditLog({
         actor: safeUser,
@@ -739,7 +748,20 @@ const server = http.createServer(async (req, res) => {
           error: "Your session has expired. Please sign in again.",
         });
       }
-      return sendJson(req, res, 200, { user: auth.user });
+      const memberships = (await listUserMemberships(auth.user.id))
+        .filter((m) => m.status === "active")
+        .map((m) => ({
+          id: m.id,
+          branchId: m.branchId,
+          role: m.role,
+          status: m.status,
+        }));
+      const safeUser = {
+        ...auth.user,
+        branchId: auth.user.branchId ?? memberships[0]?.branchId ?? null,
+        memberships,
+      };
+      return sendJson(req, res, 200, { user: safeUser });
     }
 
     if (req.method === "PATCH" && pathname === "/auth/me") {

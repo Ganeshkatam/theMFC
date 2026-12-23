@@ -1,11 +1,24 @@
 export type DashboardPeriod = "today" | "last_7_days" | "last_30_days" | "custom";
 
+export type OperationalRole =
+  | "branch_manager"
+  | "kitchen_staff"
+  | "order_handover_staff";
+
+export interface StaffBranchMembership {
+  id: string;
+  branchId: string;
+  role: OperationalRole;
+  status: "active" | "invited" | "suspended" | "revoked";
+}
+
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
   role: "owner" | "manager" | "branch_manager" | "kitchen_staff" | "order_handover_staff";
   branchId: string | null;
+  memberships?: StaffBranchMembership[];
 }
 
 export interface MenuItem {

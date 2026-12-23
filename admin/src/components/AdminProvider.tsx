@@ -11,6 +11,7 @@ import {
   getStoredToken,
   setStoredToken,
 } from "@/lib/api";
+import { resolveAdminAccess } from "@/lib/authz";
 
 interface AdminContextValue {
   user: AuthUser;
@@ -86,9 +87,10 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         const me = await apiFetch<{ user: AuthUser | null }>("/auth/me");
         if (!active) return;
         if (me.user) {
+          const access = resolveAdminAccess(me.user);
           setUser(me.user);
-          if (me.user.role === "manager" && me.user.branchId) {
-            setSelectedBranchIdState(me.user.branchId);
+          if (access.allowedBranchIds !== null) {
+            setSelectedBranchIdState(access.defaultBranchId);
           }
           await refreshBranches();
           return;
@@ -123,8 +125,14 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
   const setSelectedBranchId = useCallback(
     (id: string | null) => {
-      if (user?.role === "manager" && user.branchId) {
-        setSelectedBranchIdState(user.branchId);
+      if (!user) return;
+      const access = resolveAdminAccess(user);
+      if (access.allowedBranchIds !== null) {
+        if (id && access.allowedBranchIds.includes(id)) {
+          setSelectedBranchIdState(id);
+        } else {
+          setSelectedBranchIdState(access.defaultBranchId);
+        }
         return;
       }
       setSelectedBranchIdState(id);
@@ -163,9 +171,10 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
           }
         );
         if (data.token) setStoredToken(data.token, rememberMe);
+        const access = resolveAdminAccess(data.user);
         setUser(data.user);
-        if (data.user.role === "manager" && data.user.branchId) {
-          setSelectedBranchIdState(data.user.branchId);
+        if (access.allowedBranchIds !== null) {
+          setSelectedBranchIdState(access.defaultBranchId);
         } else {
           setSelectedBranchIdState(null);
         }

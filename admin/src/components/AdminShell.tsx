@@ -16,25 +16,25 @@ import {
 import { useAdmin } from "./AdminProvider";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { formatDisplayName, getInitials } from "@/lib/api";
+import { resolveAdminAccess } from "@/lib/authz";
 
 interface NavItem {
   href: string;
   label: string;
-  roles?: string[];
 }
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Home" },
-  { href: "/orders", label: "Orders", roles: ["owner", "manager", "branch_manager", "order_handover_staff"] },
-  { href: "/kitchen", label: "Kitchen", roles: ["owner", "manager", "branch_manager", "kitchen_staff"] },
-  { href: "/pickup", label: "Pickup", roles: ["owner", "manager", "branch_manager", "order_handover_staff"] },
-  { href: "/deliveries", label: "Deliveries", roles: ["owner", "manager", "branch_manager"] },
-  { href: "/tables", label: "Tables", roles: ["owner", "manager", "branch_manager"] },
-  { href: "/branch-pricing", label: "Pricing", roles: ["owner", "manager", "branch_manager"] },
-  { href: "/catalog", label: "Products", roles: ["owner"] },
-  { href: "/branches", label: "Branches", roles: ["owner"] },
-  { href: "/staff", label: "Staff", roles: ["owner"] },
-  { href: "/audit", label: "Audit", roles: ["owner"] },
+  { href: "/orders", label: "Orders" },
+  { href: "/kitchen", label: "Kitchen" },
+  { href: "/pickup", label: "Pickup" },
+  { href: "/deliveries", label: "Deliveries" },
+  { href: "/tables", label: "Tables" },
+  { href: "/branch-pricing", label: "Pricing" },
+  { href: "/catalog", label: "Products" },
+  { href: "/branches", label: "Branches" },
+  { href: "/staff", label: "Staff" },
+  { href: "/audit", label: "Audit" },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -76,9 +76,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const visibleNav = NAV_ITEMS.filter(
-    (item) => !item.roles || item.roles.includes(user.role)
-  );
+  const access = resolveAdminAccess(user);
+  const visibleNav = NAV_ITEMS.filter((item) => access.allowedRoutes.has(item.href));
+  const permittedBranches =
+    access.allowedBranchIds === null
+      ? branches
+      : branches.filter((b) => access.allowedBranchIds!.includes(b.id));
+  const roleBadgeLabel =
+    access.isOwner
+      ? "owner"
+      : [...access.activeRoles].join(", ") || user.role;
 
   const isRouteActive = (href: string) => {
     if (href === "/") return pathname === "/";
@@ -168,23 +175,29 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               </button>
             )}
 
-            {user.role === "manager" && user.branchId ? (
+            {access.allowedBranchIds !== null && access.allowedBranchIds.length <= 1 ? (
               <div className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5">
                 <MapPin className="h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
                 <span className="text-xs font-medium text-ink">
-                  {branches.find((b) => b.id === user.branchId)?.shortName ||
-                    user.branchId}
+                  {permittedBranches[0]?.shortName ||
+                    access.defaultBranchId ||
+                    "No branch"}
                 </span>
               </div>
             ) : (
               <CustomSelect
                 ariaLabel="Filter by branch"
-                value={selectedBranchId || "all"}
+                value={
+                  selectedBranchId ||
+                  (access.allowedBranchIds === null ? "all" : access.defaultBranchId || "")
+                }
                 onChange={(val) => setSelectedBranchId(val === "all" ? null : val)}
                 icon={<MapPin className="h-3.5 w-3.5 text-brand" aria-hidden="true" />}
                 options={[
-                  { value: "all", label: "All branches" },
-                  ...branches.map((b) => ({ value: b.id, label: b.shortName })),
+                  ...(access.allowedBranchIds === null
+                    ? [{ value: "all", label: "All branches" }]
+                    : []),
+                  ...permittedBranches.map((b) => ({ value: b.id, label: b.shortName })),
                 ]}
               />
             )}
@@ -217,7 +230,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                     <p className="truncate text-xs font-bold text-ink">{displayName}</p>
                     <p className="truncate text-[11px] text-muted">{user.email}</p>
                     <span className="mt-1 inline-block rounded-full bg-subtle px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand">
-                      {user.role}
+                      {roleBadgeLabel}
                     </span>
                   </div>
 
