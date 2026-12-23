@@ -102,6 +102,11 @@ jobs:
           DATABASE_URL: postgresql://mfc_app_role:mfc_app_test_pw@127.0.0.1:5432/mfc_test
         run: node api/tests/e2e/batch19a-r.e2e.mjs
 
+      - name: Batch 19B Staff, Queues, Branch Catalogue & CSRF E2E under restricted mfc_app_role
+        env:
+          DATABASE_URL: postgresql://mfc_app_role:mfc_app_test_pw@127.0.0.1:5432/mfc_test
+        run: node api/tests/e2e/batch19b.e2e.mjs
+
   web-build:
     runs-on: ubuntu-latest
     steps:
@@ -138,6 +143,8 @@ jobs:
       - name: TypeScript check (admin)
         working-directory: admin
         run: npx tsc --noEmit
+      - name: Admin role routing behavioral tests (B19-006)
+        run: node --experimental-strip-types --test admin/tests/authzRouting.test.mjs
       - name: Next.js production build (admin)
         run: npm --prefix admin run build
 

@@ -24,10 +24,14 @@ export type MenuCategoryId =
 export type RateSource = "indiamart-ref" | "in-store-confirmed" | "unlisted";
 
 export interface MenuItemVariant {
+  id?: number;
   label: string;
   shortLabel: string;
   multiplier: number;
-  overrideRate?: number;
+  overrideRate?: number | null;
+  effectiveRate?: number | null;
+  available?: boolean;
+  priceSource?: string;
 }
 
 export interface MenuItem {
@@ -37,10 +41,14 @@ export interface MenuItem {
   floor: FloorType;
   dietary: DietaryType;
   rate: number | null;
+  globalRate?: number | null;
   unit: string;
   rateLabel?: string;
   rateSource: RateSource;
+  priceSource?: string;
   available: boolean;
+  globalAvailable?: boolean;
+  visible?: boolean;
   featured?: boolean;
   description?: string;
   note?: string;
