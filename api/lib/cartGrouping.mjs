@@ -48,13 +48,15 @@ export function groupCartEntries(entries = [], fulfillmentMode = "delivery") {
           fulfillmentMode === "delivery" ? "Confirmed by kitchen" : "Free",
         entries: [],
         totalCount: 0,
+        totalQuantity: 0,
         knownSubtotal: 0,
         hasUnlistedRates: false,
       });
     }
     const group = byKey.get(key);
     group.entries.push(entry);
-    group.totalCount += entry.quantity;
+    group.totalCount = group.entries.length;
+    group.totalQuantity += entry.quantity;
     if (entry.item.rate !== null && entry.item.rate !== undefined) {
       group.knownSubtotal += entry.item.rate * entry.quantity;
     } else {
@@ -76,9 +78,10 @@ export function computeCombinedGroupsSummary(groups = []) {
     (acc, g) => ({
       groupCount: acc.groupCount + 1,
       totalItems: acc.totalItems + g.totalCount,
+      totalQuantity: acc.totalQuantity + (g.totalQuantity ?? 0),
       knownSubtotal: acc.knownSubtotal + g.knownSubtotal,
       hasUnlistedRates: acc.hasUnlistedRates || g.hasUnlistedRates,
     }),
-    { groupCount: 0, totalItems: 0, knownSubtotal: 0, hasUnlistedRates: false }
+    { groupCount: 0, totalItems: 0, totalQuantity: 0, knownSubtotal: 0, hasUnlistedRates: false }
   );
 }

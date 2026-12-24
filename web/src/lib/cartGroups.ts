@@ -9,6 +9,7 @@ export interface CartFulfillmentGroup {
   deliveryFeeLabel: string;
   entries: CartEntry[];
   totalCount: number;
+  totalQuantity: number;
   knownSubtotal: number;
   hasUnlistedRates: boolean;
 }
@@ -39,12 +40,13 @@ export function groupCartEntries(
 ): CartFulfillmentGroup[] {
   if (entries.length === 0) return [];
 
-  let totalCount = 0;
+  const totalCount = entries.length;
+  let totalQuantity = 0;
   let knownSubtotal = 0;
   let hasUnlistedRates = false;
 
   for (const entry of entries) {
-    totalCount += entry.quantity;
+    totalQuantity += entry.quantity;
     if (entry.item.rate !== null && entry.item.rate !== undefined) {
       knownSubtotal += entry.item.rate * entry.quantity;
     } else {
@@ -62,6 +64,7 @@ export function groupCartEntries(
         fulfillmentMode === "delivery" ? "Confirmed at checkout" : "Free",
       entries,
       totalCount,
+      totalQuantity,
       knownSubtotal,
       hasUnlistedRates,
     },

@@ -32,6 +32,7 @@ interface CartContextValue {
   entries: CartEntry[];
   groups: CartFulfillmentGroup[];
   totalCount: number;
+  totalQuantity: number;
   knownSubtotal: number;
   hasUnlistedRates: boolean;
   isOpen: boolean;
@@ -259,18 +260,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const stats = useMemo(() => {
-    let totalCount = 0;
+    const totalCount = entries.length;
+    let totalQuantity = 0;
     let knownSubtotal = 0;
     let hasUnlistedRates = false;
     for (const entry of entries) {
-      totalCount += entry.quantity;
+      totalQuantity += entry.quantity;
       if (entry.item.rate !== null) {
         knownSubtotal += entry.item.rate * entry.quantity;
       } else {
         hasUnlistedRates = true;
       }
     }
-    return { totalCount, knownSubtotal, hasUnlistedRates };
+    return { totalCount, totalQuantity, knownSubtotal, hasUnlistedRates };
   }, [entries]);
 
   const buildWhatsAppUrl = (branches: Branch[], customerNote?: string) => {
@@ -313,6 +315,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         entries,
         groups,
         totalCount: stats.totalCount,
+        totalQuantity: stats.totalQuantity,
         knownSubtotal: stats.knownSubtotal,
         hasUnlistedRates: stats.hasUnlistedRates,
         isOpen,
@@ -427,6 +430,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
               <span className="block truncate font-bold">Added {toastItem}</span>
               <span className="block text-[11px] text-[#E6D5C7]">
                 {stats.totalCount} {stats.totalCount === 1 ? "item" : "items"} in cart
+                {stats.totalQuantity !== stats.totalCount
+                  ? ` · ${stats.totalQuantity} qty`
+                  : ""}
               </span>
             </span>
           </span>
