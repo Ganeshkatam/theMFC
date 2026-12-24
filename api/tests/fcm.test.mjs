@@ -352,7 +352,8 @@ test("FCM backend revocation, platform validation, and privilege manifest invari
   assert.match(mig014, /CHECK \(channel IN \('email', 'sms', 'in_app', 'push'\)\)/);
   const summary = await verifyStaticPrivilegeManifest();
   assert.equal(summary.totalTables, 50);
-  assert.equal(summary.operationalCount, 42);
+  assert.equal(summary.operationalCount, 41);
   assert.equal(summary.auditCount, 7);
   assert.equal(summary.migrationOnlyCount, 1);
+  assert.equal(summary.nonDeletableCount, 1);
 });
