@@ -175,10 +175,10 @@ export function SiteHeader({
       } z-50 transition-[background-color,box-shadow,border-color] duration-300 motion-reduce:transition-none ${
         isElevated
           ? "border-b border-[#EFE3D7] bg-white/95 shadow-[0_2px_16px_rgba(45,22,11,0.06)] backdrop-blur-md"
-          : "border-b border-transparent bg-white/85 backdrop-blur-xs"
+          : "border-b border-transparent bg-transparent shadow-none"
       }`}
     >
-      <div className="mx-auto flex h-[78px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
+      <div className="mx-auto flex h-[78px] w-full items-center justify-between gap-4 px-5 sm:px-8 lg:px-12 xl:px-16">
         {/* Left: Brand Identity (Orange chef-hat MFC lockup + vertical divider + Restaurant text) */}
         <Link
           href="/"
@@ -189,7 +189,9 @@ export function SiteHeader({
               viewBox="0 0 64 20"
               fill="none"
               aria-hidden="true"
-              className="mb-[-2px] h-4 w-11 text-[#D9480F]"
+              className={`mb-[-2px] h-4 w-11 transition-colors duration-300 ${
+                isElevated ? "text-[#D9480F]" : "text-[#FF8A4C]"
+              }`}
             >
               <path
                 d="M21 17C17 17 14 14.5 14 11C14 8.2 16.1 6 18.8 5.7C20.2 2.9 23.1 1 26.5 1C28.7 1 30.7 1.8 32 3.1C33.3 1.8 35.3 1 37.5 1C40.9 1 43.8 2.9 45.2 5.7C47.9 6 50 8.2 50 11C50 14.5 47 17 43 17H21Z"
@@ -198,14 +200,20 @@ export function SiteHeader({
                 strokeLinejoin="round"
               />
             </svg>
-            <span className="font-serif text-[26px] font-bold leading-none tracking-tight text-[#D9480F]">
+            <span
+              className={`font-serif text-[26px] font-bold leading-none tracking-tight transition-colors duration-300 ${
+                isElevated ? "text-[#D9480F]" : "text-[#FF8A4C]"
+              }`}
+            >
               MFC
             </span>
             <svg
               viewBox="0 0 64 8"
               fill="none"
               aria-hidden="true"
-              className="mt-0.5 h-1.5 w-12 text-[#D9480F]"
+              className={`mt-0.5 h-1.5 w-12 transition-colors duration-300 ${
+                isElevated ? "text-[#D9480F]" : "text-[#FF8A4C]"
+              }`}
             >
               <path
                 d="M3 6C19 1.5 45 1.5 61 6"
@@ -217,18 +225,32 @@ export function SiteHeader({
           </div>
 
           <span
-            className="hidden h-9 w-px bg-[#DFD3C8] sm:block"
+            className={`hidden h-9 w-px transition-colors duration-300 sm:block ${
+              isElevated ? "bg-[#DFD3C8]" : "bg-white/30"
+            }`}
             aria-hidden="true"
           />
 
           <div className="hidden flex-col leading-tight sm:flex">
-            <span className="text-[14px] font-bold tracking-tight text-[#2D160B]">
+            <span
+              className={`text-[14px] font-bold tracking-tight transition-colors duration-300 ${
+                isElevated ? "text-[#2D160B]" : "text-white"
+              }`}
+            >
               Manikanta
             </span>
-            <span className="text-[14px] font-bold tracking-tight text-[#2D160B]">
+            <span
+              className={`text-[14px] font-bold tracking-tight transition-colors duration-300 ${
+                isElevated ? "text-[#2D160B]" : "text-white"
+              }`}
+            >
               Food Court
             </span>
-            <span className="text-[11px] font-semibold text-[#D9480F]">
+            <span
+              className={`text-[11px] font-semibold transition-colors duration-300 ${
+                isElevated ? "text-[#D9480F]" : "text-[#F5B06C]"
+              }`}
+            >
               Restaurant
             </span>
           </div>
@@ -251,8 +273,12 @@ export function SiteHeader({
                     menuOpen
                       ? "bg-[#D9480F] text-white"
                       : active
-                        ? "text-[#D9480F]"
-                        : "text-[#2D160B] hover:text-[#D9480F]"
+                        ? isElevated
+                          ? "text-[#D9480F]"
+                          : "text-[#FF8A4C]"
+                        : isElevated
+                          ? "text-[#2D160B] hover:text-[#D9480F]"
+                          : "text-white/90 hover:text-white"
                   }`}
                 >
                   <Link
@@ -290,8 +316,12 @@ export function SiteHeader({
                 aria-current={active ? "page" : undefined}
                 className={`relative whitespace-nowrap py-1 text-[14px] font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D9480F] ${
                   active
-                    ? "text-[#D9480F] after:absolute after:inset-x-0 after:-bottom-1 after:h-[2px] after:rounded-full after:bg-[#D9480F]"
-                    : "text-[#2D160B] hover:text-[#D9480F]"
+                    ? isElevated
+                      ? "text-[#D9480F] after:absolute after:inset-x-0 after:-bottom-1 after:h-[2px] after:rounded-full after:bg-[#D9480F]"
+                      : "text-[#FF8A4C] after:absolute after:inset-x-0 after:-bottom-1 after:h-[2px] after:rounded-full after:bg-[#FF8A4C]"
+                    : isElevated
+                      ? "text-[#2D160B] hover:text-[#D9480F]"
+                      : "text-white/90 hover:text-white"
                 }`}
               >
                 {item.label}
@@ -307,7 +337,11 @@ export function SiteHeader({
             href={customer ? "/account" : "/login"}
             aria-label={customer ? "My account" : "Sign in"}
             title={customer ? customer.name : "Sign in"}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#2D160B] transition-colors duration-200 hover:bg-[#FDF2E9] hover:text-[#D9480F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F]"
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F] ${
+              isElevated
+                ? "text-[#2D160B] hover:bg-[#FDF2E9] hover:text-[#D9480F]"
+                : "text-white hover:bg-white/15"
+            }`}
           >
             <User className="h-5 w-5" aria-hidden="true" />
           </Link>
@@ -319,7 +353,11 @@ export function SiteHeader({
             aria-label={`Open shopping bag (${totalCount} item${
               totalCount === 1 ? "" : "s"
             })`}
-            className="relative inline-flex h-9 w-9 items-center justify-center rounded-full text-[#2D160B] transition-colors duration-200 hover:bg-[#FDF2E9] hover:text-[#D9480F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F]"
+            className={`relative inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F] ${
+              isElevated
+                ? "text-[#2D160B] hover:bg-[#FDF2E9] hover:text-[#D9480F]"
+                : "text-white hover:bg-white/15"
+            }`}
           >
             <ShoppingBag className="h-5 w-5" aria-hidden="true" />
             <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#D9480F] px-1 text-[10px] font-bold leading-none text-white">
@@ -339,7 +377,11 @@ export function SiteHeader({
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E6D5C5] text-[#2D160B] transition-colors hover:bg-[#FDF2E9] lg:hidden"
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition-colors lg:hidden ${
+              isElevated
+                ? "border-[#E6D5C5] text-[#2D160B] hover:bg-[#FDF2E9]"
+                : "border-white/35 text-white hover:bg-white/15"
+            }`}
             aria-label={mobileOpen ? "Close menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
           >
