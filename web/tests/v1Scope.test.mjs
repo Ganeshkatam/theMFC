@@ -101,7 +101,7 @@ test("deferred storefront routes are removed and homepage/nav/cart omit deferred
   assert.equal(homeSrc.includes("CateringCakesBand"), false);
   assert.equal(homeSrc.includes("CustomCakesSection"), false);
   assert.equal(homeSrc.includes("RestaurantCategoriesSection"), true);
-  assert.equal(homeSrc.includes("SignatureSpecialtiesSection"), true);
+  assert.equal(homeSrc.includes("SignatureSpecialtiesSection"), false);
   assert.equal(homeSrc.includes("ChefCombosSection"), true);
   assert.equal(homeSrc.includes("FoodGallerySection"), true);
   assert.equal(homeSrc.includes("FinalCtaSection"), true);

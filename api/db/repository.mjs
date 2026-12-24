@@ -9,7 +9,6 @@ import {
 import { canPlaceDineInOrder } from "../lib/kitchenWorkflow.mjs";
 import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
 import { createOrderBranchGroupsTx } from "./multiBranchOrderRepository.mjs";
-import { normalizeSignatureSpecialties } from "../lib/signatureSpecialties.mjs";
 
 export { ALLOWED_ORDER_TRANSITIONS };
 
@@ -198,7 +197,6 @@ async function fetchStoreFromDb() {
     brand: settings.brand,
     floorShowcase: settings.floorShowcase,
     fulfillmentRules: settings.fulfillmentRules ?? {},
-    signatureSpecialties: normalizeSignatureSpecialties(settings.signatureSpecialties),
     categories: catRes.rows,
     branches: branchRes.rows.map(mapBranchRow),
     menu: menuRes.rows.map((r) => mapMenuRow(r, variantsByItem.get(r.id) || [])),
@@ -960,32 +958,6 @@ export async function updateBrandSettings(patch) {
       : new Date().toISOString();
   await publicCache.invalidateHomepage();
   return { brand: updatedBrand, updatedAt };
-}
-
-export async function updateSignatureSpecialties(config) {
-  const pool = getPool();
-  const { rows } = await pool.query(
-    "SELECT data FROM brand_settings WHERE id = 'default' LIMIT 1"
-  );
-  const currentData = rows[0]?.data ?? {};
-  const clean = normalizeSignatureSpecialties(config);
-  const updatedData = {
-    ...currentData,
-    signatureSpecialties: clean,
-  };
-  const { rows: upserted } = await pool.query(
-    `INSERT INTO brand_settings (id, data, updated_at)
-     VALUES ('default', $1::jsonb, NOW())
-     ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()
-     RETURNING updated_at`,
-    [JSON.stringify(updatedData)]
-  );
-  const updatedAt =
-    upserted[0]?.updated_at instanceof Date
-      ? upserted[0].updated_at.toISOString()
-      : new Date().toISOString();
-  await publicCache.invalidateHomepage();
-  return { signatureSpecialties: clean, updatedAt };
 }
 
 export async function appendAuditLog({ actor, action, targetId, details }) {

@@ -3,7 +3,6 @@ import { readStore } from "@/lib/store";
 import { getPublicApiBase } from "@/lib/env";
 import { HeroSection } from "@/components/home/HeroSection";
 import { RestaurantCategoriesSection } from "@/components/home/RestaurantCategoriesSection";
-import { SignatureSpecialtiesSection } from "@/components/home/SignatureSpecialtiesSection";
 import { MenuLedgerSection } from "@/components/home/MenuLedgerSection";
 import { ChefCombosSection } from "@/components/home/ChefCombosSection";
 import { FoodGallerySection } from "@/components/home/FoodGallerySection";
@@ -40,25 +39,19 @@ export default async function HomePage() {
       <HeroSection brand={store.brand} flagship={flagship} />
       {/* 2. Quick Ordering & Restaurant Categories (no branch selector) */}
       <RestaurantCategoriesSection categories={store.categories} />
-      {/* 3. Signature Specialties */}
-      <SignatureSpecialtiesSection
-        items={store.menu}
-        categories={store.categories}
-        config={store.signatureSpecialties}
-      />
-      {/* 4. Popular This Week */}
+      {/* 3. Popular This Week */}
       <MenuLedgerSection categories={store.categories} items={store.menu} />
-      {/* 5. Chef's Recommendations & Meal Combos */}
+      {/* 4. Chef's Recommendations & Meal Combos */}
       <ChefCombosSection items={store.menu} />
-      {/* 6. Food Gallery */}
+      {/* 5. Food Gallery */}
       <FoodGallerySection />
-      {/* 7. Why Choose MFC & Dining Experience */}
+      {/* 6. Why Choose MFC & Dining Experience */}
       <FoodExperienceSection />
-      {/* 8. Our Heritage */}
+      {/* 7. Our Heritage */}
       <HeritageSection brand={store.brand} />
-      {/* 9. Customer Testimonials (Real Verified Reviews) & Our Branches */}
+      {/* 8. Customer Testimonials (Real Verified Reviews) & Our Branches */}
       <BranchesSwitcherSection branches={store.branches} reviewsData={reviewsData} />
-      {/* 10. Final Ordering CTA */}
+      {/* 9. Final Ordering CTA */}
       <FinalCtaSection brand={store.brand} flagship={flagship} />
     </>
   );

@@ -125,10 +125,6 @@ import {
   validateReviewInput,
 } from "./lib/reviewValidation.mjs";
 import {
-  normalizeSignatureSpecialties,
-  validateSignatureSpecialtiesInput,
-} from "./lib/signatureSpecialties.mjs";
-import {
   filterV1RestaurantCategories,
   filterV1RestaurantMenu,
 } from "./lib/v1RestaurantScope.mjs";
@@ -200,7 +196,6 @@ import {
   setStaffActive,
   updateBranch,
   updateBrandSettings,
-  updateSignatureSpecialties,
   updateMenuItem,
   updateUserPassword,
   updateUserProfile,
@@ -2548,51 +2543,6 @@ const server = http.createServer(async (req, res) => {
         action: "BRAND_SETTINGS_UPDATED",
         targetId: "default",
         details: Object.keys(body).join(", "),
-      });
-      return sendJson(req, res, 200, updated);
-    }
-
-    if (req.method === "GET" && pathname === "/admin/signature-specialties") {
-      const auth = await authenticateRequest(req);
-      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
-      const store = await getFreshStore();
-      return sendJson(
-        req,
-        res,
-        200,
-        {
-          signatureSpecialties: normalizeSignatureSpecialties(store.signatureSpecialties),
-          menuItems: filterV1RestaurantMenu(store.menu || []).map((item) => ({
-            ...item,
-            rateLabel: formatMenuItemRate(item),
-          })),
-          updatedAt: store.updatedAt,
-        },
-        { "Cache-Control": "no-store, no-cache, must-revalidate" }
-      );
-    }
-
-    if (req.method === "PUT" && pathname === "/admin/signature-specialties") {
-      const auth = await authenticateRequest(req);
-      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
-      if (auth.user.role !== "owner") {
-        return sendJson(req, res, 403, { error: "Owner permission required." });
-      }
-      const store = await getFreshStore();
-      const body = await readBody(req);
-      const parsed = validateSignatureSpecialtiesInput(body, store.menu || []);
-      if (!parsed.ok) {
-        return sendJson(req, res, 400, {
-          code: "INVALID_SIGNATURE_SPECIALTIES",
-          error: parsed.error,
-        });
-      }
-      const updated = await updateSignatureSpecialties(parsed.value);
-      await appendAuditLog({
-        actor: auth.user,
-        action: "SIGNATURE_SPECIALTIES_UPDATED",
-        targetId: "default",
-        details: `visible=${parsed.value.visible}, featured=${parsed.value.featuredItemId || "auto"}, count=${parsed.value.specialtyItemIds.length}`,
       });
       return sendJson(req, res, 200, updated);
     }
