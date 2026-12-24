@@ -23,6 +23,10 @@ export type MenuCategoryId =
 
 export type RateSource = "indiamart-ref" | "in-store-confirmed" | "unlisted";
 
+export type FulfillmentType = "pickup" | "delivery" | "dine_in";
+export type PaymentMethod = "cod" | "pay_at_counter";
+export type PaymentStatus = "unpaid" | "pending" | "paid" | "refunded" | "failed";
+
 export interface MenuItemVariant {
   id?: number;
   label: string;
@@ -88,6 +92,9 @@ export interface Branch {
   longitude?: number;
   imageUrl?: string;
   note?: string;
+  active?: boolean;
+  codEnabled?: boolean;
+  deliveryRadiusKm?: number | null;
   liveStatus?: {
     isOpen: boolean;
     label: string;

@@ -12,6 +12,9 @@ export function BranchesView() {
   const [hoursDraft, setHoursDraft] = useState("");
   const [verifiedDraft, setVerifiedDraft] = useState(false);
   const [imageUrlDraft, setImageUrlDraft] = useState("");
+  const [activeDraft, setActiveDraft] = useState(true);
+  const [codEnabledDraft, setCodEnabledDraft] = useState(true);
+  const [radiusDraft, setRadiusDraft] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
 
   const visibleBranches =
@@ -24,6 +27,13 @@ export function BranchesView() {
     setHoursDraft(b.hoursSummary);
     setVerifiedDraft(b.isHoursVerified);
     setImageUrlDraft(b.imageUrl || "");
+    setActiveDraft(b.active !== false);
+    setCodEnabledDraft(b.codEnabled !== false);
+    setRadiusDraft(
+      b.deliveryRadiusKm !== null && b.deliveryRadiusKm !== undefined
+        ? String(b.deliveryRadiusKm)
+        : ""
+    );
   };
 
   const uploadBranchImage = async (file: File) => {
@@ -54,6 +64,16 @@ export function BranchesView() {
   };
 
   const saveBranch = async (id: string) => {
+    const rawRadius = radiusDraft.trim();
+    let deliveryRadiusKm: number | null = null;
+    if (rawRadius !== "") {
+      const parsed = Number(rawRadius);
+      if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 200) {
+        setStatusMsg("Delivery radius must be between 0 (exclusive) and 200 km.");
+        return;
+      }
+      deliveryRadiusKm = parsed;
+    }
     try {
       await apiFetch("/branches", {
         method: "PATCH",
@@ -63,6 +83,9 @@ export function BranchesView() {
           hoursSummary: hoursDraft,
           isHoursVerified: verifiedDraft,
           imageUrl: imageUrlDraft.trim(),
+          active: activeDraft,
+          codEnabled: codEnabledDraft,
+          deliveryRadiusKm,
         }),
       });
       await refreshBranches();
@@ -177,6 +200,43 @@ export function BranchesView() {
                     Hours verified on-site
                   </label>
 
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                      <input
+                        type="checkbox"
+                        checked={activeDraft}
+                        onChange={(e) => setActiveDraft(e.target.checked)}
+                        className="h-4 w-4 accent-brand"
+                      />
+                      Branch active
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                      <input
+                        type="checkbox"
+                        checked={codEnabledDraft}
+                        onChange={(e) => setCodEnabledDraft(e.target.checked)}
+                        className="h-4 w-4 accent-brand"
+                      />
+                      COD enabled
+                    </label>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-ink">
+                      Delivery Radius (km, optional)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0.5"
+                      max="200"
+                      value={radiusDraft}
+                      onChange={(e) => setRadiusDraft(e.target.value)}
+                      placeholder="Default system radius"
+                      className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-ink outline-none focus:border-brand"
+                    />
+                  </div>
+
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <button
                       type="button"
@@ -202,6 +262,31 @@ export function BranchesView() {
                   <div className="rounded-2xl bg-subtle/70 p-3.5 text-xs">
                     <p className="font-semibold text-muted">Operating Hours</p>
                     <p className="mt-0.5 font-medium text-ink">{b.hoursSummary}</p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          b.active === false
+                            ? "bg-[#FCECED] text-error"
+                            : "bg-[#EAF6EE] text-success"
+                        }`}
+                      >
+                        {b.active === false ? "Inactive" : "Active"}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          b.codEnabled === false
+                            ? "bg-[#FDF3E7] text-warning"
+                            : "bg-card text-ink"
+                        }`}
+                      >
+                        {b.codEnabled === false ? "COD Off" : "COD On"}
+                      </span>
+                      {b.deliveryRadiusKm != null && (
+                        <span className="rounded-full bg-card px-2 py-0.5 text-[10px] font-semibold text-ink">
+                          Radius: {b.deliveryRadiusKm} km
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <button

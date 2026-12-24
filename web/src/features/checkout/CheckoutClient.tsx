@@ -62,6 +62,8 @@ export function CheckoutClient({
   const fulfillment: "pickup" | "delivery" | "dine_in" = dineInActive
     ? "dine_in"
     : cartFulfillment;
+  const paymentMethod: "cod" | "pay_at_counter" =
+    fulfillment === "delivery" ? "cod" : "pay_at_counter";
   const setFulfillment = (mode: "pickup" | "delivery" | "dine_in") => {
     if (mode === "dine_in") {
       setDineInActive(true);
@@ -90,6 +92,11 @@ export function CheckoutClient({
   const [instructions, setInstructions] = useState("");
   const [quote, setQuote] = useState<OrderQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
+  const matchedQuoteBranch = quote
+    ? branches.find((b) => b.id === quote.branchId) ?? null
+    : null;
+  const deliveryCodDisabled =
+    fulfillment === "delivery" && matchedQuoteBranch?.codEnabled === false;
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
@@ -311,6 +318,7 @@ export function CheckoutClient({
 
     const requestBody = {
       fulfillment,
+      paymentMethod,
       ...(fulfillment === "dine_in" && dineInEligibility.ok
         ? {
             branchId: dineInEligibility.branchId,
@@ -592,6 +600,36 @@ export function CheckoutClient({
           placeholder="Add any special instructions"
         />
 
+        {/* Canonical Payment Method (Server sets initial paymentStatus = 'unpaid') */}
+        <div className="space-y-2 rounded-[12px] border border-border-warm bg-parchment/60 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-sans text-xs font-semibold uppercase tracking-wider text-grey">
+              Payment Method
+            </span>
+            <span className="rounded-full border border-border-warm bg-white px-2.5 py-0.5 text-[11px] font-semibold text-charcoal">
+              Status: Unpaid (set by server)
+            </span>
+          </div>
+          <div className="rounded-[10px] border border-maroon bg-white px-4 py-3 text-sm font-semibold text-charcoal">
+            {paymentMethod === "cod" ? "Cash on Delivery (COD)" : "Pay at Counter"}
+            <p className="mt-0.5 text-xs font-normal text-grey">
+              {paymentMethod === "cod"
+                ? "Pay when your order arrives. Exact delivery location is verified for COD availability."
+                : fulfillment === "dine_in"
+                  ? "Pay at the branch counter when settling your table session."
+                  : "Pay at the branch counter when picking up your order."}
+            </p>
+          </div>
+          {deliveryCodDisabled && (
+            <p
+              role="alert"
+              className="rounded-[10px] border border-error/30 bg-error/10 px-3 py-2 text-xs font-medium text-error"
+            >
+              Cash on Delivery is currently disabled at {matchedQuoteBranch?.shortName || "this branch"}. Please switch to Pickup.
+            </p>
+          )}
+        </div>
+
         {errorMsg && (
           <p
             role="alert"
@@ -656,6 +694,7 @@ export function CheckoutClient({
           size="Medium"
           disabled={
             submitting ||
+            deliveryCodDisabled ||
             (fulfillment === "dine_in" &&
               (tableLookupLoading || !dineInEligibility.ok))
           }

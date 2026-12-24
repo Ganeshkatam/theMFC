@@ -10,7 +10,14 @@ import {
   SurfaceCard,
   WidgetHeader,
 } from "@/components/ui/SurfaceCard";
-import { apiFetch } from "@/lib/api";
+import {
+  apiFetch,
+  formatPaymentMethod,
+  formatPaymentStatus,
+  PaymentMethod,
+  PaymentStatus,
+  paymentStatusBadgeClass,
+} from "@/lib/api";
 
 interface QueueOrderLine {
   productId: string;
@@ -26,6 +33,8 @@ interface PickupItem {
   branchId: string;
   customerName: string | null;
   customerPhone: string | null;
+  paymentMethod?: PaymentMethod;
+  paymentStatus?: PaymentStatus;
   knownSubtotal: number | null;
   hasUnlistedRates: boolean;
   instructions: string | null;
@@ -141,6 +150,14 @@ export default function PickupPage() {
                         ₹{item.knownSubtotal}{item.hasUnlistedRates ? "+" : ""}
                       </span>
                     )}
+                    <span className="ml-2 rounded-full bg-subtle px-2 py-0.5 text-[10px] font-semibold text-ink">
+                      {formatPaymentMethod(item.paymentMethod || "pay_at_counter")}
+                    </span>
+                    <span
+                      className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${paymentStatusBadgeClass(item.paymentStatus)}`}
+                    >
+                      {formatPaymentStatus(item.paymentStatus)}
+                    </span>
                   </p>
                   <p className="text-xs text-muted">
                     {item.customerName || "Customer"}

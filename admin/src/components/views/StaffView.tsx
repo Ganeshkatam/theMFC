@@ -33,6 +33,7 @@ export function StaffView() {
   const [error, setError] = useState("");
   const [memberships, setMemberships] = useState<BranchMembership[]>([]);
   const [memLoading, setMemLoading] = useState(false);
+  const [memError, setMemError] = useState("");
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"branch_manager" | "order_handover_staff" | "kitchen_staff">("order_handover_staff");
@@ -69,13 +70,15 @@ export function StaffView() {
       return;
     }
     setMemLoading(true);
+    setMemError("");
     try {
       const res = await apiFetch<{ memberships: BranchMembership[] }>(
         `/admin/v1/branches/${encodeURIComponent(activeBranchId)}/staff-memberships`
       );
       setMemberships(res.memberships || []);
-    } catch {
+    } catch (err) {
       setMemberships([]);
+      setMemError(err instanceof Error ? err.message : "Could not load branch memberships.");
     } finally {
       setMemLoading(false);
     }
@@ -412,6 +415,8 @@ export function StaffView() {
 
           {memLoading ? (
             <DashboardSkeleton lines={3} />
+          ) : memError ? (
+            <DashboardErrorState message={memError} onRetry={() => void loadMemberships()} />
           ) : memberships.length === 0 ? (
             <DashboardEmptyState
               title="No branch role memberships yet"

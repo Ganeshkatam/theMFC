@@ -46,6 +46,8 @@ function mapTicketRow(r, items = []) {
     branchId: r.branch_id,
     fulfillment: r.fulfillment,
     dineInSessionId: r.dine_in_session_id ?? null,
+    tableCode: r.table_code ?? null,
+    tableLabel: r.table_label ?? null,
     status: r.status,
     priority: Number(r.priority || 0),
     items,
@@ -505,16 +507,22 @@ export async function listKitchenTickets(branchId, { status = null } = {}) {
   const pool = getPool();
   const { rows } = status
     ? await pool.query(
-        `SELECT * FROM kitchen_tickets
-         WHERE branch_id = $1 AND status = $2
-         ORDER BY priority DESC, created_at ASC
+        `SELECT kt.*, dt.table_code, dt.label AS table_label
+         FROM kitchen_tickets kt
+         LEFT JOIN dine_in_sessions ds ON ds.id = kt.dine_in_session_id
+         LEFT JOIN dining_tables dt ON dt.id = ds.table_id
+         WHERE kt.branch_id = $1 AND kt.status = $2
+         ORDER BY kt.priority DESC, kt.created_at ASC
          LIMIT 200`,
         [branchId, status]
       )
     : await pool.query(
-        `SELECT * FROM kitchen_tickets
-         WHERE branch_id = $1
-         ORDER BY priority DESC, created_at ASC
+        `SELECT kt.*, dt.table_code, dt.label AS table_label
+         FROM kitchen_tickets kt
+         LEFT JOIN dine_in_sessions ds ON ds.id = kt.dine_in_session_id
+         LEFT JOIN dining_tables dt ON dt.id = ds.table_id
+         WHERE kt.branch_id = $1
+         ORDER BY kt.priority DESC, kt.created_at ASC
          LIMIT 200`,
         [branchId]
       );
@@ -524,7 +532,12 @@ export async function listKitchenTickets(branchId, { status = null } = {}) {
 export async function getKitchenTicket(branchId, ticketId) {
   const pool = getPool();
   const { rows } = await pool.query(
-    `SELECT * FROM kitchen_tickets WHERE id = $1 AND branch_id = $2 LIMIT 1`,
+    `SELECT kt.*, dt.table_code, dt.label AS table_label
+     FROM kitchen_tickets kt
+     LEFT JOIN dine_in_sessions ds ON ds.id = kt.dine_in_session_id
+     LEFT JOIN dining_tables dt ON dt.id = ds.table_id
+     WHERE kt.id = $1 AND kt.branch_id = $2
+     LIMIT 1`,
     [ticketId, branchId]
   );
   if (rows.length === 0) return null;

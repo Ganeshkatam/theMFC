@@ -36,6 +36,20 @@ export interface RiderDeliveryLine {
   lineSubtotal: number | null;
 }
 
+export type PaymentMethod = "cod" | "pay_at_counter";
+export type PaymentStatus = "unpaid" | "pending" | "paid" | "refunded" | "failed";
+
+export function formatPaymentMethod(method?: string | null): string {
+  if (method === "cod") return "COD";
+  if (method === "pay_at_counter") return "Pay at Counter";
+  return "COD";
+}
+
+export function formatPaymentStatus(status?: string | null): string {
+  if (!status) return "Unpaid";
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
 export interface RiderDelivery {
   id: string;
   orderId: string;
@@ -46,6 +60,8 @@ export interface RiderDelivery {
   deliveryAddress: string | null;
   customerName: string | null;
   customerPhone: string | null;
+  paymentMethod?: PaymentMethod;
+  paymentStatus?: PaymentStatus;
   knownSubtotal: number | null;
   hasUnlistedRates?: boolean;
   instructions?: string | null;

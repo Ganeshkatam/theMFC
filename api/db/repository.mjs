@@ -68,6 +68,11 @@ function mapBranchRow(r) {
       : {}),
     ...(r.image_url ? { imageUrl: r.image_url } : {}),
     ...(r.note ? { note: r.note } : {}),
+    ...(r.active !== undefined ? { active: Boolean(r.active) } : {}),
+    ...(r.cod_enabled !== undefined ? { codEnabled: Boolean(r.cod_enabled) } : {}),
+    ...(r.delivery_radius_km !== undefined && r.delivery_radius_km !== null
+      ? { deliveryRadiusKm: Number(r.delivery_radius_km) }
+      : {}),
   };
 }
 
@@ -148,7 +153,8 @@ async function fetchStoreFromDb() {
               hours_summary, hours_detail, is_hours_verified,
               open_hour, open_minute, close_hour, close_minute,
               floors, ratings_summary, google_maps_query,
-              latitude, longitude, image_url, note
+              latitude, longitude, image_url, note,
+              active, cod_enabled, delivery_radius_km
        FROM branches
        ORDER BY CASE id WHEN 'thagarapuvalasa' THEN 1 WHEN 'sangivalasa' THEN 2 ELSE 3 END`
     ),
@@ -304,9 +310,23 @@ export async function updateBranch(id, patch) {
         ? patch.longitude
         : null
       : cur.longitude;
+  const nextActive =
+    patch.active !== undefined ? Boolean(patch.active) : cur.active !== undefined ? Boolean(cur.active) : true;
+  const nextCodEnabled =
+    patch.codEnabled !== undefined
+      ? Boolean(patch.codEnabled)
+      : cur.cod_enabled !== undefined
+        ? Boolean(cur.cod_enabled)
+        : true;
+  const nextDeliveryRadiusKm =
+    patch.deliveryRadiusKm !== undefined
+      ? patch.deliveryRadiusKm === null
+        ? null
+        : Number(patch.deliveryRadiusKm)
+      : cur.delivery_radius_km ?? null;
   const { rows } = await pool.query(
     `UPDATE branches
-     SET hours_summary = $2, hours_detail = $3, is_hours_verified = $4, primary_phone = $5, image_url = $6, latitude = $7, longitude = $8, updated_at = NOW()
+     SET hours_summary = $2, hours_detail = $3, is_hours_verified = $4, primary_phone = $5, image_url = $6, latitude = $7, longitude = $8, active = $9, cod_enabled = $10, delivery_radius_km = $11, updated_at = NOW()
      WHERE id = $1
      RETURNING *`,
     [
@@ -320,6 +340,9 @@ export async function updateBranch(id, patch) {
       nextImageUrl,
       nextLatitude,
       nextLongitude,
+      nextActive,
+      nextCodEnabled,
+      nextDeliveryRadiusKm,
     ]
   );
   const updatedBranch = mapBranchRow(rows[0]);
@@ -571,6 +594,13 @@ async function hydrateOrderRows(pool, orderRows) {
         unit: i.unit,
         rateLabel: i.rate_label,
         lineSubtotal: i.line_subtotal,
+        ...(i.variant_id !== null && i.variant_id !== undefined
+          ? { variantId: Number(i.variant_id) }
+          : {}),
+        ...(i.pack_multiplier !== null && i.pack_multiplier !== undefined
+          ? { packMultiplier: Number(i.pack_multiplier) }
+          : {}),
+        ...(i.price_source ? { priceSource: i.price_source } : {}),
       })),
     knownSubtotal: o.known_subtotal,
     hasUnlistedRates: o.has_unlisted_rates,

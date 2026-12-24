@@ -12,7 +12,15 @@ import {
   SurfaceCard,
   WidgetHeader,
 } from "@/components/ui/SurfaceCard";
-import { apiFetch, formatInr, OrderRecord } from "@/lib/api";
+import {
+  apiFetch,
+  formatInr,
+  formatPaymentMethod,
+  formatPaymentStatus,
+  FulfillmentType,
+  OrderRecord,
+  paymentStatusBadgeClass,
+} from "@/lib/api";
 
 const ORDER_STATUSES = ["SUBMITTED", "ACCEPTED", "REJECTED"] as const;
 
@@ -23,7 +31,7 @@ export function OrdersView() {
   const [error, setError] = useState("");
   const [localSearch, setLocalSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
-  const [fulfillmentFilter, setFulfillmentFilter] = useState<"ALL" | "pickup" | "delivery">("ALL");
+  const [fulfillmentFilter, setFulfillmentFilter] = useState<"ALL" | FulfillmentType>("ALL");
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
 
@@ -143,12 +151,13 @@ export function OrdersView() {
                 ariaLabel="Filter by fulfillment"
                 value={fulfillmentFilter}
                 onChange={(val) =>
-                  setFulfillmentFilter(val as "ALL" | "pickup" | "delivery")
+                  setFulfillmentFilter(val as "ALL" | FulfillmentType)
                 }
                 options={[
                   { value: "ALL", label: "All fulfillment" },
                   { value: "pickup", label: "Pickup" },
                   { value: "delivery", label: "Delivery" },
+                  { value: "dine_in", label: "Dine-In" },
                 ]}
               />
               <CustomSelect
@@ -212,7 +221,18 @@ export function OrdersView() {
                     <span className="text-sm font-bold text-ink">{order.id}</span>
                     <StatusBadge status={order.status} />
                     <span className="rounded-full bg-subtle px-2.5 py-0.5 text-[11px] font-medium capitalize text-muted">
-                      {order.fulfillment}
+                      {order.fulfillment.replaceAll("_", " ")}
+                    </span>
+                    <span className="rounded-full bg-subtle px-2.5 py-0.5 text-[11px] font-semibold text-ink">
+                      {formatPaymentMethod(
+                        order.paymentMethod ||
+                          (order.fulfillment === "delivery" ? "cod" : "pay_at_counter")
+                      )}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${paymentStatusBadgeClass(order.paymentStatus)}`}
+                    >
+                      {formatPaymentStatus(order.paymentStatus)}
                     </span>
                     <span className="text-xs text-muted">{order.branchName}</span>
                   </div>
@@ -220,10 +240,23 @@ export function OrdersView() {
                     <span className="font-semibold">{order.customerName}</span> ·{" "}
                     {order.customerPhone}
                     {order.deliveryAddress ? ` · ${order.deliveryAddress}` : ""}
+                    {order.fulfillment === "dine_in" && order.dineInSessionId
+                      ? ` · Session ${order.dineInSessionId}`
+                      : ""}
                   </p>
                   <p className="text-xs text-muted">
                     {order.lines.map((l) => `${l.name} × ${l.quantity}`).join(", ")}
                   </p>
+                  {order.instructions && (
+                    <p className="text-[11px] italic text-muted">
+                      Note: {order.instructions}
+                    </p>
+                  )}
+                  {order.rejectionReason && (
+                    <p className="text-[11px] font-semibold text-error">
+                      Rejected: {order.rejectionReason}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">

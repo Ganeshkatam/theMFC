@@ -10,7 +10,14 @@ import {
   SurfaceCard,
   WidgetHeader,
 } from "@/components/ui/SurfaceCard";
-import { apiFetch } from "@/lib/api";
+import {
+  apiFetch,
+  formatPaymentMethod,
+  formatPaymentStatus,
+  PaymentMethod,
+  PaymentStatus,
+  paymentStatusBadgeClass,
+} from "@/lib/api";
 
 interface RiderRecord {
   id: string;
@@ -40,6 +47,8 @@ interface DeliveryRecord {
   customerName: string | null;
   customerPhone: string | null;
   deliveryAddress: string | null;
+  paymentMethod?: PaymentMethod;
+  paymentStatus?: PaymentStatus;
   knownSubtotal: number | null;
   hasUnlistedRates: boolean;
   instructions: string | null;
@@ -206,6 +215,14 @@ export default function DeliveriesPage() {
                         ₹{d.knownSubtotal}{d.hasUnlistedRates ? "+" : ""}
                       </span>
                     )}
+                    <span className="ml-2 rounded-full bg-subtle px-2 py-0.5 text-[10px] font-semibold text-ink">
+                      {formatPaymentMethod(d.paymentMethod || "cod")}
+                    </span>
+                    <span
+                      className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${paymentStatusBadgeClass(d.paymentStatus)}`}
+                    >
+                      {formatPaymentStatus(d.paymentStatus)}
+                    </span>
                   </p>
                   <p className="text-xs text-muted">
                     {d.customerName || "Customer"}

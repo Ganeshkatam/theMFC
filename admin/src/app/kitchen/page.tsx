@@ -27,6 +27,8 @@ interface KitchenTicket {
   branchId: string;
   fulfillment: "pickup" | "delivery" | "dine_in";
   dineInSessionId: string | null;
+  tableCode?: string | null;
+  tableLabel?: string | null;
   status: "QUEUED" | "IN_PREPARATION" | "READY";
   priority: number;
   items: KitchenTicketItem[];
@@ -46,6 +48,7 @@ export default function KitchenPage() {
   const [tickets, setTickets] = useState<KitchenTicket[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
   const [filter, setFilter] = useState<"ALL" | "QUEUED" | "IN_PREPARATION" | "READY">("ALL");
 
   const loadTickets = useCallback(async () => {
@@ -78,6 +81,8 @@ export default function KitchenPage() {
   }, [loadTickets, branchId]);
 
   const advanceTicket = async (ticket: KitchenTicket, nextStatus: "IN_PREPARATION" | "READY") => {
+    if (busyTicketId === ticket.id) return;
+    setBusyTicketId(ticket.id);
     try {
       const res = await apiFetch<{ ticket: KitchenTicket }>(
         `/admin/v1/branches/${encodeURIComponent(branchId)}/kitchen/tickets/${encodeURIComponent(ticket.id)}/transition`,
@@ -91,6 +96,8 @@ export default function KitchenPage() {
       setStatusMsg(`Ticket ${ticket.id} moved to ${nextStatus.replaceAll("_", " ")}.`);
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Unable to update ticket.");
+    } finally {
+      setBusyTicketId(null);
     }
   };
 
@@ -156,11 +163,28 @@ export default function KitchenPage() {
                   className="flex flex-col justify-between rounded-xl border border-border bg-page p-4"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-bold text-ink">{t.orderId}</span>
                       <span className="rounded-full bg-subtle px-2.5 py-0.5 text-[11px] font-semibold text-ink">
                         {t.status.replaceAll("_", " ")}
                       </span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="rounded-full bg-brand-soft px-2 py-0.5 font-semibold uppercase text-brand">
+                        {t.fulfillment.replaceAll("_", " ")}
+                      </span>
+                      {t.fulfillment === "dine_in" && (t.tableCode || t.dineInSessionId) && (
+                        <span className="rounded-full border border-border bg-card px-2 py-0.5 font-medium text-ink">
+                          {t.tableCode
+                            ? `Table ${t.tableCode}${t.tableLabel ? ` (${t.tableLabel})` : ""}`
+                            : `Session ${t.dineInSessionId}`}
+                        </span>
+                      )}
+                      {t.priority > 0 && (
+                        <span className="rounded-full bg-[#FDF3E7] px-2 py-0.5 font-semibold text-[#9e5705]">
+                          Priority {t.priority}
+                        </span>
+                      )}
                     </div>
                     <p className="mt-1 text-[11px] text-muted">Ticket {t.id}</p>
                     {t.items && t.items.length > 0 && (
@@ -184,10 +208,13 @@ export default function KitchenPage() {
                   {next && (
                     <button
                       type="button"
+                      disabled={busyTicketId === t.id}
                       onClick={() => void advanceTicket(t, next)}
-                      className="mt-4 rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:opacity-90"
+                      className="mt-4 rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
                     >
-                      Mark {next.replaceAll("_", " ")}
+                      {busyTicketId === t.id
+                        ? "Updating…"
+                        : `Mark ${next.replaceAll("_", " ")}`}
                     </button>
                   )}
                 </div>

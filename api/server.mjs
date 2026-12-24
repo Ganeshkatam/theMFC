@@ -1843,12 +1843,37 @@ const server = http.createServer(async (req, res) => {
       if (!scoped) return;
       const { auth } = scoped;
 
+      let deliveryRadiusKm;
+      if (body.deliveryRadiusKm !== undefined) {
+        if (body.deliveryRadiusKm === null || body.deliveryRadiusKm === "") {
+          deliveryRadiusKm = null;
+        } else {
+          const parsedRadius = Number(body.deliveryRadiusKm);
+          if (!Number.isFinite(parsedRadius) || parsedRadius <= 0 || parsedRadius > 200) {
+            return sendJson(req, res, 400, {
+              code: "INVALID_DELIVERY_RADIUS",
+              error: "deliveryRadiusKm must be between 0 (exclusive) and 200.",
+            });
+          }
+          deliveryRadiusKm = parsedRadius;
+        }
+      }
+      if (body.active !== undefined && typeof body.active !== "boolean") {
+        return sendJson(req, res, 400, { error: "active must be a boolean." });
+      }
+      if (body.codEnabled !== undefined && typeof body.codEnabled !== "boolean") {
+        return sendJson(req, res, 400, { error: "codEnabled must be a boolean." });
+      }
+
       const updated = await updateBranch(body.id, {
         hoursSummary: body.hoursSummary,
         hoursDetail: body.hoursDetail,
         isHoursVerified: body.isHoursVerified,
         primaryPhone: body.primaryPhone,
         imageUrl: body.imageUrl,
+        ...(body.active !== undefined ? { active: body.active } : {}),
+        ...(body.codEnabled !== undefined ? { codEnabled: body.codEnabled } : {}),
+        ...(deliveryRadiusKm !== undefined ? { deliveryRadiusKm } : {}),
       });
       if (!updated) return sendJson(req, res, 404, { error: "Branch not found." });
 
@@ -1856,7 +1881,7 @@ const server = http.createServer(async (req, res) => {
         actor: auth.user,
         action: "BRANCH_UPDATED",
         targetId: body.id,
-        details: `verified=${updated.branch.isHoursVerified}`,
+        details: `verified=${updated.branch.isHoursVerified},active=${updated.branch.active ?? true},cod=${updated.branch.codEnabled ?? true}`,
       });
 
       return sendJson(req, res, 200, {

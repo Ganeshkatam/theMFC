@@ -5,6 +5,36 @@ export type OperationalRole =
   | "kitchen_staff"
   | "order_handover_staff";
 
+export type FulfillmentType = "pickup" | "delivery" | "dine_in";
+export type PaymentMethod = "cod" | "pay_at_counter";
+export type PaymentStatus = "unpaid" | "pending" | "paid" | "refunded" | "failed";
+
+export function formatPaymentMethod(method?: string | null): string {
+  if (method === "cod") return "COD";
+  if (method === "pay_at_counter") return "Pay at Counter";
+  return "";
+}
+
+export function formatPaymentStatus(status?: string | null): string {
+  if (!status) return "Unpaid";
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+export function paymentStatusBadgeClass(status?: string | null): string {
+  switch (status) {
+    case "paid":
+      return "bg-[#EAF6EE] text-[#14663b]";
+    case "pending":
+      return "bg-[#FDF3E7] text-[#9e5705]";
+    case "refunded":
+      return "bg-subtle text-ink";
+    case "failed":
+      return "bg-[#FCECED] text-[#991B1B]";
+    default:
+      return "bg-subtle text-muted";
+  }
+}
+
 export interface StaffBranchMembership {
   id: string;
   branchId: string;
@@ -46,17 +76,38 @@ export interface Branch {
   hoursSummary: string;
   isHoursVerified: boolean;
   imageUrl?: string;
+  active?: boolean;
+  codEnabled?: boolean;
+  deliveryRadiusKm?: number | null;
+}
+
+export interface OrderLineRecord {
+  productId: string;
+  name: string;
+  quantity: number;
+  unitRate?: number | null;
+  unit?: string;
+  rateLabel: string;
+  lineSubtotal?: number | null;
+  variantId?: number | null;
+  packMultiplier?: number;
+  priceSource?: string | null;
 }
 
 export interface OrderRecord {
   id: string;
   branchId: string;
   branchName: string;
-  fulfillment: "pickup" | "delivery";
+  fulfillment: FulfillmentType;
+  paymentMethod?: PaymentMethod;
+  paymentStatus?: PaymentStatus;
+  dineInSessionId?: string | null;
   customerName: string;
   customerPhone: string;
   deliveryAddress?: string;
-  lines: { productId: string; name: string; quantity: number; rateLabel: string }[];
+  instructions?: string;
+  rejectionReason?: string | null;
+  lines: OrderLineRecord[];
   knownSubtotal: number;
   hasUnlistedRates: boolean;
   status: string;

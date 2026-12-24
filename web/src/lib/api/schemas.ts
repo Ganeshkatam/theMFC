@@ -27,6 +27,16 @@ export const RateSourceSchema = z.enum([
   "unlisted",
 ]);
 
+export const FulfillmentTypeSchema = z.enum(["pickup", "delivery", "dine_in"]);
+export const PaymentMethodSchema = z.enum(["cod", "pay_at_counter"]);
+export const PaymentStatusSchema = z.enum([
+  "unpaid",
+  "pending",
+  "paid",
+  "refunded",
+  "failed",
+]);
+
 export const MenuItemVariantSchema = z.object({
   id: z.number().optional(),
   label: z.string(),
@@ -94,6 +104,9 @@ export const BranchSchema = z.object({
   longitude: z.number().optional(),
   imageUrl: z.string().optional(),
   note: z.string().optional(),
+  active: z.boolean().optional(),
+  codEnabled: z.boolean().optional(),
+  deliveryRadiusKm: z.number().nullable().optional(),
   liveStatus: z
     .object({
       isOpen: z.boolean(),
@@ -160,13 +173,16 @@ export const OrderLineSchema = z.object({
   unit: z.string(),
   rateLabel: z.string(),
   lineSubtotal: z.number().nullable(),
+  variantId: z.number().nullable().optional(),
+  packMultiplier: z.number().optional(),
+  priceSource: z.string().nullable().optional(),
 });
 
 export const OrderQuoteSchema = z.object({
   valid: z.boolean(),
   branchId: z.string(),
   branchName: z.string(),
-  fulfillment: z.enum(["pickup", "delivery", "dine_in"]),
+  fulfillment: FulfillmentTypeSchema,
   lines: z.array(OrderLineSchema),
   unavailableItems: z.array(z.string()),
   knownSubtotal: z.number(),
@@ -178,11 +194,15 @@ export const OrderSchema = z.object({
   branchId: z.string(),
   branchName: z.string(),
   branchPhone: z.string(),
-  fulfillment: z.enum(["pickup", "delivery", "dine_in"]),
+  fulfillment: FulfillmentTypeSchema,
+  paymentMethod: PaymentMethodSchema.optional(),
+  paymentStatus: PaymentStatusSchema.optional(),
+  dineInSessionId: z.string().nullable().optional(),
   customerName: z.string().optional(),
   customerPhone: z.string().optional(),
   deliveryAddress: z.string().optional(),
   instructions: z.string().optional(),
+  rejectionReason: z.string().nullable().optional(),
   lines: z.array(OrderLineSchema),
   knownSubtotal: z.number(),
   hasUnlistedRates: z.boolean(),
@@ -191,7 +211,9 @@ export const OrderSchema = z.object({
   events: z.array(
     z.object({
       status: z.string(),
+      fromStatus: z.string().optional(),
       message: z.string(),
+      reason: z.string().optional(),
       timestamp: z.string(),
     })
   ),
@@ -199,6 +221,9 @@ export const OrderSchema = z.object({
   updatedAt: z.string(),
 });
 
+export type FulfillmentType = z.infer<typeof FulfillmentTypeSchema>;
+export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
+export type PaymentStatus = z.infer<typeof PaymentStatusSchema>;
 export type OrderQuote = z.infer<typeof OrderQuoteSchema>;
 export type OrderRecord = z.infer<typeof OrderSchema>;
 

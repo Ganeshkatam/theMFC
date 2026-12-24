@@ -227,8 +227,8 @@ export function DashboardView() {
             tone="brand"
             subtitle={
               overview.data && overview.data.knownSubtotal.unlistedOrderCount > 0
-                ? `Excludes ${overview.data.knownSubtotal.unlistedOrderCount} unlisted-rate order(s) & cancelled`
-                : "Excludes cancelled orders & unlisted rates"
+                ? `Excludes ${overview.data.knownSubtotal.unlistedOrderCount} unlisted-rate order(s) & rejected`
+                : "Excludes rejected orders & unlisted rates"
             }
           />
           <MetricCard
@@ -238,7 +238,7 @@ export function DashboardView() {
             loading={overview.loading}
             subtitle={
               overview.data && overview.data.orders.cancelledCount > 0
-                ? `${overview.data.orders.cancelledCount} cancelled excluded`
+                ? `${overview.data.orders.cancelledCount} rejected excluded`
                 : "Valid orders in selected range"
             }
           />
@@ -246,7 +246,7 @@ export function DashboardView() {
             label="Active Orders"
             value={overview.data ? String(overview.data.activeOrders) : "—"}
             loading={overview.loading}
-            subtitle="Placed, confirmed, preparing, or out"
+            subtitle="Submitted or accepted orders"
           />
           <MetricCard
             label="Sold Out Items"

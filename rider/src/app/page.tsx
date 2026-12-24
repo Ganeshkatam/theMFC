@@ -12,7 +12,14 @@ import {
   Truck,
   User,
 } from "lucide-react";
-import { riderFetch, RiderDelivery, RiderProfile, setRiderToken } from "@/lib/api";
+import {
+  formatPaymentMethod,
+  formatPaymentStatus,
+  riderFetch,
+  RiderDelivery,
+  RiderProfile,
+  setRiderToken,
+} from "@/lib/api";
 import {
   initRiderPushNotifications,
   unregisterRiderPushToken,
@@ -31,6 +38,7 @@ export default function RiderMobileApp() {
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [online, setOnline] = useState(true);
 
   useEffect(() => {
@@ -159,6 +167,11 @@ export default function RiderMobileApp() {
     delivery: RiderDelivery,
     action: "accept" | "pickup" | "deliver"
   ) => {
+    if (!online) {
+      setNotice("You are offline. Reconnect before updating delivery status.");
+      return;
+    }
+    if (actionBusyId === delivery.id) return;
     setNotice("");
     const payload: Record<string, string> = { expectedStatus: delivery.status };
     if (action === "deliver") {
@@ -169,6 +182,7 @@ export default function RiderMobileApp() {
       }
       payload.verificationCode = code;
     }
+    setActionBusyId(delivery.id);
     try {
       await riderFetch(`/rider/deliveries/${encodeURIComponent(delivery.id)}/${action}`, {
         method: "POST",
@@ -180,9 +194,18 @@ export default function RiderMobileApp() {
           ? `Order ${delivery.orderId} marked Delivered.`
           : `Order ${delivery.orderId} updated (${action}).`
       );
+      if (action === "deliver") {
+        setCodes((prev) => {
+          const next = { ...prev };
+          delete next[delivery.id];
+          return next;
+        });
+      }
       await loadDeliveries();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Action failed.");
+    } finally {
+      setActionBusyId(null);
     }
   };
 
@@ -237,15 +260,15 @@ export default function RiderMobileApp() {
               />
             </div>
             {!online && (
-        <div
-          role="alert"
-          className="mb-3 rounded-xl border border-[#F3C8CD] bg-[#FEE2E2] px-3.5 py-2.5 text-xs font-semibold text-[#991B1B]"
-        >
-          You are offline. Reconnect to sync deliveries or mark orders delivered.
-        </div>
-      )}
+              <div
+                role="alert"
+                className="rounded-xl border border-[#F3C8CD] bg-[#FEE2E2] px-3.5 py-2.5 text-xs font-semibold text-[#991B1B]"
+              >
+                You are offline. Reconnect to sign in and sync deliveries.
+              </div>
+            )}
 
-      {notice && (
+            {notice && (
               <p className="rounded-xl bg-[#FEE2E2] p-3 text-xs font-medium text-[#991B1B]">
                 {notice}
               </p>
@@ -378,6 +401,27 @@ export default function RiderMobileApp() {
                       </p>
                     )}
 
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="rounded-full bg-page px-2.5 py-0.5 font-bold text-ink">
+                        {formatPaymentMethod(d.paymentMethod)}
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 font-bold ${
+                          d.paymentStatus === "paid"
+                            ? "bg-[#EAF6EE] text-[#15803d]"
+                            : d.paymentMethod !== "pay_at_counter"
+                              ? "bg-[#FDF3E7] text-[#9e5705]"
+                              : "bg-page text-muted"
+                        }`}
+                      >
+                        {d.paymentMethod !== "pay_at_counter" && d.paymentStatus !== "paid"
+                          ? d.knownSubtotal !== null && d.knownSubtotal > 0
+                            ? `Collect ₹${d.knownSubtotal}${d.hasUnlistedRates ? "+" : ""}`
+                            : "Collect COD"
+                          : formatPaymentStatus(d.paymentStatus)}
+                      </span>
+                    </div>
+
                     {d.instructions && (
                       <p className="mt-1.5 text-[11px] italic text-muted">
                         Note: {d.instructions}
@@ -415,19 +459,21 @@ export default function RiderMobileApp() {
                     {d.status === "ASSIGNED" && (
                       <button
                         type="button"
+                        disabled={!online || actionBusyId === d.id}
                         onClick={() => void runAction(d, "accept")}
-                        className="mt-3 min-h-[48px] w-full rounded-xl bg-brand text-sm font-bold text-white active:opacity-90"
+                        className="mt-3 min-h-[48px] w-full rounded-xl bg-brand text-sm font-bold text-white active:opacity-90 disabled:opacity-50"
                       >
-                        Accept Delivery
+                        {actionBusyId === d.id ? "Updating…" : "Accept Delivery"}
                       </button>
                     )}
                     {d.status === "ACCEPTED" && (
                       <button
                         type="button"
+                        disabled={!online || actionBusyId === d.id}
                         onClick={() => void runAction(d, "pickup")}
-                        className="mt-3 min-h-[48px] w-full rounded-xl bg-brand-dark text-sm font-bold text-white active:opacity-90"
+                        className="mt-3 min-h-[48px] w-full rounded-xl bg-brand-dark text-sm font-bold text-white active:opacity-90 disabled:opacity-50"
                       >
-                        Confirm Picked Up
+                        {actionBusyId === d.id ? "Updating…" : "Confirm Picked Up"}
                       </button>
                     )}
                     {d.status === "PICKED_UP" && (
@@ -445,10 +491,11 @@ export default function RiderMobileApp() {
                         />
                         <button
                           type="button"
+                          disabled={!online || actionBusyId === d.id}
                           onClick={() => void runAction(d, "deliver")}
-                          className="min-h-[48px] rounded-xl bg-[#15803d] px-5 text-sm font-bold text-white active:opacity-90"
+                          className="min-h-[48px] rounded-xl bg-[#15803d] px-5 text-sm font-bold text-white active:opacity-90 disabled:opacity-50"
                         >
-                          Deliver
+                          {actionBusyId === d.id ? "…" : "Deliver"}
                         </button>
                       </div>
                     )}
@@ -475,6 +522,13 @@ export default function RiderMobileApp() {
                     <p className="text-sm font-bold text-ink">{d.orderId}</p>
                     <p className="text-xs text-muted">
                       {d.deliveryAddress || d.customerName || "Delivered"}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-ink">
+                      {formatPaymentMethod(d.paymentMethod)} · {formatPaymentStatus(d.paymentStatus)}
+                      {d.knownSubtotal !== null && d.knownSubtotal > 0
+                        ? ` · ₹${d.knownSubtotal}${d.hasUnlistedRates ? "+" : ""}`
+                        : ""}
+                      {d.isVerified ? " · Verified" : ""}
                     </p>
                     {d.deliveredAt && (
                       <p className="mt-0.5 text-[11px] text-muted">

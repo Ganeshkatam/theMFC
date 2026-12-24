@@ -20,10 +20,23 @@ interface CustomerOrder {
   id: string;
   branchName: string;
   fulfillment: string;
+  paymentMethod?: "cod" | "pay_at_counter";
+  paymentStatus?: "unpaid" | "pending" | "paid" | "refunded" | "failed";
   status: string;
   knownSubtotal: number;
   hasUnlistedRates?: boolean;
   createdAt: string;
+}
+
+function formatPaymentMethod(method?: string): string {
+  if (method === "cod") return "COD";
+  if (method === "pay_at_counter") return "Pay at Counter";
+  return "";
+}
+
+function formatPaymentStatus(status?: string): string {
+  if (!status) return "";
+  return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
 interface SavedAddress {
@@ -49,6 +62,7 @@ interface InAppNotification {
 interface NotificationPrefs {
   emailEnabled: boolean;
   inAppEnabled: boolean;
+  pushEnabled: boolean;
 }
 
 interface CustomerSession {
@@ -64,11 +78,16 @@ export function AccountClient() {
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
-  const [prefs, setPrefs] = useState<NotificationPrefs>({ emailEnabled: true, inAppEnabled: true });
+  const [prefs, setPrefs] = useState<NotificationPrefs>({
+    emailEnabled: true,
+    inAppEnabled: true,
+    pushEnabled: true,
+  });
+  const [prefsBusy, setPrefsBusy] = useState(false);
   const [sessions, setSessions] = useState<CustomerSession[]>([]);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [pushEnabled, setPushEnabled] = useState(false);
+  const [devicePushRegistered, setDevicePushRegistered] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushSupported, setPushSupported] = useState(false);
   const [pushConfigured, setPushConfigured] = useState(false);
@@ -103,8 +122,14 @@ export function AccountClient() {
         setNotifications(d.notifications || []);
       }
       if (pRes.ok) {
-        const d = (await pRes.json()) as { preferences?: NotificationPrefs };
-        if (d.preferences) setPrefs(d.preferences);
+        const d = (await pRes.json()) as { preferences?: Partial<NotificationPrefs> };
+        if (d.preferences) {
+          setPrefs({
+            emailEnabled: d.preferences.emailEnabled ?? true,
+            inAppEnabled: d.preferences.inAppEnabled ?? true,
+            pushEnabled: d.preferences.pushEnabled ?? true,
+          });
+        }
       }
       if (sRes.ok) {
         const d = (await sRes.json()) as { sessions?: CustomerSession[] };
@@ -122,14 +147,14 @@ export function AccountClient() {
   useEffect(() => {
     setPushSupported(isWebPushSupported());
     setPushConfigured(isWebPushConfigured());
-    setPushEnabled(Boolean(getSavedCustomerPushToken()));
+    setDevicePushRegistered(Boolean(getSavedCustomerPushToken()));
   }, []);
 
   useEffect(() => {
     if (!customer) return;
     if (csrfToken) {
       void flushPendingCustomerPushCleanups(authedFetch).then(() => {
-        setPushEnabled(Boolean(getSavedCustomerPushToken()));
+        setDevicePushRegistered(Boolean(getSavedCustomerPushToken()));
       });
     }
     let cancelled = false;
@@ -223,16 +248,42 @@ export function AccountClient() {
     }
   };
 
-  const handleTogglePref = async (key: "emailEnabled" | "inAppEnabled", next: boolean) => {
-    const res = await authedFetch("/customer/notification-preferences", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ [key]: next }),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { preferences?: NotificationPrefs };
-      if (data.preferences) setPrefs(data.preferences);
+  const handleTogglePref = async (
+    key: "emailEnabled" | "inAppEnabled" | "pushEnabled",
+    next: boolean
+  ) => {
+    if (!csrfToken) {
+      setNotice("Please sign in again to update notification preferences.");
+      return;
+    }
+    setPrefsBusy(true);
+    setNotice("");
+    try {
+      const res = await authedFetch("/customer/notification-preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [key]: next }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        preferences?: Partial<NotificationPrefs>;
+        error?: string;
+      };
+      if (!res.ok) {
+        setNotice(data.error || "Could not update notification preferences.");
+        return;
+      }
+      if (data.preferences) {
+        setPrefs({
+          emailEnabled: data.preferences.emailEnabled ?? prefs.emailEnabled,
+          inAppEnabled: data.preferences.inAppEnabled ?? prefs.inAppEnabled,
+          pushEnabled: data.preferences.pushEnabled ?? prefs.pushEnabled,
+        });
+      }
       setNotice("Notification preferences updated.");
+    } catch {
+      setNotice("Network error while updating preferences.");
+    } finally {
+      setPrefsBusy(false);
     }
   };
 
@@ -244,11 +295,11 @@ export function AccountClient() {
     setPushBusy(true);
     setNotice("");
     try {
-      if (pushEnabled) {
+      if (devicePushRegistered) {
         const res = await unregisterCustomerWebPush(authedFetch);
         if (res.ok) {
-          setPushEnabled(false);
-          setNotice("Browser push notifications turned off for this device.");
+          setDevicePushRegistered(false);
+          setNotice("Browser push alerts disabled for this device.");
         } else {
           setNotice(
             res.error ||
@@ -258,8 +309,8 @@ export function AccountClient() {
       } else {
         const res = await registerCustomerWebPush(authedFetch);
         if (res.ok) {
-          setPushEnabled(true);
-          setNotice("Browser push notifications enabled for order updates.");
+          setDevicePushRegistered(true);
+          setNotice("Browser push alerts enabled for this device.");
         } else {
           setNotice(res.error || "Could not enable browser push notifications.");
         }
@@ -378,8 +429,14 @@ export function AccountClient() {
                   <div>
                     <p className="font-semibold text-charcoal">{o.id}</p>
                     <p className="text-xs text-grey">
-                      {o.branchName} · <span className="capitalize">{o.fulfillment}</span> ·{" "}
+                      {o.branchName} ·{" "}
+                      <span className="capitalize">{o.fulfillment.replaceAll("_", " ")}</span> ·{" "}
                       {o.status}
+                      {o.paymentMethod
+                        ? ` · ${formatPaymentMethod(o.paymentMethod)}${
+                            o.paymentStatus ? ` (${formatPaymentStatus(o.paymentStatus)})` : ""
+                          }`
+                        : ""}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
@@ -484,6 +541,7 @@ export function AccountClient() {
                 <label className="flex items-center gap-2 font-medium text-charcoal">
                   <input
                     type="checkbox"
+                    disabled={prefsBusy}
                     checked={prefs.emailEnabled}
                     onChange={(e) => void handleTogglePref("emailEnabled", e.target.checked)}
                   />
@@ -492,10 +550,20 @@ export function AccountClient() {
                 <label className="flex items-center gap-2 font-medium text-charcoal">
                   <input
                     type="checkbox"
+                    disabled={prefsBusy}
                     checked={prefs.inAppEnabled}
                     onChange={(e) => void handleTogglePref("inAppEnabled", e.target.checked)}
                   />
-                  In-app &amp; push notifications
+                  In-app notifications
+                </label>
+                <label className="flex items-center gap-2 font-medium text-charcoal">
+                  <input
+                    type="checkbox"
+                    disabled={prefsBusy}
+                    checked={prefs.pushEnabled}
+                    onChange={(e) => void handleTogglePref("pushEnabled", e.target.checked)}
+                  />
+                  Push notifications (account)
                 </label>
               </div>
               <button
@@ -503,7 +571,7 @@ export function AccountClient() {
                 disabled={pushBusy || !pushSupported || !pushConfigured}
                 onClick={() => void handleToggleBrowserPush()}
                 className={`min-h-[36px] rounded-[8px] px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                  pushEnabled
+                  devicePushRegistered
                     ? "border border-border-warm bg-parchment text-charcoal hover:bg-white"
                     : "bg-maroon text-cream hover:bg-maroon-deep"
                 }`}
@@ -514,9 +582,9 @@ export function AccountClient() {
                     ? "Push unsupported"
                     : !pushConfigured
                       ? "Push unavailable"
-                      : pushEnabled
-                        ? "Disable browser alerts"
-                        : "Enable browser alerts"}
+                      : devicePushRegistered
+                        ? "Disable this device"
+                        : "Enable on this device"}
               </button>
             </div>
 

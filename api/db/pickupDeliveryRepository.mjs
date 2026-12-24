@@ -392,6 +392,7 @@ export async function listRiderDeliveries(
               d.created_at, d.updated_at,
               o.customer_name, o.customer_phone, o.delivery_address,
               o.known_subtotal, o.has_unlisted_rates, o.instructions,
+              o.payment_method, o.payment_status,
               0 AS bucket_rank
        FROM deliveries d
        LEFT JOIN orders o ON o.id = d.order_id
@@ -404,6 +405,7 @@ export async function listRiderDeliveries(
               d.created_at, d.updated_at,
               o.customer_name, o.customer_phone, o.delivery_address,
               o.known_subtotal, o.has_unlisted_rates, o.instructions,
+              o.payment_method, o.payment_status,
               1 AS bucket_rank
        FROM deliveries d
        LEFT JOIN orders o ON o.id = d.order_id
@@ -423,6 +425,7 @@ export async function listRiderDeliveries(
             c.created_at, c.updated_at,
             c.customer_name, c.customer_phone, c.delivery_address,
             c.known_subtotal, c.has_unlisted_rates, c.instructions,
+            c.payment_method, c.payment_status,
             COALESCE(
               (
                 SELECT json_agg(
@@ -452,6 +455,8 @@ export async function listRiderDeliveries(
     customerName: r.customer_name ?? null,
     customerPhone: r.customer_phone ?? null,
     deliveryAddress: r.delivery_address ?? null,
+    paymentMethod: r.payment_method || "cod",
+    paymentStatus: r.payment_status || "unpaid",
     knownSubtotal:
       r.known_subtotal !== null && r.known_subtotal !== undefined
         ? Number(r.known_subtotal)
@@ -658,6 +663,7 @@ export async function listBranchDeliveries(branchId, { status = null } = {}) {
             d.created_at, d.updated_at,
             o.customer_name, o.customer_phone, o.delivery_address,
             o.known_subtotal, o.has_unlisted_rates, o.instructions,
+            o.payment_method, o.payment_status,
             r.name AS rider_name, r.phone AS rider_phone,
             COALESCE(
               (
@@ -691,6 +697,8 @@ export async function listBranchDeliveries(branchId, { status = null } = {}) {
     deliveryAddress: row.delivery_address ?? null,
     riderName: row.rider_name ?? null,
     riderPhone: row.rider_phone ?? null,
+    paymentMethod: row.payment_method || "cod",
+    paymentStatus: row.payment_status || "unpaid",
     knownSubtotal:
       row.known_subtotal !== null && row.known_subtotal !== undefined
         ? Number(row.known_subtotal)
@@ -754,6 +762,7 @@ export async function listPickupReadyQueue(branchId) {
             k.status AS kitchen_status,
             o.customer_name, o.customer_phone,
             o.known_subtotal, o.has_unlisted_rates, o.instructions,
+            o.payment_method, o.payment_status,
             COALESCE(
               (
                 SELECT json_agg(
@@ -784,6 +793,8 @@ export async function listPickupReadyQueue(branchId) {
     kitchenStatus: r.kitchen_status,
     customerName: r.customer_name ?? null,
     customerPhone: r.customer_phone ?? null,
+    paymentMethod: r.payment_method || "pay_at_counter",
+    paymentStatus: r.payment_status || "unpaid",
     knownSubtotal:
       r.known_subtotal !== null && r.known_subtotal !== undefined
         ? Number(r.known_subtotal)

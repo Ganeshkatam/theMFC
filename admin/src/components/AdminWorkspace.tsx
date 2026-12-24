@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { Lock, LogOut, Plus, RefreshCw, Save, Shield } from "lucide-react";
+import type { OrderRecord } from "@/lib/api";
 
 interface AuthUser {
   id: string;
@@ -32,20 +33,6 @@ interface Branch {
   shortName: string;
   hoursSummary: string;
   isHoursVerified: boolean;
-}
-
-interface OrderRecord {
-  id: string;
-  branchName: string;
-  fulfillment: "pickup" | "delivery";
-  customerName: string;
-  customerPhone: string;
-  deliveryAddress?: string;
-  lines: { productId: string; name: string; quantity: number; rateLabel: string }[];
-  knownSubtotal: number;
-  hasUnlistedRates: boolean;
-  status: string;
-  createdAt: string;
 }
 
 interface StaffMember {
@@ -641,8 +628,8 @@ export function AdminWorkspace() {
   }
 
   const pendingCount = orders.filter((o) => o.status === "SUBMITTED").length;
-  const preparingCount = orders.filter((o) => o.status === "ACCEPTED").length;
-  const readyCount = orders.filter((o) => o.status === "REJECTED").length;
+  const acceptedCount = orders.filter((o) => o.status === "ACCEPTED").length;
+  const rejectedCount = orders.filter((o) => o.status === "REJECTED").length;
   const availableCount = menu.filter((m) => m.available).length;
 
   const tabs: { id: AdminTab; label: string }[] = [
@@ -691,13 +678,13 @@ export function AdminWorkspace() {
         <div className="rounded-[12px] border border-border-warm bg-white p-4">
           <p className="text-xs font-medium text-grey">Accepted</p>
           <p className="mt-1 text-2xl font-bold text-success tabular-nums">
-            {preparingCount}
+            {acceptedCount}
           </p>
         </div>
         <div className="rounded-[12px] border border-border-warm bg-white p-4">
           <p className="text-xs font-medium text-grey">Rejected</p>
           <p className="mt-1 text-2xl font-bold text-error tabular-nums">
-            {readyCount}
+            {rejectedCount}
           </p>
         </div>
         <div className="rounded-[12px] border border-border-warm bg-white p-4">
@@ -776,10 +763,21 @@ export function AdminWorkspace() {
                     <p className="mt-1 text-xs text-grey">
                       {order.customerName} · {order.customerPhone} ·{" "}
                       <strong className="capitalize text-charcoal">
-                        {order.fulfillment}
+                        {order.fulfillment.replaceAll("_", " ")}
                       </strong>{" "}
                       ({order.branchName})
+                      {" · "}
+                      {order.paymentMethod === "cod" ? "COD" : "Pay at Counter"} (
+                      {order.paymentStatus
+                        ? order.paymentStatus.charAt(0).toUpperCase() + order.paymentStatus.slice(1)
+                        : "Unpaid"}
+                      )
                     </p>
+                    {order.rejectionReason && (
+                      <p className="mt-0.5 text-xs font-semibold text-error">
+                        Reason: {order.rejectionReason}
+                      </p>
+                    )}
                   </div>
                   <p className="text-sm font-semibold tabular-nums">
                     {order.knownSubtotal > 0
@@ -789,8 +787,8 @@ export function AdminWorkspace() {
                 </div>
 
                 <ul className="mt-3 space-y-1 text-xs">
-                  {order.lines.map((l) => (
-                    <li key={l.productId}>
+                  {order.lines.map((l, idx) => (
+                    <li key={`${l.productId}-${l.variantId ?? idx}`}>
                       {l.quantity} × {l.name} ({l.rateLabel})
                     </li>
                   ))}

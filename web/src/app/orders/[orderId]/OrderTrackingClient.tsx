@@ -35,6 +35,7 @@ export function OrderTrackingClient({
   const [orderToken, setOrderToken] = useState("");
   const [verifyCode, setVerifyCode] = useState("");
   const [codeMsg, setCodeMsg] = useState("");
+  const [pollWarning, setPollWarning] = useState("");
 
   useEffect(() => {
     let token = "";
@@ -77,8 +78,11 @@ export function OrderTrackingClient({
           const data = (await trkRes.json()) as { tracking?: TrackingProjection };
           if (data.tracking) setTracking(data.tracking);
         }
+        if (!cancelled) setPollWarning("");
       } catch {
-        // Keep initial server tracking view
+        if (!cancelled) {
+          setPollWarning("Live updates are temporarily paused. Showing last known status.");
+        }
       }
     };
 
@@ -130,6 +134,19 @@ export function OrderTrackingClient({
         ? "Success"
         : "Warning";
 
+  const paymentMethodLabel =
+    order.paymentMethod === "cod"
+      ? "Cash on Delivery (COD)"
+      : order.paymentMethod === "pay_at_counter"
+        ? "Pay at Counter"
+        : order.fulfillment === "delivery"
+          ? "Cash on Delivery (COD)"
+          : "Pay at Counter";
+  const paymentStatusLabel = order.paymentStatus
+    ? order.paymentStatus.charAt(0).toUpperCase() + order.paymentStatus.slice(1)
+    : "Unpaid";
+  const rejectionReason = order.rejectionReason || tracking?.rejectionReason || "";
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
       <div className="mfc-card-shadow rounded-[16px] border border-border-warm bg-surface p-6 sm:p-8">
@@ -148,21 +165,34 @@ export function OrderTrackingClient({
           />
         </div>
 
+        {pollWarning && (
+          <p className="mt-4 rounded-[10px] border border-[#F4DEC0] bg-[#FDF3E7] px-3 py-2 text-xs text-[#9e5705]">
+            {pollWarning}
+          </p>
+        )}
+
         <div className="mt-5 rounded-[12px] border border-border-warm bg-parchment/70 p-4">
           <p className="text-base font-semibold text-charcoal">
             {order.customerMessage}
           </p>
-          {tracking?.rejectionReason && (
+          {rejectionReason && (
             <p className="mt-1 text-xs font-semibold text-[#991B1B]">
-              Reason: {tracking.rejectionReason}
+              Reason: {rejectionReason}
             </p>
           )}
           <p className="mt-1 text-xs text-grey">
             Branch: <strong className="text-charcoal">{order.branchName}</strong>{" "}
             ({order.branchPhone}) · Fulfillment:{" "}
             <strong className="capitalize text-charcoal">
-              {order.fulfillment}
+              {order.fulfillment.replaceAll("_", " ")}
             </strong>
+            {order.fulfillment === "dine_in" && order.dineInSessionId
+              ? ` · Session ${order.dineInSessionId}`
+              : ""}
+          </p>
+          <p className="mt-1 text-xs text-grey">
+            Payment: <strong className="text-charcoal">{paymentMethodLabel}</strong> · Status:{" "}
+            <strong className="text-charcoal">{paymentStatusLabel}</strong>
           </p>
         </div>
 
@@ -249,13 +279,14 @@ export function OrderTrackingClient({
           Items
         </h2>
         <ul className="mt-3 divide-y divide-border-warm text-sm">
-          {order.lines.map((line) => (
+          {order.lines.map((line, idx) => (
             <li
-              key={line.productId}
+              key={`${line.productId}-${line.variantId ?? idx}`}
               className="flex items-center justify-between gap-3 py-2.5"
             >
               <span>
                 {line.quantity} × {line.name}
+                {line.unit ? ` (${line.unit})` : ""}
               </span>
               <span className="font-semibold tabular-nums">
                 {line.lineSubtotal !== null
