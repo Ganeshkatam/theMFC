@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ChevronDown,
-  MapPin,
   Menu,
   ShoppingBag,
   User,
@@ -13,7 +12,6 @@ import {
 } from "lucide-react";
 import { useCart } from "./CartContext";
 import { useCustomerAuth } from "./CustomerAuthContext";
-import { useLocation } from "./LocationContext";
 import { MenuMegaDropdown } from "./MenuMegaDropdown";
 import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
 
@@ -39,7 +37,6 @@ export function SiteHeader({
   const pathname = usePathname();
   const { totalCount, openCart } = useCart();
   const { customer } = useCustomerAuth();
-  const { activeLocation, openPicker } = useLocation();
 
   const isHome = pathname === "/";
   const [scrolled, setScrolled] = useState(false);
@@ -99,7 +96,6 @@ export function SiteHeader({
   }, []);
 
   const isSolid = !isHome || scrolled || mobileOpen;
-  const locationLabel = activeLocation?.label || "Set location";
 
   const isLinkActive = (href: string) => {
     if (href === "/") return pathname === "/" && !activeHash;
@@ -289,29 +285,8 @@ export function SiteHeader({
           })}
         </nav>
 
-        {/* Right: Customer Location Control, Cart Indicator, Order Now & Mobile Toggle */}
+        {/* Right: Account, Cart Indicator, Order Now & Mobile Toggle */}
         <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
-          {/* Customer Location / Address Control */}
-          <button
-            type="button"
-            onClick={openPicker}
-            aria-label={`Set delivery location (currently ${locationLabel})`}
-            className={`hidden h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron md:inline-flex ${
-              isSolid
-                ? "border-[#DDD3CA] bg-white text-charcoal hover:border-saffron"
-                : "border-white/30 bg-black/25 text-white hover:bg-black/40"
-            }`}
-          >
-            <MapPin
-              className={`h-3.5 w-3.5 shrink-0 ${
-                isSolid ? "text-saffron" : "text-white"
-              }`}
-              aria-hidden="true"
-            />
-            <span className="max-w-[130px] truncate">{locationLabel}</span>
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
-          </button>
-
           {/* Customer Account Link */}
           <Link
             href={customer ? "/account" : "/login"}
@@ -461,25 +436,7 @@ export function SiteHeader({
             })}
           </ul>
 
-          {/* Mobile Customer Location Button */}
-          <div className="mt-4 border-t border-[#E9DFD6] pt-3">
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                openPicker();
-              }}
-              className="flex w-full items-center justify-between rounded-xl border border-[#DDD3CA] bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-charcoal hover:border-saffron"
-            >
-              <span className="inline-flex min-w-0 items-center gap-2">
-                <MapPin className="h-4 w-4 shrink-0 text-saffron" aria-hidden="true" />
-                <span className="truncate">{locationLabel}</span>
-              </span>
-              <span className="text-[11px] font-bold text-saffron">Change</span>
-            </button>
-          </div>
-
-          <div className="mt-4">
+          <div className="mt-4 border-t border-[#E9DFD6] pt-4">
             <Link
               href="/menu"
               onClick={() => setMobileOpen(false)}
