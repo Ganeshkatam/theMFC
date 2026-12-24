@@ -144,9 +144,24 @@ export interface FloorShowcase {
   };
 }
 
+export interface SignaturePromoPricing {
+  promoRate: number;
+  originalRate: number | null;
+  label: string | null;
+  active: boolean;
+}
+
+export interface SignatureSpecialtiesConfig {
+  visible: boolean;
+  featuredItemId: string | null;
+  specialtyItemIds: string[];
+  promotionalPricing: Record<string, SignaturePromoPricing>;
+}
+
 export interface StoreData {
   brand: BrandInfo;
   floorShowcase: FloorShowcase;
+  signatureSpecialties?: SignatureSpecialtiesConfig;
   categories: MenuCategory[];
   branches: Branch[];
   menu: MenuItem[];

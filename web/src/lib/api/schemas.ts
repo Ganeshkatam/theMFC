@@ -154,10 +154,28 @@ export const FloorShowcaseSchema = z.object({
   first: FloorShowcaseCardSchema,
 });
 
+export const SignaturePromoPricingSchema = z.object({
+  promoRate: z.number(),
+  originalRate: z.number().nullable().optional().default(null),
+  label: z.string().nullable().optional().default(null),
+  active: z.boolean().optional().default(true),
+});
+
+export const SignatureSpecialtiesSchema = z.object({
+  visible: z.boolean().optional().default(true),
+  featuredItemId: z.string().nullable().optional().default(null),
+  specialtyItemIds: z.array(z.string()).optional().default([]),
+  promotionalPricing: z
+    .record(z.string(), SignaturePromoPricingSchema)
+    .optional()
+    .default({}),
+});
+
 export const StoreDataSchema = z.object({
   branchId: z.string().optional(),
   brand: BrandInfoSchema,
   floorShowcase: FloorShowcaseSchema,
+  signatureSpecialties: SignatureSpecialtiesSchema.optional(),
   categories: z.array(MenuCategorySchema),
   branches: z.array(BranchSchema),
   menu: z.array(MenuItemSchema),

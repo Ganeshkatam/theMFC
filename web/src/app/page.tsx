@@ -41,7 +41,11 @@ export default async function HomePage() {
       {/* 2. Quick Ordering & Restaurant Categories (no branch selector) */}
       <RestaurantCategoriesSection categories={store.categories} />
       {/* 3. Signature Specialties */}
-      <SignatureSpecialtiesSection items={store.menu} />
+      <SignatureSpecialtiesSection
+        items={store.menu}
+        categories={store.categories}
+        config={store.signatureSpecialties}
+      />
       {/* 4. Popular This Week */}
       <MenuLedgerSection categories={store.categories} items={store.menu} />
       {/* 5. Chef's Recommendations & Meal Combos */}
