@@ -1284,7 +1284,7 @@ const server = http.createServer(async (req, res) => {
           if (itemBranch.active === false) {
             return sendJson(req, res, 409, {
               code: "BRANCH_INACTIVE",
-              error: `Branch '${itemBranch.shortName}' is currently not accepting orders.`,
+              error: "Orders are temporarily unavailable for one or more selected items.",
             });
           }
           const menuItem = store.menu.find((m) => m.id === reqItem?.productId);
@@ -1634,7 +1634,7 @@ const server = http.createServer(async (req, res) => {
           if (itemBranch.active === false) {
             return sendJson(req, res, 409, {
               code: "BRANCH_INACTIVE",
-              error: `Branch '${itemBranch.shortName}' is currently not accepting orders.`,
+              error: "Orders are temporarily unavailable for one or more selected items.",
             });
           }
           lineBranchIds.add(itemBranch.id);

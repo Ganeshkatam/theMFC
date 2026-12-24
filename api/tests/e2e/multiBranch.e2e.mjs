@@ -16,6 +16,7 @@
  */
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import fs from "node:fs/promises";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -447,10 +448,20 @@ try {
   assert.equal(trkDone.status, 200);
   assert.equal(trkDone.json.tracking.overallStatus, "COMPLETED");
   assert.ok(trkDone.json.tracking.completedAt);
-  // Customer tracking API boundary: never expose branchGroups, stops, or isMultiBranch
+  // Customer tracking API boundary: never expose branchId, branchName, branchGroups, stops, or isMultiBranch
+  assert.equal(trkDone.json.tracking.branchId, undefined);
+  assert.equal(trkDone.json.tracking.branchName, undefined);
+  assert.equal(trkDone.json.tracking.branchPhone, undefined);
   assert.equal(trkDone.json.tracking.isMultiBranch, undefined);
   assert.equal(trkDone.json.tracking.branchGroups, undefined);
   assert.equal(trkDone.json.tracking.delivery?.stops, undefined);
+  for (const ev of trkDone.json.tracking.timeline || []) {
+    assert.equal(
+      /thagarapuvalasa|sangivalasa|pydibhimavaram|^branch\s/i.test(String(ev.message || "")),
+      false,
+      `Timeline message must not leak branch names: ${ev.message}`
+    );
+  }
 
   // =========================================================================
   // 3. DECISION 2: ATOMIC WHOLE-ORDER REJECTION
@@ -482,15 +493,29 @@ try {
   const acc2A = await req("POST", `/admin/v1/branches/${BRANCH_A}/order-groups/${g2A.id}/accept`, { headers: mgrAHdr });
   assert.equal(acc2A.status, 200);
   const del2Id = acc2A.json.deliveryId;
+  const stop2AId = acc2A.json.stopId;
   const kt2AId = acc2A.json.kitchenTicketId;
 
-  // Branch B rejects -> MUST atomically cancel parent, group A, ticket A, stop A, and delivery!
+  // Assign rider 1 BEFORE Branch B rejects -> active assignment must be cancelled atomically!
+  const preAssign = await req("POST", `/admin/v1/deliveries/${del2Id}/assign`, {
+    headers: mgrAHdr,
+    body: { riderId: rider1Id },
+  });
+  assert.equal(preAssign.status, 200, preAssign.text);
+
+  // Branch B rejects -> MUST atomically cancel parent, group A, ticket A, stop A, delivery, and active assignment!
   const rej2B = await req("POST", `/admin/v1/branches/${BRANCH_B}/order-groups/${g2B.id}/reject`, {
     headers: mgrBHdr,
     body: { reason: "Ingredient unavailable" },
   });
   assert.equal(rej2B.status, 200, rej2B.text);
   assert.equal(rej2B.json.to, "REJECTED");
+
+  // Active assignment row must be CANCELLED
+  const activeAssignAfter = (
+    await appPool.query("SELECT COUNT(*)::int AS c FROM delivery_assignments WHERE delivery_id = $1 AND status = 'ACTIVE'", [del2Id])
+  ).rows[0].c;
+  assert.equal(activeAssignAfter, 0);
 
   // Verify database cascade state
   const ord2Row = (await appPool.query("SELECT status, rejection_reason FROM orders WHERE id = $1", [ord2Id])).rows[0];
@@ -514,7 +539,7 @@ try {
   ).rows[0].c;
   assert.equal(stop2Count, 0);
 
-  // Follow-up kitchen, rider assign, and payment collection ALL blocked!
+  // Follow-up kitchen, rider assign, rider stop collect, rider pickup, rider COD, and staff payment collection ALL blocked!
   assert.equal((await req("POST", `/admin/v1/branches/${BRANCH_A}/kitchen/tickets/${kt2AId}/transition`, {
     headers: kitAHdr,
     body: { status: "IN_PREPARATION", expectedStatus: "QUEUED" },
@@ -523,6 +548,20 @@ try {
   assert.equal((await req("POST", `/admin/v1/deliveries/${del2Id}/assign`, {
     headers: mgrAHdr,
     body: { riderId: rider1Id },
+  })).status, 409);
+
+  assert.equal((await req("POST", `/rider/deliveries/${del2Id}/stops/${stop2AId}/collect`, {
+    headers: r1Hdr,
+  })).status, 409);
+
+  assert.equal((await req("POST", `/rider/deliveries/${del2Id}/pickup`, {
+    headers: r1Hdr,
+    body: { expectedStatus: "ASSIGNED" },
+  })).status, 409);
+
+  assert.equal((await req("POST", `/rider/deliveries/${del2Id}/payment/collect`, {
+    headers: r1Hdr,
+    body: {},
   })).status, 409);
 
   assert.equal((await req("POST", `/admin/v1/branches/${BRANCH_A}/orders/${ord2Id}/payment/collect`, {
@@ -654,7 +693,26 @@ try {
     );
   }
 
-  console.log("PASS: Multi-branch single-order orchestration, unified customer abstraction, V1 branch exclusion, Decision 1 & Decision 2 passed!");
+  // =========================================================================
+  // 5. MIGRATION 020 ROLLBACK REFUSAL GUARD (must protect live data)
+  // =========================================================================
+  const rollbackSql = await fs.readFile(
+    path.join(__dirname, "..", "..", "db", "migrations", "020_multi_branch_order_orchestration.rollback.sql"),
+    "utf-8"
+  );
+  let rollbackRefused = false;
+  const rbClient = await migPool.connect();
+  try {
+    await rbClient.query(rollbackSql);
+  } catch (err) {
+    rollbackRefused = String(err?.message || "").includes("Refusing rollback of 020_multi_branch_order_orchestration");
+    await rbClient.query("ROLLBACK").catch(() => {});
+  } finally {
+    rbClient.release();
+  }
+  assert.equal(rollbackRefused, true, "Migration 020 rollback must refuse when multi-branch/stop/cancelled data exists");
+
+  console.log("PASS: Multi-branch single-order orchestration, unified customer abstraction, V1 branch exclusion, Decision 1, Decision 2 & rollback guard passed!");
 } finally {
   try {
     const migPool = getMigrationPool();

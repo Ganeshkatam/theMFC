@@ -264,6 +264,15 @@ export function evaluatePaymentCollection({
     };
   }
 
+  if (deliveryStatus === "CANCELLED") {
+    return {
+      ok: false,
+      status: 409,
+      code: "DELIVERY_CANCELLED",
+      error: "Cannot collect payment for a cancelled delivery.",
+    };
+  }
+
   if (currentPaymentStatus === "paid") {
     return {
       ok: false,

@@ -280,4 +280,16 @@ test("Batch 22B: evaluatePaymentCollection enforces role separation, lifecycle, 
     }),
     { ok: true, fromStatus: "unpaid", toStatus: "paid", amountInr: 350 }
   );
+  // AUD-008: Defense-in-depth rejects cancelled delivery even if parent order is still ACCEPTED
+  assert.equal(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "cod",
+      currentPaymentStatus: "unpaid",
+      actorType: "rider",
+      deliveryStatus: "CANCELLED",
+      payableAmountInr: 350,
+    }).code,
+    "DELIVERY_CANCELLED"
+  );
 });

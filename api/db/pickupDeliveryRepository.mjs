@@ -964,12 +964,26 @@ export async function completePickupHandover({
   try {
     await client.query("BEGIN");
 
+    const ordRes = await client.query(
+      "SELECT id, status FROM orders WHERE id = $1 FOR UPDATE",
+      [orderId]
+    );
+    if (ordRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { ok: false, status: 404, code: "ORDER_NOT_FOUND", error: "Order not found." };
+    }
+    if (ordRes.rows[0].status === "REJECTED") {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "ORDER_CANCELLED",
+        error: "Cannot hand over a rejected or cancelled order.",
+      };
+    }
+
     const pkpRes = await client.query(
-      `SELECT p.*, k.status AS kitchen_status
-       FROM pickup_handovers p
-       LEFT JOIN kitchen_tickets k ON k.order_id = p.order_id
-       WHERE p.order_id = $1
-       FOR UPDATE OF p`,
+      `SELECT * FROM pickup_handovers WHERE order_id = $1 FOR UPDATE`,
       [orderId]
     );
     if (pkpRes.rows.length === 0) {
@@ -995,13 +1009,37 @@ export async function completePickupHandover({
         error: "This order has already been handed over.",
       };
     }
-    if (pkp.kitchen_status !== "READY") {
+    // Multi-branch safe readiness check: every active kitchen ticket / branch group must be READY
+    const readinessRes = await client.query(
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE status = 'READY')::int AS ready_count
+       FROM kitchen_tickets
+       WHERE order_id = $1 AND status <> 'CANCELLED'`,
+      [orderId]
+    );
+    const rd = readinessRes.rows[0] || { total: 0, ready_count: 0 };
+    if (rd.total === 0 || rd.ready_count < rd.total) {
       await client.query("ROLLBACK");
       return {
         ok: false,
         status: 409,
         code: "ORDER_NOT_READY_FOR_PICKUP",
-        error: "Order kitchen ticket is not READY yet.",
+        error: "All order preparation tickets must be READY before pickup handover.",
+      };
+    }
+    const grpNotReady = await client.query(
+      `SELECT COUNT(*)::int AS pending_groups
+       FROM order_branch_groups
+       WHERE order_id = $1 AND status NOT IN ('READY', 'REJECTED', 'CANCELLED')`,
+      [orderId]
+    );
+    if (Number(grpNotReady.rows[0]?.pending_groups || 0) > 0) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "ORDER_NOT_READY_FOR_PICKUP",
+        error: "All branch fulfilment groups must be READY before pickup handover.",
       };
     }
     if (!pkp.verification_code_hash) {
@@ -1056,6 +1094,13 @@ export async function completePickupHandover({
         error: "This order has already been handed over.",
       };
     }
+
+    await client.query(
+      `UPDATE orders
+       SET completed_at = COALESCE(completed_at, NOW()), updated_at = NOW()
+       WHERE id = $1 AND status = 'ACCEPTED'`,
+      [orderId]
+    );
 
     // B7.3: Atomic outbox event for pickup completion
     const ordPkpRes = await client.query(

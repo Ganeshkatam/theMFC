@@ -428,7 +428,7 @@ export async function acceptOrderBranchGroup({ branchId, groupId, actor }) {
       await client.query(
         `INSERT INTO order_status_events (order_id, from_status, status, message, actor_id, actor_email)
          VALUES ($1, 'SUBMITTED', 'ACCEPTED', $2, $3, $4)`,
-        [ord.id, `Branch ${grp.branch_name} accepted fulfilment group.`, actor?.id ?? null, String(actor?.email || "system")]
+        [ord.id, "Your order has been accepted and is being prepared.", actor?.id ?? null, String(actor?.email || "system")]
       );
       await client.query(
         `INSERT INTO order_lifecycle_audit_logs (
@@ -772,6 +772,19 @@ export async function collectDeliveryStop({ rider, deliveryId, stopId }) {
       return { ok: false, status: 404, code: "DELIVERY_NOT_FOUND", error: "Delivery not found." };
     }
     const delivery = delRes.rows[0];
+    const ordCheck = await client.query(
+      "SELECT status FROM orders WHERE id = $1 FOR SHARE",
+      [delivery.order_id]
+    );
+    if (ordCheck.rows[0]?.status === "REJECTED") {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "ORDER_CANCELLED",
+        error: "Parent order has been rejected and cancelled.",
+      };
+    }
     if (delivery.status === "CANCELLED") {
       await client.query("ROLLBACK");
       return { ok: false, status: 409, code: "DELIVERY_CANCELLED", error: "Delivery has been cancelled." };

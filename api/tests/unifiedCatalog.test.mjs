@@ -146,15 +146,47 @@ test("customer sanitizers strip branch IDs, branch names, isMultiBranch, branchG
   const sanitizedTracking = sanitizeTrackingForCustomer(
     {
       status: "ACCEPTED",
+      branchId: "thagarapuvalasa",
+      branchName: "Thagarapuvalasa",
+      branchPhone: "999",
       isMultiBranch: true,
       branchGroups: [{ id: "obg_1", branchId: "thagarapuvalasa" }],
-      delivery: { status: "PICKED_UP", stops: [{ id: "dst_1", branchId: "sangivalasa" }], rider: { firstName: "Ravi" } },
+      delivery: {
+        status: "PICKED_UP",
+        branchId: "thagarapuvalasa",
+        branchName: "Thagarapuvalasa",
+        stops: [{ id: "dst_1", branchId: "sangivalasa" }],
+        rider: { firstName: "Ravi" },
+      },
+      timeline: [{ status: "ACCEPTED", message: "Your order has been accepted and is being prepared." }],
     },
     { overallStatus: "OUT_FOR_DELIVERY", completedAt: null }
   );
+  assert.equal(sanitizedTracking.branchId, undefined);
+  assert.equal(sanitizedTracking.branchName, undefined);
+  assert.equal(sanitizedTracking.branchPhone, undefined);
   assert.equal(sanitizedTracking.isMultiBranch, undefined);
   assert.equal(sanitizedTracking.branchGroups, undefined);
+  assert.equal(sanitizedTracking.delivery.branchId, undefined);
+  assert.equal(sanitizedTracking.delivery.branchName, undefined);
   assert.equal(sanitizedTracking.delivery.stops, undefined);
   assert.equal(sanitizedTracking.delivery.rider.firstName, "Ravi");
   assert.equal(sanitizedTracking.overallStatus, "OUT_FOR_DELIVERY");
+
+  // Deterministic catalog order regardless of input branch array order
+  const unifiedForward = buildUnifiedCustomerMenu({
+    menu: MENU,
+    participatingBranches: BRANCHES,
+    overridesByBranch: makeOverrides(),
+    resolveEffectiveItem,
+    formatMenuItemRate: fmt,
+  });
+  const unifiedReversed = buildUnifiedCustomerMenu({
+    menu: MENU,
+    participatingBranches: [...BRANCHES].reverse(),
+    overridesByBranch: makeOverrides(),
+    resolveEffectiveItem,
+    formatMenuItemRate: fmt,
+  });
+  assert.deepEqual(unifiedForward, unifiedReversed);
 });

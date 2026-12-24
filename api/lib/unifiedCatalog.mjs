@@ -1,14 +1,48 @@
-import { filterV1ParticipatingBranches } from "./v1BranchScope.mjs";
+import { V1_PARTICIPATING_BRANCH_IDS, filterV1ParticipatingBranches } from "./v1BranchScope.mjs";
 import { haversineDistanceKm } from "./fulfillmentRouter.mjs";
 
 /**
- * Pure helpers enforcing the MFC V1 Unified Customer Catalogue & API Boundary.
- *
- * Customer-facing endpoints expose ONE unified MFC catalogue across the active
- * V1 participating branches (thagarapuvalasa, sangivalasa) without exposing
- * internal branch IDs, branch labels, allocation metadata, branch groups, or
- * delivery collection stops.
+ * Explicit MFC V1 Branch Selection & Routing Policy (AUD-005):
+ *  1. Eligible scope: active V1 participating branches ONLY (`thagarapuvalasa`, `sangivalasa`).
+ *     `pydibhimavaram` is never eligible for catalogue, quote, or allocation.
+ *  2. Deterministic order:
+ *     - Unified catalogue display: canonical `V1_PARTICIPATING_BRANCH_IDS` order
+ *       (thagarapuvalasa -> sangivalasa), picking the first visible+available branch.
+ *     - Quote & checkout allocation (`rankParticipatingBranches`):
+ *       (a) Preferred serviceable branch returned by `resolveFulfillment`
+ *       (b) Closest branch by Haversine distance when exact customer coords are present
+ *       (c) Canonical `V1_PARTICIPATING_BRANCH_IDS` index, then lexicographical ID tie-breaker
+ *  3. Pricing & availability:
+ *     - Evaluate branch override visibility, availability, and effective rate atomically
+ *       per line via `resolveEffectiveLinePrice`.
+ *     - Checkout `/orders/quote` and `/orders` are authoritative and always persist the
+ *       allocated `branch_id`, `unit_rate`, `pack_multiplier`, and `price_source`.
+ *  4. Unavailability:
+ *     - If an item is unavailable in the preferred branch, fall back to the next eligible
+ *       participating branch. If unavailable in all participating branches, reject explicitly
+ *       with `409 ITEM_UNAVAILABLE`.
  */
+export const BRANCH_ROUTING_POLICY = Object.freeze({
+  participatingBranches: V1_PARTICIPATING_BRANCH_IDS,
+  precedence: Object.freeze([
+    "active_participating_branch_and_item_availability",
+    "effective_branch_price_override",
+    "fulfillment_capability_and_serviceability",
+    "preferred_then_distance_then_canonical_branch_order",
+    "persist_allocation_with_parent_order",
+  ]),
+});
+
+const CANONICAL_BRANCH_RANK = new Map(
+  V1_PARTICIPATING_BRANCH_IDS.map((id, idx) => [id, idx])
+);
+
+function compareCanonicalBranchId(aId, bId) {
+  const rankA = CANONICAL_BRANCH_RANK.has(aId) ? CANONICAL_BRANCH_RANK.get(aId) : 999;
+  const rankB = CANONICAL_BRANCH_RANK.has(bId) ? CANONICAL_BRANCH_RANK.get(bId) : 999;
+  if (rankA !== rankB) return rankA - rankB;
+  return String(aId).localeCompare(String(bId));
+}
 
 export function buildUnifiedCustomerMenu({
   menu = [],
@@ -17,7 +51,9 @@ export function buildUnifiedCustomerMenu({
   resolveEffectiveItem,
   formatMenuItemRate,
 }) {
-  const activeBranches = filterV1ParticipatingBranches(participatingBranches);
+  const activeBranches = [...filterV1ParticipatingBranches(participatingBranches)].sort((a, b) =>
+    compareCanonicalBranchId(a.id, b.id)
+  );
   if (activeBranches.length === 0) {
     return menu.map((item) => ({
       ...item,
@@ -118,7 +154,7 @@ export function rankParticipatingBranches({
         return 1;
       }
     }
-    return a.id.localeCompare(b.id);
+    return compareCanonicalBranchId(a.id, b.id);
   });
 }
 
@@ -273,12 +309,15 @@ export function sanitizeTrackingForCustomer(tracking, orchestration = null) {
   const {
     isMultiBranch: _mb,
     branchGroups: _bg,
+    branchId: _bId,
+    branchName: _bName,
+    branchPhone: _bPhone,
     ...restTracking
   } = tracking;
 
   const cleanDelivery = restTracking.delivery
     ? (() => {
-        const { stops: _stops, ...d } = restTracking.delivery;
+        const { stops: _stops, branchId: _dbId, branchName: _dbName, ...d } = restTracking.delivery;
         return d;
       })()
     : null;

@@ -174,38 +174,16 @@ BEGIN
 END $$;
 
 -- Widen kitchen_tickets.status and kitchen_ticket_events.to_status CHECKs to include CANCELLED
-DO $$
-DECLARE
-  con_name TEXT;
-BEGIN
-  SELECT c.conname INTO con_name
-  FROM pg_constraint c
-  JOIN pg_class t ON t.oid = c.conrelid
-  JOIN pg_namespace n ON n.oid = t.relnamespace
-  WHERE n.nspname = 'public' AND t.relname = 'kitchen_tickets'
-    AND c.contype = 'c' AND pg_get_constraintdef(c.oid) LIKE '%status%';
-  IF con_name IS NOT NULL THEN
-    EXECUTE format('ALTER TABLE public.kitchen_tickets DROP CONSTRAINT %I', con_name);
-  END IF;
+-- Explicitly target ONLY the status/to_status enum CHECK constraints (never other CHECKs referencing status).
+ALTER TABLE public.kitchen_tickets DROP CONSTRAINT IF EXISTS kitchen_tickets_status_check;
+ALTER TABLE public.kitchen_tickets
+  ADD CONSTRAINT kitchen_tickets_status_check
+  CHECK (status IN ('QUEUED', 'IN_PREPARATION', 'READY', 'CANCELLED'));
 
-  ALTER TABLE public.kitchen_tickets
-    ADD CONSTRAINT kitchen_tickets_status_check
-    CHECK (status IN ('QUEUED', 'IN_PREPARATION', 'READY', 'CANCELLED'));
-
-  SELECT c.conname INTO con_name
-  FROM pg_constraint c
-  JOIN pg_class t ON t.oid = c.conrelid
-  JOIN pg_namespace n ON n.oid = t.relnamespace
-  WHERE n.nspname = 'public' AND t.relname = 'kitchen_ticket_events'
-    AND c.contype = 'c' AND pg_get_constraintdef(c.oid) LIKE '%to_status%';
-  IF con_name IS NOT NULL THEN
-    EXECUTE format('ALTER TABLE public.kitchen_ticket_events DROP CONSTRAINT %I', con_name);
-  END IF;
-
-  ALTER TABLE public.kitchen_ticket_events
-    ADD CONSTRAINT kitchen_ticket_events_to_status_check
-    CHECK (to_status IN ('QUEUED', 'IN_PREPARATION', 'READY', 'CANCELLED'));
-END $$;
+ALTER TABLE public.kitchen_ticket_events DROP CONSTRAINT IF EXISTS kitchen_ticket_events_to_status_check;
+ALTER TABLE public.kitchen_ticket_events
+  ADD CONSTRAINT kitchen_ticket_events_to_status_check
+  CHECK (to_status IN ('QUEUED', 'IN_PREPARATION', 'READY', 'CANCELLED'));
 
 -- 7. Delivery stops (one row per participating branch per single parent delivery)
 CREATE TABLE IF NOT EXISTS public.delivery_stops (
@@ -265,38 +243,17 @@ ALTER TABLE public.delivery_events
 ALTER TABLE public.delivery_events
   ADD COLUMN IF NOT EXISTS stop_branch_id TEXT REFERENCES public.branches(id) ON DELETE RESTRICT;
 
-DO $$
-DECLARE
-  con_name TEXT;
-BEGIN
-  SELECT c.conname INTO con_name
-  FROM pg_constraint c
-  JOIN pg_class t ON t.oid = c.conrelid
-  JOIN pg_namespace n ON n.oid = t.relnamespace
-  WHERE n.nspname = 'public' AND t.relname = 'deliveries'
-    AND c.contype = 'c' AND pg_get_constraintdef(c.oid) LIKE '%status%';
-  IF con_name IS NOT NULL THEN
-    EXECUTE format('ALTER TABLE public.deliveries DROP CONSTRAINT %I', con_name);
-  END IF;
+-- Explicitly target ONLY deliveries_status_check and delivery_events_to_status_check
+-- so deliveries_completed_timestamps_check (migration 016) is always preserved.
+ALTER TABLE public.deliveries DROP CONSTRAINT IF EXISTS deliveries_status_check;
+ALTER TABLE public.deliveries
+  ADD CONSTRAINT deliveries_status_check
+  CHECK (status IN ('UNASSIGNED', 'ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'DELIVERED', 'CANCELLED'));
 
-  ALTER TABLE public.deliveries
-    ADD CONSTRAINT deliveries_status_check
-    CHECK (status IN ('UNASSIGNED', 'ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'DELIVERED', 'CANCELLED'));
-
-  SELECT c.conname INTO con_name
-  FROM pg_constraint c
-  JOIN pg_class t ON t.oid = c.conrelid
-  JOIN pg_namespace n ON n.oid = t.relnamespace
-  WHERE n.nspname = 'public' AND t.relname = 'delivery_events'
-    AND c.contype = 'c' AND pg_get_constraintdef(c.oid) LIKE '%to_status%';
-  IF con_name IS NOT NULL THEN
-    EXECUTE format('ALTER TABLE public.delivery_events DROP CONSTRAINT %I', con_name);
-  END IF;
-
-  ALTER TABLE public.delivery_events
-    ADD CONSTRAINT delivery_events_to_status_check
-    CHECK (to_status IN ('UNASSIGNED', 'ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'DELIVERED', 'CANCELLED'));
-END $$;
+ALTER TABLE public.delivery_events DROP CONSTRAINT IF EXISTS delivery_events_to_status_check;
+ALTER TABLE public.delivery_events
+  ADD CONSTRAINT delivery_events_to_status_check
+  CHECK (to_status IN ('UNASSIGNED', 'ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'DELIVERED', 'CANCELLED'));
 
 -- 9. RLS & least-privilege grants for new operational tables
 DO $$
