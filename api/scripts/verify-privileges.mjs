@@ -13,14 +13,20 @@ export async function verifyStaticPrivilegeManifest() {
   const declaredOps = new Set(manifest.operationalTables);
   const declaredAudit = new Set(manifest.auditAppendOnlyTables);
   const declaredMigOnly = new Set(manifest.migrationOnlyTables || []);
+  const declaredNonDeletable = new Set(manifest.nonDeletableTables || []);
 
   // No overlap
   for (const t of declaredAudit) {
     assert.ok(!declaredOps.has(t), `Table '${t}' cannot be both operational and audit`);
     assert.ok(!declaredMigOnly.has(t), `Table '${t}' cannot be both audit and migration-only`);
+    assert.ok(!declaredNonDeletable.has(t), `Table '${t}' cannot be both audit and non-deletable`);
   }
   for (const t of declaredMigOnly) {
     assert.ok(!declaredOps.has(t), `Table '${t}' cannot be both operational and migration-only`);
+    assert.ok(!declaredNonDeletable.has(t), `Table '${t}' cannot be both migration-only and non-deletable`);
+  }
+  for (const t of declaredNonDeletable) {
+    assert.ok(!declaredOps.has(t), `Table '${t}' cannot be both operational and non-deletable`);
   }
 
   const migDir = path.join(DB_DIR, "migrations");
@@ -41,7 +47,12 @@ export async function verifyStaticPrivilegeManifest() {
     }
   }
 
-  const declaredAll = new Set([...declaredOps, ...declaredAudit, ...declaredMigOnly]);
+  const declaredAll = new Set([
+    ...declaredOps,
+    ...declaredAudit,
+    ...declaredMigOnly,
+    ...declaredNonDeletable,
+  ]);
   const missing = [...discovered].filter((t) => !declaredAll.has(t)).sort();
   const stale = [...declaredAll].filter((t) => !discovered.has(t)).sort();
 
@@ -61,6 +72,7 @@ export async function verifyStaticPrivilegeManifest() {
     operationalCount: declaredOps.size,
     auditCount: declaredAudit.size,
     migrationOnlyCount: declaredMigOnly.size,
+    nonDeletableCount: declaredNonDeletable.size,
     manifest,
   };
 }
@@ -120,6 +132,18 @@ export async function verifyLiveDatabasePrivileges() {
     assert.ok(!p.has("TRUNCATE"), `Operational table '${t}' must NOT grant TRUNCATE`);
   }
 
+  for (const t of manifest.nonDeletableTables || []) {
+    assert.equal(rlsMap.get(t), true, `Non-deletable table '${t}' must have RLS enabled`);
+    assert.ok(polTables.has(t), `Non-deletable table '${t}' must have policy for mfc_app_role`);
+    const p = privMap.get(t) || new Set();
+    for (const req of ["SELECT", "INSERT", "UPDATE"]) {
+      assert.ok(p.has(req), `Non-deletable table '${t}' missing ${req} for mfc_app_role`);
+    }
+    for (const forbidden of ["DELETE", "TRUNCATE"]) {
+      assert.ok(!p.has(forbidden), `Non-deletable table '${t}' must NOT grant ${forbidden}`);
+    }
+  }
+
   for (const t of manifest.auditAppendOnlyTables) {
     assert.equal(rlsMap.get(t), true, `Audit table '${t}' must have RLS enabled`);
     assert.ok(polTables.has(t), `Audit table '${t}' must have policy for mfc_app_role`);
@@ -159,6 +183,7 @@ export async function verifyLiveDatabasePrivileges() {
     verifiedTables:
       manifest.operationalTables.length +
       manifest.auditAppendOnlyTables.length +
+      (manifest.nonDeletableTables || []).length +
       (manifest.migrationOnlyTables || []).length,
     policies: polRes.rows.length,
   };
