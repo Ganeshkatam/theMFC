@@ -225,3 +225,107 @@ export function resolveOrderPayment({ fulfillment, requestedPaymentMethod } = {}
     paymentStatus: DEFAULT_PAYMENT_STATUS,
   };
 }
+
+/**
+ * Pure validator for V1 cash collection recording (Batch 22B).
+ *
+ * Rules:
+ *   - Only ACCEPTED orders may have payment collected.
+ *   - Already-paid orders are rejected (409 PAYMENT_ALREADY_COLLECTED).
+ *   - Only unpaid/pending orders may transition to paid.
+ *   - Actor-to-method separation:
+ *       * rider -> cod ONLY (delivery must be PICKED_UP or DELIVERED)
+ *       * staff -> pay_at_counter ONLY
+ *   - Collected amount defaults to knownSubtotal; if provided, must be a non-negative integer.
+ */
+export function evaluatePaymentCollection({
+  orderStatus,
+  paymentMethod,
+  currentPaymentStatus,
+  actorType,
+  deliveryStatus = null,
+  knownSubtotal = 0,
+  amountInr = undefined,
+} = {}) {
+  if (orderStatus !== "ACCEPTED") {
+    return {
+      ok: false,
+      status: 409,
+      code: "ORDER_NOT_ACCEPTED",
+      error: "Payment can only be collected for accepted orders.",
+    };
+  }
+
+  if (currentPaymentStatus === "paid") {
+    return {
+      ok: false,
+      status: 409,
+      code: "PAYMENT_ALREADY_COLLECTED",
+      error: "Payment has already been collected for this order.",
+    };
+  }
+
+  if (currentPaymentStatus !== "unpaid" && currentPaymentStatus !== "pending") {
+    return {
+      ok: false,
+      status: 409,
+      code: "INVALID_PAYMENT_STATE",
+      error: `Cannot collect payment when status is '${String(currentPaymentStatus)}'.`,
+    };
+  }
+
+  if (actorType === "rider") {
+    if (paymentMethod !== "cod") {
+      return {
+        ok: false,
+        status: 403,
+        code: "PAYMENT_METHOD_ROLE_MISMATCH",
+        error: "Riders can only record collection for Cash on Delivery (cod) orders.",
+      };
+    }
+    if (deliveryStatus !== "PICKED_UP" && deliveryStatus !== "DELIVERED") {
+      return {
+        ok: false,
+        status: 409,
+        code: "DELIVERY_NOT_READY_FOR_COLLECTION",
+        error: "COD payment can only be collected after the order is picked up.",
+      };
+    }
+  } else if (actorType === "staff") {
+    if (paymentMethod !== "pay_at_counter") {
+      return {
+        ok: false,
+        status: 403,
+        code: "PAYMENT_METHOD_ROLE_MISMATCH",
+        error: "Branch staff can only record collection for pay_at_counter orders in V1.",
+      };
+    }
+  } else {
+    return {
+      ok: false,
+      status: 403,
+      code: "INVALID_COLLECTOR_TYPE",
+      error: "Unauthorized payment collector.",
+    };
+  }
+
+  const resolvedAmount =
+    amountInr !== undefined && amountInr !== null && amountInr !== ""
+      ? Number(amountInr)
+      : Number(knownSubtotal ?? 0);
+  if (!Number.isInteger(resolvedAmount) || resolvedAmount < 0 || resolvedAmount > 1_000_000) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_COLLECTION_AMOUNT",
+      error: "Collected amount must be a whole number (INR) of 0 or more.",
+    };
+  }
+
+  return {
+    ok: true,
+    fromStatus: currentPaymentStatus,
+    toStatus: "paid",
+    amountInr: resolvedAmount,
+  };
+}

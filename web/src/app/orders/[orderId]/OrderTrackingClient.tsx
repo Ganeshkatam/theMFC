@@ -193,6 +193,9 @@ export function OrderTrackingClient({
           <p className="mt-1 text-xs text-grey">
             Payment: <strong className="text-charcoal">{paymentMethodLabel}</strong> · Status:{" "}
             <strong className="text-charcoal">{paymentStatusLabel}</strong>
+            {order.paidAt
+              ? ` (${new Date(order.paidAt).toLocaleString()})`
+              : ""}
           </p>
         </div>
 

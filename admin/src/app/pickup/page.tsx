@@ -35,6 +35,8 @@ interface PickupItem {
   customerPhone: string | null;
   paymentMethod?: PaymentMethod;
   paymentStatus?: PaymentStatus;
+  paidAt?: string | null;
+  paymentCollectedAmountInr?: number | null;
   knownSubtotal: number | null;
   hasUnlistedRates: boolean;
   instructions: string | null;
@@ -49,6 +51,7 @@ export default function PickupPage() {
   const branchId = selectedBranchId || branches[0]?.id || "";
   const [queue, setQueue] = useState<PickupItem[]>([]);
   const [codes, setCodes] = useState<Record<string, string>>({});
+  const [collectingOrderId, setCollectingOrderId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -99,6 +102,38 @@ export default function PickupPage() {
       setStatusMsg(`Pickup order ${orderId} handed over successfully.`);
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Handover verification failed.");
+    }
+  };
+
+  const collectCounterPayment = async (item: PickupItem) => {
+    if (collectingOrderId === item.orderId) return;
+    setCollectingOrderId(item.orderId);
+    try {
+      const res = await apiFetch<{ amountInr: number; paidAt: string }>(
+        `/admin/v1/branches/${encodeURIComponent(branchId)}/orders/${encodeURIComponent(item.orderId)}/payment/collect`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ amountInr: item.knownSubtotal ?? 0 }),
+        }
+      );
+      setQueue((prev) =>
+        prev.map((q) =>
+          q.orderId === item.orderId
+            ? {
+                ...q,
+                paymentStatus: "paid",
+                paidAt: res.paidAt,
+                paymentCollectedAmountInr: res.amountInr,
+              }
+            : q
+        )
+      );
+      setStatusMsg(`Recorded counter payment of ₹${res.amountInr} for ${item.orderId}.`);
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Could not record payment.");
+    } finally {
+      setCollectingOrderId(null);
     }
   };
 
@@ -175,7 +210,19 @@ export default function PickupPage() {
                     </p>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {item.paymentMethod !== "cod" && item.paymentStatus !== "paid" && (
+                    <button
+                      type="button"
+                      disabled={collectingOrderId === item.orderId}
+                      onClick={() => void collectCounterPayment(item)}
+                      className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                    >
+                      {collectingOrderId === item.orderId
+                        ? "Saving…"
+                        : `Mark Paid${item.knownSubtotal ? ` (₹${item.knownSubtotal})` : ""}`}
+                    </button>
+                  )}
                   <input
                     type="text"
                     inputMode="numeric"

@@ -570,6 +570,12 @@ async function hydrateOrderRows(pool, orderRows) {
     fulfillment: o.fulfillment,
     paymentMethod: o.payment_method || (o.fulfillment === "delivery" ? "cod" : "pay_at_counter"),
     paymentStatus: o.payment_status || "unpaid",
+    ...(o.paid_at
+      ? { paidAt: o.paid_at instanceof Date ? o.paid_at.toISOString() : o.paid_at }
+      : {}),
+    ...(o.payment_collected_amount_inr !== null && o.payment_collected_amount_inr !== undefined
+      ? { paymentCollectedAmountInr: Number(o.payment_collected_amount_inr) }
+      : {}),
     customerName: o.customer_name,
     customerPhone: o.customer_phone,
     ...(o.customer_id ? { customerId: o.customer_id } : {}),

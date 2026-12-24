@@ -209,6 +209,32 @@ export default function RiderMobileApp() {
     }
   };
 
+  const collectCodPayment = async (delivery: RiderDelivery) => {
+    if (!online) {
+      setNotice("You are offline. Reconnect before recording COD collection.");
+      return;
+    }
+    if (actionBusyId === delivery.id) return;
+    setNotice("");
+    setActionBusyId(delivery.id);
+    try {
+      const res = await riderFetch<{ amountInr: number; paidAt: string }>(
+        `/rider/deliveries/${encodeURIComponent(delivery.id)}/payment/collect`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ amountInr: delivery.knownSubtotal ?? 0 }),
+        }
+      );
+      setNotice(`Recorded COD collection of ₹${res.amountInr} for ${delivery.orderId}.`);
+      await loadDeliveries();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not record COD collection.");
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
   if (checking) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-brand-dark text-white">
@@ -414,12 +440,30 @@ export default function RiderMobileApp() {
                               : "bg-page text-muted"
                         }`}
                       >
-                        {d.paymentMethod !== "pay_at_counter" && d.paymentStatus !== "paid"
-                          ? d.knownSubtotal !== null && d.knownSubtotal > 0
-                            ? `Collect ₹${d.knownSubtotal}${d.hasUnlistedRates ? "+" : ""}`
-                            : "Collect COD"
-                          : formatPaymentStatus(d.paymentStatus)}
+                        {d.paymentStatus === "paid"
+                          ? `Paid${
+                              d.paymentCollectedAmountInr != null
+                                ? ` ₹${d.paymentCollectedAmountInr}`
+                                : ""
+                            }`
+                          : d.paymentMethod !== "pay_at_counter"
+                            ? d.knownSubtotal !== null && d.knownSubtotal > 0
+                              ? `Collect ₹${d.knownSubtotal}${d.hasUnlistedRates ? "+" : ""}`
+                              : "Collect COD"
+                            : formatPaymentStatus(d.paymentStatus)}
                       </span>
+                      {d.status === "PICKED_UP" &&
+                        d.paymentMethod !== "pay_at_counter" &&
+                        d.paymentStatus !== "paid" && (
+                          <button
+                            type="button"
+                            disabled={!online || actionBusyId === d.id}
+                            onClick={() => void collectCodPayment(d)}
+                            className="ml-auto rounded-full bg-[#15803d] px-3 py-1 text-[11px] font-bold text-white active:opacity-90 disabled:opacity-50"
+                          >
+                            {actionBusyId === d.id ? "Saving…" : "Mark COD Paid"}
+                          </button>
+                        )}
                     </div>
 
                     {d.instructions && (
@@ -525,11 +569,23 @@ export default function RiderMobileApp() {
                     </p>
                     <p className="mt-0.5 text-[11px] text-ink">
                       {formatPaymentMethod(d.paymentMethod)} · {formatPaymentStatus(d.paymentStatus)}
-                      {d.knownSubtotal !== null && d.knownSubtotal > 0
-                        ? ` · ₹${d.knownSubtotal}${d.hasUnlistedRates ? "+" : ""}`
-                        : ""}
+                      {d.paymentCollectedAmountInr != null
+                        ? ` (₹${d.paymentCollectedAmountInr})`
+                        : d.knownSubtotal !== null && d.knownSubtotal > 0
+                          ? ` · ₹${d.knownSubtotal}${d.hasUnlistedRates ? "+" : ""}`
+                          : ""}
                       {d.isVerified ? " · Verified" : ""}
                     </p>
+                    {d.paymentMethod !== "pay_at_counter" && d.paymentStatus !== "paid" && (
+                      <button
+                        type="button"
+                        disabled={!online || actionBusyId === d.id}
+                        onClick={() => void collectCodPayment(d)}
+                        className="mt-2 rounded-lg bg-[#15803d] px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50"
+                      >
+                        {actionBusyId === d.id ? "Saving…" : "Record COD Collected"}
+                      </button>
+                    )}
                     {d.deliveredAt && (
                       <p className="mt-0.5 text-[11px] text-muted">
                         Delivered {new Date(d.deliveredAt).toLocaleString()}

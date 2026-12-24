@@ -101,6 +101,8 @@ export interface OrderRecord {
   fulfillment: FulfillmentType;
   paymentMethod?: PaymentMethod;
   paymentStatus?: PaymentStatus;
+  paidAt?: string | null;
+  paymentCollectedAmountInr?: number | null;
   dineInSessionId?: string | null;
   customerName: string;
   customerPhone: string;

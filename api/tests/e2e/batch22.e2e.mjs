@@ -521,6 +521,54 @@ try {
     assert.equal(pqEntry.paymentStatus, "unpaid");
     assert.equal(pqEntry.knownSubtotal, overrideRate * 2);
 
+    // Batch 22B: Counter cash collection authorization, audit trail, immutability, & duplicate protection
+    const kitchenPayDeny = await req(
+      "POST",
+      `/admin/v1/branches/${BRANCH}/orders/${pickupOrderId}/payment/collect`,
+      { headers: kitchenHdr, body: { amountInr: overrideRate * 2 } }
+    );
+    assert.equal(kitchenPayDeny.status, 403, "kitchen_staff must NOT collect payments");
+
+    const payPickupOk = await req(
+      "POST",
+      `/admin/v1/branches/${BRANCH}/orders/${pickupOrderId}/payment/collect`,
+      { headers: handoverHdr, body: { amountInr: overrideRate * 2, note: "Cash received at counter" } }
+    );
+    assert.equal(payPickupOk.status, 200, payPickupOk.text);
+    assert.equal(payPickupOk.json.paymentStatus, "paid");
+    assert.equal(payPickupOk.json.amountInr, overrideRate * 2);
+    assert.ok(payPickupOk.json.paidAt);
+
+    // Duplicate collection rejected
+    const payPickupDup = await req(
+      "POST",
+      `/admin/v1/branches/${BRANCH}/orders/${pickupOrderId}/payment/collect`,
+      { headers: ownerHdr, body: { amountInr: overrideRate * 2 } }
+    );
+    assert.equal(payPickupDup.status, 409);
+    assert.equal(payPickupDup.json.code, "PAYMENT_ALREADY_COLLECTED");
+
+    // payment_events audit entry recorded & immutable even under owner role
+    const pevRes = await req(
+      "GET",
+      `/admin/v1/branches/${BRANCH}/orders/${pickupOrderId}/payment-events`,
+      { headers: ownerHdr }
+    );
+    assert.equal(pevRes.status, 200);
+    assert.equal(pevRes.json.events.length, 1);
+    assert.equal(pevRes.json.events[0].actorType, "staff");
+    assert.equal(pevRes.json.events[0].toStatus, "paid");
+
+    let mutBlocked = false;
+    try {
+      await migPool.query("UPDATE payment_events SET amount_inr = 0 WHERE id = $1", [
+        pevRes.json.events[0].id,
+      ]);
+    } catch (e) {
+      mutBlocked = /immutable/i.test(e.message);
+    }
+    assert.equal(mutBlocked, true, "payment_events must be immutable via trigger");
+
     const pCodeRes = await req("POST", `/orders/${pickupOrderId}/verification-code`, {
       headers: custHdr,
     });
@@ -627,10 +675,47 @@ try {
       headers: raHdr,
       body: { expectedStatus: "ASSIGNED" },
     })).status, 200);
+
+    // Batch 22B: COD collection blocked before pickup, blocked for staff & other riders
+    const staffCodDeny = await req(
+      "POST",
+      `/admin/v1/branches/${BRANCH}/orders/${delOrderId}/payment/collect`,
+      { headers: ownerHdr, body: { amountInr: overrideRate } }
+    );
+    assert.equal(staffCodDeny.status, 403);
+    assert.equal(staffCodDeny.json.code, "PAYMENT_METHOD_ROLE_MISMATCH");
+
+    const prePickupCodDeny = await req("POST", `/rider/deliveries/${admDlv.id}/payment/collect`, {
+      headers: raHdr,
+      body: { amountInr: overrideRate },
+    });
+    assert.equal(prePickupCodDeny.status, 409);
+    assert.equal(prePickupCodDeny.json.code, "DELIVERY_NOT_READY_FOR_COLLECTION");
+
+    const rbCodDeny = await req("POST", `/rider/deliveries/${admDlv.id}/payment/collect`, {
+      headers: rbHdr,
+      body: { amountInr: overrideRate },
+    });
+    assert.equal(rbCodDeny.status, 403);
+
     assert.equal((await req("POST", `/rider/deliveries/${admDlv.id}/pickup`, {
       headers: raHdr,
       body: { expectedStatus: "ACCEPTED" },
     })).status, 200);
+
+    // Concurrent double COD collection: exactly one 200 and one 409
+    const [cod1, cod2] = await Promise.all([
+      req("POST", `/rider/deliveries/${admDlv.id}/payment/collect`, {
+        headers: raHdr,
+        body: { amountInr: overrideRate, note: "Doorstep cash" },
+      }),
+      req("POST", `/rider/deliveries/${admDlv.id}/payment/collect`, {
+        headers: raHdr,
+        body: { amountInr: overrideRate, note: "Duplicate attempt" },
+      }),
+    ]);
+    const codStatuses = [cod1.status, cod2.status].sort();
+    assert.deepEqual(codStatuses, [200, 409], `Expected [200, 409], got ${JSON.stringify(codStatuses)}`);
 
     const dCodeRes = await req("POST", `/orders/${delOrderId}/verification-code`, { headers: custHdr });
     assert.equal(dCodeRes.status, 200);
@@ -641,14 +726,24 @@ try {
       body: { expectedStatus: "PICKED_UP", verificationCode: dCode },
     })).status, 200);
 
-    // Delivered order stays visible in history with verified flag & payment info
+    // Delivered order stays visible in history with verified flag & paid status
     const raList2 = await req("GET", "/rider/deliveries", { headers: raHdr });
     const delivered = raList2.json.deliveries.find((d) => d.id === admDlv.id);
     assert.ok(delivered);
     assert.equal(delivered.status, "DELIVERED");
     assert.equal(delivered.isVerified, true);
     assert.equal(delivered.paymentMethod, "cod");
-    assert.equal(delivered.paymentStatus, "unpaid");
+    assert.equal(delivered.paymentStatus, "paid");
+    assert.equal(delivered.paymentCollectedAmountInr, overrideRate);
+    assert.ok(delivered.paidAt);
+
+    // Customer tracking shows paidAt/paid status without leaking collector email/id
+    const custPaidView = await req("GET", `/orders/${delOrderId}`, { headers: { Cookie: custCookie } });
+    assert.equal(custPaidView.status, 200);
+    assert.equal(custPaidView.json.order.paymentStatus, "paid");
+    assert.ok(custPaidView.json.order.paidAt);
+    assert.equal("paymentCollectedByEmail" in custPaidView.json.order, false);
+    assert.equal("paymentCollectedById" in custPaidView.json.order, false);
 
     // =========================================================================
     // WORKFLOW 8: Outbox -> Independent email / inApp / push preferences

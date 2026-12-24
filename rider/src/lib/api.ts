@@ -62,6 +62,8 @@ export interface RiderDelivery {
   customerPhone: string | null;
   paymentMethod?: PaymentMethod;
   paymentStatus?: PaymentStatus;
+  paidAt?: string | null;
+  paymentCollectedAmountInr?: number | null;
   knownSubtotal: number | null;
   hasUnlistedRates?: boolean;
   instructions?: string | null;

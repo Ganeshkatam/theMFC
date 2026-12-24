@@ -1,7 +1,10 @@
 import crypto from "node:crypto";
 import { getPool } from "./client.mjs";
 import { getOrderById } from "./repository.mjs";
-import { evaluateOrderTransition } from "../lib/orderLifecycle.mjs";
+import {
+  evaluateOrderTransition,
+  evaluatePaymentCollection,
+} from "../lib/orderLifecycle.mjs";
 import { createKitchenTicketForAcceptedOrderTx } from "./kitchenDineInRepository.mjs";
 import { initializeFulfillmentRecordTx } from "./pickupDeliveryRepository.mjs";
 import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
@@ -269,6 +272,12 @@ export async function listCustomerOrders(customerId, limit = 50) {
     fulfillment: o.fulfillment,
     paymentMethod: o.payment_method || (o.fulfillment === "delivery" ? "cod" : "pay_at_counter"),
     paymentStatus: o.payment_status || "unpaid",
+    ...(o.paid_at
+      ? { paidAt: o.paid_at instanceof Date ? o.paid_at.toISOString() : o.paid_at }
+      : {}),
+    ...(o.payment_collected_amount_inr !== null && o.payment_collected_amount_inr !== undefined
+      ? { paymentCollectedAmountInr: Number(o.payment_collected_amount_inr) }
+      : {}),
     customerName: o.customer_name,
     customerPhone: o.customer_phone,
     ...(o.delivery_address ? { deliveryAddress: o.delivery_address } : {}),
@@ -300,4 +309,216 @@ export async function listCustomerOrders(customerId, limit = 50) {
     createdAt: o.created_at instanceof Date ? o.created_at.toISOString() : o.created_at,
     updatedAt: o.updated_at instanceof Date ? o.updated_at.toISOString() : o.updated_at,
   }));
+}
+
+function mapPaymentEventRow(r) {
+  return {
+    id: r.id,
+    orderId: r.order_id,
+    branchId: r.branch_id,
+    actorType: r.actor_type,
+    actorId: r.actor_id,
+    actorEmail: r.actor_email,
+    paymentMethod: r.payment_method,
+    fromStatus: r.from_status,
+    toStatus: r.to_status,
+    amountInr: Number(r.amount_inr),
+    note: r.note ?? null,
+    createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+  };
+}
+
+/**
+ * Batch 22B: Transactional cash collection recording (COD by rider, pay_at_counter by staff).
+ *
+ * Concurrency & integrity guarantees:
+ *   - Serialized via `SELECT ... FOR UPDATE` on `orders`
+ *   - Double-guarded via conditional `UPDATE ... WHERE payment_status IN ('unpaid', 'pending')`
+ *   - Backed by unique partial index `idx_payment_events_single_paid`
+ *   - Immutable `payment_events` audit entry written atomically in same transaction
+ */
+export async function collectOrderPayment({
+  orderId = null,
+  deliveryId = null,
+  branchId = null,
+  actorType,
+  actor,
+  amountInr = undefined,
+  note = null,
+}) {
+  const pool = getPool();
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    let targetOrderId = orderId;
+    let deliveryStatus = null;
+
+    if (actorType === "rider") {
+      if (!deliveryId) {
+        await client.query("ROLLBACK");
+        return { ok: false, status: 400, code: "DELIVERY_ID_REQUIRED", error: "Delivery ID is required." };
+      }
+      const dRes = await client.query(
+        `SELECT id, order_id, branch_id, status, current_rider_id
+         FROM deliveries
+         WHERE id = $1
+         FOR SHARE`,
+        [deliveryId]
+      );
+      if (dRes.rows.length === 0) {
+        await client.query("ROLLBACK");
+        return { ok: false, status: 404, code: "DELIVERY_NOT_FOUND", error: "Delivery not found." };
+      }
+      const d = dRes.rows[0];
+      if (d.current_rider_id !== actor?.id) {
+        await client.query("ROLLBACK");
+        return {
+          ok: false,
+          status: 403,
+          code: "DELIVERY_NOT_ASSIGNED_TO_RIDER",
+          error: "You are not assigned to this delivery.",
+        };
+      }
+      targetOrderId = d.order_id;
+      deliveryStatus = d.status;
+    }
+
+    const curRes = await client.query(
+      `SELECT id, branch_id, fulfillment, status, payment_method, payment_status,
+              known_subtotal, paid_at
+       FROM orders
+       WHERE id = $1
+       FOR UPDATE`,
+      [targetOrderId]
+    );
+    if (curRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { ok: false, status: 404, code: "ORDER_NOT_FOUND", error: "Order not found." };
+    }
+    const row = curRes.rows[0];
+    if (branchId && row.branch_id !== branchId) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 404,
+        code: "ORDER_NOT_FOUND_IN_BRANCH",
+        error: "Order not found in this branch.",
+      };
+    }
+
+    const check = evaluatePaymentCollection({
+      orderStatus: row.status,
+      paymentMethod: row.payment_method,
+      currentPaymentStatus: row.payment_status,
+      actorType,
+      deliveryStatus,
+      knownSubtotal: row.known_subtotal,
+      amountInr,
+    });
+    if (!check.ok) {
+      await client.query("ROLLBACK");
+      return check;
+    }
+
+    const cleanNote =
+      typeof note === "string" && note.trim() ? note.trim().slice(0, 500) : null;
+
+    const upd = await client.query(
+      `UPDATE orders
+       SET payment_status = 'paid',
+           paid_at = NOW(),
+           payment_collected_by_type = $2,
+           payment_collected_by_id = $3,
+           payment_collected_by_email = $4,
+           payment_collected_amount_inr = $5,
+           payment_note = $6,
+           updated_at = NOW()
+       WHERE id = $1 AND payment_status IN ('unpaid', 'pending')
+       RETURNING paid_at`,
+      [
+        row.id,
+        actorType,
+        String(actor?.id || ""),
+        String(actor?.email || "unknown"),
+        check.amountInr,
+        cleanNote,
+      ]
+    );
+    if (upd.rowCount !== 1) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "PAYMENT_ALREADY_COLLECTED",
+        error: "Payment has already been collected for this order.",
+      };
+    }
+
+    const evId = `pev_${crypto.randomBytes(8).toString("hex")}`;
+    await client.query(
+      `INSERT INTO payment_events (
+        id, order_id, branch_id, actor_type, actor_id, actor_email,
+        payment_method, from_status, to_status, amount_inr, note
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'paid',$9,$10)`,
+      [
+        evId,
+        row.id,
+        row.branch_id,
+        actorType,
+        String(actor?.id || ""),
+        String(actor?.email || "unknown"),
+        row.payment_method,
+        check.fromStatus,
+        check.amountInr,
+        cleanNote,
+      ]
+    );
+
+    await client.query("COMMIT");
+
+    const paidAtIso =
+      upd.rows[0]?.paid_at instanceof Date
+        ? upd.rows[0].paid_at.toISOString()
+        : String(upd.rows[0]?.paid_at || new Date().toISOString());
+
+    const order = await getOrderById(row.id);
+    return {
+      ok: true,
+      eventId: evId,
+      orderId: row.id,
+      paymentMethod: row.payment_method,
+      paymentStatus: "paid",
+      amountInr: check.amountInr,
+      paidAt: paidAtIso,
+      order,
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    if (err?.code === "23505") {
+      return {
+        ok: false,
+        status: 409,
+        code: "PAYMENT_ALREADY_COLLECTED",
+        error: "Payment has already been collected for this order.",
+      };
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function listPaymentEvents(branchId, orderId, limit = 50) {
+  const safeLimit = Math.max(1, Math.min(200, Number(limit) || 50));
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT * FROM payment_events
+     WHERE branch_id = $1 AND order_id = $2
+     ORDER BY created_at ASC
+     LIMIT $3`,
+    [branchId, orderId, safeLimit]
+  );
+  return rows.map(mapPaymentEventRow);
 }

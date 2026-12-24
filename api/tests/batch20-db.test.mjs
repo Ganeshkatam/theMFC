@@ -4,6 +4,7 @@ import {
   DEFAULT_PAYMENT_STATUS,
   PAYMENT_METHODS,
   PAYMENT_STATUSES,
+  evaluatePaymentCollection,
   resolveOrderPayment,
 } from "../lib/orderLifecycle.mjs";
 import { computeMigrationChecksum, loadVersionedMigrations } from "../db/migrate.mjs";
@@ -74,5 +75,128 @@ test("DB-GAP-013: migration loader discovers ordered 004..018 files and normaliz
   assert.equal(
     computeMigrationChecksum("SELECT 1;\r\nSELECT 2;\r\n"),
     computeMigrationChecksum("SELECT 1;\nSELECT 2;\n")
+  );
+});
+
+test("Batch 22B: evaluatePaymentCollection enforces role separation, lifecycle, amount, and duplicate guards", () => {
+  // Valid staff pay_at_counter
+  assert.deepEqual(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "pay_at_counter",
+      currentPaymentStatus: "unpaid",
+      actorType: "staff",
+      knownSubtotal: 350,
+    }),
+    { ok: true, fromStatus: "unpaid", toStatus: "paid", amountInr: 350 }
+  );
+
+  // Valid rider COD when PICKED_UP or DELIVERED
+  assert.equal(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "cod",
+      currentPaymentStatus: "unpaid",
+      actorType: "rider",
+      deliveryStatus: "PICKED_UP",
+      knownSubtotal: 500,
+    }).ok,
+    true
+  );
+  assert.equal(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "cod",
+      currentPaymentStatus: "unpaid",
+      actorType: "rider",
+      deliveryStatus: "DELIVERED",
+      knownSubtotal: 500,
+    }).ok,
+    true
+  );
+
+  // Order not accepted
+  assert.equal(
+    evaluatePaymentCollection({
+      orderStatus: "SUBMITTED",
+      paymentMethod: "pay_at_counter",
+      currentPaymentStatus: "unpaid",
+      actorType: "staff",
+      knownSubtotal: 100,
+    }).code,
+    "ORDER_NOT_ACCEPTED"
+  );
+
+  // Duplicate paid guard
+  assert.equal(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "cod",
+      currentPaymentStatus: "paid",
+      actorType: "rider",
+      deliveryStatus: "DELIVERED",
+      knownSubtotal: 100,
+    }).code,
+    "PAYMENT_ALREADY_COLLECTED"
+  );
+
+  // Role-to-method separation
+  assert.equal(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "cod",
+      currentPaymentStatus: "unpaid",
+      actorType: "staff",
+      knownSubtotal: 100,
+    }).code,
+    "PAYMENT_METHOD_ROLE_MISMATCH"
+  );
+  assert.equal(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "pay_at_counter",
+      currentPaymentStatus: "unpaid",
+      actorType: "rider",
+      deliveryStatus: "PICKED_UP",
+      knownSubtotal: 100,
+    }).code,
+    "PAYMENT_METHOD_ROLE_MISMATCH"
+  );
+
+  // Rider cannot collect before pickup
+  assert.equal(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "cod",
+      currentPaymentStatus: "unpaid",
+      actorType: "rider",
+      deliveryStatus: "ACCEPTED",
+      knownSubtotal: 100,
+    }).code,
+    "DELIVERY_NOT_READY_FOR_COLLECTION"
+  );
+
+  // Invalid amounts rejected
+  assert.equal(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "pay_at_counter",
+      currentPaymentStatus: "unpaid",
+      actorType: "staff",
+      knownSubtotal: 100,
+      amountInr: -5,
+    }).code,
+    "INVALID_COLLECTION_AMOUNT"
+  );
+  assert.equal(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "pay_at_counter",
+      currentPaymentStatus: "unpaid",
+      actorType: "staff",
+      knownSubtotal: 100,
+      amountInr: 12.5,
+    }).code,
+    "INVALID_COLLECTION_AMOUNT"
   );
 });

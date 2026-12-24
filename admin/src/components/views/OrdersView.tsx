@@ -34,6 +34,7 @@ export function OrdersView() {
   const [fulfillmentFilter, setFulfillmentFilter] = useState<"ALL" | FulfillmentType>("ALL");
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [collectingOrderId, setCollectingOrderId] = useState<string | null>(null);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -79,6 +80,29 @@ export function OrdersView() {
       setStatusMsg(`Order ${orderId} updated to ${status}.`);
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not update order.");
+    }
+  };
+
+  const collectCounterPayment = async (order: OrderRecord) => {
+    if (collectingOrderId === order.id) return;
+    setCollectingOrderId(order.id);
+    try {
+      const data = await apiFetch<{ order: OrderRecord; amountInr: number }>(
+        `/admin/v1/branches/${encodeURIComponent(order.branchId)}/orders/${encodeURIComponent(order.id)}/payment/collect`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ amountInr: order.knownSubtotal }),
+        }
+      );
+      if (data.order) {
+        setOrders((prev) => prev.map((o) => (o.id === order.id ? data.order : o)));
+      }
+      setStatusMsg(`Marked order ${order.id} paid (₹${data.amountInr} at counter).`);
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Could not record payment.");
+    } finally {
+      setCollectingOrderId(null);
     }
   };
 
@@ -329,9 +353,30 @@ export function OrdersView() {
                       </div>
                     )
                   ) : (
-                    <span className="text-[11px] font-medium text-muted">
-                      Final ({order.status})
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {order.status === "ACCEPTED" &&
+                        order.paymentMethod === "pay_at_counter" &&
+                        order.paymentStatus !== "paid" && (
+                          <button
+                            type="button"
+                            disabled={collectingOrderId === order.id}
+                            onClick={() => void collectCounterPayment(order)}
+                            className="rounded-full bg-[#14663b] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                          >
+                            {collectingOrderId === order.id
+                              ? "Saving…"
+                              : `Mark Paid (${formatInr(order.knownSubtotal)})`}
+                          </button>
+                        )}
+                      {order.paidAt && (
+                        <span className="text-[11px] font-medium text-[#14663b]">
+                          Paid {new Date(order.paidAt).toLocaleTimeString()}
+                        </span>
+                      )}
+                      <span className="text-[11px] font-medium text-muted">
+                        Final ({order.status})
+                      </span>
+                    </div>
                   )}
                 </div>
               </div>

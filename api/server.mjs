@@ -96,8 +96,10 @@ import {
 } from "./db/kitchenDineInRepository.mjs";
 import { canPlaceDineInOrder, isValidKitchenStatus } from "./lib/kitchenWorkflow.mjs";
 import {
+  collectOrderPayment,
   listCustomerOrders,
   listOrderLifecycleAuditLogs,
+  listPaymentEvents,
   transitionOrderStatus,
 } from "./db/orderLifecycleRepository.mjs";
 import {
@@ -2524,6 +2526,81 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, { logs });
     }
 
+    const branchOrderPaymentCollectMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/orders\/([^/]+)\/payment\/collect$/
+    );
+    if (req.method === "POST" && branchOrderPaymentCollectMatch) {
+      const branchId = decodeURIComponent(branchOrderPaymentCollectMatch[1]);
+      const orderId = decodeURIComponent(branchOrderPaymentCollectMatch[2]);
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      const memberships = await listUserMemberships(auth.user.id);
+      const canHandover = evaluateBranchAuthorization({
+        user: auth.user,
+        memberships,
+        targetBranchId: branchId,
+        requiredPermission: "orders.handover",
+      });
+      const canReview = evaluateBranchAuthorization({
+        user: auth.user,
+        memberships,
+        targetBranchId: branchId,
+        requiredPermission: "orders.review",
+      });
+      if (!canHandover.allowed && !canReview.allowed) {
+        return sendJson(req, res, canReview.status || 403, {
+          error: canReview.reason || "Permission denied for payment collection.",
+        });
+      }
+      const body = await readBody(req);
+      const result = await collectOrderPayment({
+        orderId,
+        branchId,
+        actorType: "staff",
+        actor: auth.user,
+        amountInr: body.amountInr,
+        note: typeof body.note === "string" ? body.note : null,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      await appendAuditLog({
+        actor: auth.user,
+        action: "PAYMENT_COLLECTED",
+        targetId: orderId,
+        details: `${result.paymentMethod} INR ${result.amountInr}`,
+      });
+      return sendJson(req, res, 200, {
+        ok: true,
+        eventId: result.eventId,
+        orderId: result.orderId,
+        paymentMethod: result.paymentMethod,
+        paymentStatus: result.paymentStatus,
+        amountInr: result.amountInr,
+        paidAt: result.paidAt,
+        order: result.order,
+      });
+    }
+
+    const branchOrderPaymentEventsMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/orders\/([^/]+)\/payment-events$/
+    );
+    if (req.method === "GET" && branchOrderPaymentEventsMatch) {
+      const branchId = decodeURIComponent(branchOrderPaymentEventsMatch[1]);
+      const orderId = decodeURIComponent(branchOrderPaymentEventsMatch[2]);
+      const ok = await authorizeBranch(branchId, "orders.view");
+      if (!ok) return;
+      const events = await listPaymentEvents(
+        branchId,
+        orderId,
+        url.searchParams.get("limit")
+      );
+      return sendJson(req, res, 200, { events });
+    }
+
     const branchOrderActionMatch = pathname.match(
       /^\/admin\/v1\/branches\/([^/]+)\/orders\/([^/]+)\/(accept|reject)$/
     );
@@ -3145,6 +3222,38 @@ const server = http.createServer(async (req, res) => {
         historyLimit,
       });
       return sendJson(req, res, 200, { deliveries });
+    }
+
+    const riderPaymentCollectMatch = pathname.match(
+      /^\/rider\/deliveries\/([^/]+)\/payment\/collect$/
+    );
+    if (req.method === "POST" && riderPaymentCollectMatch) {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const deliveryId = decodeURIComponent(riderPaymentCollectMatch[1]);
+      const body = await readBody(req);
+      const result = await collectOrderPayment({
+        deliveryId,
+        actorType: "rider",
+        actor: session.rider,
+        amountInr: body.amountInr,
+        note: typeof body.note === "string" ? body.note : null,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      return sendJson(req, res, 200, {
+        ok: true,
+        eventId: result.eventId,
+        orderId: result.orderId,
+        paymentMethod: result.paymentMethod,
+        paymentStatus: result.paymentStatus,
+        amountInr: result.amountInr,
+        paidAt: result.paidAt,
+      });
     }
 
     const riderActionMatch = pathname.match(

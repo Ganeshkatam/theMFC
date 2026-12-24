@@ -197,6 +197,8 @@ export const OrderSchema = z.object({
   fulfillment: FulfillmentTypeSchema,
   paymentMethod: PaymentMethodSchema.optional(),
   paymentStatus: PaymentStatusSchema.optional(),
+  paidAt: z.string().nullable().optional(),
+  paymentCollectedAmountInr: z.number().nullable().optional(),
   dineInSessionId: z.string().nullable().optional(),
   customerName: z.string().optional(),
   customerPhone: z.string().optional(),
