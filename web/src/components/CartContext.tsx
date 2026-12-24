@@ -280,7 +280,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
     const lines = [
       `Namaskaram MFC / Sri Manikanta!`,
-      `I would like to place a *${fulfillmentMode === "delivery" ? "Delivery" : "Pickup"}* order inquiry for *${branch?.shortName ?? "Thagarapuvalasa"}*:`,
+      `I would like to place a *${fulfillmentMode === "delivery" ? "Delivery" : "Pickup"}* order inquiry:`,
       "",
       ...entries.map((e) => {
         const rateLabel =

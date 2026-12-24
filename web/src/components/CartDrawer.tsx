@@ -61,7 +61,7 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
     branches.find((b) => b.id === selectedBranchId) ?? branches[0];
   const cakeEnquiryPhone = activeBranch?.whatsappPhone || "918083444888";
   const cakeEnquiryUrl = `https://wa.me/${cakeEnquiryPhone}?text=${encodeURIComponent(
-    `Namaskaram MFC ${activeBranch?.shortName ?? ""}! I would like to enquire about a custom celebration cake.`
+    `Namaskaram MFC! I would like to enquire about a custom celebration cake.`
   )}`;
 
   return (
@@ -356,7 +356,7 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                     </span>
                     <span className="text-xs font-medium text-[#6B5A50]">
                       {fulfillmentMode === "delivery"
-                        ? "Confirmed by branch"
+                        ? "Confirmed at checkout"
                         : "Free"}
                     </span>
                   </div>
@@ -374,7 +374,7 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
 
                 {hasUnlistedRates && (
                   <p className="mt-2 text-[11px] text-[#6B5A50]">
-                    Unlisted items are confirmed by {activeBranch?.shortName} before billing.
+                    Unlisted items are confirmed by MFC before billing.
                   </p>
                 )}
 

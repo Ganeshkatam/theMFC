@@ -180,9 +180,17 @@ export const OrderLineSchema = z.object({
 
 export const OrderQuoteSchema = z.object({
   valid: z.boolean(),
-  branchId: z.string(),
-  branchName: z.string(),
+  branchId: z.string().optional(),
+  branchName: z.string().optional(),
   fulfillment: FulfillmentTypeSchema,
+  cod: z
+    .object({
+      available: z.boolean(),
+      maxRadiusKm: z.number().nullable().optional(),
+      distanceKm: z.number().nullable().optional(),
+      reason: z.string().nullable().optional(),
+    })
+    .optional(),
   lines: z.array(OrderLineSchema),
   unavailableItems: z.array(z.string()),
   knownSubtotal: z.number(),
@@ -191,9 +199,9 @@ export const OrderQuoteSchema = z.object({
 
 export const OrderSchema = z.object({
   id: z.string(),
-  branchId: z.string(),
-  branchName: z.string(),
-  branchPhone: z.string(),
+  branchId: z.string().optional(),
+  branchName: z.string().optional(),
+  branchPhone: z.string().optional(),
   fulfillment: FulfillmentTypeSchema,
   paymentMethod: PaymentMethodSchema.optional(),
   paymentStatus: PaymentStatusSchema.optional(),

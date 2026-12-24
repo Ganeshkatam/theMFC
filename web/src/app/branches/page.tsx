@@ -6,7 +6,7 @@ import { readStore } from "@/lib/store";
 export const metadata: Metadata = {
   title: "Branches & Visit Info",
   description:
-    "Verified addresses, operating hours, and phone numbers for MFC & Sri Manikanta Sweets & Bakery in Thagarapuvalasa, Sangivalasa, and Pydibhimavaram.",
+    "Verified addresses, operating hours, and phone numbers for MFC & Sri Manikanta Sweets & Bakery in Thagarapuvalasa and Sangivalasa.",
 };
 
 export default async function BranchesPage() {
@@ -23,7 +23,7 @@ export default async function BranchesPage() {
           Visit MFC &amp; Sri Manikanta
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-cocoa">
-          Three verified outlets serving Bheemunipatnam, Thagarapuvalasa, Sangivalasa, and Pydibhimavaram, backed by our local manufacturing unit.
+          Two participating outlets serving Bheemunipatnam, Thagarapuvalasa, and Sangivalasa, backed by our local manufacturing unit.
         </p>
       </header>
 

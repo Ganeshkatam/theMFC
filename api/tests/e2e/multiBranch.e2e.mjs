@@ -309,8 +309,16 @@ try {
   });
   assert.equal(ordRes.status, 201, ordRes.text);
   const ordId = ordRes.json.order.id;
-  assert.equal(ordRes.json.order.isMultiBranch, true);
+  // Customer API boundary: internal branch allocation metadata must NOT leak
+  assert.equal(ordRes.json.order.isMultiBranch, undefined);
+  assert.equal(ordRes.json.order.branchId, undefined);
+  assert.equal(ordRes.json.order.branchName, undefined);
+  assert.equal(ordRes.json.order.branchPhone, undefined);
+  assert.equal(ordRes.json.order.lines[0].branchId, undefined);
+  assert.equal(ordRes.json.order.lines[0].priceSource, undefined);
   assert.equal(ordRes.json.order.knownSubtotal, expectedTotal);
+  const ordDbRow = (await appPool.query("SELECT is_multi_branch FROM orders WHERE id = $1", [ordId])).rows[0];
+  assert.equal(ordDbRow.is_multi_branch, true);
 
   // Branch staff isolation on order groups
   const gARes = await req("GET", `/admin/v1/branches/${BRANCH_A}/order-groups`, { headers: mgrAHdr });
@@ -439,8 +447,10 @@ try {
   assert.equal(trkDone.status, 200);
   assert.equal(trkDone.json.tracking.overallStatus, "COMPLETED");
   assert.ok(trkDone.json.tracking.completedAt);
-  assert.equal(trkDone.json.tracking.branchGroups.length, 2);
-  assert.equal(trkDone.json.tracking.delivery.stops.length, 2);
+  // Customer tracking API boundary: never expose branchGroups, stops, or isMultiBranch
+  assert.equal(trkDone.json.tracking.isMultiBranch, undefined);
+  assert.equal(trkDone.json.tracking.branchGroups, undefined);
+  assert.equal(trkDone.json.tracking.delivery?.stops, undefined);
 
   // =========================================================================
   // 3. DECISION 2: ATOMIC WHOLE-ORDER REJECTION
@@ -526,13 +536,125 @@ try {
   ).rows[0].c;
   assert.equal(obxRej, 1);
 
-  // Customer tracking exposes final REJECTED state & cancellation reason
+  // Customer tracking exposes final REJECTED state & cancellation reason (without internal branchGroups)
   const trkRej = await req("GET", `/orders/${ord2Id}/tracking`, { headers: { Cookie: custCookie } });
   assert.equal(trkRej.status, 200);
   assert.equal(trkRej.json.tracking.overallStatus, "REJECTED");
   assert.equal(trkRej.json.tracking.rejectionReason, "Ingredient unavailable");
+  assert.equal(trkRej.json.tracking.branchGroups, undefined);
+  assert.equal(trkRej.json.tracking.delivery?.stops, undefined);
 
-  console.log("PASS: Multi-branch single-order orchestration, V1 branch exclusion, Decision 1 & Decision 2 passed!");
+  // =========================================================================
+  // 4. UNIFIED CUSTOMER CATALOGUE & AUTOMATIC MULTI-BRANCH ROUTING
+  // =========================================================================
+  try {
+    // Make itemA available only in BRANCH_A and itemB available only in BRANCH_B
+    await migPool.query(
+      `INSERT INTO branch_menu_item_overrides (branch_id, menu_item_id, available, visible)
+       VALUES ($1, $2, FALSE, TRUE), ($3, $4, FALSE, TRUE)
+       ON CONFLICT (branch_id, menu_item_id) DO UPDATE SET available = EXCLUDED.available, visible = EXCLUDED.visible`,
+      [BRANCH_B, itemA.id, BRANCH_A, itemB.id]
+    );
+
+    const uStore = await req("GET", "/store");
+    assert.equal(uStore.status, 200);
+    assert.equal(uStore.json.branchId, undefined);
+    const uA = uStore.json.menu.find((m) => m.id === itemA.id);
+    const uB = uStore.json.menu.find((m) => m.id === itemB.id);
+    assert.equal(uA.available, true);
+    assert.equal(uB.available, true);
+    assert.equal(uA.priceSource, undefined);
+    assert.equal(uB.priceSource, undefined);
+
+    // Unified quote without any branchId or per-item branchId
+    const uQuote = await req("POST", "/orders/quote", {
+      body: {
+        fulfillment: "delivery",
+        location: { lat, lng, source: "geolocation" },
+        items: [
+          { productId: itemA.id, quantity: 1 },
+          { productId: itemB.id, quantity: 1 },
+        ],
+      },
+    });
+    assert.equal(uQuote.status, 200, uQuote.text);
+    assert.equal(uQuote.json.valid, true);
+    assert.equal(uQuote.json.branchId, undefined);
+    assert.equal(uQuote.json.branchName, undefined);
+    assert.equal(uQuote.json.lines[0].branchId, undefined);
+    assert.equal(uQuote.json.lines[0].priceSource, undefined);
+    assert.equal(uQuote.json.knownSubtotal, expectedTotal);
+
+    // Unified checkout without any branchId -> backend auto-allocates to BRANCH_A and BRANCH_B
+    const uOrd = await req("POST", "/orders", {
+      headers: custHdr,
+      body: {
+        fulfillment: "delivery",
+        paymentMethod: "cod",
+        customerName: "MB Unified",
+        customerPhone: "9876543210",
+        deliveryAddress: "45 Unified Ave, Visakhapatnam",
+        location: { lat, lng, source: "geolocation" },
+        items: [
+          { productId: itemA.id, quantity: 1 },
+          { productId: itemB.id, quantity: 1 },
+        ],
+      },
+    });
+    assert.equal(uOrd.status, 201, uOrd.text);
+    assert.equal(uOrd.json.order.branchId, undefined);
+    assert.equal(uOrd.json.order.branchName, undefined);
+    assert.equal(uOrd.json.order.isMultiBranch, undefined);
+    assert.equal(uOrd.json.order.lines[0].branchId, undefined);
+    assert.equal(uOrd.json.order.knownSubtotal, expectedTotal);
+
+    const uOrdId = uOrd.json.order.id;
+    const uGroups = (
+      await appPool.query(
+        "SELECT branch_id FROM order_branch_groups WHERE order_id = $1 ORDER BY branch_id ASC",
+        [uOrdId]
+      )
+    ).rows.map((r) => r.branch_id);
+    assert.deepEqual(uGroups, [BRANCH_A, BRANCH_B].sort());
+
+    // Customer order history must also omit internal branch metadata
+    const cHist = await req("GET", "/customer/orders", { headers: { Cookie: custCookie } });
+    assert.equal(cHist.status, 200);
+    const histItem = cHist.json.orders.find((o) => o.id === uOrdId);
+    assert.ok(histItem);
+    assert.equal(histItem.branchId, undefined);
+    assert.equal(histItem.branchName, undefined);
+    assert.equal(histItem.branchPhone, undefined);
+
+    // Make itemA unavailable in BOTH participating branches -> explicit 409 ITEM_UNAVAILABLE
+    await migPool.query(
+      `INSERT INTO branch_menu_item_overrides (branch_id, menu_item_id, available, visible)
+       VALUES ($1, $2, FALSE, TRUE)
+       ON CONFLICT (branch_id, menu_item_id) DO UPDATE SET available = FALSE, visible = TRUE`,
+      [BRANCH_A, itemA.id]
+    );
+    const uFail = await req("POST", "/orders", {
+      headers: custHdr,
+      body: {
+        fulfillment: "pickup",
+        paymentMethod: "pay_at_counter",
+        customerName: "MB Unified",
+        customerPhone: "9876543210",
+        location: { lat, lng, source: "geolocation" },
+        items: [{ productId: itemA.id, quantity: 1 }],
+      },
+    });
+    assert.equal(uFail.status, 409, uFail.text);
+    assert.equal(uFail.json.code, "ITEM_UNAVAILABLE");
+    assert.deepEqual(uFail.json.unavailableItems, [itemA.name]);
+  } finally {
+    await migPool.query(
+      "DELETE FROM branch_menu_item_overrides WHERE menu_item_id = ANY($1::text[]) AND branch_id = ANY($2::text[])",
+      [[itemA.id, itemB.id], [BRANCH_A, BRANCH_B]]
+    );
+  }
+
+  console.log("PASS: Multi-branch single-order orchestration, unified customer abstraction, V1 branch exclusion, Decision 1 & Decision 2 passed!");
 } finally {
   try {
     const migPool = getMigrationPool();

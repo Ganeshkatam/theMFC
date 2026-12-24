@@ -245,6 +245,9 @@ try {
   assert.equal("verificationCodeHash" in pRow, false);
 
   // --- B19-008: Branch-aware /store and /menu ---
+  const storeBBefore = await req("GET", `/store?branchId=${branchB}`);
+  assert.equal(storeBBefore.status, 200);
+  const itemABeforeB = storeBBefore.json.menu.find((m) => m.id === itemA.id);
   const customRate = itemA.rate + 75;
   await req("PATCH", `/admin/v1/branches/${branchA}/catalogue/items/${itemA.id}`, {
     headers: ownerAuth,
@@ -270,10 +273,10 @@ try {
     assert.equal(menuA.json.items.some((m) => m.id === itemA.id), false);
     assert.equal(menuA.json.items.some((m) => m.id === itemB.id), false);
 
-    // Branch B unaffected
+    // Branch B unaffected by Branch A override
     const storeB = await req("GET", `/store?branchId=${branchB}`);
     assert.equal(storeB.status, 200);
-    assert.equal(storeB.json.menu.find((m) => m.id === itemA.id).rate, itemA.rate);
+    assert.equal(storeB.json.menu.find((m) => m.id === itemA.id).rate, itemABeforeB.rate);
     assert.equal(storeB.json.menu.find((m) => m.id === itemA.id).available, true);
     assert.equal(storeB.json.menu.some((m) => m.id === itemB.id), true);
 

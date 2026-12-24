@@ -18,7 +18,7 @@ type AccountTab = "orders" | "addresses" | "notifications" | "sessions";
 
 interface CustomerOrder {
   id: string;
-  branchName: string;
+  branchName?: string;
   fulfillment: string;
   paymentMethod?: "cod" | "pay_at_counter";
   paymentStatus?: "unpaid" | "pending" | "paid" | "refunded" | "failed";
@@ -429,7 +429,6 @@ export function AccountClient() {
                   <div>
                     <p className="font-semibold text-charcoal">{o.id}</p>
                     <p className="text-xs text-grey">
-                      {o.branchName} ·{" "}
                       <span className="capitalize">{o.fulfillment.replaceAll("_", " ")}</span> ·{" "}
                       {o.status}
                       {o.paymentMethod

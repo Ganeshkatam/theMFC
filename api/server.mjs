@@ -115,6 +115,14 @@ import {
   isV1ExcludedBranch,
 } from "./lib/v1BranchScope.mjs";
 import {
+  allocateUnifiedCartLines,
+  buildUnifiedCustomerMenu,
+  rankParticipatingBranches,
+  sanitizeOrderForCustomer,
+  sanitizeQuoteForCustomer,
+  sanitizeTrackingForCustomer,
+} from "./lib/unifiedCatalog.mjs";
+import {
   INITIAL_ORDER_STATUS,
   ORDER_STATUS_MESSAGES,
   isCanonicalOrderStatus,
@@ -881,8 +889,23 @@ const server = http.createServer(async (req, res) => {
 
     const resolveBranchScopedMenu = async (store, rawBranchParam) => {
       const requested = String(rawBranchParam || "").trim();
+      const participating = filterV1ParticipatingBranches(store.branches || []);
       if (!requested) {
-        return { branch: null, menu: store.menu || [] };
+        // Unified customer catalogue across all active V1 participating branches
+        const overridesByBranch = new Map();
+        await Promise.all(
+          participating.map(async (b) => {
+            overridesByBranch.set(b.id, await loadBranchOverrides(b.id));
+          })
+        );
+        const unifiedMenu = buildUnifiedCustomerMenu({
+          menu: store.menu || [],
+          participatingBranches: participating,
+          overridesByBranch,
+          resolveEffectiveItem,
+          formatMenuItemRate,
+        });
+        return { branch: null, menu: unifiedMenu };
       }
       if (isV1ExcludedBranch(requested)) {
         return { excluded: true };
@@ -1196,91 +1219,146 @@ const server = http.createServer(async (req, res) => {
         }
         return quoteOverridesCache.get(bId);
       };
-      const lines = [];
-      const unavailableItems = [];
+      const quoteLocation = body.location || {
+        pin: body.pin,
+        lat: body.lat,
+        lng: body.lng,
+        source: body.locationSource || "user-address",
+      };
+      const hasExplicitItemBranch = rawItems.some(
+        (it) => typeof it?.branchId === "string" && it.branchId.trim()
+      );
+      let lines = [];
+      let unavailableItems = [];
       let knownSubtotal = 0;
       let hasUnlistedRates = false;
 
-      for (const reqItem of rawItems) {
-        const qty = Number(reqItem?.quantity);
-        if (!Number.isInteger(qty) || qty <= 0 || qty > 50) {
-          return sendJson(req, res, 400, {
-            error: "Every item quantity must be a whole number between 1 and 50.",
-          });
-        }
-        const itemBranchId =
-          typeof reqItem?.branchId === "string" && reqItem.branchId.trim()
-            ? reqItem.branchId.trim()
-            : branch.id;
-        if (isV1ExcludedBranch(itemBranchId)) {
-          return sendJson(req, res, 409, {
-            code: "BRANCH_EXCLUDED_V1",
-            error: "This branch is excluded from MFC V1 ordering.",
-          });
-        }
-        const itemBranch = store.branches.find((b) => b.id === itemBranchId);
-        if (!itemBranch) {
-          return sendJson(req, res, 400, { error: `Invalid branch '${itemBranchId}' for item.` });
-        }
-        if (itemBranch.active === false) {
-          return sendJson(req, res, 409, {
-            code: "BRANCH_INACTIVE",
-            error: `Branch '${itemBranch.shortName}' is currently not accepting orders.`,
-          });
-        }
-        const menuItem = store.menu.find((m) => m.id === reqItem?.productId);
-        if (!menuItem) {
-          return sendJson(req, res, 400, {
-            error: "One or more selected items are invalid.",
-          });
-        }
-        const branchOverrides = await getQuoteOverrides(itemBranch.id);
-        const priced = resolveEffectiveLinePrice({
-          item: menuItem,
-          itemOverride: branchOverrides.itemOverridesById.get(menuItem.id) ?? null,
-          variantOverridesById: branchOverrides.variantOverridesById,
-          packMultiplier: reqItem?.packMultiplier,
+      if (!hasExplicitItemBranch && requestedFulfillment !== "dine_in") {
+        const participating = filterV1ParticipatingBranches(store.branches || []);
+        const rankedBranches = rankParticipatingBranches({
+          participatingBranches: participating,
+          preferredBranchId: branch.id,
+          location: quoteLocation,
         });
-        if (!priced.ok) {
-          if (priced.status === 409) {
-            unavailableItems.push(menuItem.name);
-            continue;
+        await Promise.all(rankedBranches.map((b) => getQuoteOverrides(b.id)));
+        const alloc = allocateUnifiedCartLines({
+          rawItems,
+          storeMenu: store.menu,
+          rankedBranches,
+          overridesByBranch: quoteOverridesCache,
+          resolveEffectiveLinePrice,
+          formatMenuItemRate,
+        });
+        if (!alloc.ok) {
+          return sendJson(req, res, alloc.status, {
+            ...(alloc.code ? { code: alloc.code } : {}),
+            error: alloc.error,
+          });
+        }
+        lines = alloc.lines;
+        unavailableItems = alloc.unavailableItems;
+        knownSubtotal = alloc.knownSubtotal;
+        hasUnlistedRates = alloc.hasUnlistedRates;
+      } else {
+        for (const reqItem of rawItems) {
+          const qty = Number(reqItem?.quantity);
+          if (!Number.isInteger(qty) || qty <= 0 || qty > 50) {
+            return sendJson(req, res, 400, {
+              error: "Every item quantity must be a whole number between 1 and 50.",
+            });
           }
-          return sendJson(req, res, priced.status, { error: priced.error });
+          const itemBranchId =
+            typeof reqItem?.branchId === "string" && reqItem.branchId.trim()
+              ? reqItem.branchId.trim()
+              : branch.id;
+          if (isV1ExcludedBranch(itemBranchId)) {
+            return sendJson(req, res, 409, {
+              code: "BRANCH_EXCLUDED_V1",
+              error: "This branch is excluded from MFC V1 ordering.",
+            });
+          }
+          const itemBranch = store.branches.find((b) => b.id === itemBranchId);
+          if (!itemBranch) {
+            return sendJson(req, res, 400, { error: `Invalid branch '${itemBranchId}' for item.` });
+          }
+          if (itemBranch.active === false) {
+            return sendJson(req, res, 409, {
+              code: "BRANCH_INACTIVE",
+              error: `Branch '${itemBranch.shortName}' is currently not accepting orders.`,
+            });
+          }
+          const menuItem = store.menu.find((m) => m.id === reqItem?.productId);
+          if (!menuItem) {
+            return sendJson(req, res, 400, {
+              error: "One or more selected items are invalid.",
+            });
+          }
+          const branchOverrides = await getQuoteOverrides(itemBranch.id);
+          const priced = resolveEffectiveLinePrice({
+            item: menuItem,
+            itemOverride: branchOverrides.itemOverridesById.get(menuItem.id) ?? null,
+            variantOverridesById: branchOverrides.variantOverridesById,
+            packMultiplier: reqItem?.packMultiplier,
+          });
+          if (!priced.ok) {
+            if (priced.status === 409) {
+              unavailableItems.push(menuItem.name);
+              continue;
+            }
+            return sendJson(req, res, priced.status, { error: priced.error });
+          }
+          const lineSubtotal =
+            priced.unitRate !== null ? priced.unitRate * qty : null;
+          if (lineSubtotal !== null) {
+            knownSubtotal += lineSubtotal;
+          } else {
+            hasUnlistedRates = true;
+          }
+          lines.push({
+            branchId: itemBranch.id,
+            productId: menuItem.id,
+            name: menuItem.name,
+            quantity: qty,
+            unitRate: priced.unitRate,
+            unit: priced.unit,
+            rateLabel:
+              priced.unitRate !== null
+                ? `₹${priced.unitRate} ${priced.unit}`
+                : formatMenuItemRate(menuItem),
+            priceSource: priced.priceSource,
+            lineSubtotal,
+          });
         }
-        const lineSubtotal =
-          priced.unitRate !== null ? priced.unitRate * qty : null;
-        if (lineSubtotal !== null) {
-          knownSubtotal += lineSubtotal;
-        } else {
-          hasUnlistedRates = true;
-        }
-        lines.push({
-          branchId: itemBranch.id,
-          productId: menuItem.id,
-          name: menuItem.name,
-          quantity: qty,
-          unitRate: priced.unitRate,
-          unit: priced.unit,
-          rateLabel:
-            priced.unitRate !== null
-              ? `₹${priced.unitRate} ${priced.unit}`
-              : formatMenuItemRate(menuItem),
-          priceSource: priced.priceSource,
-          lineSubtotal,
-        });
       }
 
-      return sendJson(req, res, 200, {
-        valid: lines.length > 0 && unavailableItems.length === 0,
-        branchId: branch.id,
-        branchName: branch.shortName,
-        fulfillment: requestedFulfillment,
-        lines,
-        unavailableItems,
-        knownSubtotal,
-        hasUnlistedRates,
-      });
+      const quoteCod =
+        requestedFulfillment === "delivery"
+          ? resolveFulfillment({
+              branches: [branch],
+              menu: store.menu,
+              location: quoteLocation,
+              fulfillmentMode: "delivery",
+              items: rawItems,
+              rules: store.fulfillmentRules,
+            }).cod
+          : null;
+
+      return sendJson(
+        req,
+        res,
+        200,
+        sanitizeQuoteForCustomer({
+          valid: lines.length > 0 && unavailableItems.length === 0,
+          branchId: branch.id,
+          branchName: branch.shortName,
+          fulfillment: requestedFulfillment,
+          ...(quoteCod ? { cod: quoteCod } : {}),
+          lines,
+          unavailableItems,
+          knownSubtotal,
+          hasUnlistedRates,
+        })
+      );
     }
 
     if (req.method === "POST" && pathname === "/orders") {
@@ -1462,7 +1540,7 @@ const server = http.createServer(async (req, res) => {
             });
           }
           return sendJson(req, res, 200, {
-            order: replay.order,
+            order: sanitizeOrderForCustomer(replay.order),
             idempotentReplay: true,
           });
         }
@@ -1481,85 +1559,130 @@ const server = http.createServer(async (req, res) => {
         primaryPhone: branch.primaryPhone,
       });
 
-      const lines = [];
+      let lines = [];
       let knownSubtotal = 0;
       let hasUnlistedRates = false;
       const lineBranchIds = new Set();
+      const hasExplicitItemBranch = rawItems.some(
+        (it) => typeof it?.branchId === "string" && it.branchId.trim()
+      );
 
-      for (const reqItem of rawItems) {
-        const qty = Number(reqItem?.quantity);
-        if (!Number.isInteger(qty) || qty <= 0 || qty > 50) {
-          return sendJson(req, res, 400, {
-            error: "Every item quantity must be a whole number between 1 and 50.",
-          });
-        }
-        const itemBranchId =
-          typeof reqItem?.branchId === "string" && reqItem.branchId.trim()
-            ? reqItem.branchId.trim()
-            : branch.id;
-        if (isV1ExcludedBranch(itemBranchId)) {
-          return sendJson(req, res, 409, {
-            code: "BRANCH_EXCLUDED_V1",
-            error: "This branch is excluded from MFC V1 ordering.",
-          });
-        }
-        const itemBranch = store.branches.find((b) => b.id === itemBranchId);
-        if (!itemBranch) {
-          return sendJson(req, res, 400, {
-            error: `Invalid branch '${itemBranchId}' for item.`,
-          });
-        }
-        if (itemBranch.active === false) {
-          return sendJson(req, res, 409, {
-            code: "BRANCH_INACTIVE",
-            error: `Branch '${itemBranch.shortName}' is currently not accepting orders.`,
-          });
-        }
-        lineBranchIds.add(itemBranch.id);
-        branchMetaById.set(itemBranch.id, {
-          shortName: itemBranch.shortName,
-          primaryPhone: itemBranch.primaryPhone,
+      if (!hasExplicitItemBranch && fulfillment !== "dine_in") {
+        // Unified checkout: resolve eligible participating V1 branches internally & deterministically
+        const participating = filterV1ParticipatingBranches(store.branches || []);
+        const rankedBranches = rankParticipatingBranches({
+          participatingBranches: participating,
+          preferredBranchId: branch.id,
+          location: orderLocation,
         });
+        for (const b of rankedBranches) {
+          branchMetaById.set(b.id, {
+            shortName: b.shortName,
+            primaryPhone: b.primaryPhone,
+          });
+        }
+        await Promise.all(rankedBranches.map((b) => getCachedOverrides(b.id)));
+        const alloc = allocateUnifiedCartLines({
+          rawItems,
+          storeMenu: store.menu,
+          rankedBranches,
+          overridesByBranch: overridesCache,
+          resolveEffectiveLinePrice,
+          formatMenuItemRate,
+        });
+        if (!alloc.ok) {
+          return sendJson(req, res, alloc.status, {
+            ...(alloc.code ? { code: alloc.code } : {}),
+            error: alloc.error,
+          });
+        }
+        if (alloc.unavailableItems.length > 0) {
+          return sendJson(req, res, 409, {
+            code: "ITEM_UNAVAILABLE",
+            error: `Unavailable item(s): ${alloc.unavailableItems.join(", ")}.`,
+            unavailableItems: alloc.unavailableItems,
+          });
+        }
+        lines = alloc.lines;
+        knownSubtotal = alloc.knownSubtotal;
+        hasUnlistedRates = alloc.hasUnlistedRates;
+        for (const l of lines) lineBranchIds.add(l.branchId);
+      } else {
+        for (const reqItem of rawItems) {
+          const qty = Number(reqItem?.quantity);
+          if (!Number.isInteger(qty) || qty <= 0 || qty > 50) {
+            return sendJson(req, res, 400, {
+              error: "Every item quantity must be a whole number between 1 and 50.",
+            });
+          }
+          const itemBranchId =
+            typeof reqItem?.branchId === "string" && reqItem.branchId.trim()
+              ? reqItem.branchId.trim()
+              : branch.id;
+          if (isV1ExcludedBranch(itemBranchId)) {
+            return sendJson(req, res, 409, {
+              code: "BRANCH_EXCLUDED_V1",
+              error: "This branch is excluded from MFC V1 ordering.",
+            });
+          }
+          const itemBranch = store.branches.find((b) => b.id === itemBranchId);
+          if (!itemBranch) {
+            return sendJson(req, res, 400, {
+              error: `Invalid branch '${itemBranchId}' for item.`,
+            });
+          }
+          if (itemBranch.active === false) {
+            return sendJson(req, res, 409, {
+              code: "BRANCH_INACTIVE",
+              error: `Branch '${itemBranch.shortName}' is currently not accepting orders.`,
+            });
+          }
+          lineBranchIds.add(itemBranch.id);
+          branchMetaById.set(itemBranch.id, {
+            shortName: itemBranch.shortName,
+            primaryPhone: itemBranch.primaryPhone,
+          });
 
-        const menuItem = store.menu.find((m) => m.id === reqItem?.productId);
-        if (!menuItem) {
-          return sendJson(req, res, 409, {
-            error: "One or more selected items are invalid.",
+          const menuItem = store.menu.find((m) => m.id === reqItem?.productId);
+          if (!menuItem) {
+            return sendJson(req, res, 409, {
+              error: "One or more selected items are invalid.",
+            });
+          }
+          const itemBranchOverrides = await getCachedOverrides(itemBranch.id);
+          const priced = resolveEffectiveLinePrice({
+            item: menuItem,
+            itemOverride: itemBranchOverrides.itemOverridesById.get(menuItem.id) ?? null,
+            variantOverridesById: itemBranchOverrides.variantOverridesById,
+            packMultiplier: reqItem?.packMultiplier,
+          });
+          if (!priced.ok) {
+            return sendJson(req, res, priced.status, { error: priced.error });
+          }
+          const lineSubtotal =
+            priced.unitRate !== null ? priced.unitRate * qty : null;
+          if (lineSubtotal !== null) {
+            knownSubtotal += lineSubtotal;
+          } else {
+            hasUnlistedRates = true;
+          }
+          lines.push({
+            branchId: itemBranch.id,
+            productId: menuItem.id,
+            name: menuItem.name,
+            quantity: qty,
+            unitRate: priced.unitRate,
+            unit: priced.unit,
+            rateLabel:
+              priced.unitRate !== null
+                ? `₹${priced.unitRate} ${priced.unit}`
+                : formatMenuItemRate(menuItem),
+            lineSubtotal,
+            variantId: priced.variantId ?? null,
+            packMultiplier: priced.multiplier ?? 1,
+            priceSource: priced.priceSource ?? null,
           });
         }
-        const itemBranchOverrides = await getCachedOverrides(itemBranch.id);
-        const priced = resolveEffectiveLinePrice({
-          item: menuItem,
-          itemOverride: itemBranchOverrides.itemOverridesById.get(menuItem.id) ?? null,
-          variantOverridesById: itemBranchOverrides.variantOverridesById,
-          packMultiplier: reqItem?.packMultiplier,
-        });
-        if (!priced.ok) {
-          return sendJson(req, res, priced.status, { error: priced.error });
-        }
-        const lineSubtotal =
-          priced.unitRate !== null ? priced.unitRate * qty : null;
-        if (lineSubtotal !== null) {
-          knownSubtotal += lineSubtotal;
-        } else {
-          hasUnlistedRates = true;
-        }
-        lines.push({
-          branchId: itemBranch.id,
-          productId: menuItem.id,
-          name: menuItem.name,
-          quantity: qty,
-          unitRate: priced.unitRate,
-          unit: priced.unit,
-          rateLabel:
-            priced.unitRate !== null
-              ? `₹${priced.unitRate} ${priced.unit}`
-              : formatMenuItemRate(menuItem),
-          lineSubtotal,
-          variantId: priced.variantId ?? null,
-          packMultiplier: priced.multiplier ?? 1,
-          priceSource: priced.priceSource ?? null,
-        });
       }
 
       if (fulfillment === "dine_in" && lineBranchIds.size > 1) {
@@ -1622,7 +1745,10 @@ const server = http.createServer(async (req, res) => {
           dineInTableId,
           branchMetaById,
         });
-        return sendJson(req, res, 201, { order: savedOrder, accessToken });
+        return sendJson(req, res, 201, {
+          order: sanitizeOrderForCustomer(savedOrder),
+          accessToken,
+        });
       } catch (err) {
         if (err?.httpStatus && err?.code) {
           return sendJson(req, res, err.httpStatus, {
@@ -1642,7 +1768,7 @@ const server = http.createServer(async (req, res) => {
               });
             }
             return sendJson(req, res, 200, {
-              order: replay.order,
+              order: sanitizeOrderForCustomer(replay.order),
               idempotentReplay: true,
             });
           }
@@ -1697,38 +1823,7 @@ const server = http.createServer(async (req, res) => {
       ]);
       if (!tracking) return sendJson(req, res, 404, { error: "Order not found." });
       return sendJson(req, res, 200, {
-        tracking: {
-          ...tracking,
-          isMultiBranch: orchestration?.isMultiBranch ?? false,
-          overallStatus: orchestration?.overallStatus ?? tracking.status,
-          completedAt: orchestration?.completedAt ?? null,
-          ...(orchestration?.rejectionReason ? { rejectionReason: orchestration.rejectionReason } : {}),
-          branchGroups: (orchestration?.branchGroups || []).map((g) => ({
-            id: g.id,
-            branchId: g.branchId,
-            branchName: g.branchName,
-            status: g.status,
-            kitchenStatus: g.kitchenStatus,
-            readyAt: g.readyAt,
-            ...(g.rejectionReason ? { rejectionReason: g.rejectionReason } : {}),
-            items: g.items,
-          })),
-          ...(tracking.delivery
-            ? {
-                delivery: {
-                  ...tracking.delivery,
-                  stops: (orchestration?.stops || []).map((s) => ({
-                    id: s.id,
-                    stopSequence: s.stopSequence,
-                    branchId: s.branchId,
-                    branchName: s.branchName,
-                    status: s.status,
-                    collectedAt: s.collectedAt,
-                  })),
-                },
-              }
-            : {}),
-        },
+        tracking: sanitizeTrackingForCustomer(tracking, orchestration),
       });
     }
 
@@ -1742,6 +1837,7 @@ const server = http.createServer(async (req, res) => {
       const providedToken = String(req.headers["x-order-token"] || "").trim();
       const storedHash = await getOrderAccessHash(orderId);
       let authorized = false;
+      let authorizedStaff = false;
 
       if (providedToken && storedHash) {
         const candidateBuf = Buffer.from(sha256(providedToken));
@@ -1769,6 +1865,7 @@ const server = http.createServer(async (req, res) => {
             requiredPermission: "orders.view",
           });
           authorized = decision.allowed;
+          authorizedStaff = decision.allowed;
         }
       }
 
@@ -1778,12 +1875,12 @@ const server = http.createServer(async (req, res) => {
             ? await getOrderDeliverySummary(orderId)
             : null;
         return sendJson(req, res, 200, {
-          order,
+          order: authorizedStaff ? order : sanitizeOrderForCustomer(order),
           ...(delivery ? { delivery } : {}),
         });
       }
 
-      // Public redacted tracking view (no customer PII or internal actor IDs)
+      // Public redacted tracking view (no customer PII, internal actor IDs, or branch allocation metadata)
       const {
         customerId: _cid,
         customerName: _cn,
@@ -1793,7 +1890,10 @@ const server = http.createServer(async (req, res) => {
         reviewedBy: _rb,
         ...publicOrder
       } = order;
-      return sendJson(req, res, 200, { order: publicOrder, redacted: true });
+      return sendJson(req, res, 200, {
+        order: sanitizeOrderForCustomer(publicOrder),
+        redacted: true,
+      });
     }
 
     // --- Protected Admin Endpoints ---
@@ -3755,7 +3855,7 @@ const server = http.createServer(async (req, res) => {
         session.customer.id,
         url.searchParams.get("limit")
       );
-      return sendJson(req, res, 200, { orders });
+      return sendJson(req, res, 200, { orders: orders.map(sanitizeOrderForCustomer) });
     }
 
     if (req.method === "POST" && pathname === "/customer/auth/register") {

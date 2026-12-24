@@ -92,11 +92,10 @@ export function CheckoutClient({
   const [instructions, setInstructions] = useState("");
   const [quote, setQuote] = useState<OrderQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
-  const matchedQuoteBranch = quote
-    ? branches.find((b) => b.id === quote.branchId) ?? null
-    : null;
   const deliveryCodDisabled =
-    fulfillment === "delivery" && matchedQuoteBranch?.codEnabled === false;
+    fulfillment === "delivery" && quote?.cod?.available === false;
+  const quoteUnavailableItems = quote?.unavailableItems ?? [];
+  const hasUnavailableItems = quoteUnavailableItems.length > 0;
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
@@ -453,7 +452,7 @@ export function CheckoutClient({
                 {type === "dine_in"
                   ? `Dine-In (${initialTable})`
                   : type === "pickup"
-                    ? "Pickup at Branch"
+                    ? "Store Pickup"
                     : "Local Delivery"}
               </button>
             ))}
@@ -616,8 +615,8 @@ export function CheckoutClient({
               {paymentMethod === "cod"
                 ? "Pay when your order arrives. Exact delivery location is verified for COD availability."
                 : fulfillment === "dine_in"
-                  ? "Pay at the branch counter when settling your table session."
-                  : "Pay at the branch counter when picking up your order."}
+                  ? "Pay at the counter when settling your table session."
+                  : "Pay at the counter when picking up your order."}
             </p>
           </div>
           {deliveryCodDisabled && (
@@ -625,7 +624,16 @@ export function CheckoutClient({
               role="alert"
               className="rounded-[10px] border border-error/30 bg-error/10 px-3 py-2 text-xs font-medium text-error"
             >
-              Cash on Delivery is currently disabled at {matchedQuoteBranch?.shortName || "this branch"}. Please switch to Pickup.
+              {quote?.cod?.reason ||
+                "Cash on Delivery is currently unavailable for this location. Please switch to Pickup."}
+            </p>
+          )}
+          {hasUnavailableItems && (
+            <p
+              role="alert"
+              className="rounded-[10px] border border-error/30 bg-error/10 px-3 py-2 text-xs font-medium text-error"
+            >
+              Currently unavailable: {quoteUnavailableItems.join(", ")}. Please remove these items to place your order.
             </p>
           )}
         </div>
@@ -695,6 +703,7 @@ export function CheckoutClient({
           disabled={
             submitting ||
             deliveryCodDisabled ||
+            hasUnavailableItems ||
             (fulfillment === "dine_in" &&
               (tableLookupLoading || !dineInEligibility.ok))
           }

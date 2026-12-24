@@ -12,6 +12,8 @@ interface OrderTrackingClientProps {
 }
 
 interface TrackingProjection {
+  overallStatus?: string;
+  completedAt?: string | null;
   kitchen: { status: string; ready: boolean; updatedAt: string } | null;
   pickup: { status: string; ready: boolean; handedOverAt: string | null } | null;
   delivery: {
@@ -127,10 +129,13 @@ export function OrderTrackingClient({
     }
   };
 
+  const displayStatus = tracking?.overallStatus || order.status;
   const badgeStatus =
-    order.status === "REJECTED"
+    displayStatus === "REJECTED"
       ? "Error"
-      : order.status === "ACCEPTED"
+      : displayStatus === "ACCEPTED" ||
+          displayStatus === "COMPLETED" ||
+          displayStatus === "READY_FOR_PICKUP"
         ? "Success"
         : "Warning";
 
@@ -161,7 +166,7 @@ export function OrderTrackingClient({
           </div>
           <StatusBadge
             status={badgeStatus}
-            label={order.status.replaceAll("_", " ")}
+            label={displayStatus.replaceAll("_", " ")}
           />
         </div>
 
@@ -181,8 +186,7 @@ export function OrderTrackingClient({
             </p>
           )}
           <p className="mt-1 text-xs text-grey">
-            Branch: <strong className="text-charcoal">{order.branchName}</strong>{" "}
-            ({order.branchPhone}) · Fulfillment:{" "}
+            Fulfillment:{" "}
             <strong className="capitalize text-charcoal">
               {order.fulfillment.replaceAll("_", " ")}
             </strong>
