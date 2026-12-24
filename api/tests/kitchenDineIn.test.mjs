@@ -17,16 +17,22 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-test("B5.5: kitchen workflow enforces strict QUEUED -> IN_PREPARATION -> READY sequence", () => {
-  assert.deepEqual(KITCHEN_TICKET_STATUSES, ["QUEUED", "IN_PREPARATION", "READY"]);
+test("B5.5: kitchen workflow enforces strict QUEUED -> IN_PREPARATION -> READY sequence and terminal CANCELLED", () => {
+  assert.deepEqual(KITCHEN_TICKET_STATUSES, [
+    "QUEUED",
+    "IN_PREPARATION",
+    "READY",
+    "CANCELLED",
+  ]);
   assert.equal(INITIAL_KITCHEN_STATUS, "QUEUED");
   assert.equal(isValidKitchenStatus("QUEUED"), true);
   assert.equal(isValidKitchenStatus("IN_PREPARATION"), true);
   assert.equal(isValidKitchenStatus("READY"), true);
+  assert.equal(isValidKitchenStatus("CANCELLED"), true);
   assert.equal(isValidKitchenStatus("ACCEPTED"), false);
   assert.equal(isValidKitchenStatus("DELIVERED"), false);
 
-  // Exhaustive 3x3 matrix
+  // Exhaustive 4x4 matrix (CANCELLED is terminal and only triggered by whole-order rejection)
   for (const from of KITCHEN_TICKET_STATUSES) {
     for (const to of KITCHEN_TICKET_STATUSES) {
       const expected =
@@ -193,8 +199,8 @@ test("B5.2–B5.7: migration, duplicate prevention, atomic acceptance ticket, cl
   assert.ok(mig.includes("prevent_kitchen_ticket_event_mutation"));
   assert.ok(rollback.includes("DROP TABLE IF EXISTS kitchen_tickets"));
 
-  // Duplicate ticket prevention + atomic acceptance-only creation (never on REJECTED)
-  assert.ok(kdRepo.includes("ON CONFLICT (order_id) DO NOTHING"));
+  // Duplicate ticket prevention (per order + branch) + atomic acceptance-only creation (never on REJECTED)
+  assert.ok(kdRepo.includes("ON CONFLICT (order_id, branch_id) DO NOTHING"));
   assert.ok(olRepo.includes('if (check.to === "ACCEPTED")'));
   assert.ok(olRepo.includes("createKitchenTicketForAcceptedOrderTx(client,"));
   assert.ok(kdRepo.includes("FOR UPDATE"));

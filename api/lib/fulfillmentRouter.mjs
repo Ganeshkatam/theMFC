@@ -1,4 +1,5 @@
 import { getBranchLiveStatus } from "./branchHours.mjs";
+import { filterV1ParticipatingBranches } from "./v1BranchScope.mjs";
 
 function toRad(deg) {
   return (deg * Math.PI) / 180;
@@ -110,9 +111,7 @@ export function resolveFulfillment({
         : "Cash on Delivery radius is not configured.",
   };
 
-  const activeBranches = Array.isArray(branches)
-    ? branches.filter((b) => b && b.active !== false)
-    : [];
+  const activeBranches = filterV1ParticipatingBranches(branches);
 
   if (activeBranches.length === 0) {
     return {

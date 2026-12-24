@@ -1,10 +1,9 @@
 /**
- * Pure fulfilment-group model for multi-location carts.
- * Groups items by their fulfilment source without exposing internal branch IDs.
+ * Pure fulfilment-group model for multi-branch carts (FE-GAP-010).
  *
- * Notice: No database schema migration is required because each group maps
- * 1-to-1 to an independent, server-validated `orders` row with its own
- * `idempotency_key` and independent status lifecycle.
+ * Groups map internally to `order_branch_groups` + `branch_group_items` under
+ * ONE parent `orders` row with ONE customer payment lifecycle and ONE central
+ * delivery assignment (`deliveries`) with ordered `delivery_stops`.
  */
 
 export function resolveItemGroupKey(item) {

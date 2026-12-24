@@ -10,6 +10,7 @@ export const KITCHEN_TICKET_STATUSES = Object.freeze([
   "QUEUED",
   "IN_PREPARATION",
   "READY",
+  "CANCELLED",
 ]);
 
 export const INITIAL_KITCHEN_STATUS = "QUEUED";
@@ -18,6 +19,7 @@ export const ALLOWED_KITCHEN_TRANSITIONS = Object.freeze({
   QUEUED: new Set(["IN_PREPARATION"]),
   IN_PREPARATION: new Set(["READY"]),
   READY: new Set([]),
+  CANCELLED: new Set([]),
 });
 
 export function isValidKitchenStatus(status) {

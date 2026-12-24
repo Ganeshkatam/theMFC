@@ -5,6 +5,7 @@ import {
   evaluateKitchenTransition,
 } from "../lib/kitchenWorkflow.mjs";
 import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
+import { syncKitchenTicketReadyTx } from "./multiBranchOrderRepository.mjs";
 
 function mapTableRow(r) {
   return {
@@ -405,19 +406,28 @@ export async function closeDineInSession({
 // --- B5.4: Atomic Kitchen Ticket Creation (called inside order-acceptance transaction) ---
 export async function createKitchenTicketForAcceptedOrderTx(
   client,
-  { orderId, branchId, fulfillment, dineInSessionId = null, actor = null, instructions = null }
+  { orderId, branchId, branchGroupId = null, fulfillment, dineInSessionId = null, actor = null, instructions = null }
 ) {
+  let resolvedGroupId = branchGroupId;
+  if (!resolvedGroupId) {
+    const grpRes = await client.query(
+      "SELECT id FROM order_branch_groups WHERE order_id = $1 AND branch_id = $2 LIMIT 1",
+      [orderId, branchId]
+    );
+    resolvedGroupId = grpRes.rows[0]?.id ?? null;
+  }
   const ticketId = `kkt_${crypto.randomBytes(8).toString("hex")}`;
   const insertRes = await client.query(
     `INSERT INTO kitchen_tickets (
-      id, order_id, branch_id, fulfillment, dine_in_session_id, status
-    ) VALUES ($1, $2, $3, $4, $5, $6)
-    ON CONFLICT (order_id) DO NOTHING
+      id, order_id, branch_id, branch_group_id, fulfillment, dine_in_session_id, status
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+    ON CONFLICT (order_id, branch_id) DO NOTHING
     RETURNING id`,
     [
       ticketId,
       orderId,
       branchId,
+      resolvedGroupId,
       fulfillment,
       dineInSessionId,
       INITIAL_KITCHEN_STATUS,
@@ -427,8 +437,8 @@ export async function createKitchenTicketForAcceptedOrderTx(
   // Already existed (idempotent duplicate protection)
   if (insertRes.rowCount === 0) {
     const existingRes = await client.query(
-      "SELECT id FROM kitchen_tickets WHERE order_id = $1 LIMIT 1",
-      [orderId]
+      "SELECT id FROM kitchen_tickets WHERE order_id = $1 AND branch_id = $2 LIMIT 1",
+      [orderId, branchId]
     );
     return { ticketId: existingRes.rows[0]?.id ?? null, created: false };
   }
@@ -594,6 +604,30 @@ export async function transitionKitchenTicket({
       };
     }
 
+    if (row.status === "CANCELLED") {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "TICKET_CANCELLED",
+        error: "Kitchen ticket has been cancelled and cannot be modified.",
+      };
+    }
+
+    const ordLock = await client.query(
+      "SELECT status FROM orders WHERE id = $1 FOR SHARE",
+      [row.order_id]
+    );
+    if (ordLock.rows[0]?.status === "REJECTED") {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "ORDER_CANCELLED",
+        error: "Parent order has been rejected and cancelled.",
+      };
+    }
+
     const check = evaluateKitchenTransition({
       currentStatus: row.status,
       nextStatus,
@@ -648,6 +682,7 @@ export async function transitionKitchenTicket({
 
     // B7.3: Publish KITCHEN_READY atomically when ticket reaches READY
     if (check.to === "READY") {
+      await syncKitchenTicketReadyTx(client, { ticketId, branchId });
       const ordRes = await client.query(
         `SELECT branch_name, customer_id, fulfillment FROM orders WHERE id = $1 LIMIT 1`,
         [row.order_id]

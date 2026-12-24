@@ -119,6 +119,12 @@ jobs:
           MIGRATION_DATABASE_URL: postgresql://postgres:mfc_test_password@127.0.0.1:5432/mfc_test
         run: node api/tests/e2e/batch22.e2e.mjs
 
+      - name: Migration 020 Multi-Branch Orchestration, V1 Branch Scope & Whole-Order Rejection E2E
+        env:
+          DATABASE_URL: postgresql://mfc_app_role:mfc_app_test_pw@127.0.0.1:5432/mfc_test
+          MIGRATION_DATABASE_URL: postgresql://postgres:mfc_test_password@127.0.0.1:5432/mfc_test
+        run: node api/tests/e2e/multiBranch.e2e.mjs
+
   web-build:
     runs-on: ubuntu-latest
     steps:

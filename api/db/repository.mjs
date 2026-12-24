@@ -8,6 +8,7 @@ import {
 } from "../lib/orderLifecycle.mjs";
 import { canPlaceDineInOrder } from "../lib/kitchenWorkflow.mjs";
 import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
+import { createOrderBranchGroupsTx } from "./multiBranchOrderRepository.mjs";
 
 export { ALLOWED_ORDER_TRANSITIONS };
 
@@ -415,6 +416,7 @@ export async function createOrder(
     customerId = null,
     dineInSessionId = null,
     dineInTableId = null,
+    branchMetaById: callerBranchMeta = null,
   } = {}
 ) {
   const pool = getPool();
@@ -500,12 +502,14 @@ export async function createOrder(
       ]
     );
 
+    const insertedItems = [];
     for (const line of order.lines) {
-      await client.query(
+      const itIns = await client.query(
         `INSERT INTO order_items (
           order_id, product_id, name, quantity, unit_rate, unit, rate_label, line_subtotal,
           variant_id, pack_multiplier, price_source
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+        RETURNING id`,
         [
           order.id,
           line.productId,
@@ -520,7 +524,30 @@ export async function createOrder(
           line.priceSource ?? null,
         ]
       );
+      insertedItems.push({
+        orderItemId: itIns.rows[0].id,
+        branchId: line.branchId || order.branchId,
+        quantity: line.quantity,
+        lineSubtotal: line.lineSubtotal,
+      });
     }
+
+    const branchMetaById = new Map();
+    branchMetaById.set(order.branchId, {
+      shortName: order.branchName,
+      primaryPhone: order.branchPhone,
+    });
+    if (callerBranchMeta instanceof Map) {
+      for (const [k, v] of callerBranchMeta.entries()) {
+        branchMetaById.set(k, v);
+      }
+    }
+    const { isMultiBranch } = await createOrderBranchGroupsTx(client, {
+      orderId: order.id,
+      fulfillment: order.fulfillment,
+      insertedItems,
+      branchMetaById,
+    });
 
     for (const ev of order.events) {
       await client.query(
@@ -545,7 +572,7 @@ export async function createOrder(
       },
     });
     await client.query("COMMIT");
-    return order;
+    return { ...order, isMultiBranch };
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
@@ -568,6 +595,10 @@ async function hydrateOrderRows(pool, orderRows) {
     branchName: o.branch_name,
     branchPhone: o.branch_phone,
     fulfillment: o.fulfillment,
+    isMultiBranch: Boolean(o.is_multi_branch),
+    ...(o.completed_at
+      ? { completedAt: o.completed_at instanceof Date ? o.completed_at.toISOString() : o.completed_at }
+      : {}),
     paymentMethod: o.payment_method || (o.fulfillment === "delivery" ? "cod" : "pay_at_counter"),
     paymentStatus: o.payment_status || "unpaid",
     ...(o.paid_at

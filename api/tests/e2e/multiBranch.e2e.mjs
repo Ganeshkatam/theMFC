@@ -1,0 +1,549 @@
+/**
+ * MFC V1 Multi-Branch Single-Order Orchestration E2E Suite (Migration 020).
+ *
+ * Tests against real disposable PostgreSQL under restricted `mfc_app_role`:
+ *  1. V1 branch exclusion (`pydibhimavaram` excluded from /branches, /store, /menu,
+ *     /orders/quote, /orders parent & per-item, and rider assignment authorization)
+ *  2. Multi-branch single parent order (`thagarapuvalasa` + `sangivalasa`)
+ *  3. Branch staff isolation on order fulfilment groups
+ *  4. Two kitchen tickets under one parent order + ONE single delivery + 2 delivery_stops
+ *  5. Decision 1: participating branch manager assign/reassign + concurrent serialization
+ *     + unrelated branch manager 403 + zero duplicate deliveries
+ *  6. Stop collection gating before PICKED_UP + full parent COD collection + completion
+ *  7. Decision 2: atomic whole-order rejection cancels other group, kitchen ticket,
+ *     delivery stops, delivery, assignment, blocks all follow-up actions & COD, notifies
+ *     customer, and surfaces rejected state + reason on customer tracking.
+ */
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { spawn } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { closePools, getMigrationPool, getPool } from "../../db/client.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PORT = 4097;
+const BASE = `http://127.0.0.1:${PORT}`;
+const ORIGIN = "http://localhost:3000";
+
+if (
+  !process.env.DATABASE_URL ||
+  !/127\.0\.0\.1|localhost/.test(process.env.DATABASE_URL) ||
+  !process.env.MIGRATION_DATABASE_URL ||
+  !/127\.0\.0\.1|localhost/.test(process.env.MIGRATION_DATABASE_URL)
+) {
+  console.error("REFUSING to run multiBranch E2E without localhost DATABASE_URL and MIGRATION_DATABASE_URL!");
+  process.exit(1);
+}
+
+const serverEnv = {
+  ...process.env,
+  PORT: String(PORT),
+  OUTBOX_WORKER_ENABLED: "false",
+  RUN_MIGRATIONS_ON_STARTUP: "false",
+  CORS_ORIGIN: ORIGIN,
+};
+delete serverEnv.MIGRATION_DATABASE_URL;
+
+const serverLogs = [];
+const serverProc = spawn("node", [path.join(__dirname, "..", "..", "server.mjs")], {
+  env: serverEnv,
+  stdio: ["ignore", "pipe", "pipe"],
+});
+serverProc.stdout.on("data", (c) => serverLogs.push(c.toString()));
+serverProc.stderr.on("data", (c) => serverLogs.push(c.toString()));
+
+async function waitForHealth() {
+  for (let i = 0; i < 60; i++) {
+    try {
+      const r = await fetch(`${BASE}/health`);
+      if (r.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  console.error(serverLogs.join(""));
+  throw new Error("multiBranch E2E server failed to start.");
+}
+
+async function req(method, urlPath, { body, headers = {} } = {}) {
+  const res = await fetch(`${BASE}${urlPath}`, {
+    method,
+    headers: {
+      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...headers,
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {}
+  return { status: res.status, headers: res.headers, json, text };
+}
+
+function cookiePair(res) {
+  const raw = res.headers.getSetCookie?.() || [];
+  return raw.map((c) => c.split(";")[0]).join("; ");
+}
+
+function hashPw(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
+  return `scrypt:${salt}:${derived.toString("hex")}`;
+}
+
+const RUN_ID = crypto.randomBytes(4).toString("hex");
+const PASS = "MultiPass123!";
+const BRANCH_A = "thagarapuvalasa";
+const BRANCH_B = "sangivalasa";
+const EXCLUDED = "pydibhimavaram";
+let origBranchSettings = [];
+
+try {
+  await waitForHealth();
+  const migPool = getMigrationPool();
+  const appPool = getPool();
+
+  // Ensure participating branches exist and pick 2 distinct priced available items
+  const items = (
+    await migPool.query(
+      "SELECT id, name, rate FROM menu_items WHERE available = TRUE AND rate IS NOT NULL ORDER BY id ASC LIMIT 2"
+    )
+  ).rows;
+  assert.equal(items.length, 2);
+  const itemA = items[0];
+  const itemB = items[1];
+  const expectedTotal = Number(itemA.rate) + Number(itemB.rate);
+
+  origBranchSettings = (
+    await migPool.query(
+      "SELECT id, cod_enabled, delivery_radius_km FROM branches WHERE id = ANY($1::text[])",
+      [[BRANCH_A, BRANCH_B]]
+    )
+  ).rows;
+  await migPool.query(
+    "UPDATE branches SET cod_enabled = TRUE, delivery_radius_km = 10 WHERE id = ANY($1::text[])",
+    [[BRANCH_A, BRANCH_B]]
+  );
+
+  const bARow = (await migPool.query("SELECT latitude, longitude FROM branches WHERE id = $1", [BRANCH_A])).rows[0];
+  const lat = Number(bARow.latitude ?? 17.9265);
+  const lng = Number(bARow.longitude ?? 83.4285);
+
+  // Seed owner, manager A, manager B, manager excluded (pydibhimavaram), kitchen A, kitchen B, customer
+  const pwHash = hashPw(PASS);
+  const uOwner = `usr_mbo_${RUN_ID}`;
+  const uMgrA = `usr_mbma_${RUN_ID}`;
+  const uMgrB = `usr_mbmb_${RUN_ID}`;
+  const uMgrX = `usr_mbmx_${RUN_ID}`;
+  const uKitA = `usr_mbka_${RUN_ID}`;
+  const uKitB = `usr_mbkb_${RUN_ID}`;
+
+  await migPool.query(
+    `INSERT INTO users (id, name, email, password_hash, role, branch_id, active)
+     VALUES ($1,'MB Owner',$7,$13,'owner',NULL,TRUE),
+            ($2,'MB MgrA',$8,$13,'manager',$14,TRUE),
+            ($3,'MB MgrB',$9,$13,'manager',$15,TRUE),
+            ($4,'MB MgrX',$10,$13,'manager',$16,TRUE),
+            ($5,'MB KitA',$11,$13,'manager',$14,TRUE),
+            ($6,'MB KitB',$12,$13,'manager',$15,TRUE)`,
+    [
+      uOwner, uMgrA, uMgrB, uMgrX, uKitA, uKitB,
+      `mbo_${RUN_ID}@mfc.test`, `mbma_${RUN_ID}@mfc.test`, `mbmb_${RUN_ID}@mfc.test`,
+      `mbmx_${RUN_ID}@mfc.test`, `mbka_${RUN_ID}@mfc.test`, `mbkb_${RUN_ID}@mfc.test`,
+      pwHash, BRANCH_A, BRANCH_B, EXCLUDED,
+    ]
+  );
+  await migPool.query(
+    `INSERT INTO staff_branch_memberships (id, user_id, branch_id, role, status)
+     VALUES ($1,$6,$11,'branch_manager','active'),
+            ($2,$7,$12,'branch_manager','active'),
+            ($3,$8,$13,'branch_manager','active'),
+            ($4,$9,$11,'kitchen_staff','active'),
+            ($5,$10,$12,'kitchen_staff','active')`,
+    [
+      `sm1_${RUN_ID}`, `sm2_${RUN_ID}`, `sm3_${RUN_ID}`, `sm4_${RUN_ID}`, `sm5_${RUN_ID}`,
+      uMgrA, uMgrB, uMgrX, uKitA, uKitB,
+      BRANCH_A, BRANCH_B, EXCLUDED,
+    ]
+  );
+
+  const login = async (email) => {
+    const r = await req("POST", "/auth/login", { body: { email, password: PASS } });
+    assert.equal(r.status, 200, `login failed for ${email}: ${r.text}`);
+    return { Authorization: `Bearer ${r.json.token}` };
+  };
+  const ownerHdr = await login(`mbo_${RUN_ID}@mfc.test`);
+  const mgrAHdr = await login(`mbma_${RUN_ID}@mfc.test`);
+  const mgrBHdr = await login(`mbmb_${RUN_ID}@mfc.test`);
+  const mgrXHdr = await login(`mbmx_${RUN_ID}@mfc.test`);
+  const kitAHdr = await login(`mbka_${RUN_ID}@mfc.test`);
+  const kitBHdr = await login(`mbkb_${RUN_ID}@mfc.test`);
+
+  // Register & verify customer
+  const custEmail = `mb_cust_${RUN_ID}@mfc.test`;
+  const reg = await req("POST", "/customer/auth/register", {
+    headers: { Origin: ORIGIN },
+    body: { name: "MB Customer", email: custEmail, phone: "9876543210", password: PASS },
+  });
+  assert.equal(reg.status, 201);
+  const custId = reg.json.customer.id;
+  await migPool.query("UPDATE customers SET email_verified = TRUE WHERE id = $1", [custId]);
+  const cLogin = await req("POST", "/customer/auth/login", {
+    headers: { Origin: ORIGIN },
+    body: { email: custEmail, password: PASS },
+  });
+  assert.equal(cLogin.status, 200);
+  const custCookie = cookiePair(cLogin);
+  const custCsrf = cLogin.json.csrfToken;
+  const custHdr = { Cookie: custCookie, "X-CSRF-Token": custCsrf, Origin: ORIGIN };
+
+  // Create 2 online riders (rider 1 in Branch A, rider 2 in Branch B)
+  const phoneSeed = String(crypto.randomInt(10000000, 99999999));
+  const r1Res = await req("POST", `/admin/v1/branches/${BRANCH_A}/riders`, {
+    headers: ownerHdr,
+    body: { name: "MB Rider 1", email: `mbr1_${RUN_ID}@mfc.test`, phone: `91${phoneSeed}`, password: PASS },
+  });
+  assert.equal(r1Res.status, 201, r1Res.text);
+  const rider1Id = r1Res.json.rider.id;
+  const r1Login = await req("POST", "/rider/auth/login", {
+    body: { email: `mbr1_${RUN_ID}@mfc.test`, password: PASS },
+  });
+  const r1Hdr = { Authorization: `Bearer ${r1Login.json.token}` };
+  await req("PATCH", "/rider/me/availability", { headers: r1Hdr, body: { available: true } });
+
+  const r2Res = await req("POST", `/admin/v1/branches/${BRANCH_B}/riders`, {
+    headers: ownerHdr,
+    body: { name: "MB Rider 2", email: `mbr2_${RUN_ID}@mfc.test`, phone: `92${phoneSeed}`, password: PASS },
+  });
+  assert.equal(r2Res.status, 201, r2Res.text);
+  const rider2Id = r2Res.json.rider.id;
+  const r2Login = await req("POST", "/rider/auth/login", {
+    body: { email: `mbr2_${RUN_ID}@mfc.test`, password: PASS },
+  });
+  const r2Hdr = { Authorization: `Bearer ${r2Login.json.token}` };
+  await req("PATCH", "/rider/me/availability", { headers: r2Hdr, body: { available: true } });
+
+  // =========================================================================
+  // 1. V1 BRANCH EXCLUSION (pydibhimavaram)
+  // =========================================================================
+  const dbExcl = (await migPool.query("SELECT id, active FROM branches WHERE id = $1", [EXCLUDED])).rows[0];
+  assert.ok(dbExcl, "pydibhimavaram row must remain preserved in DB");
+  assert.equal(dbExcl.active, false, "pydibhimavaram must be marked active = FALSE by Migration 020");
+
+  const brRes = await req("GET", "/branches");
+  assert.equal(brRes.status, 200);
+  const brIds = brRes.json.branches.map((b) => b.id);
+  assert.deepEqual(brIds.sort(), [BRANCH_A, BRANCH_B].sort());
+
+  const stExcl = await req("GET", `/store?branchId=${EXCLUDED}`);
+  assert.equal(stExcl.status, 409);
+  assert.equal(stExcl.json.code, "BRANCH_EXCLUDED_V1");
+
+  const mnExcl = await req("GET", `/menu?branchId=${EXCLUDED}`);
+  assert.equal(mnExcl.status, 409);
+  assert.equal(mnExcl.json.code, "BRANCH_EXCLUDED_V1");
+
+  const qExcl = await req("POST", "/orders/quote", {
+    body: {
+      branchId: EXCLUDED,
+      fulfillment: "pickup",
+      items: [{ productId: itemA.id, quantity: 1 }],
+    },
+  });
+  assert.equal(qExcl.status, 409);
+  assert.equal(qExcl.json.code, "BRANCH_EXCLUDED_V1");
+
+  const oExclParent = await req("POST", "/orders", {
+    headers: custHdr,
+    body: {
+      branchId: EXCLUDED,
+      fulfillment: "pickup",
+      paymentMethod: "pay_at_counter",
+      customerName: "MB Customer",
+      customerPhone: "9876543210",
+      items: [{ productId: itemA.id, quantity: 1 }],
+    },
+  });
+  assert.equal(oExclParent.status, 409);
+  assert.equal(oExclParent.json.code, "BRANCH_EXCLUDED_V1");
+
+  const oExclItem = await req("POST", "/orders", {
+    headers: custHdr,
+    body: {
+      branchId: BRANCH_A,
+      fulfillment: "delivery",
+      paymentMethod: "cod",
+      customerName: "MB Customer",
+      customerPhone: "9876543210",
+      deliveryAddress: "12 Multi Branch St, Visakhapatnam",
+      location: { lat, lng, source: "geolocation" },
+      items: [
+        { productId: itemA.id, quantity: 1, branchId: BRANCH_A },
+        { productId: itemB.id, quantity: 1, branchId: EXCLUDED },
+      ],
+    },
+  });
+  assert.equal(oExclItem.status, 409);
+  assert.equal(oExclItem.json.code, "BRANCH_EXCLUDED_V1");
+
+  // =========================================================================
+  // 2. HAPPY PATH: 1 Parent Order -> 2 Branch Groups -> 1 Rider -> 2 Stops -> COD Paid -> Completed
+  // =========================================================================
+  const ordRes = await req("POST", "/orders", {
+    headers: custHdr,
+    body: {
+      branchId: BRANCH_A,
+      fulfillment: "delivery",
+      paymentMethod: "cod",
+      customerName: "MB Customer",
+      customerPhone: "9876543210",
+      deliveryAddress: "45 Central Rd, Visakhapatnam",
+      location: { lat, lng, source: "geolocation" },
+      items: [
+        { productId: itemA.id, quantity: 1, branchId: BRANCH_A },
+        { productId: itemB.id, quantity: 1, branchId: BRANCH_B },
+      ],
+    },
+  });
+  assert.equal(ordRes.status, 201, ordRes.text);
+  const ordId = ordRes.json.order.id;
+  assert.equal(ordRes.json.order.isMultiBranch, true);
+  assert.equal(ordRes.json.order.knownSubtotal, expectedTotal);
+
+  // Branch staff isolation on order groups
+  const gARes = await req("GET", `/admin/v1/branches/${BRANCH_A}/order-groups`, { headers: mgrAHdr });
+  assert.equal(gARes.status, 200);
+  const grpA = gARes.json.groups.find((g) => g.orderId === ordId);
+  assert.ok(grpA && grpA.items.length === 1 && grpA.items[0].productId === itemA.id);
+
+  const gBRes = await req("GET", `/admin/v1/branches/${BRANCH_B}/order-groups`, { headers: mgrBHdr });
+  assert.equal(gBRes.status, 200);
+  const grpB = gBRes.json.groups.find((g) => g.orderId === ordId);
+  assert.ok(grpB && grpB.items.length === 1 && grpB.items[0].productId === itemB.id);
+
+  // Cross-branch accept denied
+  const crossAcc = await req("POST", `/admin/v1/branches/${BRANCH_A}/order-groups/${grpB.id}/accept`, {
+    headers: mgrAHdr,
+  });
+  assert.equal(crossAcc.status, 403);
+
+  // Both branches accept -> 2 distinct kitchen tickets + 1 single delivery + 2 stops
+  const accA = await req("POST", `/admin/v1/branches/${BRANCH_A}/order-groups/${grpA.id}/accept`, { headers: mgrAHdr });
+  assert.equal(accA.status, 200, accA.text);
+  const accB = await req("POST", `/admin/v1/branches/${BRANCH_B}/order-groups/${grpB.id}/accept`, { headers: mgrBHdr });
+  assert.equal(accB.status, 200, accB.text);
+  assert.equal(accA.json.deliveryId, accB.json.deliveryId, "MUST share ONE single delivery record");
+  assert.notEqual(accA.json.kitchenTicketId, accB.json.kitchenTicketId, "MUST have separate kitchen tickets");
+  const deliveryId = accA.json.deliveryId;
+
+  const delCount = (await appPool.query("SELECT COUNT(*)::int AS c FROM deliveries WHERE order_id = $1", [ordId])).rows[0].c;
+  assert.equal(delCount, 1);
+
+  // Decision 1: Unrelated/excluded branch manager denied (403)
+  const exclAssign = await req("POST", `/admin/v1/deliveries/${deliveryId}/assign`, {
+    headers: mgrXHdr,
+    body: { riderId: rider1Id },
+  });
+  assert.equal(exclAssign.status, 403);
+
+  // Decision 1: Concurrent assignment attempts serialize -> 1 succeeds (200), 1 gets 409
+  const [ca1, ca2] = await Promise.all([
+    req("POST", `/admin/v1/deliveries/${deliveryId}/assign`, {
+      headers: mgrAHdr,
+      body: { riderId: rider1Id },
+    }),
+    req("POST", `/admin/v1/deliveries/${deliveryId}/assign`, {
+      headers: mgrBHdr,
+      body: { riderId: rider2Id },
+    }),
+  ]);
+  const caStatuses = [ca1.status, ca2.status].sort();
+  assert.deepEqual(caStatuses, [200, 409], `Expected [200, 409], got ${JSON.stringify(caStatuses)}`);
+
+  const activeAssignCount1 = (
+    await appPool.query("SELECT COUNT(*)::int AS c FROM delivery_assignments WHERE delivery_id = $1 AND status = 'ACTIVE'", [deliveryId])
+  ).rows[0].c;
+  assert.equal(activeAssignCount1, 1, "MUST have exactly ONE active rider assignment");
+
+  // Participating Branch B manager can reassign existing delivery to Rider 2 (no duplicate delivery!)
+  const reRes = await req("POST", `/admin/v1/branches/${BRANCH_B}/deliveries/${deliveryId}/reassign`, {
+    headers: mgrBHdr,
+    body: { riderId: rider2Id, reason: "Rider swap" },
+  });
+  assert.equal(reRes.status, 200, reRes.text);
+  assert.equal(reRes.json.delivery.currentRiderId, rider2Id);
+  const delCount2 = (await appPool.query("SELECT COUNT(*)::int AS c FROM deliveries WHERE order_id = $1", [ordId])).rows[0].c;
+  assert.equal(delCount2, 1, "Reassignment MUST NOT create duplicate delivery records");
+
+  // Rider 2 accepts & sees 2 ordered stops
+  assert.equal((await req("POST", `/rider/deliveries/${deliveryId}/accept`, {
+    headers: r2Hdr,
+    body: { expectedStatus: "ASSIGNED" },
+  })).status, 200);
+
+  const r2List = await req("GET", "/rider/deliveries", { headers: r2Hdr });
+  const r2Del = r2List.json.deliveries.find((d) => d.id === deliveryId);
+  assert.ok(r2Del && r2Del.stops.length === 2);
+  const stopA = r2Del.stops.find((s) => s.branchId === BRANCH_A);
+  const stopB = r2Del.stops.find((s) => s.branchId === BRANCH_B);
+  assert.ok(stopA && stopB);
+
+  // Kitchen A finishes -> Stop A READY_FOR_PICKUP -> Rider collects Stop A
+  for (const [from, to] of [["QUEUED", "IN_PREPARATION"], ["IN_PREPARATION", "READY"]]) {
+    assert.equal((await req("POST", `/admin/v1/branches/${BRANCH_A}/kitchen/tickets/${accA.json.kitchenTicketId}/transition`, {
+      headers: kitAHdr,
+      body: { status: to, expectedStatus: from },
+    })).status, 200);
+  }
+  assert.equal((await req("POST", `/rider/deliveries/${deliveryId}/stops/${stopA.id}/collect`, { headers: r2Hdr })).status, 200);
+
+  // Pickup MUST fail until Stop B is collected too!
+  const earlyPickup = await req("POST", `/rider/deliveries/${deliveryId}/pickup`, {
+    headers: r2Hdr,
+    body: { expectedStatus: "ACCEPTED" },
+  });
+  assert.equal(earlyPickup.status, 409);
+  assert.equal(earlyPickup.json.code, "STOPS_INCOMPLETE");
+
+  // Kitchen B finishes -> Rider collects Stop B -> Pickup succeeds
+  for (const [from, to] of [["QUEUED", "IN_PREPARATION"], ["IN_PREPARATION", "READY"]]) {
+    assert.equal((await req("POST", `/admin/v1/branches/${BRANCH_B}/kitchen/tickets/${accB.json.kitchenTicketId}/transition`, {
+      headers: kitBHdr,
+      body: { status: to, expectedStatus: from },
+    })).status, 200);
+  }
+  assert.equal((await req("POST", `/rider/deliveries/${deliveryId}/stops/${stopB.id}/collect`, { headers: r2Hdr })).status, 200);
+  assert.equal((await req("POST", `/rider/deliveries/${deliveryId}/pickup`, {
+    headers: r2Hdr,
+    body: { expectedStatus: "ACCEPTED" },
+  })).status, 200);
+
+  // Authoritative COD collection equals FULL combined parent order total
+  const codPay = await req("POST", `/rider/deliveries/${deliveryId}/payment/collect`, {
+    headers: r2Hdr,
+    body: {},
+  });
+  assert.equal(codPay.status, 200, codPay.text);
+  assert.equal(codPay.json.amountInr, expectedTotal);
+
+  // Deliver with customer verification code -> parent order completed
+  const vCode = (await req("POST", `/orders/${ordId}/verification-code`, { headers: custHdr })).json.code;
+  assert.equal((await req("POST", `/rider/deliveries/${deliveryId}/deliver`, {
+    headers: r2Hdr,
+    body: { expectedStatus: "PICKED_UP", verificationCode: vCode },
+  })).status, 200);
+
+  const trkDone = await req("GET", `/orders/${ordId}/tracking`, { headers: { Cookie: custCookie } });
+  assert.equal(trkDone.status, 200);
+  assert.equal(trkDone.json.tracking.overallStatus, "COMPLETED");
+  assert.ok(trkDone.json.tracking.completedAt);
+  assert.equal(trkDone.json.tracking.branchGroups.length, 2);
+  assert.equal(trkDone.json.tracking.delivery.stops.length, 2);
+
+  // =========================================================================
+  // 3. DECISION 2: ATOMIC WHOLE-ORDER REJECTION
+  // =========================================================================
+  const ord2Res = await req("POST", "/orders", {
+    headers: custHdr,
+    body: {
+      branchId: BRANCH_A,
+      fulfillment: "delivery",
+      paymentMethod: "cod",
+      customerName: "MB Customer",
+      customerPhone: "9876543210",
+      deliveryAddress: "45 Central Rd, Visakhapatnam",
+      location: { lat, lng, source: "geolocation" },
+      items: [
+        { productId: itemA.id, quantity: 1, branchId: BRANCH_A },
+        { productId: itemB.id, quantity: 1, branchId: BRANCH_B },
+      ],
+    },
+  });
+  assert.equal(ord2Res.status, 201);
+  const ord2Id = ord2Res.json.order.id;
+
+  const g2A = (await req("GET", `/admin/v1/branches/${BRANCH_A}/order-groups`, { headers: mgrAHdr }))
+    .json.groups.find((g) => g.orderId === ord2Id);
+  const g2B = (await req("GET", `/admin/v1/branches/${BRANCH_B}/order-groups`, { headers: mgrBHdr }))
+    .json.groups.find((g) => g.orderId === ord2Id);
+
+  const acc2A = await req("POST", `/admin/v1/branches/${BRANCH_A}/order-groups/${g2A.id}/accept`, { headers: mgrAHdr });
+  assert.equal(acc2A.status, 200);
+  const del2Id = acc2A.json.deliveryId;
+  const kt2AId = acc2A.json.kitchenTicketId;
+
+  // Branch B rejects -> MUST atomically cancel parent, group A, ticket A, stop A, and delivery!
+  const rej2B = await req("POST", `/admin/v1/branches/${BRANCH_B}/order-groups/${g2B.id}/reject`, {
+    headers: mgrBHdr,
+    body: { reason: "Ingredient unavailable" },
+  });
+  assert.equal(rej2B.status, 200, rej2B.text);
+  assert.equal(rej2B.json.to, "REJECTED");
+
+  // Verify database cascade state
+  const ord2Row = (await appPool.query("SELECT status, rejection_reason FROM orders WHERE id = $1", [ord2Id])).rows[0];
+  assert.equal(ord2Row.status, "REJECTED");
+  assert.equal(ord2Row.rejection_reason, "Ingredient unavailable");
+
+  const grp2Statuses = (
+    await appPool.query("SELECT branch_id, status FROM order_branch_groups WHERE order_id = $1", [ord2Id])
+  ).rows;
+  assert.equal(grp2Statuses.find((r) => r.branch_id === BRANCH_B).status, "REJECTED");
+  assert.equal(grp2Statuses.find((r) => r.branch_id === BRANCH_A).status, "CANCELLED");
+
+  const kt2Status = (await appPool.query("SELECT status FROM kitchen_tickets WHERE id = $1", [kt2AId])).rows[0].status;
+  assert.equal(kt2Status, "CANCELLED");
+
+  const del2Status = (await appPool.query("SELECT status FROM deliveries WHERE id = $1", [del2Id])).rows[0].status;
+  assert.equal(del2Status, "CANCELLED");
+
+  const stop2Count = (
+    await appPool.query("SELECT COUNT(*)::int AS c FROM delivery_stops WHERE delivery_id = $1 AND status <> 'CANCELLED'", [del2Id])
+  ).rows[0].c;
+  assert.equal(stop2Count, 0);
+
+  // Follow-up kitchen, rider assign, and payment collection ALL blocked!
+  assert.equal((await req("POST", `/admin/v1/branches/${BRANCH_A}/kitchen/tickets/${kt2AId}/transition`, {
+    headers: kitAHdr,
+    body: { status: "IN_PREPARATION", expectedStatus: "QUEUED" },
+  })).status, 409);
+
+  assert.equal((await req("POST", `/admin/v1/deliveries/${del2Id}/assign`, {
+    headers: mgrAHdr,
+    body: { riderId: rider1Id },
+  })).status, 409);
+
+  assert.equal((await req("POST", `/admin/v1/branches/${BRANCH_A}/orders/${ord2Id}/payment/collect`, {
+    headers: mgrAHdr,
+    body: {},
+  })).status, 409);
+
+  // Outbox notification enqueued for customer
+  const obxRej = (
+    await appPool.query("SELECT COUNT(*)::int AS c FROM outbox_events WHERE aggregate_id = $1 AND event_type = 'ORDER_REJECTED'", [ord2Id])
+  ).rows[0].c;
+  assert.equal(obxRej, 1);
+
+  // Customer tracking exposes final REJECTED state & cancellation reason
+  const trkRej = await req("GET", `/orders/${ord2Id}/tracking`, { headers: { Cookie: custCookie } });
+  assert.equal(trkRej.status, 200);
+  assert.equal(trkRej.json.tracking.overallStatus, "REJECTED");
+  assert.equal(trkRej.json.tracking.rejectionReason, "Ingredient unavailable");
+
+  console.log("PASS: Multi-branch single-order orchestration, V1 branch exclusion, Decision 1 & Decision 2 passed!");
+} finally {
+  try {
+    const migPool = getMigrationPool();
+    for (const row of origBranchSettings ?? []) {
+      await migPool.query(
+        "UPDATE branches SET cod_enabled = $2, delivery_radius_km = $3 WHERE id = $1",
+        [row.id, row.cod_enabled, row.delivery_radius_km]
+      );
+    }
+  } catch {}
+  serverProc.kill("SIGTERM");
+  await new Promise((r) => setTimeout(r, 300));
+  await closePools();
+}

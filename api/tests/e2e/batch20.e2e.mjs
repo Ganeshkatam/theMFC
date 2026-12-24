@@ -263,14 +263,29 @@ try {
   assert.equal(Number(itemRow.pack_multiplier), Number(chosenVariant.multiplier));
   assert.ok(itemRow.price_source, "price_source must be snapshotted on order_items");
 
-  // --- DB-GAP-002: Composite cross-branch FKs block mismatched branch inserts ---
+  // --- DB-GAP-002 + Migration 020: Composite group-scoped FK & NOT NULL block bypasses ---
+  const groupRow = (
+    await appPool.query(
+      "SELECT id FROM order_branch_groups WHERE order_id = $1 AND branch_id = $2 LIMIT 1",
+      [orderId, branchA]
+    )
+  ).rows[0];
+  assert.ok(groupRow, "order_branch_groups row must exist for branchA order");
   await expectSqlError(
     appPool,
     `INSERT INTO kitchen_tickets (id, order_id, branch_id, fulfillment, status)
      VALUES ($1, $2, $3, 'pickup', 'QUEUED')`,
-    [`kkt_x_${RUN_ID}`, orderId, branchB],
+    [`kkt_null_${RUN_ID}`, orderId, branchB],
+    "23502",
+    "kitchen_tickets.branch_group_id NOT NULL must prevent MATCH SIMPLE composite FK bypass"
+  );
+  await expectSqlError(
+    appPool,
+    `INSERT INTO kitchen_tickets (id, order_id, branch_id, branch_group_id, fulfillment, status)
+     VALUES ($1, $2, $3, $4, 'pickup', 'QUEUED')`,
+    [`kkt_x_${RUN_ID}`, orderId, branchB, groupRow.id],
     "23503",
-    "kitchen_tickets composite FK must reject cross-branch order link"
+    "kitchen_tickets composite FK must reject cross-branch branch_group_id link"
   );
   await expectSqlError(
     appPool,

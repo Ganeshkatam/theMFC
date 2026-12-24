@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { closePools, getMigrationPool, hasMigrationDatabase } from "./client.mjs";
+import { V1_EXCLUDED_BRANCH_IDS, isV1ExcludedBranch } from "../lib/v1BranchScope.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_PATH = path.join(__dirname, "schema.sql");
@@ -195,13 +196,13 @@ export async function runMigrationsAndSeed() {
             primary_phone, whatsapp_phone, secondary_phones,
             hours_summary, hours_detail, is_hours_verified,
             open_hour, open_minute, close_hour, close_minute,
-            floors, ratings_summary, google_maps_query, note
+            floors, ratings_summary, google_maps_query, note, active
           ) VALUES (
             $1, $2, $3, $4, $5, $6, $7,
             $8, $9, $10::jsonb,
             $11, $12, $13,
             $14, $15, $16, $17,
-            $18::jsonb, $19, $20, $21
+            $18::jsonb, $19, $20, $21, $22
           ) ON CONFLICT (id) DO NOTHING`,
           [
             b.id,
@@ -225,6 +226,7 @@ export async function runMigrationsAndSeed() {
             b.ratingsSummary,
             b.googleMapsQuery,
             b.note ?? null,
+            !isV1ExcludedBranch(b.id),
           ]
         );
       }
@@ -286,6 +288,13 @@ export async function runMigrationsAndSeed() {
           ]
         );
       }
+    }
+
+    if (V1_EXCLUDED_BRANCH_IDS.length > 0) {
+      await client.query(
+        `UPDATE branches SET active = FALSE, updated_at = NOW() WHERE id = ANY($1::text[]) AND active = TRUE`,
+        [V1_EXCLUDED_BRANCH_IDS]
+      );
     }
 
     await client.query(`

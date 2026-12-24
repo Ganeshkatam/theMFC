@@ -9,6 +9,8 @@ import {
   verifySecretCodeConstantTime,
 } from "../lib/deliveryWorkflow.mjs";
 import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
+import { loadStopsByDeliveryIds } from "./multiBranchOrderRepository.mjs";
+import { isV1ExcludedBranch } from "../lib/v1BranchScope.mjs";
 
 const VERIFICATION_CODE_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 
@@ -190,12 +192,13 @@ export async function issueFulfillmentVerificationCode({ orderId, fulfillment })
 
 // --- B6.3: Atomic Rider Assignment & Reassignment ---
 export async function assignRiderToDelivery({
-  branchId,
+  branchId = null,
   deliveryId,
   riderId,
   actor,
   reason = null,
   isReassign = false,
+  isOwner = false,
 }) {
   const pool = getPool();
   const client = await pool.connect();
@@ -203,22 +206,72 @@ export async function assignRiderToDelivery({
   try {
     await client.query("BEGIN");
 
+    const delLookup = await client.query(
+      "SELECT id, order_id, branch_id FROM deliveries WHERE id = $1 LIMIT 1",
+      [deliveryId]
+    );
+    if (delLookup.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { ok: false, status: 404, code: "DELIVERY_NOT_FOUND", error: "Delivery not found." };
+    }
+
+    // Decision 1: Serialize assignment via parent order lock THEN delivery lock
+    const ordRes = await client.query(
+      "SELECT id, branch_id, status FROM orders WHERE id = $1 FOR UPDATE",
+      [delLookup.rows[0].order_id]
+    );
+    const parentOrder = ordRes.rows[0];
+    if (!parentOrder || parentOrder.status === "REJECTED") {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "ORDER_CANCELLED",
+        error: "Cannot assign a rider to a rejected or cancelled order.",
+      };
+    }
+
     const delRes = await client.query(
       `SELECT * FROM deliveries WHERE id = $1 FOR UPDATE`,
       [deliveryId]
     );
-    if (delRes.rows.length === 0) {
-      await client.query("ROLLBACK");
-      return { ok: false, status: 404, code: "DELIVERY_NOT_FOUND", error: "Delivery not found." };
-    }
     const delivery = delRes.rows[0];
-    if (delivery.branch_id !== branchId) {
+    if (delivery.status === "CANCELLED") {
       await client.query("ROLLBACK");
       return {
         ok: false,
-        status: 404,
-        code: "DELIVERY_NOT_FOUND_IN_BRANCH",
-        error: "Delivery not found in this branch.",
+        status: 409,
+        code: "DELIVERY_CANCELLED",
+        error: "Delivery has been cancelled.",
+      };
+    }
+
+    // Participating branches on this parent order (non-rejected/non-cancelled groups)
+    const grpBranchesRes = await client.query(
+      "SELECT DISTINCT branch_id FROM order_branch_groups WHERE order_id = $1 AND status NOT IN ('REJECTED', 'CANCELLED')",
+      [parentOrder.id]
+    );
+    const participatingBranches =
+      grpBranchesRes.rows.length > 0
+        ? grpBranchesRes.rows.map((r) => r.branch_id)
+        : [delivery.branch_id];
+
+    if (branchId && (isV1ExcludedBranch(branchId) || !participatingBranches.includes(branchId))) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 403,
+        code: "NOT_PARTICIPATING_BRANCH",
+        error: "Only a manager of a participating branch may assign or reassign the rider for this order.",
+      };
+    }
+    if (!isOwner && branchId && isV1ExcludedBranch(branchId)) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 403,
+        code: "BRANCH_EXCLUDED_V1",
+        error: "This branch is excluded from MFC V1 operations.",
       };
     }
 
@@ -242,28 +295,32 @@ export async function assignRiderToDelivery({
       };
     }
 
-    // Verify rider eligibility atomically (active account + available + active branch membership)
+    // Verify rider eligibility atomically (active + available + active membership in a participating branch)
     const riderRes = await client.query(
-      `SELECT r.id, r.status, r.available, m.status AS membership_status
+      `SELECT r.id, r.status, r.available,
+              EXISTS (
+                SELECT 1 FROM rider_branch_memberships m
+                WHERE m.rider_id = r.id
+                  AND m.branch_id = ANY($2)
+                  AND m.status = 'active'
+              ) AS in_participating_branch
        FROM riders r
-       LEFT JOIN rider_branch_memberships m
-         ON m.rider_id = r.id AND m.branch_id = $2
        WHERE r.id = $1
        FOR UPDATE OF r`,
-      [riderId, branchId]
+      [riderId, participatingBranches]
     );
     const rider = riderRes.rows[0];
     if (!rider) {
       await client.query("ROLLBACK");
       return { ok: false, status: 404, code: "RIDER_NOT_FOUND", error: "Rider not found." };
     }
-    if (rider.membership_status !== "active") {
+    if (!rider.in_participating_branch) {
       await client.query("ROLLBACK");
       return {
         ok: false,
         status: 403,
         code: "RIDER_NOT_IN_BRANCH",
-        error: "Rider does not have an active membership for this branch.",
+        error: "Rider does not have an active membership for any participating branch on this order.",
       };
     }
     if (rider.status !== "active" || !rider.available) {
@@ -295,7 +352,7 @@ export async function assignRiderToDelivery({
         assignmentId,
         deliveryId,
         delivery.order_id,
-        branchId,
+        delivery.branch_id,
         riderId,
         actor?.id ?? null,
         reason ? String(reason).trim().slice(0, 500) : null,
@@ -316,7 +373,7 @@ export async function assignRiderToDelivery({
     await appendDeliveryEventTx(client, {
       deliveryId,
       orderId: delivery.order_id,
-      branchId,
+      branchId: delivery.branch_id,
       actorType: "staff",
       actorId: actor?.id ?? null,
       actorEmail: actor?.email || "system",
@@ -337,7 +394,7 @@ export async function assignRiderToDelivery({
       eventType: isReassign ? "RIDER_REASSIGNED" : "RIDER_ASSIGNED",
       aggregateType: "delivery",
       aggregateId: deliveryId,
-      branchId,
+      branchId: delivery.branch_id,
       customerId: ordAssign.customer_id ?? null,
       idempotencyKey: `delivery:${deliveryId}:${isReassign ? "reassigned" : "assigned"}:${assignmentId}`,
       payload: {
@@ -450,8 +507,14 @@ export async function listRiderDeliveries(
     [riderId, Boolean(includeHistory), safeHistoryLimit]
   );
 
+  const stopsByDelivery = await loadStopsByDeliveryIds(
+    pool,
+    rows.map((r) => r.id)
+  );
+
   return rows.map((r) => ({
     ...mapDeliveryRow(r),
+    stops: stopsByDelivery.get(r.id) || [],
     customerName: r.customer_name ?? null,
     customerPhone: r.customer_phone ?? null,
     deliveryAddress: r.delivery_address ?? null,
@@ -517,6 +580,30 @@ export async function transitionRiderDelivery({
       };
     }
 
+    if (delivery.status === "CANCELLED") {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "DELIVERY_CANCELLED",
+        error: "Delivery has been cancelled.",
+      };
+    }
+
+    const ordCheck = await client.query(
+      "SELECT status FROM orders WHERE id = $1 FOR SHARE",
+      [delivery.order_id]
+    );
+    if (ordCheck.rows[0]?.status === "REJECTED") {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "ORDER_CANCELLED",
+        error: "Parent order has been rejected and cancelled.",
+      };
+    }
+
     const check = evaluateDeliveryTransition({
       currentStatus: delivery.status,
       nextStatus,
@@ -532,6 +619,27 @@ export async function transitionRiderDelivery({
         ...(check.from ? { from: check.from } : {}),
         ...(check.to ? { to: check.to } : {}),
       };
+    }
+
+    // Multi-branch pickup guard: when multiple stops exist, ALL must be COLLECTED before PICKED_UP
+    if (check.to === "PICKED_UP") {
+      const stopAgg = await client.query(
+        `SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE status = 'COLLECTED')::int AS collected
+         FROM delivery_stops
+         WHERE delivery_id = $1 AND status <> 'CANCELLED'`,
+        [deliveryId]
+      );
+      const st = stopAgg.rows[0] || { total: 0, collected: 0 };
+      if (st.total > 1 && st.collected < st.total) {
+        await client.query("ROLLBACK");
+        return {
+          ok: false,
+          status: 409,
+          code: "STOPS_INCOMPLETE",
+          error: `Collect packages from all ${st.total} branches before confirming pickup (${st.collected}/${st.total} collected).`,
+        };
+      }
     }
 
     // Delivery completion requires single-use customer verification code
@@ -606,6 +714,18 @@ export async function transitionRiderDelivery({
          SET status = 'COMPLETED', ended_at = NOW()
          WHERE delivery_id = $1 AND rider_id = $2 AND status = 'ACTIVE'`,
         [deliveryId, rider.id]
+      );
+      await client.query(
+        `UPDATE orders
+         SET completed_at = COALESCE(completed_at, NOW()), updated_at = NOW()
+         WHERE id = $1
+           AND status = 'ACCEPTED'
+           AND NOT EXISTS (
+             SELECT 1 FROM order_branch_groups g
+             WHERE g.order_id = $1
+               AND g.status NOT IN ('READY', 'REJECTED', 'CANCELLED')
+           )`,
+        [delivery.order_id]
       );
     }
 

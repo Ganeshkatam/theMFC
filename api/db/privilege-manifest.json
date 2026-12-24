@@ -14,6 +14,7 @@
     "schema_migrations"
   ],
   "operationalTables": [
+    "branch_group_items",
     "branch_menu_item_overrides",
     "branch_variant_overrides",
     "branches",
@@ -27,6 +28,7 @@
     "customers",
     "deliveries",
     "delivery_assignments",
+    "delivery_stops",
     "dine_in_sessions",
     "dining_tables",
     "kitchen_ticket_items",
@@ -35,6 +37,7 @@
     "menu_items",
     "notification_deliveries",
     "notification_templates",
+    "order_branch_groups",
     "order_items",
     "order_status_events",
     "orders",

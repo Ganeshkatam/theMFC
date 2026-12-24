@@ -20,6 +20,7 @@ export const DELIVERY_STATUSES = Object.freeze([
   "ACCEPTED",
   "PICKED_UP",
   "DELIVERED",
+  "CANCELLED",
 ]);
 
 export const INITIAL_DELIVERY_STATUS = "UNASSIGNED";
@@ -36,6 +37,7 @@ export const ALLOWED_DELIVERY_TRANSITIONS = Object.freeze({
   ACCEPTED: new Set(["PICKED_UP", "UNASSIGNED"]),
   PICKED_UP: new Set(["DELIVERED"]),
   DELIVERED: new Set([]),
+  CANCELLED: new Set([]),
 });
 
 export function isValidDeliveryStatus(status) {

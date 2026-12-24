@@ -114,9 +114,19 @@ test("no eligible branches returns clean unserviceable result", () => {
   assert.equal(result.assignedBranch, null);
 });
 
-test("retail-only branch supports pickup/delivery without dine-in", () => {
-  const result = resolveFulfillment({
+test("pydibhimavaram is excluded from V1 routing while retail-only format supports pickup/delivery without dine-in", () => {
+  const excluded = resolveFulfillment({
     branches: [BRANCHES[2]],
+    menu: MENU,
+    location: { pin: "532409", source: "saved-address" },
+    fulfillmentMode: "delivery",
+  });
+  assert.equal(excluded.serviceable, false);
+  assert.equal(excluded.assignedBranch, null);
+
+  const retailParticipating = { ...BRANCHES[2], id: "sangivalasa" };
+  const result = resolveFulfillment({
+    branches: [retailParticipating],
     menu: MENU,
     location: { pin: "532409", source: "saved-address" },
     fulfillmentMode: "delivery",

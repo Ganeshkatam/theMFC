@@ -21,15 +21,17 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-test("B6.4: delivery workflow enforces canonical 5x5 matrix and expected-state checks", () => {
+test("B6.4: delivery workflow enforces canonical 6x6 matrix (including terminal CANCELLED) and expected-state checks", () => {
   assert.deepEqual(DELIVERY_STATUSES, [
     "UNASSIGNED",
     "ASSIGNED",
     "ACCEPTED",
     "PICKED_UP",
     "DELIVERED",
+    "CANCELLED",
   ]);
   assert.equal(isValidDeliveryStatus("ASSIGNED"), true);
+  assert.equal(isValidDeliveryStatus("CANCELLED"), true);
   assert.equal(isValidDeliveryStatus("QUEUED"), false);
   assert.equal(isValidRiderStatus("active"), true);
   assert.equal(isValidRiderStatus("suspended"), true);
@@ -42,6 +44,7 @@ test("B6.4: delivery workflow enforces canonical 5x5 matrix and expected-state c
     ACCEPTED: ["PICKED_UP", "UNASSIGNED"],
     PICKED_UP: ["DELIVERED"],
     DELIVERED: [],
+    CANCELLED: [],
   };
   for (const from of DELIVERY_STATUSES) {
     for (const to of DELIVERY_STATUSES) {

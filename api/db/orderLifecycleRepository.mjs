@@ -8,6 +8,7 @@ import {
 import { createKitchenTicketForAcceptedOrderTx } from "./kitchenDineInRepository.mjs";
 import { initializeFulfillmentRecordTx } from "./pickupDeliveryRepository.mjs";
 import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
+import { rejectWholeOrderTx } from "./multiBranchOrderRepository.mjs";
 
 function mapLifecycleAuditRow(r) {
   return {
@@ -92,6 +93,35 @@ export async function transitionOrderStatus({
       };
     }
 
+    // Decision 2: Whole-order rejection cascades to all branch groups, tickets, stops & delivery
+    if (check.to === "REJECTED") {
+      const rejRes = await rejectWholeOrderTx(client, {
+        orderId,
+        initiatingBranchId: branchId || row.branch_id,
+        actor,
+        reason: check.reason,
+      });
+      if (!rejRes.ok) {
+        await client.query("ROLLBACK");
+        return rejRes;
+      }
+      await client.query("COMMIT");
+      const updatedOrder = await getOrderById(orderId);
+      return {
+        ok: true,
+        order: updatedOrder,
+        transition: {
+          from: check.from,
+          to: check.to,
+          reason: check.reason,
+          cancelledTickets: rejRes.cancelledTickets,
+        },
+        kitchenTicketId: null,
+        deliveryId: null,
+        pickupHandoverId: null,
+      };
+    }
+
     const updateRes = await client.query(
       `UPDATE orders
        SET status = $3,
@@ -164,6 +194,12 @@ export async function transitionOrderStatus({
     let deliveryId = null;
     let pickupHandoverId = null;
     if (check.to === "ACCEPTED") {
+      await client.query(
+        `UPDATE order_branch_groups
+         SET status = 'ACCEPTED', reviewed_by = $2, reviewed_at = NOW(), updated_at = NOW()
+         WHERE order_id = $1 AND branch_id = $3 AND status = 'SUBMITTED'`,
+        [orderId, actor?.id ?? null, row.branch_id]
+      );
       const ticketRes = await createKitchenTicketForAcceptedOrderTx(client, {
         orderId,
         branchId: row.branch_id,
@@ -182,6 +218,22 @@ export async function transitionOrderStatus({
       });
       deliveryId = fulRes.deliveryId ?? null;
       pickupHandoverId = fulRes.pickupHandoverId ?? null;
+      if (deliveryId) {
+        const grpRes = await client.query(
+          "SELECT id FROM order_branch_groups WHERE order_id = $1 AND branch_id = $2 LIMIT 1",
+          [orderId, row.branch_id]
+        );
+        const grpId = grpRes.rows[0]?.id ?? null;
+        if (grpId) {
+          await client.query(
+            `INSERT INTO delivery_stops (
+              id, delivery_id, order_id, branch_group_id, branch_id, stop_sequence, status
+            ) VALUES ($1,$2,$3,$4,$5,1,'PENDING')
+            ON CONFLICT (delivery_id, branch_id) DO NOTHING`,
+            [`dst_${crypto.randomBytes(8).toString("hex")}`, deliveryId, orderId, grpId, row.branch_id]
+          );
+        }
+      }
     }
 
     // B7.3: Atomic outbox event inside acceptance/rejection transaction

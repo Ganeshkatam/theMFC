@@ -1,5 +1,6 @@
 import http from "node:http";
 import crypto from "node:crypto";
+import { getPool } from "./db/client.mjs";
 import { publicCache } from "./lib/cache.mjs";
 import { closeRedis, initRedis } from "./lib/redisClient.mjs";
 import {
@@ -102,6 +103,17 @@ import {
   listPaymentEvents,
   transitionOrderStatus,
 } from "./db/orderLifecycleRepository.mjs";
+import {
+  acceptOrderBranchGroup,
+  collectDeliveryStop,
+  getOrderOrchestration,
+  listBranchOrderGroups,
+  rejectOrderBranchGroup,
+} from "./db/multiBranchOrderRepository.mjs";
+import {
+  filterV1ParticipatingBranches,
+  isV1ExcludedBranch,
+} from "./lib/v1BranchScope.mjs";
 import {
   INITIAL_ORDER_STATUS,
   ORDER_STATUS_MESSAGES,
@@ -872,11 +884,17 @@ const server = http.createServer(async (req, res) => {
       if (!requested) {
         return { branch: null, menu: store.menu || [] };
       }
+      if (isV1ExcludedBranch(requested)) {
+        return { excluded: true };
+      }
       const branch = (store.branches || []).find(
         (b) => b.id === requested || b.slug === requested
       );
       if (!branch) {
         return { notFound: true };
+      }
+      if (isV1ExcludedBranch(branch.id)) {
+        return { excluded: true };
       }
       const { itemOverridesById, variantOverridesById } = await loadBranchOverrides(branch.id);
       const effectiveMenu = (store.menu || [])
@@ -896,13 +914,19 @@ const server = http.createServer(async (req, res) => {
         url.searchParams.get("branchId") || url.searchParams.get("branch") || "";
       const store = branchParam ? await getFreshStore() : await getStore();
       const scoped = await resolveBranchScopedMenu(store, branchParam);
+      if (scoped.excluded) {
+        return sendJson(req, res, 409, {
+          code: "BRANCH_EXCLUDED_V1",
+          error: "This branch is not participating in MFC V1.",
+        });
+      }
       if (scoped.notFound) {
         return sendJson(req, res, 404, {
           code: "BRANCH_NOT_FOUND",
           error: "Branch not found.",
         });
       }
-      const branches = (store.branches || []).map((b) => ({
+      const branches = filterV1ParticipatingBranches(store.branches || []).map((b) => ({
         ...b,
         liveStatus: getBranchLiveStatus(b),
       }));
@@ -933,6 +957,12 @@ const server = http.createServer(async (req, res) => {
         url.searchParams.get("branchId") || url.searchParams.get("branch") || "";
       const store = branchParam ? await getFreshStore() : await getStore();
       const scoped = await resolveBranchScopedMenu(store, branchParam);
+      if (scoped.excluded) {
+        return sendJson(req, res, 409, {
+          code: "BRANCH_EXCLUDED_V1",
+          error: "This branch is not participating in MFC V1.",
+        });
+      }
       if (scoped.notFound) {
         return sendJson(req, res, 404, {
           code: "BRANCH_NOT_FOUND",
@@ -973,7 +1003,7 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === "GET" && pathname === "/branches") {
       const store = await getStore();
-      const branches = (store.branches || []).map((b) => ({
+      const branches = filterV1ParticipatingBranches(store.branches || []).map((b) => ({
         ...b,
         liveStatus: getBranchLiveStatus(b),
       }));
@@ -1090,7 +1120,14 @@ const server = http.createServer(async (req, res) => {
 
       let branch = null;
       if (typeof body.branchId === "string" && body.branchId.trim()) {
-        branch = store.branches.find((b) => b.id === body.branchId.trim()) ?? null;
+        const reqBranchId = body.branchId.trim();
+        if (isV1ExcludedBranch(reqBranchId)) {
+          return sendJson(req, res, 409, {
+            code: "BRANCH_EXCLUDED_V1",
+            error: "This branch is excluded from MFC V1 ordering.",
+          });
+        }
+        branch = store.branches.find((b) => b.id === reqBranchId) ?? null;
         if (!branch) {
           return sendJson(req, res, 400, { error: "Please select a valid branch." });
         }
@@ -1152,7 +1189,13 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
-      const branchOverrides = await loadBranchOverrides(branch.id);
+      const quoteOverridesCache = new Map();
+      const getQuoteOverrides = async (bId) => {
+        if (!quoteOverridesCache.has(bId)) {
+          quoteOverridesCache.set(bId, await loadBranchOverrides(bId));
+        }
+        return quoteOverridesCache.get(bId);
+      };
       const lines = [];
       const unavailableItems = [];
       let knownSubtotal = 0;
@@ -1165,12 +1208,33 @@ const server = http.createServer(async (req, res) => {
             error: "Every item quantity must be a whole number between 1 and 50.",
           });
         }
+        const itemBranchId =
+          typeof reqItem?.branchId === "string" && reqItem.branchId.trim()
+            ? reqItem.branchId.trim()
+            : branch.id;
+        if (isV1ExcludedBranch(itemBranchId)) {
+          return sendJson(req, res, 409, {
+            code: "BRANCH_EXCLUDED_V1",
+            error: "This branch is excluded from MFC V1 ordering.",
+          });
+        }
+        const itemBranch = store.branches.find((b) => b.id === itemBranchId);
+        if (!itemBranch) {
+          return sendJson(req, res, 400, { error: `Invalid branch '${itemBranchId}' for item.` });
+        }
+        if (itemBranch.active === false) {
+          return sendJson(req, res, 409, {
+            code: "BRANCH_INACTIVE",
+            error: `Branch '${itemBranch.shortName}' is currently not accepting orders.`,
+          });
+        }
         const menuItem = store.menu.find((m) => m.id === reqItem?.productId);
         if (!menuItem) {
           return sendJson(req, res, 400, {
             error: "One or more selected items are invalid.",
           });
         }
+        const branchOverrides = await getQuoteOverrides(itemBranch.id);
         const priced = resolveEffectiveLinePrice({
           item: menuItem,
           itemOverride: branchOverrides.itemOverridesById.get(menuItem.id) ?? null,
@@ -1192,6 +1256,7 @@ const server = http.createServer(async (req, res) => {
           hasUnlistedRates = true;
         }
         lines.push({
+          branchId: itemBranch.id,
           productId: menuItem.id,
           name: menuItem.name,
           quantity: qty,
@@ -1280,7 +1345,14 @@ const server = http.createServer(async (req, res) => {
       };
       let branch = null;
       if (typeof body.branchId === "string" && body.branchId.trim()) {
-        branch = store.branches.find((b) => b.id === body.branchId.trim()) ?? null;
+        const reqBranchId = body.branchId.trim();
+        if (isV1ExcludedBranch(reqBranchId)) {
+          return sendJson(req, res, 409, {
+            code: "BRANCH_EXCLUDED_V1",
+            error: "This branch is excluded from MFC V1 ordering.",
+          });
+        }
+        branch = store.branches.find((b) => b.id === reqBranchId) ?? null;
         if (!branch) {
           return sendJson(req, res, 400, { error: "Please select a valid branch." });
         }
@@ -1306,6 +1378,18 @@ const server = http.createServer(async (req, res) => {
           });
         }
         branch = routed.assignedBranch;
+      }
+
+      // Enforce V1 branch exclusion on every line item before fulfillment/payment checks
+      if (Array.isArray(body.items)) {
+        for (const reqItem of body.items) {
+          if (typeof reqItem?.branchId === "string" && isV1ExcludedBranch(reqItem.branchId)) {
+            return sendJson(req, res, 409, {
+              code: "BRANCH_EXCLUDED_V1",
+              error: "This branch is excluded from MFC V1 ordering.",
+            });
+          }
+        }
       }
 
       // Batch 20 (DB-GAP-001): Separate payment_method / payment_status (never trust client paymentStatus)
@@ -1384,10 +1468,23 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
-      const branchOverrides = await loadBranchOverrides(branch.id);
+      const overridesCache = new Map();
+      const getCachedOverrides = async (bId) => {
+        if (!overridesCache.has(bId)) {
+          overridesCache.set(bId, await loadBranchOverrides(bId));
+        }
+        return overridesCache.get(bId);
+      };
+      const branchMetaById = new Map();
+      branchMetaById.set(branch.id, {
+        shortName: branch.shortName,
+        primaryPhone: branch.primaryPhone,
+      });
+
       const lines = [];
       let knownSubtotal = 0;
       let hasUnlistedRates = false;
+      const lineBranchIds = new Set();
 
       for (const reqItem of rawItems) {
         const qty = Number(reqItem?.quantity);
@@ -1396,16 +1493,45 @@ const server = http.createServer(async (req, res) => {
             error: "Every item quantity must be a whole number between 1 and 50.",
           });
         }
+        const itemBranchId =
+          typeof reqItem?.branchId === "string" && reqItem.branchId.trim()
+            ? reqItem.branchId.trim()
+            : branch.id;
+        if (isV1ExcludedBranch(itemBranchId)) {
+          return sendJson(req, res, 409, {
+            code: "BRANCH_EXCLUDED_V1",
+            error: "This branch is excluded from MFC V1 ordering.",
+          });
+        }
+        const itemBranch = store.branches.find((b) => b.id === itemBranchId);
+        if (!itemBranch) {
+          return sendJson(req, res, 400, {
+            error: `Invalid branch '${itemBranchId}' for item.`,
+          });
+        }
+        if (itemBranch.active === false) {
+          return sendJson(req, res, 409, {
+            code: "BRANCH_INACTIVE",
+            error: `Branch '${itemBranch.shortName}' is currently not accepting orders.`,
+          });
+        }
+        lineBranchIds.add(itemBranch.id);
+        branchMetaById.set(itemBranch.id, {
+          shortName: itemBranch.shortName,
+          primaryPhone: itemBranch.primaryPhone,
+        });
+
         const menuItem = store.menu.find((m) => m.id === reqItem?.productId);
         if (!menuItem) {
           return sendJson(req, res, 409, {
             error: "One or more selected items are invalid.",
           });
         }
+        const itemBranchOverrides = await getCachedOverrides(itemBranch.id);
         const priced = resolveEffectiveLinePrice({
           item: menuItem,
-          itemOverride: branchOverrides.itemOverridesById.get(menuItem.id) ?? null,
-          variantOverridesById: branchOverrides.variantOverridesById,
+          itemOverride: itemBranchOverrides.itemOverridesById.get(menuItem.id) ?? null,
+          variantOverridesById: itemBranchOverrides.variantOverridesById,
           packMultiplier: reqItem?.packMultiplier,
         });
         if (!priced.ok) {
@@ -1419,6 +1545,7 @@ const server = http.createServer(async (req, res) => {
           hasUnlistedRates = true;
         }
         lines.push({
+          branchId: itemBranch.id,
           productId: menuItem.id,
           name: menuItem.name,
           quantity: qty,
@@ -1432,6 +1559,13 @@ const server = http.createServer(async (req, res) => {
           variantId: priced.variantId ?? null,
           packMultiplier: priced.multiplier ?? 1,
           priceSource: priced.priceSource ?? null,
+        });
+      }
+
+      if (fulfillment === "dine_in" && lineBranchIds.size > 1) {
+        return sendJson(req, res, 400, {
+          code: "DINE_IN_SINGLE_BRANCH_REQUIRED",
+          error: "Dine-in orders must belong to a single branch table.",
         });
       }
 
@@ -1486,6 +1620,7 @@ const server = http.createServer(async (req, res) => {
           customerId: authenticatedCustomerId,
           dineInSessionId,
           dineInTableId,
+          branchMetaById,
         });
         return sendJson(req, res, 201, { order: savedOrder, accessToken });
       } catch (err) {
@@ -1556,9 +1691,45 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
-      const tracking = await getOrderTrackingProjection(orderId, { authorized });
+      const [tracking, orchestration] = await Promise.all([
+        getOrderTrackingProjection(orderId, { authorized }),
+        getOrderOrchestration(orderId),
+      ]);
       if (!tracking) return sendJson(req, res, 404, { error: "Order not found." });
-      return sendJson(req, res, 200, { tracking });
+      return sendJson(req, res, 200, {
+        tracking: {
+          ...tracking,
+          isMultiBranch: orchestration?.isMultiBranch ?? false,
+          overallStatus: orchestration?.overallStatus ?? tracking.status,
+          completedAt: orchestration?.completedAt ?? null,
+          ...(orchestration?.rejectionReason ? { rejectionReason: orchestration.rejectionReason } : {}),
+          branchGroups: (orchestration?.branchGroups || []).map((g) => ({
+            id: g.id,
+            branchId: g.branchId,
+            branchName: g.branchName,
+            status: g.status,
+            kitchenStatus: g.kitchenStatus,
+            readyAt: g.readyAt,
+            ...(g.rejectionReason ? { rejectionReason: g.rejectionReason } : {}),
+            items: g.items,
+          })),
+          ...(tracking.delivery
+            ? {
+                delivery: {
+                  ...tracking.delivery,
+                  stops: (orchestration?.stops || []).map((s) => ({
+                    id: s.id,
+                    stopSequence: s.stopSequence,
+                    branchId: s.branchId,
+                    branchName: s.branchName,
+                    status: s.status,
+                    collectedAt: s.collectedAt,
+                  })),
+                },
+              }
+            : {}),
+        },
+      });
     }
 
     if (req.method === "GET" && pathname.startsWith("/orders/")) {
@@ -3023,6 +3194,149 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, { events });
     }
 
+    const branchOrderGroupsListMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/order-groups$/
+    );
+    if (req.method === "GET" && branchOrderGroupsListMatch) {
+      const branchId = decodeURIComponent(branchOrderGroupsListMatch[1]);
+      if (isV1ExcludedBranch(branchId)) {
+        return sendJson(req, res, 403, {
+          code: "BRANCH_EXCLUDED_V1",
+          error: "This branch is excluded from MFC V1 operations.",
+        });
+      }
+      const ok = await authorizeBranch(branchId, "orders.view");
+      if (!ok) return;
+      const groups = await listBranchOrderGroups(branchId, {
+        status: url.searchParams.get("status") || null,
+      });
+      return sendJson(req, res, 200, { groups });
+    }
+
+    const branchOrderGroupActionMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/order-groups\/([^/]+)\/(accept|reject)$/
+    );
+    if (req.method === "POST" && branchOrderGroupActionMatch) {
+      const branchId = decodeURIComponent(branchOrderGroupActionMatch[1]);
+      const groupId = decodeURIComponent(branchOrderGroupActionMatch[2]);
+      const action = branchOrderGroupActionMatch[3];
+      if (isV1ExcludedBranch(branchId)) {
+        return sendJson(req, res, 403, {
+          code: "BRANCH_EXCLUDED_V1",
+          error: "This branch is excluded from MFC V1 operations.",
+        });
+      }
+      const ok = await authorizeBranch(branchId, "orders.review");
+      if (!ok) return;
+      const body = await readBody(req);
+      const result =
+        action === "accept"
+          ? await acceptOrderBranchGroup({
+              branchId,
+              groupId,
+              actor: ok.auth.user,
+            })
+          : await rejectOrderBranchGroup({
+              branchId,
+              groupId,
+              actor: ok.auth.user,
+              reason: typeof body.reason === "string" ? body.reason : "",
+            });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      return sendJson(req, res, 200, result);
+    }
+
+    // Decision 1: Parent-order central delivery assignment (owner OR any participating branch_manager)
+    const centralDeliveryAssignMatch = pathname.match(
+      /^\/admin\/v1\/deliveries\/([^/]+)\/(assign|reassign)$/
+    );
+    if (req.method === "POST" && centralDeliveryAssignMatch) {
+      const deliveryId = decodeURIComponent(centralDeliveryAssignMatch[1]);
+      const isReassign = centralDeliveryAssignMatch[2] === "reassign";
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      const body = await readBody(req);
+      const riderId = String(body.riderId || "").trim();
+      if (!riderId) {
+        return sendJson(req, res, 400, { error: "riderId is required." });
+      }
+      const isOwner = auth.user.role === "owner";
+      let actorBranchId = null;
+      if (!isOwner) {
+        const memberships = await listUserMemberships(auth.user.id);
+        const managerBranches = memberships
+          .filter((m) => m.status === "active" && !isV1ExcludedBranch(m.branchId))
+          .map((m) => m.branchId)
+          .filter((bId) =>
+            evaluateBranchAuthorization({
+              user: auth.user,
+              memberships,
+              targetBranchId: bId,
+              requiredPermission: "deliveries.manage",
+            }).allowed
+          );
+        if (managerBranches.length === 0) {
+          return sendJson(req, res, 403, {
+            error: "Only an owner or participating branch manager may assign riders.",
+          });
+        }
+        const requestedBranch =
+          typeof body.branchId === "string" && body.branchId.trim()
+            ? body.branchId.trim()
+            : null;
+        if (requestedBranch) {
+          if (!managerBranches.includes(requestedBranch)) {
+            return sendJson(req, res, 403, {
+              error: "Not authorized for the requested branch.",
+            });
+          }
+          actorBranchId = requestedBranch;
+        } else {
+          // Match caller's participating manager branch automatically (preserving 403 for unrelated branches,
+          // and allowing participating managers to reach the authoritative 409 ORDER_CANCELLED / DELIVERY_CANCELLED check).
+          const ordInfo = await getPool().query(
+            `SELECT DISTINCT g.branch_id
+             FROM deliveries d
+             JOIN order_branch_groups g ON g.order_id = d.order_id
+             WHERE d.id = $1`,
+            [deliveryId]
+          );
+          const partSet = new Set(ordInfo.rows.map((r) => r.branch_id));
+          actorBranchId = managerBranches.find((b) => partSet.has(b)) || null;
+          if (!actorBranchId) {
+            return sendJson(req, res, 403, {
+              code: "NOT_PARTICIPATING_BRANCH",
+              error: "Only a manager of a participating branch may assign or reassign the rider for this order.",
+            });
+          }
+        }
+      }
+      const result = await assignRiderToDelivery({
+        branchId: isOwner ? null : actorBranchId,
+        deliveryId,
+        riderId,
+        actor: auth.user,
+        reason: typeof body.reason === "string" ? body.reason : null,
+        isReassign,
+        isOwner,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      return sendJson(req, res, 200, {
+        delivery: result.delivery,
+        assignmentId: result.assignmentId,
+      });
+    }
+
     const branchDeliveryAssignMatch = pathname.match(
       /^\/admin\/v1\/branches\/([^/]+)\/deliveries\/([^/]+)\/(assign|reassign)$/
     );
@@ -3030,6 +3344,12 @@ const server = http.createServer(async (req, res) => {
       const branchId = decodeURIComponent(branchDeliveryAssignMatch[1]);
       const deliveryId = decodeURIComponent(branchDeliveryAssignMatch[2]);
       const isReassign = branchDeliveryAssignMatch[3] === "reassign";
+      if (isV1ExcludedBranch(branchId)) {
+        return sendJson(req, res, 403, {
+          code: "BRANCH_EXCLUDED_V1",
+          error: "This branch is excluded from MFC V1 operations.",
+        });
+      }
       const ok = await authorizeBranch(branchId, "deliveries.manage");
       if (!ok) return;
       const body = await readBody(req);
@@ -3044,6 +3364,7 @@ const server = http.createServer(async (req, res) => {
         actor: ok.auth.user,
         reason: typeof body.reason === "string" ? body.reason : null,
         isReassign,
+        isOwner: ok.auth.user.role === "owner",
       });
       if (!result.ok) {
         return sendJson(req, res, result.status, {
@@ -3254,6 +3575,28 @@ const server = http.createServer(async (req, res) => {
         amountInr: result.amountInr,
         paidAt: result.paidAt,
       });
+    }
+
+    const riderStopCollectMatch = pathname.match(
+      /^\/rider\/deliveries\/([^/]+)\/stops\/([^/]+)\/collect$/
+    );
+    if (req.method === "POST" && riderStopCollectMatch) {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const deliveryId = decodeURIComponent(riderStopCollectMatch[1]);
+      const stopId = decodeURIComponent(riderStopCollectMatch[2]);
+      const result = await collectDeliveryStop({
+        rider: session.rider,
+        deliveryId,
+        stopId,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      return sendJson(req, res, 200, { ok: true, stop: result.stop });
     }
 
     const riderActionMatch = pathname.match(
