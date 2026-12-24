@@ -110,7 +110,11 @@ export function resolveFulfillment({
         : "Cash on Delivery radius is not configured.",
   };
 
-  if (!Array.isArray(branches) || branches.length === 0) {
+  const activeBranches = Array.isArray(branches)
+    ? branches.filter((b) => b && b.active !== false)
+    : [];
+
+  if (activeBranches.length === 0) {
     return {
       serviceable: false,
       verified,
@@ -170,10 +174,12 @@ export function resolveFulfillment({
     }
   }
 
-  const evaluated = branches.map((branch) => {
+  const evaluated = activeBranches.map((branch) => {
     const caps = getBranchCapabilities(branch);
     const live = getLiveStatus(branch, now);
     const branchCoords = getBranchCoords(branch);
+    const branchDeliveryRadiusKm =
+      positiveRule(branch.deliveryRadiusKm) ?? maxDeliveryRadiusKm;
     const distanceKm =
       customerCoords && branchCoords
         ? haversineDistanceKm(customerCoords, branchCoords)
@@ -184,8 +190,8 @@ export function resolveFulfillment({
 
     const deliveryGeoOk =
       distanceKm !== null
-        ? maxDeliveryRadiusKm !== null
-          ? distanceKm <= maxDeliveryRadiusKm
+        ? branchDeliveryRadiusKm !== null
+          ? distanceKm <= branchDeliveryRadiusKm
           : exactPinMatch
         : hasPin
           ? exactPinMatch
@@ -216,6 +222,7 @@ export function resolveFulfillment({
       branch,
       live,
       caps,
+      branchDeliveryRadiusKm,
       distanceKm,
       exactPinMatch,
       eligibleDelivery,
@@ -250,6 +257,27 @@ export function resolveFulfillment({
 
   const winner = candidates[0] ?? null;
 
+  const singleBranchRadius =
+    activeBranches.length === 1
+      ? positiveRule(activeBranches[0].deliveryRadiusKm)
+      : null;
+  const fallbackCodRadiusKm =
+    singleBranchRadius !== null && maxCodRadiusKm !== null
+      ? Math.min(maxCodRadiusKm, singleBranchRadius)
+      : singleBranchRadius ?? maxCodRadiusKm;
+  const singleBranchCodDisabled =
+    activeBranches.length === 1 && activeBranches[0].codEnabled === false;
+  const effectiveBaseCod = {
+    available: false,
+    maxRadiusKm: fallbackCodRadiusKm,
+    distanceKm: null,
+    reason: singleBranchCodDisabled
+      ? "Cash on Delivery is currently disabled at this branch."
+      : fallbackCodRadiusKm !== null
+        ? `Cash on Delivery is only available within ${fallbackCodRadiusKm} km.`
+        : "Cash on Delivery radius is not configured.",
+  };
+
   if (!winner) {
     return {
       serviceable: false,
@@ -257,7 +285,7 @@ export function resolveFulfillment({
       source,
       assignedBranch: null,
       serviceability,
-      cod: baseCod,
+      cod: effectiveBaseCod,
       reason:
         mode === "delivery"
           ? hasPin || customerCoords
@@ -267,13 +295,19 @@ export function resolveFulfillment({
     };
   }
 
+  const winnerCodEnabled = winner.branch.codEnabled !== false;
+  const effectiveCodRadiusKm =
+    maxCodRadiusKm !== null && winner.branchDeliveryRadiusKm !== null
+      ? Math.min(maxCodRadiusKm, winner.branchDeliveryRadiusKm)
+      : maxCodRadiusKm ?? winner.branchDeliveryRadiusKm;
   const codAvailable = Boolean(
     mode === "delivery" &&
       verified &&
       winner.eligibleDelivery &&
-      maxCodRadiusKm !== null &&
+      winnerCodEnabled &&
+      effectiveCodRadiusKm !== null &&
       winner.distanceKm !== null &&
-      winner.distanceKm <= maxCodRadiusKm
+      winner.distanceKm <= effectiveCodRadiusKm
   );
   serviceability.cod = codAvailable;
 
@@ -288,7 +322,7 @@ export function resolveFulfillment({
     serviceability,
     cod: {
       available: codAvailable,
-      maxRadiusKm: maxCodRadiusKm,
+      maxRadiusKm: effectiveCodRadiusKm,
       distanceKm:
         winner.distanceKm !== null
           ? Number(winner.distanceKm.toFixed(2))
@@ -297,13 +331,15 @@ export function resolveFulfillment({
         ? null
         : mode !== "delivery"
           ? "Cash on Delivery applies to delivery orders only."
-          : maxCodRadiusKm === null
-            ? "Cash on Delivery radius is not configured."
-            : winner.distanceKm === null
-              ? `Pin your exact delivery location on the map to check Cash on Delivery eligibility (within ${maxCodRadiusKm} km).`
-              : !verified
-                ? "Confirm your delivery address to enable Cash on Delivery."
-                : `Cash on Delivery is available within ${maxCodRadiusKm} km only (your location is ~${winner.distanceKm.toFixed(1)} km away).`,
+          : !winnerCodEnabled
+            ? "Cash on Delivery is currently disabled at this branch."
+            : effectiveCodRadiusKm === null
+              ? "Cash on Delivery radius is not configured."
+              : winner.distanceKm === null
+                ? `Pin your exact delivery location on the map to check Cash on Delivery eligibility (within ${effectiveCodRadiusKm} km).`
+                : !verified
+                  ? "Confirm your delivery address to enable Cash on Delivery."
+                  : `Cash on Delivery is available within ${effectiveCodRadiusKm} km only (your location is ~${winner.distanceKm.toFixed(1)} km away).`,
     },
     reason:
       !verified && mode === "delivery"

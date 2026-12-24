@@ -84,8 +84,8 @@ export function CatalogView() {
     setLoading(true);
     setError("");
     try {
-      const data = await apiFetch<{ menu: MenuItem[]; categories: MenuCategory[] }>("/menu");
-      setMenu(data.menu || []);
+      const data = await apiFetch<{ items: MenuItem[]; categories: MenuCategory[] }>("/menu");
+      setMenu(data.items || []);
       setCategories(data.categories || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load products.");

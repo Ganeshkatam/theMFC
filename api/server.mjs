@@ -1092,6 +1092,12 @@ const server = http.createServer(async (req, res) => {
         if (!branch) {
           return sendJson(req, res, 400, { error: "Please select a valid branch." });
         }
+        if (branch.active === false) {
+          return sendJson(req, res, 409, {
+            code: "BRANCH_INACTIVE",
+            error: "This branch is currently not accepting orders.",
+          });
+        }
       } else if (requestedFulfillment === "dine_in") {
         return sendJson(req, res, 400, {
           code: "BRANCH_REQUIRED_FOR_DINE_IN",
@@ -1275,6 +1281,12 @@ const server = http.createServer(async (req, res) => {
         branch = store.branches.find((b) => b.id === body.branchId.trim()) ?? null;
         if (!branch) {
           return sendJson(req, res, 400, { error: "Please select a valid branch." });
+        }
+        if (branch.active === false) {
+          return sendJson(req, res, 409, {
+            code: "BRANCH_INACTIVE",
+            error: "This branch is currently not accepting orders.",
+          });
         }
       } else {
         const routed = resolveFulfillment({

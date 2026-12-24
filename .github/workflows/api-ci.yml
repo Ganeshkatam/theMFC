@@ -113,6 +113,12 @@ jobs:
           MIGRATION_DATABASE_URL: postgresql://postgres:mfc_test_password@127.0.0.1:5432/mfc_test
         run: node api/tests/e2e/batch20.e2e.mjs
 
+      - name: Batch 22 Cross-App End-to-End Workflows (1-8) under restricted mfc_app_role
+        env:
+          DATABASE_URL: postgresql://mfc_app_role:mfc_app_test_pw@127.0.0.1:5432/mfc_test
+          MIGRATION_DATABASE_URL: postgresql://postgres:mfc_test_password@127.0.0.1:5432/mfc_test
+        run: node api/tests/e2e/batch22.e2e.mjs
+
   web-build:
     runs-on: ubuntu-latest
     steps:
