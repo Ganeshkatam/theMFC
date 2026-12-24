@@ -351,8 +351,8 @@ test("FCM backend revocation, platform validation, and privilege manifest invari
   // Migration 014 widens channel CHECK additively; manifest is now 46 tables after Migration 021
   assert.match(mig014, /CHECK \(channel IN \('email', 'sms', 'in_app', 'push'\)\)/);
   const summary = await verifyStaticPrivilegeManifest();
-  assert.equal(summary.totalTables, 46);
-  assert.equal(summary.operationalCount, 38);
+  assert.equal(summary.totalTables, 50);
+  assert.equal(summary.operationalCount, 42);
   assert.equal(summary.auditCount, 7);
   assert.equal(summary.migrationOnlyCount, 1);
 });

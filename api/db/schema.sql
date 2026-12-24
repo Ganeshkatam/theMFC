@@ -396,3 +396,66 @@ CREATE INDEX IF NOT EXISTS idx_customer_reviews_visible_created
   ON customer_reviews(visible, created_at DESC);
 
 ALTER TABLE customer_reviews ENABLE ROW LEVEL SECURITY;
+
+-- Offers & Promotions (Migration 022)
+CREATE TABLE IF NOT EXISTS offers (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL CHECK (char_length(btrim(title)) BETWEEN 2 AND 120),
+  description TEXT CHECK (description IS NULL OR char_length(description) <= 400),
+  badge_label TEXT CHECK (badge_label IS NULL OR char_length(btrim(badge_label)) BETWEEN 1 AND 32),
+  coupon_code TEXT CHECK (coupon_code IS NULL OR coupon_code ~ '^[A-Z0-9_-]{3,32}$'),
+  discount_type TEXT NOT NULL CHECK (discount_type IN ('percentage', 'fixed_amount')),
+  discount_value NUMERIC(10, 2) NOT NULL CHECK (discount_value > 0),
+  scope TEXT NOT NULL CHECK (scope IN ('product', 'category', 'cart')),
+  min_order_inr INTEGER NOT NULL DEFAULT 0 CHECK (min_order_inr >= 0),
+  max_discount_inr INTEGER CHECK (max_discount_inr IS NULL OR max_discount_inr > 0),
+  total_usage_limit INTEGER CHECK (total_usage_limit IS NULL OR total_usage_limit > 0),
+  per_customer_usage_limit INTEGER CHECK (per_customer_usage_limit IS NULL OR per_customer_usage_limit > 0),
+  used_count INTEGER NOT NULL DEFAULT 0 CHECK (used_count >= 0),
+  customer_eligibility TEXT NOT NULL DEFAULT 'all' CHECK (customer_eligibility IN ('all', 'authenticated', 'new_customer')),
+  branch_ids JSONB,
+  stackable BOOLEAN NOT NULL DEFAULT FALSE CHECK (stackable = FALSE),
+  show_banner BOOLEAN NOT NULL DEFAULT FALSE,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('draft', 'active', 'paused', 'expired')),
+  starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  ends_at TIMESTAMPTZ,
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT chk_offers_percentage_cap CHECK (discount_type <> 'percentage' OR discount_value <= 100),
+  CONSTRAINT chk_offers_date_window CHECK (ends_at IS NULL OR ends_at > starts_at),
+  CONSTRAINT chk_offers_usage_cap CHECK (total_usage_limit IS NULL OR used_count <= total_usage_limit)
+);
+
+CREATE TABLE IF NOT EXISTS offer_products (
+  offer_id TEXT NOT NULL REFERENCES offers(id) ON DELETE CASCADE,
+  menu_item_id TEXT NOT NULL REFERENCES menu_items(id) ON DELETE CASCADE,
+  PRIMARY KEY (offer_id, menu_item_id)
+);
+
+CREATE TABLE IF NOT EXISTS offer_categories (
+  offer_id TEXT NOT NULL REFERENCES offers(id) ON DELETE CASCADE,
+  category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  PRIMARY KEY (offer_id, category_id)
+);
+
+CREATE TABLE IF NOT EXISTS offer_redemptions (
+  id TEXT PRIMARY KEY,
+  offer_id TEXT NOT NULL REFERENCES offers(id) ON DELETE RESTRICT,
+  order_id TEXT NOT NULL UNIQUE REFERENCES orders(id) ON DELETE RESTRICT,
+  customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
+  guest_identity_hash TEXT,
+  coupon_code TEXT,
+  discount_amount_inr INTEGER NOT NULL CHECK (discount_amount_inr >= 0),
+  order_subtotal_inr INTEGER NOT NULL CHECK (order_subtotal_inr >= 0),
+  status TEXT NOT NULL DEFAULT 'applied' CHECK (status IN ('applied', 'reversed')),
+  reversal_reason TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  reversed_at TIMESTAMPTZ
+);
+
+ALTER TABLE offers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE offer_products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE offer_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE offer_redemptions ENABLE ROW LEVEL SECURITY;

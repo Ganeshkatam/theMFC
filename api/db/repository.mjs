@@ -9,6 +9,15 @@ import {
 import { canPlaceDineInOrder } from "../lib/kitchenWorkflow.mjs";
 import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
 import { createOrderBranchGroupsTx } from "./multiBranchOrderRepository.mjs";
+import {
+  listActiveOffers,
+  recordOfferRedemptionTx,
+  validateAndReserveOfferTx,
+} from "./offersRepository.mjs";
+import {
+  resolveBestProductOffer,
+  sanitizeOfferForPublic,
+} from "../lib/offersEngine.mjs";
 
 export { ALLOWED_ORDER_TRANSITIONS };
 
@@ -139,7 +148,7 @@ export async function getFreshStore() {
 
 async function fetchStoreFromDb() {
   const pool = getPool();
-  const [brandRes, branchRes, catRes, menuRes, variantRes, versionRes] = await Promise.all([
+  const [brandRes, branchRes, catRes, menuRes, variantRes, versionRes, activeOffers] = await Promise.all([
     pool.query("SELECT data FROM brand_settings WHERE id = 'default'"),
     pool.query(
       `SELECT id, slug, name, short_name, badge, address, pin,
@@ -169,9 +178,11 @@ async function fetchStoreFromDb() {
       SELECT GREATEST(
         COALESCE((SELECT updated_at FROM brand_settings WHERE id = 'default'), 'epoch'::timestamptz),
         COALESCE((SELECT MAX(updated_at) FROM menu_items), 'epoch'::timestamptz),
-        COALESCE((SELECT MAX(updated_at) FROM branches), 'epoch'::timestamptz)
+        COALESCE((SELECT MAX(updated_at) FROM branches), 'epoch'::timestamptz),
+        COALESCE((SELECT MAX(updated_at) FROM offers), 'epoch'::timestamptz)
       ) AS updated_at
     `),
+    listActiveOffers({ client: pool }),
   ]);
 
   const variantsByItem = new Map();
@@ -193,13 +204,21 @@ async function fetchStoreFromDb() {
   const versionIso =
     val instanceof Date ? val.toISOString() : new Date(val || Date.now()).toISOString();
 
+  const mappedMenu = menuRes.rows.map((r) => {
+    const item = mapMenuRow(r, variantsByItem.get(r.id) || []);
+    const activeOffer = resolveBestProductOffer({ item, offers: activeOffers });
+    return activeOffer ? { ...item, activeOffer } : item;
+  });
+
   return {
     brand: settings.brand,
     floorShowcase: settings.floorShowcase,
     fulfillmentRules: settings.fulfillmentRules ?? {},
     categories: catRes.rows,
     branches: branchRes.rows.map(mapBranchRow),
-    menu: menuRes.rows.map((r) => mapMenuRow(r, variantsByItem.get(r.id) || [])),
+    menu: mappedMenu,
+    offers: activeOffers.map(sanitizeOfferForPublic).filter(Boolean),
+    _rawActiveOffers: activeOffers,
     updatedAt: versionIso,
   };
 }
@@ -365,6 +384,7 @@ export function computeOrderFingerprint({
   fulfillment,
   dineInSessionId = null,
   dineInTableId = null,
+  couponCode = null,
   customerName,
   customerPhone,
   deliveryAddress = "",
@@ -390,6 +410,7 @@ export function computeOrderFingerprint({
     fulfillment: String(fulfillment || ""),
     ...(dineInSessionId ? { dineInSessionId: String(dineInSessionId).trim() } : {}),
     ...(dineInTableId ? { dineInTableId: String(dineInTableId).trim() } : {}),
+    ...(couponCode ? { couponCode: String(couponCode).trim().toUpperCase() } : {}),
     customerName: String(customerName || "").trim(),
     customerPhone: String(customerPhone || "").replace(/\s+/g, ""),
     deliveryAddress: String(deliveryAddress || "").trim(),
@@ -409,6 +430,9 @@ export async function createOrder(
     customerId = null,
     dineInSessionId = null,
     dineInTableId = null,
+    couponCode = null,
+    offerLines = null,
+    offerBranchIds = null,
     branchMetaById: callerBranchMeta = null,
   } = {}
 ) {
@@ -461,14 +485,36 @@ export async function createOrder(
       }
     }
 
+    // Atomic offer/coupon validation & usage reservation inside the order transaction
+    const offerRes = await validateAndReserveOfferTx(client, {
+      couponCode,
+      lines: offerLines || order.lines,
+      branchIds: offerBranchIds || [order.branchId],
+      customerId,
+      customerPhone: order.customerPhone,
+    });
+    if (!offerRes.ok) {
+      await client.query("ROLLBACK");
+      const err = new Error(offerRes.error);
+      err.code = offerRes.code;
+      err.httpStatus = offerRes.status;
+      throw err;
+    }
+    const offerReservation = offerRes.reservation;
+    const discountAmountInr = offerReservation ? offerReservation.discountAmountInr : 0;
+    const originalSubtotalInr = Number(order.knownSubtotal ?? 0);
+    const payableTotalInr = Math.max(0, originalSubtotalInr - discountAmountInr);
+
     await client.query(
       `INSERT INTO orders (
         id, branch_id, branch_name, branch_phone, fulfillment,
         payment_method, payment_status,
         customer_name, customer_phone, delivery_address, instructions,
         known_subtotal, has_unlisted_rates, status, customer_message,
-        customer_id, dine_in_session_id, idempotency_key, idempotency_fingerprint, access_token_hash, created_at, updated_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+        customer_id, dine_in_session_id, idempotency_key, idempotency_fingerprint, access_token_hash,
+        offer_id, coupon_code, discount_amount_inr, original_subtotal_inr, payable_total_inr,
+        created_at, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)`,
       [
         order.id,
         order.branchId,
@@ -490,10 +536,23 @@ export async function createOrder(
         idempotencyKey,
         idempotencyFingerprint,
         accessTokenHash,
+        offerReservation?.offerId ?? null,
+        offerReservation?.couponCode ?? null,
+        discountAmountInr,
+        originalSubtotalInr,
+        payableTotalInr,
         order.createdAt,
         order.updatedAt,
       ]
     );
+
+    if (offerReservation) {
+      await recordOfferRedemptionTx(client, {
+        reservation: offerReservation,
+        orderId: order.id,
+        customerId,
+      });
+    }
 
     const insertedItems = [];
     for (const line of order.lines) {
@@ -565,7 +624,23 @@ export async function createOrder(
       },
     });
     await client.query("COMMIT");
-    return { ...order, isMultiBranch };
+    return {
+      ...order,
+      isMultiBranch,
+      ...(offerReservation
+        ? {
+            offerId: offerReservation.offerId,
+            couponCode: offerReservation.couponCode,
+            discountAmountInr,
+            originalSubtotalInr,
+            payableTotalInr,
+          }
+        : {
+            discountAmountInr: 0,
+            originalSubtotalInr,
+            payableTotalInr,
+          }),
+    };
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
@@ -634,6 +709,17 @@ async function hydrateOrderRows(pool, orderRows) {
       })),
     knownSubtotal: o.known_subtotal,
     hasUnlistedRates: o.has_unlisted_rates,
+    ...(o.offer_id ? { offerId: o.offer_id } : {}),
+    ...(o.coupon_code ? { couponCode: o.coupon_code } : {}),
+    discountAmountInr: Number(o.discount_amount_inr ?? 0),
+    originalSubtotalInr:
+      o.original_subtotal_inr !== null && o.original_subtotal_inr !== undefined
+        ? Number(o.original_subtotal_inr)
+        : Number(o.known_subtotal ?? 0),
+    payableTotalInr:
+      o.payable_total_inr !== null && o.payable_total_inr !== undefined
+        ? Number(o.payable_total_inr)
+        : Math.max(0, Number(o.known_subtotal ?? 0) - Number(o.discount_amount_inr ?? 0)),
     status: o.status,
     customerMessage: o.customer_message,
     events: eventsRes.rows

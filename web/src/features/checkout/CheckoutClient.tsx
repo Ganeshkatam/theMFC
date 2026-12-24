@@ -90,6 +90,8 @@ export function CheckoutClient({
   const [showMapOverride, setShowMapOverride] = useState(false);
   const [addressConfirmed, setAddressConfirmed] = useState(false);
   const [instructions, setInstructions] = useState("");
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCouponCode, setAppliedCouponCode] = useState("");
   const [quote, setQuote] = useState<OrderQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const deliveryCodDisabled =
@@ -139,6 +141,20 @@ export function CheckoutClient({
   }, [customer, authedFetch]);
 
   const apiBase = getPublicApiBase();
+
+  // Pre-fill coupon code when redirected from /cart?coupon=CODE
+  useEffect(() => {
+    try {
+      const code = new URLSearchParams(window.location.search).get("coupon");
+      if (code && code.trim()) {
+        const clean = code.trim().toUpperCase();
+        setCouponInput(clean);
+        setAppliedCouponCode(clean);
+      }
+    } catch {
+      // Ignore URL parsing errors
+    }
+  }, []);
 
   // Resolve real table & active dine-in session when customer arrives via table QR code
   useEffect(() => {
@@ -218,6 +234,7 @@ export function CheckoutClient({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             fulfillment,
+            ...(appliedCouponCode ? { couponCode: appliedCouponCode } : {}),
             ...(fulfillment === "dine_in" && dineInEligibility.ok
               ? {
                   branchId: dineInEligibility.branchId,
@@ -272,6 +289,7 @@ export function CheckoutClient({
     dineInBranchId,
     dineInTableId,
     dineInSessionId,
+    appliedCouponCode,
   ]);
 
   if (entries.length === 0) {
@@ -318,6 +336,7 @@ export function CheckoutClient({
     const requestBody = {
       fulfillment,
       paymentMethod,
+      ...(appliedCouponCode ? { couponCode: appliedCouponCode } : {}),
       ...(fulfillment === "dine_in" && dineInEligibility.ok
         ? {
             branchId: dineInEligibility.branchId,
@@ -676,17 +695,82 @@ export function CheckoutClient({
               ))}
             </ul>
 
-            <div className="border-t border-border-warm pt-4">
-              <div className="flex items-baseline justify-between text-base font-semibold text-charcoal">
-                <span>Server Quote</span>
+            {/* Coupon Code Input (Authoritatively validated by MFC API) */}
+            <div className="space-y-2 border-t border-border-warm pt-4">
+              <label
+                htmlFor="checkout-coupon"
+                className="block text-xs font-semibold uppercase tracking-wider text-grey"
+              >
+                Coupon Code
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="checkout-coupon"
+                  type="text"
+                  value={couponInput}
+                  onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                  placeholder="Enter coupon code"
+                  className="min-w-0 flex-1 rounded-[10px] border border-border-warm bg-white px-3 py-2 font-mono text-sm uppercase text-charcoal outline-none focus:border-maroon"
+                />
+                {appliedCouponCode ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedCouponCode("");
+                      setCouponInput("");
+                    }}
+                    className="shrink-0 rounded-[10px] border border-border-warm bg-white px-3.5 py-2 text-xs font-bold text-charcoal hover:border-error hover:text-error"
+                  >
+                    Remove
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setAppliedCouponCode(couponInput.trim().toUpperCase())}
+                    disabled={!couponInput.trim()}
+                    className="shrink-0 rounded-[10px] bg-maroon px-4 py-2 text-xs font-bold text-white hover:bg-maroon-deep disabled:opacity-50"
+                  >
+                    Apply
+                  </button>
+                )}
+              </div>
+              {quote.offerError && (
+                <p role="alert" className="text-xs font-medium text-error">
+                  {quote.offerError.error}
+                </p>
+              )}
+              {quote.appliedOffer && (
+                <p className="text-xs font-semibold text-[#14663b]">
+                  Applied: {quote.appliedOffer.title} ({quote.appliedOffer.badgeLabel})
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5 border-t border-border-warm pt-4">
+              <div className="flex items-baseline justify-between text-sm text-grey">
+                <span>Subtotal</span>
                 <span className="tabular-nums">
                   {quote.knownSubtotal > 0
-                    ? `₹${quote.knownSubtotal}${quote.hasUnlistedRates ? " + in-store items" : ""}`
+                    ? `₹${quote.originalSubtotalInr ?? quote.knownSubtotal}${quote.hasUnlistedRates ? " + in-store items" : ""}`
+                    : "In-store rates"}
+                </span>
+              </div>
+              {(quote.discountAmountInr ?? 0) > 0 && (
+                <div className="flex items-baseline justify-between text-sm font-semibold text-[#14663b]">
+                  <span>Discount</span>
+                  <span className="tabular-nums">−₹{quote.discountAmountInr}</span>
+                </div>
+              )}
+              <div className="flex items-baseline justify-between pt-1 text-base font-bold text-charcoal">
+                <span>Payable Total</span>
+                <span className="tabular-nums">
+                  {quote.knownSubtotal > 0
+                    ? `₹${quote.payableTotalInr ?? quote.knownSubtotal}${quote.hasUnlistedRates ? " + in-store items" : ""}`
                     : "In-store rates"}
                 </span>
               </div>
               <p className="mt-1.5 text-xs text-grey">
-                Totals and availability are verified by the MFC API before order confirmation.
+                Discounts, totals, and availability are verified atomically by the MFC API before order confirmation.
               </p>
             </div>
           </>

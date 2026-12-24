@@ -125,6 +125,20 @@ import {
   validateReviewInput,
 } from "./lib/reviewValidation.mjs";
 import {
+  createOffer,
+  listActiveOffers,
+  listOfferRedemptions,
+  listOffersAdmin,
+  previewCartOffer,
+  setOfferStatus,
+  updateOffer,
+} from "./db/offersRepository.mjs";
+import {
+  normalizeCouponCode,
+  resolveBestProductOffer,
+  sanitizeOfferForPublic,
+} from "./lib/offersEngine.mjs";
+import {
   filterV1RestaurantCategories,
   filterV1RestaurantMenu,
 } from "./lib/v1RestaurantScope.mjs";
@@ -962,21 +976,33 @@ const server = http.createServer(async (req, res) => {
         ...b,
         liveStatus: getBranchLiveStatus(b),
       }));
+      const rawActiveOffers = Array.isArray(store._rawActiveOffers)
+        ? store._rawActiveOffers
+        : [];
       const menu = (
         scoped.branch ? scoped.menu : filterV1RestaurantMenu(scoped.menu)
-      ).map((item) => ({
-        ...item,
-        rateLabel: formatMenuItemRate(item),
-      }));
+      ).map((item) => {
+        const activeOffer = resolveBestProductOffer({
+          item,
+          offers: rawActiveOffers,
+        });
+        const { activeOffer: _oldOffer, ...rest } = item;
+        return {
+          ...rest,
+          rateLabel: formatMenuItemRate(rest),
+          ...(activeOffer ? { activeOffer } : {}),
+        };
+      });
       const categories = scoped.branch
         ? store.categories
         : filterV1RestaurantCategories(store.categories);
+      const { _rawActiveOffers: _internalOffers, ...publicStore } = store;
       return sendJson(
         req,
         res,
         200,
         {
-          ...store,
+          ...publicStore,
           categories,
           ...(scoped.branch ? { branchId: scoped.branch.id } : {}),
           branches,
@@ -1049,6 +1075,107 @@ const server = http.createServer(async (req, res) => {
       const data = await listPublicReviews({ limit });
       return sendJson(req, res, 200, data, {
         "Cache-Control": "public, max-age=0, s-maxage=30, stale-while-revalidate=60",
+      });
+    }
+
+    // --- Public Offers & Promotions ---
+    if (req.method === "GET" && pathname === "/offers") {
+      const active = await listActiveOffers();
+      const bannerOnly = url.searchParams.get("banner") === "true";
+      const filtered = bannerOnly ? active.filter((o) => o.showBanner) : active;
+      return sendJson(
+        req,
+        res,
+        200,
+        { offers: filtered.map(sanitizeOfferForPublic).filter(Boolean) },
+        { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
+      );
+    }
+
+    if (req.method === "POST" && pathname === "/offers/validate") {
+      const body = await readBody(req);
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+      if (rawItems.length === 0) {
+        return sendJson(req, res, 400, {
+          code: "CART_EMPTY",
+          error: "Add items to your cart before applying a coupon.",
+        });
+      }
+      const couponCode = normalizeCouponCode(body.couponCode);
+      const store = await getFreshStore();
+      const menuById = new Map((store.menu || []).map((m) => [m.id, m]));
+      const participating = filterV1ParticipatingBranches(store.branches || []);
+      const rankedBranches = rankParticipatingBranches({
+        participatingBranches: participating,
+        preferredBranchId:
+          typeof body.branchId === "string" && body.branchId.trim()
+            ? body.branchId.trim()
+            : null,
+        location: body.location || null,
+      });
+      const overridesCache = new Map();
+      await Promise.all(
+        rankedBranches.map(async (b) => {
+          overridesCache.set(b.id, await loadBranchOverrides(b.id));
+        })
+      );
+      const alloc = allocateUnifiedCartLines({
+        rawItems,
+        storeMenu: store.menu,
+        rankedBranches,
+        overridesByBranch: overridesCache,
+        resolveEffectiveLinePrice,
+        formatMenuItemRate,
+      });
+      if (!alloc.ok) {
+        return sendJson(req, res, alloc.status, {
+          ...(alloc.code ? { code: alloc.code } : {}),
+          error: alloc.error,
+        });
+      }
+      if (alloc.unavailableItems.length > 0) {
+        return sendJson(req, res, 409, {
+          code: "ITEM_UNAVAILABLE",
+          error: `Unavailable item(s): ${alloc.unavailableItems.join(", ")}.`,
+        });
+      }
+      const offerLines = alloc.lines.map((l) => ({
+        ...l,
+        categoryId: menuById.get(l.productId)?.category ?? null,
+      }));
+      const branchIds = [...new Set(alloc.lines.map((l) => l.branchId))];
+      const customerSession = await readCustomerAuth(req);
+      const preview = await previewCartOffer({
+        couponCode,
+        lines: offerLines,
+        branchIds,
+        customerId: customerSession?.customer?.id ?? null,
+        customerPhone: typeof body.customerPhone === "string" ? body.customerPhone : null,
+      });
+      if (!preview.ok) {
+        return sendJson(req, res, preview.status, {
+          valid: false,
+          code: preview.code,
+          error: preview.error,
+        });
+      }
+      if (!preview.applied) {
+        return sendJson(req, res, 200, {
+          valid: true,
+          applied: false,
+          originalSubtotalInr: alloc.knownSubtotal,
+          discountAmountInr: 0,
+          payableTotalInr: alloc.knownSubtotal,
+          offer: null,
+        });
+      }
+      return sendJson(req, res, 200, {
+        valid: true,
+        applied: true,
+        originalSubtotalInr: preview.applied.originalSubtotalInr,
+        discountAmountInr: preview.applied.discountInr,
+        payableTotalInr: preview.applied.payableTotalInr,
+        offer: sanitizeOfferForPublic(preview.applied.offer),
       });
     }
 
@@ -1371,6 +1498,34 @@ const server = http.createServer(async (req, res) => {
             }).cod
           : null;
 
+      // Authoritative offer/coupon preview against DB-priced quote lines
+      const quoteCoupon = normalizeCouponCode(body.couponCode);
+      const quoteMenuById = new Map((store.menu || []).map((m) => [m.id, m]));
+      const quoteOfferLines = lines.map((l) => ({
+        ...l,
+        categoryId: quoteMenuById.get(l.productId)?.category ?? null,
+      }));
+      const quoteBranchIds = [...new Set(lines.map((l) => l.branchId))];
+      const quoteCustomer = await readCustomerAuth(req);
+      let discountAmountInr = 0;
+      let appliedOffer = null;
+      let offerError = null;
+      if (lines.length > 0 && unavailableItems.length === 0) {
+        const offerPreview = await previewCartOffer({
+          couponCode: quoteCoupon,
+          lines: quoteOfferLines,
+          branchIds: quoteBranchIds,
+          customerId: quoteCustomer?.customer?.id ?? null,
+          customerPhone: typeof body.customerPhone === "string" ? body.customerPhone : null,
+        });
+        if (!offerPreview.ok) {
+          offerError = { code: offerPreview.code, error: offerPreview.error };
+        } else if (offerPreview.applied) {
+          discountAmountInr = offerPreview.applied.discountInr;
+          appliedOffer = sanitizeOfferForPublic(offerPreview.applied.offer);
+        }
+      }
+
       return sendJson(
         req,
         res,
@@ -1384,6 +1539,11 @@ const server = http.createServer(async (req, res) => {
           lines,
           unavailableItems,
           knownSubtotal,
+          originalSubtotalInr: knownSubtotal,
+          discountAmountInr,
+          payableTotalInr: Math.max(0, knownSubtotal - discountAmountInr),
+          ...(appliedOffer ? { appliedOffer } : {}),
+          ...(offerError ? { offerError } : {}),
           hasUnlistedRates,
         })
       );
@@ -1548,11 +1708,13 @@ const server = http.createServer(async (req, res) => {
           : null;
 
       const rawItems = Array.isArray(body.items) ? body.items : [];
+      const orderCouponCode = normalizeCouponCode(body.couponCode);
       const idempotencyFingerprint = computeOrderFingerprint({
         branchId: branch.id,
         fulfillment,
         dineInSessionId,
         dineInTableId,
+        couponCode: orderCouponCode,
         customerName,
         customerPhone,
         deliveryAddress: fulfillment === "delivery" ? deliveryAddress : "",
@@ -1767,6 +1929,13 @@ const server = http.createServer(async (req, res) => {
       const accessToken = crypto.randomBytes(24).toString("hex");
       const accessTokenHash = sha256(accessToken);
 
+      const orderMenuById = new Map((store.menu || []).map((m) => [m.id, m]));
+      const offerLines = lines.map((l) => ({
+        ...l,
+        categoryId: orderMenuById.get(l.productId)?.category ?? null,
+      }));
+      const offerBranchIds = [...new Set(lines.map((l) => l.branchId))];
+
       try {
         const savedOrder = await createOrder(order, {
           idempotencyKey,
@@ -1775,6 +1944,9 @@ const server = http.createServer(async (req, res) => {
           customerId: authenticatedCustomerId,
           dineInSessionId,
           dineInTableId,
+          couponCode: orderCouponCode,
+          offerLines,
+          offerBranchIds,
           branchMetaById,
         });
         return sendJson(req, res, 201, {
@@ -2017,6 +2189,107 @@ const server = http.createServer(async (req, res) => {
     }
 
     // --- Protected Admin Endpoints ---
+    if (pathname === "/admin/offers" && req.method === "GET") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to manage offers." });
+      }
+      const offers = await listOffersAdmin();
+      return sendJson(req, res, 200, { offers });
+    }
+
+    if (pathname === "/admin/offers" && req.method === "POST") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to create offers." });
+      }
+      const body = await readBody(req);
+      const result = await createOffer(body, auth.user);
+      if (!result.ok) {
+        return sendJson(req, res, result.status || 400, {
+          ...(result.code ? { code: result.code } : {}),
+          error: result.error,
+          ...(result.errors ? { errors: result.errors } : {}),
+        });
+      }
+      invalidateStoreCache();
+      await appendAuditLog({
+        actor: auth.user,
+        action: "OFFER_CREATED",
+        targetId: result.offer.id,
+        details: `${result.offer.title} (${result.offer.discountType} ${result.offer.discountValue})`,
+      });
+      return sendJson(req, res, 201, { offer: result.offer });
+    }
+
+    const adminOfferRedemptionsMatch = pathname.match(/^\/admin\/offers\/([^/]+)\/redemptions$/);
+    if (adminOfferRedemptionsMatch && req.method === "GET") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required." });
+      }
+      const offerId = decodeURIComponent(adminOfferRedemptionsMatch[1]);
+      const limit = Number(url.searchParams.get("limit")) || 100;
+      const redemptions = await listOfferRedemptions(offerId, { limit });
+      return sendJson(req, res, 200, { redemptions });
+    }
+
+    const adminOfferStatusMatch = pathname.match(/^\/admin\/offers\/([^/]+)\/status$/);
+    if (adminOfferStatusMatch && req.method === "POST") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required." });
+      }
+      const offerId = decodeURIComponent(adminOfferStatusMatch[1]);
+      const body = await readBody(req);
+      const result = await setOfferStatus(offerId, String(body.status || "").trim(), auth.user);
+      if (!result.ok) {
+        return sendJson(req, res, result.status || 400, {
+          ...(result.code ? { code: result.code } : {}),
+          error: result.error,
+        });
+      }
+      invalidateStoreCache();
+      await appendAuditLog({
+        actor: auth.user,
+        action: "OFFER_STATUS_CHANGED",
+        targetId: offerId,
+        details: `status -> ${result.offer.status}`,
+      });
+      return sendJson(req, res, 200, { offer: result.offer });
+    }
+
+    const adminOfferIdMatch = pathname.match(/^\/admin\/offers\/([^/]+)$/);
+    if (adminOfferIdMatch && req.method === "PATCH") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required." });
+      }
+      const offerId = decodeURIComponent(adminOfferIdMatch[1]);
+      const body = await readBody(req);
+      const result = await updateOffer(offerId, body, auth.user);
+      if (!result.ok) {
+        return sendJson(req, res, result.status || 400, {
+          ...(result.code ? { code: result.code } : {}),
+          error: result.error,
+          ...(result.errors ? { errors: result.errors } : {}),
+        });
+      }
+      invalidateStoreCache();
+      await appendAuditLog({
+        actor: auth.user,
+        action: "OFFER_UPDATED",
+        targetId: offerId,
+        details: result.offer.title,
+      });
+      return sendJson(req, res, 200, { offer: result.offer });
+    }
+
     if (req.method === "PATCH" && pathname === "/menu") {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });

@@ -426,7 +426,7 @@ export async function collectOrderPayment({
 
     const curRes = await client.query(
       `SELECT id, branch_id, fulfillment, status, payment_method, payment_status,
-              known_subtotal, has_unlisted_rates, paid_at
+              known_subtotal, discount_amount_inr, has_unlisted_rates, paid_at
        FROM orders
        WHERE id = $1
        FOR UPDATE`,
@@ -482,8 +482,11 @@ export async function collectOrderPayment({
       [row.id]
     );
     const agg = itemsAgg.rows[0] || { item_count: 0, null_count: 0, items_total: 0 };
+    const discountInr = Math.max(0, Number(row.discount_amount_inr ?? 0));
     const authoritativeTotal =
-      agg.item_count > 0 ? Number(agg.items_total) : Number(row.known_subtotal ?? 0);
+      agg.item_count > 0
+        ? Math.max(0, Number(agg.items_total) - discountInr)
+        : Math.max(0, Number(row.known_subtotal ?? 0) - discountInr);
 
     const check = evaluatePaymentCollection({
       orderStatus: row.status,

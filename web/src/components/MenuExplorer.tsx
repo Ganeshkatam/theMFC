@@ -590,17 +590,32 @@ export function MenuExplorer({
                             : null;
                         const displayRate = activeVariant
                           ? getVariantPrice(item, activeVariant)
-                          : item.rate;
+                          : item.activeOffer && item.activeOffer.discountInr > 0
+                            ? item.activeOffer.sellingPrice
+                            : item.rate;
                         const displayUnit = activeVariant
                           ? activeVariant.label
                           : item.unit;
+                        const showOffer =
+                          !activeVariant &&
+                          Boolean(item.activeOffer && item.activeOffer.discountInr > 0);
                         return displayRate !== null ? (
-                          <>
-                            ₹{displayRate}{" "}
+                          <span className="inline-flex flex-wrap items-baseline gap-1.5">
+                            <span>₹{displayRate}</span>
+                            {showOffer && item.activeOffer && (
+                              <>
+                                <span className="text-xs font-semibold text-[#8A786D] line-through">
+                                  ₹{item.activeOffer.originalPrice}
+                                </span>
+                                <span className="rounded-full bg-[#FDE047] px-2 py-0.5 text-[10px] font-bold text-[#3D2206]">
+                                  {item.activeOffer.offerLabel}
+                                </span>
+                              </>
+                            )}
                             <span className="text-xs font-medium text-[#7A685E]">
                               / {displayUnit}
                             </span>
-                          </>
+                          </span>
                         ) : (
                           <span className="text-xs font-semibold text-[#6B5A50]">
                             {formatMenuItemRate(item)}

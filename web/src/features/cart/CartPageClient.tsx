@@ -19,6 +19,7 @@ import { useLocation } from "@/components/LocationContext";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { getMenuItemImage } from "@/lib/images";
 import { formatMenuItemRate } from "@/lib/format";
+import { getPublicApiBase } from "@/lib/env";
 import type { Branch } from "@/lib/types";
 
 function formatCategoryName(categoryId: string): string {
@@ -45,6 +46,71 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
   } = useCart();
   const { activeLocation, serviceability, openPicker } = useLocation();
   const [note, setNote] = useState("");
+  const [couponInput, setCouponInput] = useState("");
+  const [couponChecking, setCouponChecking] = useState(false);
+  const [couponError, setCouponError] = useState("");
+  const [appliedOffer, setAppliedOffer] = useState<{
+    code: string | null;
+    title: string;
+    badgeLabel: string;
+    discountAmountInr: number;
+    payableTotalInr: number;
+  } | null>(null);
+
+  const handleValidateCoupon = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    setCouponChecking(true);
+    setCouponError("");
+    try {
+      const res = await fetch(`${getPublicApiBase()}/offers/validate`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          couponCode: code,
+          items: entries.map((en) => ({
+            productId: en.item.id,
+            quantity: en.quantity,
+            ...(en.packMultiplier !== undefined ? { packMultiplier: en.packMultiplier } : {}),
+          })),
+          location: activeLocation
+            ? {
+                pin: activeLocation.pin || undefined,
+                lat: activeLocation.lat ?? undefined,
+                lng: activeLocation.lng ?? undefined,
+                source: activeLocation.source || "user-address",
+              }
+            : undefined,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        valid?: boolean;
+        applied?: boolean;
+        discountAmountInr?: number;
+        payableTotalInr?: number;
+        offer?: { title?: string; badgeLabel?: string; couponCode?: string | null };
+        error?: string;
+      };
+      if (!res.ok || !data.valid || !data.applied || !data.offer) {
+        setAppliedOffer(null);
+        setCouponError(data.error || "This coupon cannot be applied to your current cart.");
+        return;
+      }
+      setAppliedOffer({
+        code: data.offer.couponCode || code,
+        title: data.offer.title || code,
+        badgeLabel: data.offer.badgeLabel || "",
+        discountAmountInr: Number(data.discountAmountInr ?? 0),
+        payableTotalInr: Number(data.payableTotalInr ?? knownSubtotal),
+      });
+    } catch {
+      setCouponError("Unable to validate coupon right now. Please try again.");
+    } finally {
+      setCouponChecking(false);
+    }
+  };
 
   if (entries.length === 0) {
     return (
@@ -354,14 +420,75 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
           </div>
         </div>
 
-        <div className="mt-4 flex items-baseline justify-between rounded-xl bg-[#FDEEE2] px-4 py-3">
-          <span className="text-base font-bold text-[#2A1810]">
-            {hasUnlistedRates ? "Listed Total" : "Estimated Total"}
-          </span>
-          <span className="text-2xl font-extrabold text-[#C84E10] tabular-nums">
-            {knownSubtotal > 0 ? `₹${knownSubtotal}` : "On call"}
-            {knownSubtotal > 0 && hasUnlistedRates ? "+" : ""}
-          </span>
+        {/* Coupon Validation Box (Authoritative Server Check) */}
+        <form onSubmit={(e) => void handleValidateCoupon(e)} className="mt-4 space-y-2 border-t border-[#EFE3D7] pt-4">
+          <label
+            htmlFor="cart-coupon-input"
+            className="block text-[11px] font-semibold uppercase tracking-wider text-[#7A685E]"
+          >
+            Have a Coupon Code?
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="cart-coupon-input"
+              type="text"
+              value={couponInput}
+              onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+              placeholder="Enter code"
+              className="min-w-0 flex-1 rounded-xl border border-[#E5D5C5] bg-white px-3 py-2 font-mono text-xs uppercase text-[#2A1810] outline-none focus:border-[#C84E10]"
+            />
+            {appliedOffer ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAppliedOffer(null);
+                  setCouponInput("");
+                  setCouponError("");
+                }}
+                className="shrink-0 rounded-xl border border-[#E5D5C5] bg-white px-3 py-2 text-xs font-bold text-[#2A1810] hover:border-[#C84E10]"
+              >
+                Remove
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={couponChecking || !couponInput.trim()}
+                className="shrink-0 rounded-xl bg-[#2A1810] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#C84E10] disabled:opacity-50"
+              >
+                {couponChecking ? "Checking…" : "Apply"}
+              </button>
+            )}
+          </div>
+          {couponError && (
+            <p role="alert" className="text-xs font-medium text-[#991B1B]">
+              {couponError}
+            </p>
+          )}
+          {appliedOffer && (
+            <p className="text-xs font-semibold text-[#14663b]">
+              {appliedOffer.title} applied ({appliedOffer.badgeLabel}) · −₹{appliedOffer.discountAmountInr}
+            </p>
+          )}
+        </form>
+
+        <div className="mt-4 space-y-2 rounded-xl bg-[#FDEEE2] px-4 py-3">
+          {appliedOffer && appliedOffer.discountAmountInr > 0 && (
+            <div className="flex items-center justify-between text-xs font-semibold text-[#14663b]">
+              <span>Coupon Discount</span>
+              <span className="tabular-nums">−₹{appliedOffer.discountAmountInr}</span>
+            </div>
+          )}
+          <div className="flex items-baseline justify-between">
+            <span className="text-base font-bold text-[#2A1810]">
+              {hasUnlistedRates ? "Listed Total" : "Estimated Total"}
+            </span>
+            <span className="text-2xl font-extrabold text-[#C84E10] tabular-nums">
+              {knownSubtotal > 0
+                ? `₹${appliedOffer ? appliedOffer.payableTotalInr : knownSubtotal}`
+                : "On call"}
+              {knownSubtotal > 0 && hasUnlistedRates ? "+" : ""}
+            </span>
+          </div>
         </div>
 
         {hasUnlistedRates && (
@@ -372,7 +499,7 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
         )}
 
         <Link
-          href="/checkout"
+          href={appliedOffer?.code ? `/checkout?coupon=${encodeURIComponent(appliedOffer.code)}` : "/checkout"}
           className="mt-5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#C84E10] px-5 text-base font-bold text-white transition-colors hover:bg-[#A93F0A]"
         >
           Proceed to Checkout

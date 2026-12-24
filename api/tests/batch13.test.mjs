@@ -12,8 +12,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 test("DEF-020: every SQL table matches privilege-manifest.json and migration 010 enforces role attributes", async () => {
   const summary = await verifyStaticPrivilegeManifest();
-  assert.ok(summary.totalTables >= 46);
-  assert.equal(summary.operationalCount, 38);
+  assert.ok(summary.totalTables >= 50);
+  assert.equal(summary.operationalCount, 42);
   assert.equal(summary.auditCount, 7);
   assert.equal(summary.migrationOnlyCount, 1);
   assert.ok(summary.manifest.auditAppendOnlyTables.includes("audit_logs"));

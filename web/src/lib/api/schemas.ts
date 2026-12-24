@@ -48,6 +48,37 @@ export const MenuItemVariantSchema = z.object({
   priceSource: z.string().optional(),
 });
 
+export const ProductOfferSchema = z.object({
+  offerId: z.string(),
+  title: z.string(),
+  discountType: z.enum(["percentage", "fixed_amount"]),
+  discountValue: z.number(),
+  originalPrice: z.number(),
+  sellingPrice: z.number(),
+  discountInr: z.number(),
+  offerLabel: z.string(),
+  endsAt: z.string().optional(),
+});
+
+export const PublicOfferSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  description: z.string().nullable().optional(),
+  badgeLabel: z.string(),
+  couponCode: z.string().nullable().optional(),
+  discountType: z.enum(["percentage", "fixed_amount"]),
+  discountValue: z.number(),
+  scope: z.enum(["product", "category", "cart"]),
+  minOrderInr: z.number(),
+  maxDiscountInr: z.number().nullable().optional(),
+  customerEligibility: z.enum(["all", "authenticated", "new_customer"]),
+  showBanner: z.boolean(),
+  startsAt: z.string().nullable().optional(),
+  endsAt: z.string().nullable().optional(),
+  productIds: z.array(z.string()).optional(),
+  categoryIds: z.array(z.string()).optional(),
+});
+
 export const MenuItemSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -68,6 +99,7 @@ export const MenuItemSchema = z.object({
   note: z.string().optional(),
   imageUrl: z.string().optional(),
   variants: z.array(MenuItemVariantSchema).optional(),
+  activeOffer: ProductOfferSchema.optional(),
 });
 
 export const MenuCategorySchema = z.object({
@@ -161,6 +193,7 @@ export const StoreDataSchema = z.object({
   categories: z.array(MenuCategorySchema),
   branches: z.array(BranchSchema),
   menu: z.array(MenuItemSchema),
+  offers: z.array(PublicOfferSchema).optional(),
   updatedAt: z.string(),
 });
 
@@ -193,6 +226,17 @@ export const OrderQuoteSchema = z.object({
   lines: z.array(OrderLineSchema),
   unavailableItems: z.array(z.string()),
   knownSubtotal: z.number(),
+  originalSubtotalInr: z.number().optional(),
+  discountAmountInr: z.number().optional(),
+  payableTotalInr: z.number().optional(),
+  appliedOffer: PublicOfferSchema.nullable().optional(),
+  offerError: z
+    .object({
+      code: z.string(),
+      error: z.string(),
+    })
+    .nullable()
+    .optional(),
   hasUnlistedRates: z.boolean(),
 });
 
@@ -214,6 +258,11 @@ export const OrderSchema = z.object({
   rejectionReason: z.string().nullable().optional(),
   lines: z.array(OrderLineSchema),
   knownSubtotal: z.number(),
+  offerId: z.string().optional(),
+  couponCode: z.string().optional(),
+  discountAmountInr: z.number().optional(),
+  originalSubtotalInr: z.number().optional(),
+  payableTotalInr: z.number().optional(),
   hasUnlistedRates: z.boolean(),
   status: z.string(),
   customerMessage: z.string(),

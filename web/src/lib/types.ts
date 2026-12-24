@@ -38,6 +38,37 @@ export interface MenuItemVariant {
   priceSource?: string;
 }
 
+export interface ProductOffer {
+  offerId: string;
+  title: string;
+  discountType: "percentage" | "fixed_amount";
+  discountValue: number;
+  originalPrice: number;
+  sellingPrice: number;
+  discountInr: number;
+  offerLabel: string;
+  endsAt?: string;
+}
+
+export interface PublicOffer {
+  id: string;
+  title: string;
+  description?: string | null;
+  badgeLabel: string;
+  couponCode?: string | null;
+  discountType: "percentage" | "fixed_amount";
+  discountValue: number;
+  scope: "product" | "category" | "cart";
+  minOrderInr: number;
+  maxDiscountInr?: number | null;
+  customerEligibility: "all" | "authenticated" | "new_customer";
+  showBanner: boolean;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  productIds?: string[];
+  categoryIds?: string[];
+}
+
 export interface MenuItem {
   id: string;
   name: string;
@@ -58,6 +89,7 @@ export interface MenuItem {
   note?: string;
   imageUrl?: string;
   variants?: MenuItemVariant[];
+  activeOffer?: ProductOffer;
 }
 
 export interface MenuCategory {
@@ -150,5 +182,6 @@ export interface StoreData {
   categories: MenuCategory[];
   branches: Branch[];
   menu: MenuItem[];
+  offers?: PublicOffer[];
   updatedAt: string;
 }

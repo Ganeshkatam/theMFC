@@ -4,6 +4,7 @@ import { INITIAL_KITCHEN_STATUS } from "../lib/kitchenWorkflow.mjs";
 import { INITIAL_DELIVERY_STATUS } from "../lib/deliveryWorkflow.mjs";
 import { deriveOverallOrderStatus, isV1ParticipatingBranch } from "../lib/v1BranchScope.mjs";
 import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
+import { reverseOfferRedemptionForOrderTx } from "./offersRepository.mjs";
 
 function iso(v) {
   if (!v) return null;
@@ -444,7 +445,12 @@ export async function acceptOrderBranchGroup({ branchId, groupId, actor }) {
           `Accepted by branch ${grp.branch_id}`,
         ]
       );
-      await enqueueOutboxEventTx(client, {
+      await reverseOfferRedemptionForOrderTx(client, {
+    orderId,
+    reason: cleanReason,
+  });
+
+  await enqueueOutboxEventTx(client, {
         eventType: "ORDER_ACCEPTED",
         aggregateType: "order",
         aggregateId: ord.id,
@@ -647,6 +653,11 @@ export async function rejectWholeOrderTx(
       );
     }
   }
+
+  await reverseOfferRedemptionForOrderTx(client, {
+    orderId,
+    reason: cleanReason,
+  });
 
   await enqueueOutboxEventTx(client, {
     eventType: "ORDER_REJECTED",
