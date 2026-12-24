@@ -18,7 +18,7 @@ export function SessionVerification({
         className="pointer-events-none absolute bottom-0 left-0 hidden select-none md:block"
       >
         <img
-          src="/auth/completeplate.png"
+          src="/auth/completeplate.webp"
           alt=""
           width={620}
           height={440}
@@ -30,7 +30,7 @@ export function SessionVerification({
       <div className="relative z-10 flex max-w-md flex-col items-center text-center">
         {/* MFC Logo + Tagline Lockup */}
         <img
-          src="/auth/mfc-logo-lockup.png"
+          src="/auth/mfc-logo-lockup.webp"
           alt="MFC — Manikanta Food Court"
           width={280}
           height={92}
@@ -67,7 +67,7 @@ export function SessionVerification({
 
         {/* Storefront Line Art */}
         <img
-          src="/auth/home.png"
+          src="/auth/home.webp"
           alt=""
           aria-hidden="true"
           width={360}

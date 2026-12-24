@@ -20,8 +20,8 @@ import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
-  { href: "/#our-story", label: "Our Story" },
   { href: "/menu", label: "Menu" },
+  { href: "/#our-story", label: "Our Story" },
   { href: "/branches", label: "Locations" },
   { href: "/#contact", label: "Contact" },
 ];
@@ -98,7 +98,7 @@ export function SiteHeader({
     };
   }, []);
 
-  const isSolid = !isHome || scrolled || mobileOpen;
+  const isElevated = !isHome || scrolled || mobileOpen;
 
   const safeCategories = filterV1RestaurantCategories(categories);
 
@@ -173,46 +173,63 @@ export function SiteHeader({
       className={`${
         isHome ? "fixed inset-x-0 top-0" : "sticky top-0"
       } z-50 transition-[background-color,box-shadow,border-color] duration-300 motion-reduce:transition-none ${
-        isSolid
-          ? "border-b border-[#E9DFD6] bg-[#FDF9F5]/95 shadow-[0_2px_14px_rgba(36,21,20,0.06)] backdrop-blur-md"
-          : "border-b-0 bg-transparent shadow-none"
+        isElevated
+          ? "border-b border-[#EFE3D7] bg-white/95 shadow-[0_2px_16px_rgba(45,22,11,0.06)] backdrop-blur-md"
+          : "border-b border-transparent bg-white/85 backdrop-blur-xs"
       }`}
     >
-      <div className="mx-auto flex h-[74px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
-        {/* Left: Brand Identity */}
+      <div className="mx-auto flex h-[78px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
+        {/* Left: Brand Identity (Orange chef-hat MFC lockup + vertical divider + Restaurant text) */}
         <Link
           href="/"
-          className="flex shrink-0 items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-saffron"
+          className="flex shrink-0 items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D9480F]"
         >
-          <span
-            className={`text-[26px] font-extrabold leading-none tracking-tight transition-colors duration-300 motion-reduce:transition-none ${
-              isSolid ? "text-saffron" : "text-white"
-            }`}
-          >
-            MFC
-          </span>
+          <div className="flex flex-col items-center leading-none">
+            <svg
+              viewBox="0 0 64 20"
+              fill="none"
+              aria-hidden="true"
+              className="mb-[-2px] h-4 w-11 text-[#D9480F]"
+            >
+              <path
+                d="M21 17C17 17 14 14.5 14 11C14 8.2 16.1 6 18.8 5.7C20.2 2.9 23.1 1 26.5 1C28.7 1 30.7 1.8 32 3.1C33.3 1.8 35.3 1 37.5 1C40.9 1 43.8 2.9 45.2 5.7C47.9 6 50 8.2 50 11C50 14.5 47 17 43 17H21Z"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="font-serif text-[26px] font-bold leading-none tracking-tight text-[#D9480F]">
+              MFC
+            </span>
+            <svg
+              viewBox="0 0 64 8"
+              fill="none"
+              aria-hidden="true"
+              className="mt-0.5 h-1.5 w-12 text-[#D9480F]"
+            >
+              <path
+                d="M3 6C19 1.5 45 1.5 61 6"
+                stroke="currentColor"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+              />
+            </svg>
+          </div>
 
           <span
-            className={`hidden h-7 w-px transition-colors duration-300 motion-reduce:transition-none sm:block ${
-              isSolid ? "bg-[#D8CEC5]" : "bg-white/35"
-            }`}
+            className="hidden h-9 w-px bg-[#DFD3C8] sm:block"
             aria-hidden="true"
           />
 
-          <div className="hidden flex-col sm:flex">
-            <span
-              className={`text-xs font-bold leading-tight transition-colors duration-300 motion-reduce:transition-none ${
-                isSolid ? "text-charcoal" : "text-white"
-              }`}
-            >
+          <div className="hidden flex-col leading-tight sm:flex">
+            <span className="text-[14px] font-bold tracking-tight text-[#2D160B]">
               Manikanta
             </span>
-            <span
-              className={`text-[11px] font-medium leading-tight transition-colors duration-300 motion-reduce:transition-none ${
-                isSolid ? "text-grey" : "text-white/80"
-              }`}
-            >
+            <span className="text-[14px] font-bold tracking-tight text-[#2D160B]">
               Food Court
+            </span>
+            <span className="text-[11px] font-semibold text-[#D9480F]">
+              Restaurant
             </span>
           </div>
         </Link>
@@ -220,7 +237,7 @@ export function SiteHeader({
         {/* Center: Primary Navigation */}
         <nav
           aria-label="Primary navigation"
-          className="hidden items-center gap-5 lg:flex xl:gap-7"
+          className="hidden items-center gap-6 lg:flex xl:gap-8"
         >
           {NAV_LINKS.map((item) => {
             const active = isLinkActive(item.href);
@@ -230,21 +247,19 @@ export function SiteHeader({
                 <div
                   key={item.label}
                   onMouseEnter={openMenuDropdown}
-                  className={`inline-flex items-center rounded-full px-3.5 py-1.5 transition-colors duration-200 motion-reduce:transition-none ${
+                  className={`inline-flex items-center rounded-full px-3 py-1.5 transition-colors duration-200 motion-reduce:transition-none ${
                     menuOpen
-                      ? "bg-saffron text-white"
+                      ? "bg-[#D9480F] text-white"
                       : active
-                        ? "text-saffron"
-                        : isSolid
-                          ? "text-charcoal hover:text-saffron"
-                          : "text-white/90 hover:text-white"
+                        ? "text-[#D9480F]"
+                        : "text-[#2D160B] hover:text-[#D9480F]"
                   }`}
                 >
                   <Link
                     href="/menu"
                     onClick={() => setMenuOpen(false)}
                     aria-current={active ? "page" : undefined}
-                    className="whitespace-nowrap text-[13.5px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-saffron"
+                    className="whitespace-nowrap text-[14px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D9480F]"
                   >
                     Menu
                   </Link>
@@ -254,7 +269,7 @@ export function SiteHeader({
                     aria-expanded={menuOpen}
                     aria-haspopup="true"
                     aria-label="Toggle menu categories"
-                    className="ml-1 inline-flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                    className="ml-1 inline-flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F]"
                   >
                     <ChevronDown
                       className={`h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none ${
@@ -273,12 +288,10 @@ export function SiteHeader({
                 href={item.href}
                 onClick={(e) => handleNavClick(e, item.href)}
                 aria-current={active ? "page" : undefined}
-                className={`relative whitespace-nowrap py-1 text-[13.5px] font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-saffron ${
+                className={`relative whitespace-nowrap py-1 text-[14px] font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D9480F] ${
                   active
-                    ? "text-saffron after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:rounded-full after:bg-saffron"
-                    : isSolid
-                      ? "text-charcoal hover:text-saffron"
-                      : "text-white/90 hover:text-white"
+                    ? "text-[#D9480F] after:absolute after:inset-x-0 after:-bottom-1 after:h-[2px] after:rounded-full after:bg-[#D9480F]"
+                    : "text-[#2D160B] hover:text-[#D9480F]"
                 }`}
               >
                 {item.label}
@@ -288,17 +301,13 @@ export function SiteHeader({
         </nav>
 
         {/* Right: Account, Cart Indicator, Order Now & Mobile Toggle */}
-        <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-2.5 sm:gap-3.5">
           {/* Customer Account Link */}
           <Link
             href={customer ? "/account" : "/login"}
             aria-label={customer ? "My account" : "Sign in"}
             title={customer ? customer.name : "Sign in"}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron ${
-              isSolid
-                ? "text-charcoal hover:bg-[#EFE6DD]"
-                : "text-white hover:bg-white/15"
-            }`}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#2D160B] transition-colors duration-200 hover:bg-[#FDF2E9] hover:text-[#D9480F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F]"
           >
             <User className="h-5 w-5" aria-hidden="true" />
           </Link>
@@ -310,14 +319,10 @@ export function SiteHeader({
             aria-label={`Open shopping bag (${totalCount} item${
               totalCount === 1 ? "" : "s"
             })`}
-            className={`relative inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron ${
-              isSolid
-                ? "text-charcoal hover:bg-[#EFE6DD]"
-                : "text-white hover:bg-white/15"
-            }`}
+            className="relative inline-flex h-9 w-9 items-center justify-center rounded-full text-[#2D160B] transition-colors duration-200 hover:bg-[#FDF2E9] hover:text-[#D9480F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F]"
           >
             <ShoppingBag className="h-5 w-5" aria-hidden="true" />
-            <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-saffron px-1 text-[10px] font-bold leading-none text-white">
+            <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#D9480F] px-1 text-[10px] font-bold leading-none text-white">
               {totalCount}
             </span>
           </button>
@@ -325,7 +330,7 @@ export function SiteHeader({
           {/* Order Now Primary CTA */}
           <Link
             href="/menu"
-            className="hidden h-9 items-center rounded-lg bg-saffron px-4 text-xs font-bold text-white shadow-sm transition-colors hover:bg-saffron-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:inline-flex"
+            className="hidden h-10 items-center rounded-full bg-[#D9480F] px-5 text-[13.5px] font-bold text-white shadow-xs transition-colors hover:bg-[#BF3C08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F] sm:inline-flex"
           >
             Order Now
           </Link>
@@ -334,11 +339,7 @@ export function SiteHeader({
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition-colors duration-200 motion-reduce:transition-none lg:hidden ${
-              isSolid
-                ? "border-[#DDD3CA] text-charcoal hover:bg-[#EFE6DD]"
-                : "border-white/35 text-white hover:bg-white/15"
-            }`}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E6D5C5] text-[#2D160B] transition-colors hover:bg-[#FDF2E9] lg:hidden"
             aria-label={mobileOpen ? "Close menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
           >

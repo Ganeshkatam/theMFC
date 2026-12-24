@@ -11,14 +11,14 @@ export function AdminAuthLayout({ children }: { children: React.ReactNode }) {
         className="pointer-events-none absolute bottom-0 left-0 hidden select-none md:block"
       >
         <img
-          src="/auth/home.png"
+          src="/auth/home.webp"
           alt=""
           width={420}
           height={220}
           className="absolute bottom-[120px] left-[165px] z-0 w-[260px] opacity-85 lg:bottom-[150px] lg:left-[210px] lg:w-[320px] xl:bottom-[180px] xl:left-[250px] xl:w-[380px]"
         />
         <img
-          src="/auth/completeplate.png"
+          src="/auth/completeplate.webp"
           alt=""
           width={760}
           height={540}
@@ -30,7 +30,7 @@ export function AdminAuthLayout({ children }: { children: React.ReactNode }) {
         {/* Left: Branding & Portal Introduction */}
         <div className="flex flex-col justify-start px-6 pt-8 pb-4 sm:px-12 sm:pt-10 lg:px-16 lg:pt-10 xl:px-24 xl:pt-12">
           <img
-            src="/auth/mfc-logo-lockup.png"
+            src="/auth/mfc-logo-lockup.webp"
             alt="MFC — Manikanta Food Court"
             width={340}
             height={110}
