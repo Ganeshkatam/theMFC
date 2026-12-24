@@ -210,7 +210,9 @@ jobs:
         run: npx cap sync android
       - name: Build Android Debug APK (without secret google-services.json)
         working-directory: rider/android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
       - name: Verify APK exists, is non-empty, and contains no credential files
         run: |
           APK="rider/android/app/build/outputs/apk/debug/app-debug.apk"
