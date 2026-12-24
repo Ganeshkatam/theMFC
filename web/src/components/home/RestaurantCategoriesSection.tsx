@@ -202,13 +202,13 @@ export function RestaurantCategoriesSection({
               </div>
             </div>
 
-            {/* Subtle Sepia Storefront Sketch Accent */}
-            <div className="mt-8 hidden max-w-[320px] opacity-85 lg:block" aria-hidden="true">
+            {/* Subtle Heritage Fort Sketch Accent */}
+            <div className="mt-8 hidden max-w-[360px] opacity-85 lg:block" aria-hidden="true">
               <img
-                src="/images/heritage-storefront.webp"
+                src="/images/categories-fort-sketch.webp"
                 alt=""
                 loading="lazy"
-                className="h-auto w-full object-contain mix-blend-multiply"
+                className="h-auto w-full object-contain"
               />
             </div>
           </div>

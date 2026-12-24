@@ -156,7 +156,7 @@ export function SignatureSpecialtiesSection({
     <section
       id="signatures"
       aria-label="Our Signature Specialties"
-      className="relative overflow-hidden bg-[#42140D]"
+      className="relative overflow-hidden bg-[#FBF1E4]"
     >
       {/* Top Split: Cream Editorial Panel + One Continuous Curved Featured-Dish Composition */}
       <div className="relative bg-[#FBF1E4]">
@@ -206,11 +206,11 @@ export function SignatureSpecialtiesSection({
 
                       {/* Subtle Heritage Line Art */}
                       <img
-                        src="/images/heritage-storefront.webp"
+                        src="/images/heritage-palace-sketch.webp"
                         alt=""
                         aria-hidden="true"
                         loading="lazy"
-                        className="hidden h-24 w-auto object-contain opacity-70 mix-blend-multiply sm:block xl:h-28"
+                        className="hidden h-24 w-auto object-contain opacity-85 sm:block xl:h-28"
                       />
                     </div>
                   </div>
@@ -339,31 +339,17 @@ export function SignatureSpecialtiesSection({
                                       )}
                                     </div>
                                   </div>
-
-                                {/* Organic Burnt-Orange Wave Accent into Deep Maroon Band */}
-                                <div
-                                  aria-hidden="true"
-                                  className="pointer-events-none absolute inset-x-0 -bottom-px z-20 overflow-hidden leading-none"
-                                >
-                                  <svg
-                                    viewBox="0 0 1440 46"
-                                    preserveAspectRatio="none"
-                                    className="block h-7 w-full sm:h-10"
-                                  >
-                                    <path
-                                      d="M0,18 C240,42 480,2 780,20 C1080,38 1280,6 1440,18 L1440,46 L0,46 Z"
-                                      fill="#D95B16"
-                                    />
-                                    <path
-                                      d="M0,24 C240,46 480,8 780,26 C1080,44 1280,12 1440,24 L1440,46 L0,46 Z"
-                                      fill="#42140D"
-                                    />
-                                  </svg>
-                                </div>
                             </div>
 
-                            {/* C. Bottom Specialty Carousel (Deep Maroon Background) */}
-                            <div className="relative z-10 mx-auto w-full px-5 pb-12 pt-8 sm:px-8 sm:pb-14 sm:pt-10 lg:px-12 xl:px-16">
+                            {/* C. Bottom Specialty Carousel (Uploaded Textured Burnt-Orange Wave Background) */}
+                            <div className="relative z-20 -mt-8 w-full pb-12 pt-16 sm:-mt-12 sm:pb-14 sm:pt-20">
+                              <img
+                                src="/images/signatures-bottom-bg.webp"
+                                alt=""
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-0 h-full w-full object-cover object-top"
+                              />
+                              <div className="relative z-10 mx-auto w-full px-5 sm:px-8 lg:px-12 xl:px-16">
                                     {specialtyDishes.length === 0 ? (
                                       <div className="rounded-2xl border border-dashed border-white/25 bg-white/5 px-6 py-10 text-center text-white/85">
                                         <p className="font-serif text-xl font-bold">
@@ -523,7 +509,8 @@ export function SignatureSpecialtiesSection({
                                                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                                                 </Link>
                                               </div>
-      </div>
+                              </div>
+                            </div>
     </section>
                                     );
 }
