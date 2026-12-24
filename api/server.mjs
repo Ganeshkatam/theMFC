@@ -450,9 +450,7 @@ function hasValidMutationOrigin(req) {
 
 function formatMenuItemRate(item) {
   if (item.rate === null || item.rate === undefined) {
-    return item.id === "custom-birthday-cakes"
-      ? "Confirm on WhatsApp"
-      : "In-store rate";
+    return "In-store rate";
   }
   return `₹${item.rate} ${item.unit}`;
 }

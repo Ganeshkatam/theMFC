@@ -55,16 +55,16 @@ test("computeOrderFingerprint is stable across item order and sensitive to paylo
     deliveryAddress: "",
     instructions: "No nuts",
     items: [
-      { productId: "butter-murukku", quantity: 2 },
-      { productId: "dry-fruit-pootharekulu", quantity: 1 },
+      { productId: "chicken-dum-biryani", quantity: 2 },
+      { productId: "paneer-butter-masala", quantity: 1 },
     ],
   };
 
   const reordered = {
     ...base,
     items: [
-      { productId: "dry-fruit-pootharekulu", quantity: 1 },
-      { productId: "butter-murukku", quantity: 2 },
+      { productId: "paneer-butter-masala", quantity: 1 },
+      { productId: "chicken-dum-biryani", quantity: 2 },
     ],
   };
 
@@ -79,8 +79,8 @@ test("computeOrderFingerprint is stable across item order and sensitive to paylo
     computeOrderFingerprint({
       ...base,
       items: [
-        { productId: "butter-murukku", quantity: 3 },
-        { productId: "dry-fruit-pootharekulu", quantity: 1 },
+        { productId: "chicken-dum-biryani", quantity: 3 },
+        { productId: "paneer-butter-masala", quantity: 1 },
       ],
     })
   );

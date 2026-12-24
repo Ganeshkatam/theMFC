@@ -84,7 +84,7 @@ test("1 & 2. Cold cache causes 1 DB read; warm cache avoids DB read", async () =
 
   const first = await cache.getOrSet("categories", "all", async () => {
     dbReads += 1;
-    return [{ id: "sweets" }];
+    return [{ id: "biryani" }];
   });
   const second = await cache.getOrSet("categories", "all", async () => {
     dbReads += 1;
@@ -222,10 +222,10 @@ test("9. Invalidation failure is tracked, queued, and recovered on reconnect", a
 });
 
 test("10 & 11. Different branches, filters, and pagination produce distinct keys", () => {
-  const h1 = buildFilterHash({ branch: "thagarapuvalasa", category: "sweets", page: 1 });
-  const h2 = buildFilterHash({ branch: "sangivalasa", category: "sweets", page: 1 });
-  const h3 = buildFilterHash({ branch: "thagarapuvalasa", category: "sweets", page: 2 });
-  const h1Reordered = buildFilterHash({ page: 1, category: "sweets", branch: "thagarapuvalasa" });
+  const h1 = buildFilterHash({ branch: "thagarapuvalasa", category: "biryani", page: 1 });
+  const h2 = buildFilterHash({ branch: "sangivalasa", category: "biryani", page: 1 });
+  const h3 = buildFilterHash({ branch: "thagarapuvalasa", category: "biryani", page: 2 });
+  const h1Reordered = buildFilterHash({ page: 1, category: "biryani", branch: "thagarapuvalasa" });
 
   assert.notEqual(h1, h2);
   assert.notEqual(h1, h3);

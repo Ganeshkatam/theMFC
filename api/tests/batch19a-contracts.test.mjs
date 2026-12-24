@@ -87,9 +87,9 @@ test("B19-002: Admin Kitchen KDS contract matches kitchenDineInRepository item f
 
 test("B19-003: Branch pricing engine returns canonical fields consumed by Admin Branch Pricing UI", async () => {
   const baseItem = {
-    id: "sw_laddu",
-    name: "Motichoor Laddu",
-    category: "sweets",
+    id: "br_chicken_dum",
+    name: "Chicken Dum Biryani",
+    category: "biryani",
     rate: 480,
     available: true,
     variants: [],

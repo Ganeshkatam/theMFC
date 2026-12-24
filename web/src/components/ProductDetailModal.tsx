@@ -240,7 +240,7 @@ export function ProductDetailModal({
                     )}
                   </div>
 
-                  {/* Weight / Quantity Selection for Sweets & Bakery */}
+                  {/* Portion / Variant Selection */}
                   {supportsWeight ? (
                     <div className="mt-4">
                       <span className="block text-xs font-bold uppercase tracking-wider text-[#7A685E]">

@@ -8,15 +8,15 @@
 
 export function resolveItemGroupKey(item) {
   if (!item || typeof item !== "object") return "grp-general";
-  if (item.floor === "ground") return "grp-bakery-sweets";
+  if (item.floor === "ground") return "grp-express-counter";
   if (item.floor === "first") return "grp-kitchen-dining";
   return "grp-general";
 }
 
 export function getGroupDisplayMeta(groupKey) {
-  if (groupKey === "grp-bakery-sweets") {
+  if (groupKey === "grp-express-counter") {
     return {
-      label: "Sweets & Bakery",
+      label: "Express Counter",
       estimateLabel: "Prepared fresh",
     };
   }

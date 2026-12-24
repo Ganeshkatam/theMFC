@@ -31,7 +31,7 @@ export function AdminAuthLayout({ children }: { children: React.ReactNode }) {
         <div className="flex flex-col justify-start px-6 pt-8 pb-4 sm:px-12 sm:pt-10 lg:px-16 lg:pt-10 xl:px-24 xl:pt-12">
           <img
             src="/auth/mfc-logo-lockup.png"
-            alt="MFC — Food Court, Bakery, Sweets"
+            alt="MFC — Manikanta Food Court"
             width={340}
             height={110}
             className="h-auto w-[230px] object-contain sm:w-[270px] xl:w-[320px]"

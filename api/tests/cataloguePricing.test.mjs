@@ -15,46 +15,46 @@ import { computeOrderFingerprint } from "../db/repository.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const BASE_SWEET = {
-  id: "motichoor-laddu",
-  name: "Motichoor Laddu",
-  category: "sweets",
-  floor: "ground",
-  dietary: "veg",
+const BASE_DISH = {
+  id: "chicken-dum-biryani",
+  name: "Chicken Dum Biryani",
+  category: "biryani",
+  floor: "first",
+  dietary: "non-veg",
   rate: 560,
-  unit: "per kg",
+  unit: "per plate",
   available: true,
   variants: [
-    { id: 101, label: "250 g", shortLabel: "250g", multiplier: 0.25, available: true },
-    { id: 102, label: "500 g", shortLabel: "500g", multiplier: 0.5, available: true, overrideRate: 290 },
-    { id: 103, label: "1 kg", shortLabel: "1kg", multiplier: 1, available: true },
+    { id: 101, label: "Single", shortLabel: "Single", multiplier: 0.25, available: true },
+    { id: 102, label: "Half", shortLabel: "Half", multiplier: 0.5, available: true, overrideRate: 290 },
+    { id: 103, label: "Full", shortLabel: "Full", multiplier: 1, available: true },
   ],
 };
 
 test("B3.5: global price resolution with no branch overrides", () => {
-  const effective = resolveEffectiveItem({ item: BASE_SWEET });
+  const effective = resolveEffectiveItem({ item: BASE_DISH });
   assert.equal(effective.rate, 560);
   assert.equal(effective.globalRate, 560);
   assert.equal(effective.available, true);
   assert.equal(effective.visible, true);
   assert.equal(effective.priceSource, "global-item-rate");
 
-  const line250 = resolveEffectiveLinePrice({ item: BASE_SWEET, packMultiplier: 0.25 });
+  const line250 = resolveEffectiveLinePrice({ item: BASE_DISH, packMultiplier: 0.25 });
   assert.equal(line250.ok, true);
   assert.equal(line250.unitRate, 140);
-  assert.equal(line250.unit, "250 g");
+  assert.equal(line250.unit, "Single");
   assert.equal(line250.priceSource, "global-item-rate");
 
-  // Global variant override (500g = 290 instead of 280)
-  const line500 = resolveEffectiveLinePrice({ item: BASE_SWEET, packMultiplier: 0.5 });
+  // Global variant override (Half = 290 instead of 280)
+  const line500 = resolveEffectiveLinePrice({ item: BASE_DISH, packMultiplier: 0.5 });
   assert.equal(line500.ok, true);
   assert.equal(line500.unitRate, 290);
   assert.equal(line500.priceSource, "global-variant-override");
 
-  const line1kg = resolveEffectiveLinePrice({ item: BASE_SWEET });
+  const line1kg = resolveEffectiveLinePrice({ item: BASE_DISH });
   assert.equal(line1kg.ok, true);
   assert.equal(line1kg.unitRate, 560);
-  assert.equal(line1kg.unit, "1 kg");
+  assert.equal(line1kg.unit, "Full");
 });
 
 test("B3.2 & B3.3: branch item override and branch variant override precedence", () => {
@@ -65,7 +65,7 @@ test("B3.2 & B3.3: branch item override and branch variant override precedence",
   ]);
 
   const effective = resolveEffectiveItem({
-    item: BASE_SWEET,
+    item: BASE_DISH,
     itemOverride,
     variantOverridesById,
   });
@@ -75,9 +75,9 @@ test("B3.2 & B3.3: branch item override and branch variant override precedence",
   assert.equal(effective.globalRate, 560);
   assert.equal(effective.priceSource, "branch-item-override");
 
-  // 250g: branch variant override (165) beats branch item × 0.25 (150)
+  // Single: branch variant override (165) beats branch item × 0.25 (150)
   const p250 = resolveEffectiveLinePrice({
-    item: BASE_SWEET,
+    item: BASE_DISH,
     itemOverride,
     variantOverridesById,
     packMultiplier: 0.25,
@@ -86,9 +86,9 @@ test("B3.2 & B3.3: branch item override and branch variant override precedence",
   assert.equal(p250.unitRate, 165);
   assert.equal(p250.priceSource, "branch-variant-override");
 
-  // 500g: global variant override (290) beats branch item × 0.5 (300)
+  // Half: global variant override (290) beats branch item × 0.5 (300)
   const p500 = resolveEffectiveLinePrice({
-    item: BASE_SWEET,
+    item: BASE_DISH,
     itemOverride,
     variantOverridesById,
     packMultiplier: 0.5,
@@ -97,9 +97,9 @@ test("B3.2 & B3.3: branch item override and branch variant override precedence",
   assert.equal(p500.unitRate, 290);
   assert.equal(p500.priceSource, "global-variant-override");
 
-  // 1kg default (packMultiplier omitted): explicit 1× branch variant override (585) beats branch item (600)
+  // Full default (packMultiplier omitted): explicit 1× branch variant override (585) beats branch item (600)
   const p1kg = resolveEffectiveLinePrice({
-    item: BASE_SWEET,
+    item: BASE_DISH,
     itemOverride,
     variantOverridesById,
   });
@@ -108,12 +108,12 @@ test("B3.2 & B3.3: branch item override and branch variant override precedence",
   assert.equal(p1kg.priceSource, "branch-variant-override");
 
   // Item without global variant override falls back to branch item × multiplier
-  const plainSweet = {
-    ...BASE_SWEET,
-    variants: [{ id: 201, label: "500 g", shortLabel: "500g", multiplier: 0.5, available: true }],
+  const plainDish = {
+    ...BASE_DISH,
+    variants: [{ id: 201, label: "Half", shortLabel: "Half", multiplier: 0.5, available: true }],
   };
   const pPlain = resolveEffectiveLinePrice({
-    item: plainSweet,
+    item: plainDish,
     itemOverride,
     packMultiplier: 0.5,
   });
@@ -124,7 +124,7 @@ test("B3.2 & B3.3: branch item override and branch variant override precedence",
 
 test("B3.4: unavailable/hidden items and variants are rejected; global unavailable cannot be bypassed", () => {
   // Global unavailable CANNOT be overridden to true at branch level
-  const globalOff = { ...BASE_SWEET, available: false };
+  const globalOff = { ...BASE_DISH, available: false };
   const tryForceOn = resolveEffectiveLinePrice({
     item: globalOff,
     itemOverride: { overrideRate: null, available: true, visible: true },
@@ -134,7 +134,7 @@ test("B3.4: unavailable/hidden items and variants are rejected; global unavailab
 
   // Branch unavailable rejects even if global available
   const branchOff = resolveEffectiveLinePrice({
-    item: BASE_SWEET,
+    item: BASE_DISH,
     itemOverride: { overrideRate: null, available: false, visible: true },
   });
   assert.equal(branchOff.ok, false);
@@ -142,7 +142,7 @@ test("B3.4: unavailable/hidden items and variants are rejected; global unavailab
 
   // Hidden item (visible: false) rejects
   const hidden = resolveEffectiveLinePrice({
-    item: BASE_SWEET,
+    item: BASE_DISH,
     itemOverride: { overrideRate: null, available: true, visible: false },
   });
   assert.equal(hidden.ok, false);
@@ -151,7 +151,7 @@ test("B3.4: unavailable/hidden items and variants are rejected; global unavailab
   // Single variant unavailable at branch rejects only that variant
   const varOffMap = new Map([["102", { variantId: 102, overrideRate: null, available: false }]]);
   const v500 = resolveEffectiveLinePrice({
-    item: BASE_SWEET,
+    item: BASE_DISH,
     variantOverridesById: varOffMap,
     packMultiplier: 0.5,
   });
@@ -159,14 +159,14 @@ test("B3.4: unavailable/hidden items and variants are rejected; global unavailab
   assert.equal(v500.status, 409);
 
   const v250 = resolveEffectiveLinePrice({
-    item: BASE_SWEET,
+    item: BASE_DISH,
     variantOverridesById: varOffMap,
     packMultiplier: 0.25,
   });
   assert.equal(v250.ok, true);
 
   // Invalid multiplier returns 400
-  const badMult = resolveEffectiveLinePrice({ item: BASE_SWEET, packMultiplier: 9.5 });
+  const badMult = resolveEffectiveLinePrice({ item: BASE_DISH, packMultiplier: 9.5 });
   assert.equal(badMult.ok, false);
   assert.equal(badMult.status, 400);
 });
@@ -183,12 +183,12 @@ test("B3.6: cross-branch override isolation and cart repricing", () => {
 
   // Same cart item reprices deterministically per branch
   const quoteA = resolveEffectiveLinePrice({
-    item: BASE_SWEET,
+    item: BASE_DISH,
     ...branchAOverrides,
     packMultiplier: 0.25,
   });
   const quoteB = resolveEffectiveLinePrice({
-    item: BASE_SWEET,
+    item: BASE_DISH,
     ...branchBOverrides,
     packMultiplier: 0.25,
   });
@@ -197,7 +197,7 @@ test("B3.6: cross-branch override isolation and cart repricing", () => {
   assert.notEqual(quoteA.unitRate, quoteB.unitRate);
 
   // Unlisted item rate stays null without crashing
-  const unlisted = { id: "custom-cake", name: "Custom Cake", rate: null, unit: "custom", available: true };
+  const unlisted = { id: "seasonal-platter", name: "Seasonal Platter", rate: null, unit: "custom", available: true };
   const qUnlisted = resolveEffectiveLinePrice({ item: unlisted });
   assert.equal(qUnlisted.ok, true);
   assert.equal(qUnlisted.unitRate, null);
@@ -307,14 +307,14 @@ test("B3 schema, concurrency locking, immutable audit, authoritative checkout, a
     fulfillment: "pickup",
     customerName: "Ravi",
     customerPhone: "9876543210",
-    items: [{ productId: "motichoor-laddu", quantity: 1 }],
+    items: [{ productId: "chicken-dum-biryani", quantity: 1 }],
   });
   const fp2 = computeOrderFingerprint({
     branchId: "sangivalasa",
     fulfillment: "pickup",
     customerName: "Ravi",
     customerPhone: "9876543210",
-    items: [{ productId: "motichoor-laddu", quantity: 1 }],
+    items: [{ productId: "chicken-dum-biryani", quantity: 1 }],
   });
   assert.notEqual(fp1, fp2);
 });

@@ -96,7 +96,6 @@ export default async function RootLayout({
       store.brand.socials.youtube,
       store.brand.socials.instagram,
       store.brand.socials.facebook,
-      store.brand.socials.indiamart,
     ],
   };
 

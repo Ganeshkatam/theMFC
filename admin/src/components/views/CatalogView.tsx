@@ -33,11 +33,11 @@ export function CatalogView() {
   // Add drawer state
   const [addOpen, setAddOpen] = useState(false);
   const [newName, setNewName] = useState("");
-  const [newCategory, setNewCategory] = useState("sweets");
-  const [newFloor, setNewFloor] = useState<"ground" | "first">("ground");
+  const [newCategory, setNewCategory] = useState("biryani");
+  const [newFloor, setNewFloor] = useState<"ground" | "first">("first");
   const [newDiet, setNewDiet] = useState<"veg" | "non-veg">("veg");
   const [newRate, setNewRate] = useState("");
-  const [newUnit, setNewUnit] = useState("per kg");
+  const [newUnit, setNewUnit] = useState("per plate");
   const [newDescription, setNewDescription] = useState("");
   const [newImageUrl, setNewImageUrl] = useState("");
 

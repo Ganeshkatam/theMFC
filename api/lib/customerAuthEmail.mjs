@@ -70,7 +70,7 @@ export function buildCustomerAuthEmail({
       body: [
         `Hello ${safeName},`,
         "",
-        "Please verify your email address to activate your Sri Manikanta (MFC) account:",
+        "Please verify your email address to activate your Manikanta Food Court (MFC) account:",
         link,
         "",
         `This single-use link expires at ${expText}.`,
@@ -78,7 +78,7 @@ export function buildCustomerAuthEmail({
         "",
         "—",
         "MFC Notifications",
-        "Sri Manikanta Sweets, Bakery & Catering LLP",
+        "Manikanta Food Court (MFC)",
         `This is an automated message from ${notifications.address}. Do not reply directly.`,
         `Need help? Contact ${support.address}.`,
       ].join("\n"),
@@ -86,7 +86,7 @@ export function buildCustomerAuthEmail({
         title: "Email Verification",
         greetingName: safeName,
         introLines: [
-          "Please verify your email address to activate your Sri Manikanta (MFC) account.",
+          "Please verify your email address to activate your Manikanta Food Court (MFC) account.",
         ],
         ctaLabel: "Verify Email Address",
         ctaUrl: link,
@@ -108,7 +108,7 @@ export function buildCustomerAuthEmail({
       body: [
         `Hello ${safeName},`,
         "",
-        "We received a request to reset the password for your Sri Manikanta (MFC) account.",
+        "We received a request to reset the password for your Manikanta Food Court (MFC) account.",
         "Use the single-use link below to choose a new password:",
         link,
         "",
@@ -117,7 +117,7 @@ export function buildCustomerAuthEmail({
         "",
         "—",
         "MFC Notifications",
-        "Sri Manikanta Sweets, Bakery & Catering LLP",
+        "Manikanta Food Court (MFC)",
         `This is an automated message from ${notifications.address}. Do not reply directly.`,
         `Need help? Contact ${support.address}.`,
       ].join("\n"),
@@ -125,7 +125,7 @@ export function buildCustomerAuthEmail({
         title: "Password Reset Request",
         greetingName: safeName,
         introLines: [
-          "We received a request to reset the password for your Sri Manikanta (MFC) account.",
+          "We received a request to reset the password for your Manikanta Food Court (MFC) account.",
           "Click the button below to choose a new password.",
         ],
         ctaLabel: "Reset Password",

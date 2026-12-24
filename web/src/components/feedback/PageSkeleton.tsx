@@ -60,7 +60,7 @@ export function PageSkeleton() {
           MFC
         </p>
         <p className="mt-1.5 text-xs font-medium text-grey sm:text-sm">
-          Sri Manikanta Sweets &amp; Bakery · Food Court
+          Manikanta Food Court · Restaurant
         </p>
 
         {/* Circular Progress Ring with Steaming Pot */}

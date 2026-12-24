@@ -109,7 +109,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 MFC
               </span>
               <span className="text-[11px] font-medium text-muted">
-                Food Court · Bakery · Sweets
+                Restaurant Operations
               </span>
             </div>
           </Link>

@@ -326,7 +326,7 @@ export function MenuExplorer({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search for dishes, sweets, cakes..."
+              placeholder="Search for biryanis, curries, starters..."
               aria-label="Search menu items"
               className="h-10 w-full rounded-full border border-[#E5D5C5] bg-white pl-10 pr-4 text-sm text-[#2A1810] placeholder:text-[#8E7D73] focus:border-[#D95B16] focus:outline-none"
             />

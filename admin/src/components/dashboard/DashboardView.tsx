@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { UtensilsCrossed } from "lucide-react";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { useAdmin } from "@/components/AdminProvider";
 import { MetricCard } from "@/components/ui/MetricCard";
@@ -404,8 +403,8 @@ export function DashboardView() {
         </SurfaceCard>
       </div>
 
-      {/* Row 4: Branch Performance + Upcoming Catering (Option A) */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      {/* Row 4: Branch Performance */}
+      <div className="grid grid-cols-1 gap-5">
         <SurfaceCard>
           <WidgetHeader
             title="Branch Summary"
@@ -461,22 +460,6 @@ export function DashboardView() {
               ))}
             </div>
           )}
-        </SurfaceCard>
-
-        <SurfaceCard>
-          <WidgetHeader
-            title="Upcoming Catering"
-            subtitle="Event bookings & bulk orders"
-          />
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-subtle/40 px-4 py-10 text-center">
-            <UtensilsCrossed className="h-6 w-6 text-muted" aria-hidden="true" />
-            <p className="mt-2.5 text-sm font-semibold text-ink">
-              Catering management isn&apos;t available yet.
-            </p>
-            <p className="mt-1 max-w-sm text-xs text-muted">
-              Catering bookings will appear here once the dedicated catering domain module is enabled.
-            </p>
-          </div>
         </SurfaceCard>
       </div>
     </div>

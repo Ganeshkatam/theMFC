@@ -242,11 +242,6 @@ export async function runMigrationsAndSeed() {
       }
 
       const DEFAULT_CATEGORY_IMAGES = {
-        sweets: "/images/gulab-jamun.webp",
-        namkeen: "/images/snacks.webp",
-        bakery: "/images/fullcake.webp",
-        cakes: "/images/fullcake.webp",
-        pastries: "/images/fullcake.webp",
         biryani: "/images/biryaniplate.webp",
         curries: "/images/dish.webp",
         "roti-naans": "/images/dish.webp",
@@ -265,7 +260,7 @@ export async function runMigrationsAndSeed() {
         const imageUrl =
           (typeof m.imageUrl === "string" && m.imageUrl.trim()) ||
           DEFAULT_CATEGORY_IMAGES[m.category] ||
-          "/images/sweet.webp";
+          "/images/biryaniplate.webp";
         await client.query(
           `INSERT INTO menu_items (
             id, name, category_id, floor, dietary,
@@ -296,21 +291,6 @@ export async function runMigrationsAndSeed() {
         [V1_EXCLUDED_BRANCH_IDS]
       );
     }
-
-    await client.query(`
-      INSERT INTO menu_item_variants (menu_item_id, label, short_label, multiplier, sort_order)
-      SELECT m.id, v.label, v.short_label, v.multiplier, v.sort_order
-      FROM menu_items m
-      CROSS JOIN (
-        VALUES
-          ('250 g', '250g', 0.25::double precision, 1),
-          ('500 g', '500g', 0.5::double precision, 2),
-          ('1 kg', '1kg', 1.0::double precision, 3)
-      ) AS v(label, short_label, multiplier, sort_order)
-      WHERE lower(trim(m.unit)) = 'per kg'
-        AND m.category_id IN ('sweets', 'namkeen', 'bakery', 'cakes', 'pastries')
-      ON CONFLICT (menu_item_id, label) DO NOTHING;
-    `);
 
     return true;
   } finally {

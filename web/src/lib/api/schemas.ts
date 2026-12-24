@@ -138,7 +138,6 @@ export const BrandInfoSchema = z.object({
     youtube: z.string(),
     instagram: z.string(),
     facebook: z.string(),
-    indiamart: z.string(),
   }),
 });
 

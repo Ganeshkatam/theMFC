@@ -124,7 +124,6 @@ export interface BrandInfo {
     youtube: string;
     instagram: string;
     facebook: string;
-    indiamart: string;
   };
 }
 

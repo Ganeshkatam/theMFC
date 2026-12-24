@@ -17,10 +17,10 @@ const BRANCHES = [
 ];
 
 const MENU = [
-  { id: "item-a", name: "Item A", category: "sweets", floor: "ground", dietary: "veg", rate: 100, unit: "per piece", rateSource: "in-store-confirmed", available: true },
+  { id: "item-a", name: "Item A", category: "curries", floor: "first", dietary: "veg", rate: 100, unit: "per plate", rateSource: "in-store-confirmed", available: true },
   { id: "item-b", name: "Item B", category: "biryani", floor: "first", dietary: "non-veg", rate: 250, unit: "per plate", rateSource: "in-store-confirmed", available: true },
-  { id: "item-gone", name: "Item Gone", category: "sweets", floor: "ground", dietary: "veg", rate: 80, unit: "per piece", rateSource: "in-store-confirmed", available: true },
-  { id: "item-hidden", name: "Item Hidden", category: "sweets", floor: "ground", dietary: "veg", rate: 60, unit: "per piece", rateSource: "in-store-confirmed", available: true },
+  { id: "item-gone", name: "Item Gone", category: "curries", floor: "first", dietary: "veg", rate: 80, unit: "per plate", rateSource: "in-store-confirmed", available: true },
+  { id: "item-hidden", name: "Item Hidden", category: "curries", floor: "first", dietary: "veg", rate: 60, unit: "per plate", rateSource: "in-store-confirmed", available: true },
 ];
 
 const fmt = (it) => (it.rate !== null ? `₹${it.rate} ${it.unit}` : "Call for price");

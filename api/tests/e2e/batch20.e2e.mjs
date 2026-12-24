@@ -196,10 +196,25 @@ try {
   const branchB = storeRes.json.branches[1].id;
   const branchAStore = await req("GET", `/store?branchId=${branchA}`);
   assert.equal(branchAStore.status, 200);
-  const variantItem = branchAStore.json.menu.find(
+  let variantItem = branchAStore.json.menu.find(
     (m) => m.available && Array.isArray(m.variants) && m.variants.length > 0
   );
-  assert.ok(branchA && branchB && variantItem);
+  if (!variantItem) {
+    const candidate = branchAStore.json.menu.find(
+      (m) => m.available && m.rate !== null && m.rate > 0
+    );
+    assert.ok(candidate, "Need an available priced restaurant item to attach a test variant");
+    await migPool.query(
+      `INSERT INTO menu_item_variants (menu_item_id, label, short_label, multiplier, sort_order)
+       VALUES ($1, 'Half Plate', 'Half', 0.5, 1)
+       ON CONFLICT (menu_item_id, label) DO NOTHING`,
+      [candidate.id]
+    );
+    const refreshedStore = await req("GET", `/store?branchId=${branchA}`);
+    assert.equal(refreshedStore.status, 200);
+    variantItem = refreshedStore.json.menu.find((m) => m.id === candidate.id);
+  }
+  assert.ok(branchA && branchB && variantItem && variantItem.variants.length > 0);
   const chosenVariant = variantItem.variants[0];
 
   // --- DB-GAP-001: Payment validation, ignoring client paymentStatus, & DB defaults ---

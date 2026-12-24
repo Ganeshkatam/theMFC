@@ -15,7 +15,7 @@ const BRANCHES = [
     latitude: 17.9265,
     longitude: 83.4285,
     isHoursVerified: true,
-    floors: ["Ground Floor: Sweets", "First Floor: MFC Food Court"],
+    floors: ["MFC Casual Family Restaurant", "Express Takeaway Counter"],
   },
   {
     id: "sangivalasa",
@@ -33,13 +33,13 @@ const BRANCHES = [
     latitude: 18.1469,
     longitude: 83.6352,
     isHoursVerified: false,
-    floors: ["Sri Manikanta Sweets & Bakery Retail"],
+    floors: ["Excluded Legacy Outlet"],
   },
 ];
 
 const MENU = [
   { id: "biryani", name: "Chicken Biryani", available: true },
-  { id: "sold-out", name: "Sold Out Sweet", available: false },
+  { id: "sold-out", name: "Sold Out Biryani", available: false },
 ];
 
 test("multiple eligible branches prefer open operational branch over closer closed branch", () => {
@@ -124,7 +124,7 @@ test("pydibhimavaram is excluded from V1 routing while retail-only format suppor
   assert.equal(excluded.serviceable, false);
   assert.equal(excluded.assignedBranch, null);
 
-  const retailParticipating = { ...BRANCHES[2], id: "sangivalasa" };
+  const retailParticipating = { ...BRANCHES[2], id: "sangivalasa", floors: ["Retail Pickup Counter"] };
   const result = resolveFulfillment({
     branches: [retailParticipating],
     menu: MENU,

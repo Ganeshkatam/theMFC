@@ -1,8 +1,8 @@
 {
   "brand": {
-    "name": "Manikanta Food Court & Sri Manikanta Sweets & Bakery",
+    "name": "Manikanta Food Court",
     "shortName": "Manikanta Food Court",
-    "headerSubtitle": "Sri Manikanta Sweets & Bakery · Est. 1996",
+    "headerSubtitle": "Restaurant & Casual Dining · Est. 1996",
     "legalName": "Sri Manikanta Sweets Bakery and Catering LLP",
     "gstin": "37AEDFS6983B1ZS",
     "fssai": "Pending On-Site Entry",
@@ -18,45 +18,41 @@
       "role": "Listed Business Representative (BNI Visakhapatnam)"
     },
     "email": "srimanikantallp@gmail.com",
-    "originStory": "Started on December 2, 1996 as a 2-foot retail sweet counter at Tagarapuvalasa Circle before growing into local sweets manufacturing, bakery operations, event catering, and the two-story MFC Food Court.",
+    "originStory": "Started on December 2, 1996 at Tagarapuvalasa Circle before growing into a full-service Manikanta Food Court serving freshly cooked biryanis, curries, tandoori grills, Indo-Chinese wok dishes, burgers, and chilled drinks.",
     "heritagePillars": [
       "Founded December 2, 1996 at Tagarapuvalasa Circle",
-      "Sri Manikanta Sweets Bakery & Catering LLP",
-      "Local Factory near Shivalayam Temple, Thagarapuvalasa",
+      "Two restaurant outlets: Thagarapuvalasa & Sangivalasa",
       "3.9K Google Reviews (4.0★) · MFC Flagship",
-      "1.3K Google Reviews (4.1★) · Sweets & Bakery",
       "3K Swiggy Ratings (4.0★)",
       "GSTIN 37AEDFS6983B1ZS"
     ],
     "reputationHighlights": [
       "3.9K Google Reviews (4.0★) · MFC Flagship",
-      "1.3K Sweets Retail Reviews (4.1★)",
       "3K Swiggy Ratings (4.0★)"
     ],
     "socials": {
       "youtube": "https://youtube.com/@manikantasweetsnbakery",
       "instagram": "https://instagram.com/manikantasweetsbakery",
-      "facebook": "https://facebook.com/profile.php?id=100084128840235",
-      "indiamart": "https://indiamart.com/sri-manikanta-sweets-bakery-and-catering-llp/"
+      "facebook": "https://facebook.com/profile.php?id=100084128840235"
     }
   },
   "floorShowcase": {
     "ground": {
-      "badge": "Ground Floor",
-      "title": "Sri Manikanta Sweets & Bakery",
-      "hours": "Daily 9:00 AM – 10:00 PM",
-      "description": "Traditional Andhra sweets crafted at our local factory near Shivalayam Temple—Dry Fruit Pootharekulu, Madugula Halwa, Kovas, Crispy Janthikalu, Rose Milk, and custom celebration cakes.",
+      "badge": "Express Counter",
+      "title": "MFC Takeaway & Quick Bites",
+      "hours": "Daily 10:00 AM – 10:30 PM",
+      "description": "Fast pickup, chilled beverages, shakes, mocktails, and freshly packed restaurant meals ready to go.",
       "tags": [
-        "Festival Gift Boxes",
-        "Custom Birthday Cakes",
-        "1.3K Google Reviews (4.1★)"
+        "Quick Pickup",
+        "Burgers & Drinks",
+        "Freshly Packed"
       ]
     },
     "first": {
-      "badge": "First Floor",
+      "badge": "Restaurant Dining",
       "title": "MFC Casual Family Restaurant",
       "hours": "10:00 AM – 10:30 PM (Mon 9 AM)",
-      "description": "Spacious upstairs family dining serving single & family bucket biryanis, Tandoori & Mughlai platters, North Indian curries, Indo-Chinese wok dishes, chaat, and quick bites.",
+      "description": "Spacious family dining serving single & family bucket biryanis, Tandoori & Mughlai platters, North Indian curries, Indo-Chinese wok dishes, and quick bites.",
       "tags": [
         "₹400–₹600 for Two (Dine-in)",
         "Mon–Thu Dineout Deals",
@@ -65,36 +61,6 @@
     }
   },
   "categories": [
-    {
-      "id": "sweets",
-      "label": "Sweets",
-      "floor": "ground",
-      "subtitle": "Traditional & pure ghee Andhra sweets"
-    },
-    {
-      "id": "namkeen",
-      "label": "Namkeen",
-      "floor": "ground",
-      "subtitle": "Crispy savoury snacks"
-    },
-    {
-      "id": "bakery",
-      "label": "Bakery",
-      "floor": "ground",
-      "subtitle": "Fresh biscuits, bread and cookies"
-    },
-    {
-      "id": "cakes",
-      "label": "Cakes",
-      "floor": "ground",
-      "subtitle": "Custom celebration, plum and rose cakes"
-    },
-    {
-      "id": "pastries",
-      "label": "Pastries",
-      "floor": "ground",
-      "subtitle": "Fresh sliced pastries"
-    },
     {
       "id": "biryani",
       "label": "Biryanis",
@@ -172,7 +138,7 @@
     {
       "id": "thagarapuvalasa",
       "slug": "thagarapuvalasa",
-      "name": "Thagarapuvalasa (Flagship Two-Story)",
+      "name": "Thagarapuvalasa (Flagship Restaurant)",
       "shortName": "Thagarapuvalasa",
       "badge": "Flagship · Since 1996",
       "address": "Door No. 1-49-163, Bheemili–Thagarapuvalasa Rd, Adarsa Nagar / Sri Nagar, Thagarapuvalasa, Bheemunipatnam",
@@ -180,10 +146,6 @@
       "primaryPhone": "+91 80834 44888",
       "whatsappPhone": "918083444888",
       "secondaryPhones": [
-        {
-          "label": "Sweets & Bakery Counter",
-          "number": "+91 98496 09908"
-        },
         {
           "label": "Primary LLP Contact",
           "number": "+91 99120 00350"
@@ -194,19 +156,19 @@
         }
       ],
       "hoursSummary": "10:00 AM – 10:30 PM (Mon opens 9:00 AM)",
-      "hoursDetail": "Food Court: Mon 9:00 AM–10:30 PM · Tue–Sun 10:00 AM–10:30 PM · Ground-Floor Sweets & Bakery: Daily 9:00 AM–10:00 PM",
+      "hoursDetail": "Restaurant Dining & Takeaway: Mon 9:00 AM–10:30 PM · Tue–Sun 10:00 AM–10:30 PM",
       "isHoursVerified": true,
       "openHour": 10,
       "openMinute": 0,
       "closeHour": 22,
       "closeMinute": 30,
       "floors": [
-        "Ground Floor: Sri Manikanta Sweets & Bakery",
-        "First Floor: MFC Casual Family Restaurant (₹400–₹600 for two)"
+        "MFC Casual Family Restaurant (₹400–₹600 for two)",
+        "Express Takeaway & Beverages Counter"
       ],
-      "ratingsSummary": "3.9K Google Reviews (4.0★) · 3K Swiggy (4.0★) · 1.3K Sweets Retail (4.1★)",
+      "ratingsSummary": "3.9K Google Reviews (4.0★) · 3K Swiggy (4.0★)",
       "googleMapsQuery": "MFC Manikanta Food Court Thagarapuvalasa Bheemunipatnam 531162",
-      "note": "Mon–Thu pre-booking deals available on Swiggy Dineout. Local manufacturing unit located near Shivalayam Temple."
+      "note": "Mon–Thu pre-booking deals available on Swiggy Dineout."
     },
     {
       "id": "sangivalasa",
@@ -233,7 +195,7 @@
       "closeMinute": 30,
       "floors": [
         "Compact Student & Quick-Bite Food Court Format",
-        "Sweets, Snacks & Quick Meals"
+        "Biryanis, Curries, Starters & Quick Meals"
       ],
       "ratingsSummary": "79 Google Reviews (3.8★)",
       "googleMapsQuery": "MFC Manikanta Food Court Sangivalasa NRI Medical Institute 531162"
@@ -243,8 +205,8 @@
       "slug": "pydibhimavaram",
       "name": "Pydibhimavaram",
       "shortName": "Pydibhimavaram",
-      "badge": "Sweets & Bakery",
-      "address": "Manikanta Sweets & Bakery, Pydibhimavaram, Andhra Pradesh",
+      "badge": "Inactive Legacy Branch",
+      "address": "Pydibhimavaram, Andhra Pradesh",
       "pin": "532409",
       "primaryPhone": "+91 96666 05345",
       "whatsappPhone": "919666605345",
@@ -257,260 +219,25 @@
       "closeHour": 21,
       "closeMinute": 30,
       "floors": [
-        "Sri Manikanta Sweets & Bakery Retail"
+        "Excluded from V1 restaurant scope"
       ],
       "ratingsSummary": "4 Google Reviews (4.8★)",
-      "googleMapsQuery": "Manikanta Sweets and Bakery Pydibhimavaram 532409",
+      "googleMapsQuery": "Manikanta Pydibhimavaram 532409",
       "note": "Timings are being confirmed on-site."
     }
   ],
   "menu": [
     {
-      "id": "dry-fruit-pootharekulu",
-      "name": "Dry Fruit Pootharekulu",
-      "category": "sweets",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": 425,
-      "unit": "per kg",
-      "rateSource": "indiamart-ref",
-      "available": true,
-      "featured": true,
-      "note": "IndiaMART catalog reference rate"
-    },
-    {
-      "id": "dry-fruit-laddu",
-      "name": "Dry Fruit Laddu",
-      "category": "sweets",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "per kg",
-      "rateSource": "unlisted",
-      "available": true,
-      "featured": true
-    },
-    {
-      "id": "madugula-halwa",
-      "name": "Madugula Halwa",
-      "category": "sweets",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "per kg",
-      "rateSource": "unlisted",
-      "available": true,
-      "featured": true
-    },
-    {
-      "id": "kaju-undalu-ladoo",
-      "name": "Kaju Undalu Ladoo",
-      "category": "sweets",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "per kg",
-      "rateSource": "unlisted",
-      "available": true
-    },
-    {
-      "id": "dry-fruit-mawa-gujiya",
-      "name": "Dry Fruit Mawa Gujiya",
-      "category": "sweets",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "per kg",
-      "rateSource": "unlisted",
-      "available": true
-    },
-    {
-      "id": "ariselu",
-      "name": "Ariselu",
-      "category": "sweets",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "per kg",
-      "rateSource": "unlisted",
-      "available": true
-    },
-    {
-      "id": "kovas",
-      "name": "Kovas",
-      "category": "sweets",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "per kg",
-      "rateSource": "unlisted",
-      "available": true
-    },
-    {
-      "id": "kala-jamun",
-      "name": "Kala Jamun",
-      "category": "sweets",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "per kg",
-      "rateSource": "unlisted",
-      "available": true
-    },
-    {
-      "id": "festive-sweet-boxes",
-      "name": "Festive & Party Sweet Boxes",
-      "category": "sweets",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "per box",
-      "rateSource": "unlisted",
-      "available": true,
-      "note": "Ganesh Chaturthi, Dussehra & Varalakshmi Vratham assortments"
-    },
-    {
-      "id": "mini-bhakarwadi",
-      "name": "Mini Bhakarwadi Namkeen",
-      "category": "namkeen",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": 130,
-      "unit": "per kg",
-      "rateSource": "indiamart-ref",
-      "available": true,
-      "featured": true,
-      "note": "IndiaMART catalog reference rate"
-    },
-    {
-      "id": "butter-murukku",
-      "name": "Butter Murukku",
-      "category": "namkeen",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": 170,
-      "unit": "per kg",
-      "rateSource": "indiamart-ref",
-      "available": true,
-      "featured": true,
-      "note": "IndiaMART catalog reference rate"
-    },
-    {
-      "id": "janthikalu-namkeen",
-      "name": "Janthikalu Namkeen",
-      "category": "namkeen",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": 350,
-      "unit": "per kg",
-      "rateSource": "indiamart-ref",
-      "available": true,
-      "featured": true,
-      "note": "IndiaMART catalog reference rate"
-    },
-    {
-      "id": "masala-boondi",
-      "name": "Masala Boondi Namkeen",
-      "category": "namkeen",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "per kg",
-      "rateSource": "unlisted",
-      "available": true
-    },
-    {
-      "id": "crispy-janthikalu",
-      "name": "Crispy Janthikalu",
-      "category": "namkeen",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "per kg",
-      "rateSource": "unlisted",
-      "available": true
-    },
-    {
-      "id": "custom-celebration-cake",
-      "name": "Custom Celebration Cake",
-      "category": "cakes",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "per kg",
-      "rateSource": "unlisted",
-      "available": true,
-      "featured": true
-    },
-    {
-      "id": "rose-cake",
-      "name": "Rose Cake",
-      "category": "cakes",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "in-store",
-      "rateSource": "unlisted",
-      "available": true
-    },
-    {
-      "id": "plum-cake",
-      "name": "Plum Cake",
-      "category": "cakes",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "in-store",
-      "rateSource": "unlisted",
-      "available": true
-    },
-    {
       "id": "rose-milk",
       "name": "Rose Milk",
       "category": "beverages",
-      "floor": "ground",
+      "floor": "first",
       "dietary": "veg",
       "rate": null,
       "unit": "per glass",
       "rateSource": "unlisted",
       "available": true,
       "featured": true
-    },
-    {
-      "id": "fresh-biscuits",
-      "name": "Fresh Biscuits",
-      "category": "bakery",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "in-store",
-      "rateSource": "unlisted",
-      "available": true,
-      "featured": false
-    },
-    {
-      "id": "fresh-bread",
-      "name": "Fresh Bread",
-      "category": "bakery",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "in-store",
-      "rateSource": "unlisted",
-      "available": true,
-      "featured": false
-    },
-    {
-      "id": "cookies",
-      "name": "Cookies",
-      "category": "bakery",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": null,
-      "unit": "in-store",
-      "rateSource": "unlisted",
-      "available": true,
-      "featured": false
     },
     {
       "id": "curries-mutton-curry",
@@ -1725,54 +1452,6 @@
       "dietary": "veg",
       "rate": 179,
       "unit": "per glass",
-      "rateSource": "in-store-confirmed",
-      "available": true,
-      "featured": false
-    },
-    {
-      "id": "pastries-chocolate-pastry",
-      "name": "Chocolate Pastry",
-      "category": "pastries",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": 60,
-      "unit": "per piece",
-      "rateSource": "in-store-confirmed",
-      "available": true,
-      "featured": true
-    },
-    {
-      "id": "pastries-butterscotch-pastry",
-      "name": "Butterscotch Pastry",
-      "category": "pastries",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": 60,
-      "unit": "per piece",
-      "rateSource": "in-store-confirmed",
-      "available": true,
-      "featured": false
-    },
-    {
-      "id": "pastries-black-forest-pastry",
-      "name": "Black Forest Pastry",
-      "category": "pastries",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": 60,
-      "unit": "per piece",
-      "rateSource": "in-store-confirmed",
-      "available": true,
-      "featured": false
-    },
-    {
-      "id": "pastries-rasmalai-pastry",
-      "name": "Rasmalai Pastry",
-      "category": "pastries",
-      "floor": "ground",
-      "dietary": "veg",
-      "rate": 40,
-      "unit": "per piece",
       "rateSource": "in-store-confirmed",
       "available": true,
       "featured": false

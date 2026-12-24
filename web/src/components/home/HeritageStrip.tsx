@@ -81,14 +81,6 @@ export function HeritageStrip({ brand }: { brand: BrandInfo }) {
             >
               Facebook
             </a>
-            <a
-              href={brand.socials.indiamart}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:underline"
-            >
-              IndiaMART
-            </a>
           </div>
         </div>
       </div>

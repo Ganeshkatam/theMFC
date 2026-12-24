@@ -33,7 +33,7 @@ export default async function QrTablePage({
           Welcome to Manikanta Food Court
         </h1>
         <p className="mt-1 text-xs text-cocoa">
-          Scan &amp; browse our first-floor dining categories or ground-floor sweets &amp; bakery. Tap + Add to build a quick takeaway list for home.
+          Scan &amp; browse our restaurant menu categories. Tap + Add to build an order right from your table.
         </p>
       </header>
 

@@ -29,7 +29,6 @@ function getBranchCapabilities(branch) {
     delivery: true,
     pickup: true,
     dineIn: !isRetailOnly,
-    catering: true,
   };
 }
 
@@ -123,7 +122,6 @@ export function resolveFulfillment({
         delivery: false,
         pickup: false,
         dineIn: false,
-        catering: false,
         cod: false,
       },
       cod: baseCod,
@@ -146,7 +144,6 @@ export function resolveFulfillment({
             delivery: false,
             pickup: false,
             dineIn: false,
-            catering: false,
             cod: false,
           },
           cod: baseCod,
@@ -163,7 +160,6 @@ export function resolveFulfillment({
             delivery: false,
             pickup: false,
             dineIn: false,
-            catering: false,
             cod: false,
           },
           cod: baseCod,
@@ -233,13 +229,11 @@ export function resolveFulfillment({
   const canDeliver = evaluated.some((e) => e.eligibleDelivery);
   const canPickup = evaluated.some((e) => e.eligiblePickup);
   const canDineIn = evaluated.some((e) => e.caps.dineIn);
-  const canCatering = evaluated.some((e) => e.caps.catering);
 
   const serviceability = {
     delivery: verified ? canDeliver : false,
     pickup: canPickup,
     dineIn: canDineIn,
-    catering: canCatering,
     cod: false,
   };
 

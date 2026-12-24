@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { Clock, Factory, MapPin, Navigation, Phone } from "lucide-react";
+import { Clock, MapPin, Navigation, Phone } from "lucide-react";
 import { BranchMap } from "@/components/BranchMap";
 import { readStore } from "@/lib/store";
 
 export const metadata: Metadata = {
   title: "Branches & Visit Info",
   description:
-    "Verified addresses, operating hours, and phone numbers for MFC & Sri Manikanta Sweets & Bakery in Thagarapuvalasa and Sangivalasa.",
+    "Verified addresses, operating hours, and phone numbers for Manikanta Food Court (MFC) in Thagarapuvalasa and Sangivalasa.",
 };
 
 export default async function BranchesPage() {
@@ -20,10 +20,10 @@ export default async function BranchesPage() {
           Locations &amp; Timings
         </p>
         <h1 className="mt-1 font-serif text-4xl font-semibold text-espresso sm:text-5xl">
-          Visit MFC &amp; Sri Manikanta
+          Visit Manikanta Food Court
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-cocoa">
-          Two participating outlets serving Bheemunipatnam, Thagarapuvalasa, and Sangivalasa, backed by our local manufacturing unit.
+          Two restaurant outlets serving Bheemunipatnam, Thagarapuvalasa, and Sangivalasa.
         </p>
       </header>
 
@@ -142,26 +142,6 @@ export default async function BranchesPage() {
             </div>
           </article>
         ))}
-
-        {/* Local Manufacturing Unit */}
-        <article className="rounded-2xl border border-turmeric/40 bg-ivory p-6 sm:p-8">
-          <div className="flex items-start gap-4">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-parchment text-maroon">
-              <Factory className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-maroon">
-                Manufacturing Unit · No Walk-In Retail
-              </p>
-              <h2 className="mt-1 font-serif text-2xl font-semibold text-espresso">
-                Sri Manikanta Sweets Factory
-              </h2>
-              <p className="mt-1 text-sm text-cocoa">
-                Located near Shivalayam Temple, Thagarapuvalasa. Produces our traditional sweets, savories, and bakery goods locally (16 Google Reviews · 5.0★).
-              </p>
-            </div>
-          </div>
-        </article>
       </div>
     </div>
   );

@@ -65,12 +65,12 @@ test("analytics aggregations reconcile subtotals, channels, deleted products, an
       { id: "sangivalasa", name: "MFC Sangivalasa", shortName: "Sangivalasa" },
     ],
     categories: [
-      { id: "sweets", label: "Sweets" },
-      { id: "bakery", label: "Bakery" },
+      { id: "biryani", label: "Biryanis" },
+      { id: "curries", label: "Curries" },
     ],
     menuItems: [
-      { id: "kaju-katli", name: "Kaju Katli", category: "sweets", available: true },
-      { id: "rose-cake", name: "Rose Cake", category: "bakery", available: false },
+      { id: "chicken-dum-biryani", name: "Chicken Dum Biryani", category: "biryani", available: true },
+      { id: "mutton-curry", name: "Mutton Curry", category: "curries", available: false },
     ],
     orders: [
       {
@@ -84,8 +84,8 @@ test("analytics aggregations reconcile subtotals, channels, deleted products, an
         createdAt: "2026-12-12T10:00:00.000Z",
         lines: [
           {
-            productId: "kaju-katli",
-            name: "Kaju Katli",
+            productId: "chicken-dum-biryani",
+            name: "Chicken Dum Biryani",
             quantity: 2,
             unitRate: 425,
             lineSubtotal: 850,
@@ -104,7 +104,7 @@ test("analytics aggregations reconcile subtotals, channels, deleted products, an
         lines: [
           {
             productId: "deleted-legacy-item",
-            name: "Legacy Sweet Box",
+            name: "Legacy Combo Bowl",
             quantity: 1,
             unitRate: 300,
             lineSubtotal: 300,
@@ -133,8 +133,8 @@ test("analytics aggregations reconcile subtotals, channels, deleted products, an
         createdAt: "2026-12-03T10:00:00.000Z",
         lines: [
           {
-            productId: "kaju-katli",
-            name: "Kaju Katli",
+            productId: "chicken-dum-biryani",
+            name: "Chicken Dum Biryani",
             quantity: 1,
             unitRate: 500,
             lineSubtotal: 500,
@@ -172,13 +172,13 @@ test("analytics aggregations reconcile subtotals, channels, deleted products, an
   );
 
   const topProducts = computeTopProducts(dataset, range, null);
-  assert.equal(topProducts.items[0].productId, "kaju-katli");
+  assert.equal(topProducts.items[0].productId, "chicken-dum-biryani");
   assert.equal(topProducts.items[0].unitsSold, 2);
   assert.equal(topProducts.items[1].productId, "deleted-legacy-item");
-  assert.equal(topProducts.items[1].name, "Legacy Sweet Box");
+  assert.equal(topProducts.items[1].name, "Legacy Combo Bowl");
 
   const categories = computeCategoryPerformance(dataset, range, null);
-  assert.equal(categories.items[0].categoryId, "sweets");
+  assert.equal(categories.items[0].categoryId, "biryani");
   assert.equal(categories.items[0].knownSalesInr, 850);
 
   const branches = computeBranchPerformance(dataset, range, null);

@@ -31,7 +31,7 @@ export function SessionVerification({
         {/* MFC Logo + Tagline Lockup */}
         <img
           src="/auth/mfc-logo-lockup.png"
-          alt="MFC — Food Court, Bakery, Sweets"
+          alt="MFC — Manikanta Food Court"
           width={280}
           height={92}
           className="h-auto w-[220px] object-contain sm:w-[260px]"

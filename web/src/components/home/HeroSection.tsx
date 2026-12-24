@@ -97,7 +97,7 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
       {/* Full-Bleed Background Food Spread */}
       <Image
         src="/images/hero-spread.webp"
-        alt="MFC signature spread featuring masala dosa, biryani, chocolate cake, croissants, burger, milkshake, and laddoos"
+        alt="MFC restaurant spread featuring masala dosa, biryani, butter chicken with naan, tandoori kababs, burger, milkshake, and mint-lime mocktail"
         fill
         priority
         sizes="100vw"
@@ -199,7 +199,7 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
             d="M0,54 C360,136 785,118 1195,42 C1310,20 1390,14 1440,22 L1440,150 L0,150 Z"
             fill="#FBD7B8"
           />
-          {/* Foreground cream wave matching TwoFloorSection (#FDF7F0) */}
+          {/* Foreground cream wave matching RestaurantCategoriesSection (#FDF7F0) */}
           <path
             d="M0,74 C365,146 800,130 1215,58 C1325,38 1395,32 1440,38 L1440,150 L0,150 Z"
             fill="#FDF7F0"

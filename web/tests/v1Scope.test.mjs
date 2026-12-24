@@ -77,10 +77,23 @@ test("filterV1StoreData strips all deferred categories and featured deferred pro
   );
 });
 
-test("deferred storefront routes return notFound() and homepage/nav/cart omit deferred sections", async () => {
+test("deferred storefront routes are removed and homepage/nav/cart omit deferred sections", async () => {
   for (const route of ["sweets", "bakery", "namkeen", "catering"]) {
-    const src = await fs.readFile(path.join(WEB_ROOT, "src/app", route, "page.tsx"), "utf-8");
-    assert.ok(src.includes("notFound()"), `/${route} must call notFound()`);
+    await assert.rejects(
+      fs.access(path.join(WEB_ROOT, "src/app", route)),
+      `/${route} directory must be deleted`
+    );
+  }
+
+  for (const dead of [
+    "src/components/home/TwoFloorSection.tsx",
+    "src/components/home/CateringCakesBand.tsx",
+    "src/components/home/CustomCakesSection.tsx",
+  ]) {
+    await assert.rejects(
+      fs.access(path.join(WEB_ROOT, dead)),
+      `${dead} must be deleted`
+    );
   }
 
   const homeSrc = await fs.readFile(path.join(WEB_ROOT, "src/app/page.tsx"), "utf-8");

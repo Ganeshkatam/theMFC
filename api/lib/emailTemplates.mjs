@@ -55,7 +55,7 @@ function wrapLayout({ headerTitle, headerSubtitle, badgeText, bodyHtml, footerHt
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:${COLORS.bgCard};border:1px solid ${COLORS.border};border-radius:14px;overflow:hidden;">
           <tr>
             <td style="background:${COLORS.brandDark};padding:22px 28px;border-bottom:4px solid ${accentColor};">
-              <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${COLORS.border};font-weight:700;">Sri Manikanta &bull; MFC</div>
+              <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:${COLORS.border};font-weight:700;">Manikanta Food Court &bull; MFC</div>
               <div style="font-size:20px;font-weight:700;color:#FFFFFF;margin-top:4px;">${escapeHtml(headerTitle)}</div>
               ${headerSubtitle ? `<div style="font-size:13px;color:${COLORS.bgMuted};margin-top:4px;">${escapeHtml(headerSubtitle)}</div>` : ""}
               ${badgeText ? `<div style="display:inline-block;margin-top:12px;padding:4px 10px;border-radius:999px;background:${accentColor};color:#FFFFFF;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">${escapeHtml(badgeText)}</div>` : ""}
@@ -124,7 +124,7 @@ export function renderNotificationEmail({
 
   const footerHtml = `
     <div style="font-weight:700;color:${COLORS.brandDark};">MFC Notifications</div>
-    <div>Sri Manikanta Sweets, Bakery &amp; Catering LLP</div>
+    <div>Manikanta Food Court (MFC)</div>
     <div style="margin-top:8px;">This is an automated message from <strong>noreply@mfc.grkone.in</strong> &mdash; please do not reply directly.</div>
     <div>Need help with your account? Contact <a href="mailto:${escapeHtml(support.address)}" style="color:${COLORS.brandPrimary};text-decoration:none;font-weight:600;">${escapeHtml(support.address)}</a>.</div>
   `;
@@ -188,12 +188,12 @@ export function renderOrderEmail({
     </table>
     <p style="margin:0;font-size:14px;line-height:1.6;color:${COLORS.textPrimary};">${escapeHtml(message)}</p>
     ${reasonBlock}
-    <p style="margin:22px 0 0;font-size:13px;line-height:1.5;color:${COLORS.textSecondary};">Thank you for choosing Sri Manikanta (MFC) &mdash; crafted fresh since 1996.</p>
+    <p style="margin:22px 0 0;font-size:13px;line-height:1.5;color:${COLORS.textSecondary};">Thank you for choosing Manikanta Food Court (MFC) &mdash; crafted fresh since 1996.</p>
   `;
 
   const footerHtml = `
     <div style="font-weight:700;color:${COLORS.brandDark};">MFC Orders</div>
-    <div>Sri Manikanta Sweets, Bakery &amp; Catering LLP</div>
+    <div>Manikanta Food Court (MFC)</div>
     <div style="margin-top:8px;">Questions or order issues? Reply to this email or write to <a href="mailto:${escapeHtml(support.address)}" style="color:${COLORS.brandPrimary};text-decoration:none;font-weight:600;">${escapeHtml(support.address)}</a>.</div>
     <div>Billing, refunds &amp; payment enquiries: <a href="mailto:${escapeHtml(accounts.address)}" style="color:${COLORS.brandPrimary};text-decoration:none;font-weight:600;">${escapeHtml(accounts.address)}</a>.</div>
   `;

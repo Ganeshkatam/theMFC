@@ -17,16 +17,16 @@ test("DEF-007: computeOrderFingerprint distinguishes different packMultiplier va
     fulfillment: "pickup",
     customerName: "Asha",
     customerPhone: "9876543210",
-    items: [{ productId: "motichoor-laddu", quantity: 1 }],
+    items: [{ productId: "chicken-dum-biryani", quantity: 1 }],
   };
   const fpDefault = computeOrderFingerprint(base);
   const fpExplicit1 = computeOrderFingerprint({
     ...base,
-    items: [{ productId: "motichoor-laddu", quantity: 1, packMultiplier: 1 }],
+    items: [{ productId: "chicken-dum-biryani", quantity: 1, packMultiplier: 1 }],
   });
   const fpQuarter = computeOrderFingerprint({
     ...base,
-    items: [{ productId: "motichoor-laddu", quantity: 1, packMultiplier: 0.25 }],
+    items: [{ productId: "chicken-dum-biryani", quantity: 1, packMultiplier: 0.25 }],
   });
   assert.equal(fpDefault, fpExplicit1);
   assert.notEqual(fpDefault, fpQuarter);

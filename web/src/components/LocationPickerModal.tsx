@@ -282,7 +282,6 @@ export function LocationPickerModal() {
                         ],
                         ["Pickup", serviceability.pickup],
                         ["Dine-in", serviceability.dineIn],
-                        ["Catering", serviceability.catering],
                       ] as const
                     ).map(([name, ok]) => (
                       <span
