@@ -255,30 +255,40 @@ try {
     body: { visible: false, reason: "Hidden in branch A" },
   });
 
-  const storeA = await req("GET", `/store?branchId=${branchA}`);
-  assert.equal(storeA.status, 200);
-  assert.equal(storeA.json.branchId, branchA);
-  assert.ok(String(storeA.headers.get("cache-control") || "").includes("no-store"));
-  const sAItemA = storeA.json.menu.find((m) => m.id === itemA.id);
-  assert.equal(sAItemA.rate, customRate);
-  assert.equal(sAItemA.available, false);
-  assert.equal(storeA.json.menu.some((m) => m.id === itemB.id), false, "Hidden item must be excluded");
+  try {
+    const storeA = await req("GET", `/store?branchId=${branchA}`);
+    assert.equal(storeA.status, 200);
+    assert.equal(storeA.json.branchId, branchA);
+    assert.ok(String(storeA.headers.get("cache-control") || "").includes("no-store"));
+    const sAItemA = storeA.json.menu.find((m) => m.id === itemA.id);
+    assert.equal(sAItemA.rate, customRate);
+    assert.equal(sAItemA.available, false);
+    assert.equal(storeA.json.menu.some((m) => m.id === itemB.id), false, "Hidden item must be excluded");
 
-  const menuA = await req("GET", `/menu?branchId=${branchA}&availableOnly=true`);
-  assert.equal(menuA.status, 200);
-  assert.equal(menuA.json.items.some((m) => m.id === itemA.id), false);
-  assert.equal(menuA.json.items.some((m) => m.id === itemB.id), false);
+    const menuA = await req("GET", `/menu?branchId=${branchA}&availableOnly=true`);
+    assert.equal(menuA.status, 200);
+    assert.equal(menuA.json.items.some((m) => m.id === itemA.id), false);
+    assert.equal(menuA.json.items.some((m) => m.id === itemB.id), false);
 
-  // Branch B unaffected
-  const storeB = await req("GET", `/store?branchId=${branchB}`);
-  assert.equal(storeB.status, 200);
-  assert.equal(storeB.json.menu.find((m) => m.id === itemA.id).rate, itemA.rate);
-  assert.equal(storeB.json.menu.find((m) => m.id === itemA.id).available, true);
-  assert.equal(storeB.json.menu.some((m) => m.id === itemB.id), true);
+    // Branch B unaffected
+    const storeB = await req("GET", `/store?branchId=${branchB}`);
+    assert.equal(storeB.status, 200);
+    assert.equal(storeB.json.menu.find((m) => m.id === itemA.id).rate, itemA.rate);
+    assert.equal(storeB.json.menu.find((m) => m.id === itemA.id).available, true);
+    assert.equal(storeB.json.menu.some((m) => m.id === itemB.id), true);
 
-  // Unknown branch returns 404 (never silently falls back to global prices)
-  assert.equal((await req("GET", "/store?branchId=no-such-branch")).status, 404);
-  assert.equal((await req("GET", "/menu?branchId=no-such-branch")).status, 404);
+    // Unknown branch returns 404 (never silently falls back to global prices)
+    assert.equal((await req("GET", "/store?branchId=no-such-branch")).status, 404);
+    assert.equal((await req("GET", "/menu?branchId=no-such-branch")).status, 404);
+  } finally {
+    // Restore branch A overrides so subsequent E2E suites see clean catalogue state
+    await pool
+      .query(
+        "DELETE FROM branch_menu_item_overrides WHERE branch_id = $1 AND menu_item_id = ANY($2)",
+        [branchA, [itemA.id, itemB.id]]
+      )
+      .catch(() => {});
+  }
 
   // --- B19-009: Customer CSRF refresh + strict Origin enforcement + B19-001 regression check ---
   const custEmail = `cust_19b_${RUN_ID}@mfc.test`;

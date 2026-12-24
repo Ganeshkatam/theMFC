@@ -194,7 +194,9 @@ try {
   assert.equal(storeRes.status, 200);
   const branchA = storeRes.json.branches[0].id;
   const branchB = storeRes.json.branches[1].id;
-  const variantItem = storeRes.json.menu.find(
+  const branchAStore = await req("GET", `/store?branchId=${branchA}`);
+  assert.equal(branchAStore.status, 200);
+  const variantItem = branchAStore.json.menu.find(
     (m) => m.available && Array.isArray(m.variants) && m.variants.length > 0
   );
   assert.ok(branchA && branchB && variantItem);

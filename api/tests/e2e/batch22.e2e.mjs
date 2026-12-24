@@ -794,7 +794,11 @@ try {
         JSON.stringify({ orderId: pickupOrderId, branchName: "MFC" }),
       ]
     );
-    await processOutboxBatch({ workerId: `w_b22_a_${RUN_ID}`, dispatcher: mockDispatcher, batchSize: 5 });
+    for (let i = 0; i < 10; i++) {
+      await processOutboxBatch({ workerId: `w_b22_a_${RUN_ID}`, dispatcher: mockDispatcher, batchSize: 50 });
+      const st = (await appPool.query("SELECT status FROM outbox_events WHERE id = $1", [obxA])).rows[0]?.status;
+      if (st === "SENT") break;
+    }
     const pushCountA = (
       await appPool.query(
         "SELECT COUNT(*)::int AS c FROM notification_deliveries WHERE outbox_event_id = $1 AND channel = 'push'",
@@ -852,7 +856,11 @@ try {
         JSON.stringify({ orderId: delOrderId, branchName: "MFC" }),
       ]
     );
-    await processOutboxBatch({ workerId: `w_b22_b_${RUN_ID}`, dispatcher: mockDispatcher, batchSize: 5 });
+    for (let i = 0; i < 10; i++) {
+      await processOutboxBatch({ workerId: `w_b22_b_${RUN_ID}`, dispatcher: mockDispatcher, batchSize: 50 });
+      const st = (await appPool.query("SELECT status FROM outbox_events WHERE id = $1", [obxB])).rows[0]?.status;
+      if (st === "SENT") break;
+    }
     const pushCountB = (
       await appPool.query(
         "SELECT COUNT(*)::int AS c FROM notification_deliveries WHERE outbox_event_id = $1 AND channel = 'push'",

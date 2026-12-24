@@ -166,21 +166,6 @@ export async function runMigrationsAndSeed() {
       }
     }
 
-    await client.query(`
-      INSERT INTO menu_item_variants (menu_item_id, label, short_label, multiplier, sort_order)
-      SELECT m.id, v.label, v.short_label, v.multiplier, v.sort_order
-      FROM menu_items m
-      CROSS JOIN (
-        VALUES
-          ('250 g', '250g', 0.25::double precision, 1),
-          ('500 g', '500g', 0.5::double precision, 2),
-          ('1 kg', '1kg', 1.0::double precision, 3)
-      ) AS v(label, short_label, multiplier, sort_order)
-      WHERE lower(trim(m.unit)) = 'per kg'
-        AND m.category_id IN ('sweets', 'namkeen', 'bakery', 'cakes', 'pastries')
-      ON CONFLICT (menu_item_id, label) DO NOTHING;
-    `);
-
     // Seed initial store data only if branches table is empty
     const { rows: existingBranches } = await client.query(
       "SELECT COUNT(*)::int AS count FROM branches"
@@ -302,6 +287,21 @@ export async function runMigrationsAndSeed() {
         );
       }
     }
+
+    await client.query(`
+      INSERT INTO menu_item_variants (menu_item_id, label, short_label, multiplier, sort_order)
+      SELECT m.id, v.label, v.short_label, v.multiplier, v.sort_order
+      FROM menu_items m
+      CROSS JOIN (
+        VALUES
+          ('250 g', '250g', 0.25::double precision, 1),
+          ('500 g', '500g', 0.5::double precision, 2),
+          ('1 kg', '1kg', 1.0::double precision, 3)
+      ) AS v(label, short_label, multiplier, sort_order)
+      WHERE lower(trim(m.unit)) = 'per kg'
+        AND m.category_id IN ('sweets', 'namkeen', 'bakery', 'cakes', 'pastries')
+      ON CONFLICT (menu_item_id, label) DO NOTHING;
+    `);
 
     return true;
   } finally {
