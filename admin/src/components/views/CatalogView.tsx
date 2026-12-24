@@ -34,7 +34,6 @@ export function CatalogView() {
 
   // Filters & pagination
   const [localSearch, setLocalSearch] = useState("");
-  const [branchFilter, setBranchFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [dietFilter, setDietFilter] = useState<"all" | "veg" | "non-veg">("all");
   const [floorFilter, setFloorFilter] = useState<"all" | "ground" | "first">("all");
@@ -115,9 +114,7 @@ export function CatalogView() {
     }
   }, []);
 
-  useEffect(() => {
-    setBranchFilter(selectedBranchId || "all");
-  }, [selectedBranchId]);
+  const activeBranchFilter = selectedBranchId || "all";
 
   useEffect(() => {
     void loadMenu();
@@ -210,22 +207,22 @@ export function CatalogView() {
   const filtered = useMemo(() => {
     const q = (localSearch || searchQuery).trim().toLowerCase();
     return menu.filter((m) => {
-      if (branchFilter !== "all" && Array.isArray(m.branches)) {
-        const bInfo = m.branches.find((b) => b.branchId === branchFilter);
+      if (activeBranchFilter !== "all" && Array.isArray(m.branches)) {
+        const bInfo = m.branches.find((b) => b.branchId === activeBranchFilter);
         if (!bInfo || !bInfo.visible) return false;
       }
       if (categoryFilter !== "all" && m.category !== categoryFilter) return false;
       if (dietFilter !== "all" && m.dietary !== dietFilter) return false;
       if (floorFilter !== "all" && m.floor !== floorFilter) return false;
       if (availabilityFilter === "available") {
-        if (branchFilter !== "all" && Array.isArray(m.branches)) {
-          const bInfo = m.branches.find((b) => b.branchId === branchFilter);
+        if (activeBranchFilter !== "all" && Array.isArray(m.branches)) {
+          const bInfo = m.branches.find((b) => b.branchId === activeBranchFilter);
           if (!bInfo?.available) return false;
         } else if (!m.available) return false;
       }
       if (availabilityFilter === "sold_out") {
-        if (branchFilter !== "all" && Array.isArray(m.branches)) {
-          const bInfo = m.branches.find((b) => b.branchId === branchFilter);
+        if (activeBranchFilter !== "all" && Array.isArray(m.branches)) {
+          const bInfo = m.branches.find((b) => b.branchId === activeBranchFilter);
           if (bInfo?.available) return false;
         } else if (m.available) return false;
       }
@@ -236,11 +233,10 @@ export function CatalogView() {
         (m.description ?? "").toLowerCase().includes(q)
       );
     });
-  }, [menu, branchFilter, localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
+  }, [menu, activeBranchFilter, localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
 
   const hasActiveFilters =
     Boolean(localSearch.trim()) ||
-    branchFilter !== "all" ||
     categoryFilter !== "all" ||
     dietFilter !== "all" ||
     floorFilter !== "all" ||
@@ -248,7 +244,6 @@ export function CatalogView() {
 
   const clearFilters = () => {
     setLocalSearch("");
-    setBranchFilter("all");
     setCategoryFilter("all");
     setDietFilter("all");
     setFloorFilter("all");
@@ -257,7 +252,7 @@ export function CatalogView() {
 
   useEffect(() => {
     setPage(1);
-  }, [branchFilter, localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
+  }, [activeBranchFilter, localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pagedMenu = useMemo(() => {
@@ -302,20 +297,6 @@ export function CatalogView() {
                   className="w-36 bg-transparent text-xs text-ink outline-none"
                 />
               </div>
-              {catalogBranches.length > 0 && (
-                <CustomSelect
-                  ariaLabel="Filter by branch"
-                  value={branchFilter}
-                  onChange={setBranchFilter}
-                  options={[
-                    { value: "all", label: "All branches" },
-                    ...catalogBranches.map((b) => ({
-                      value: b.id,
-                      label: b.shortName || b.name,
-                    })),
-                  ]}
-                />
-              )}
               <CustomSelect
                 ariaLabel="Filter by category"
                 value={categoryFilter}

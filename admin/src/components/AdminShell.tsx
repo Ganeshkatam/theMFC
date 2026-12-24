@@ -157,11 +157,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 </button>
               )}
 
-              {access.allowedBranchIds !== null && access.allowedBranchIds.length <= 1 ? (
+              {!access.isOwner ? (
                 <div className="flex h-9 items-center gap-1.5 rounded-full bg-subtle/75 px-3">
                   <MapPin className="h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
                   <span className="text-xs font-medium text-ink">
-                    {permittedBranches[0]?.shortName ||
+                    {permittedBranches
+                      .map((b) => b.shortName)
+                      .join(" · ") ||
                       access.defaultBranchId ||
                       "No branch"}
                   </span>
@@ -169,16 +171,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               ) : (
                 <CustomSelect
                   ariaLabel="Filter by branch"
-                  value={
-                    selectedBranchId ||
-                    (access.allowedBranchIds === null ? "all" : access.defaultBranchId || "")
-                  }
+                  value={selectedBranchId || "all"}
                   onChange={(val) => setSelectedBranchId(val === "all" ? null : val)}
                   icon={<MapPin className="h-3.5 w-3.5 text-brand" aria-hidden="true" />}
                   options={[
-                    ...(access.allowedBranchIds === null
-                      ? [{ value: "all", label: "All branches" }]
-                      : []),
+                    { value: "all", label: "All branches" },
                     ...permittedBranches.map((b) => ({ value: b.id, label: b.shortName })),
                   ]}
                 />
