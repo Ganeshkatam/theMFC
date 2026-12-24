@@ -30,7 +30,7 @@ export function CatalogView() {
   const [availabilityFilter, setAvailabilityFilter] = useState<"all" | "available" | "sold_out">("all");
   const [page, setPage] = useState(1);
 
-  // Add drawer state
+  // Add modal state
   const [addOpen, setAddOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newCategory, setNewCategory] = useState("biryani");
@@ -97,6 +97,15 @@ export function CatalogView() {
   useEffect(() => {
     void loadMenu();
   }, [loadMenu]);
+
+  useEffect(() => {
+    if (!addOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAddOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [addOpen]);
 
   const openEdit = (item: MenuItem) => {
     setEditingItem(item);
@@ -558,36 +567,38 @@ export function CatalogView() {
         </div>
       )}
 
-      {/* Side Drawer: Add Product */}
+      {/* Modal: Add Product */}
       {addOpen && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/30 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
           onClick={() => setAddOpen(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Add Menu Item"
+            aria-labelledby="add-product-modal-title"
             onClick={(e) => e.stopPropagation()}
-            className="flex h-full w-full max-w-md flex-col justify-between border-l border-border bg-card p-6 shadow-2xl"
+            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
           >
-            <div>
-              <div className="flex items-center justify-between border-b border-border pb-4">
-                <div>
-                  <h2 className="text-lg font-bold text-ink">Add Menu Item</h2>
-                  <p className="text-xs text-muted">Create a new item in the catalog.</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setAddOpen(false)}
-                  aria-label="Close drawer"
-                  className="rounded-full p-1.5 text-muted hover:bg-subtle hover:text-ink"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+            <div className="flex items-center justify-between border-b border-border px-6 py-4">
+              <div>
+                <h2 id="add-product-modal-title" className="text-lg font-bold text-ink">
+                  Add Menu Item
+                </h2>
+                <p className="text-xs text-muted">Create a new item in the restaurant catalog.</p>
               </div>
+              <button
+                type="button"
+                onClick={() => setAddOpen(false)}
+                aria-label="Close modal"
+                className="rounded-full p-1.5 text-muted hover:bg-subtle hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-              <form id="add-product-form" onSubmit={addNewItem} className="mt-5 space-y-4">
+            <div className="overflow-y-auto px-6 py-5">
+              <form id="add-product-form" onSubmit={addNewItem} className="space-y-4">
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-ink">
                     Item Name
@@ -595,7 +606,7 @@ export function CatalogView() {
                   <input
                     type="text"
                     required
-                    placeholder="Item name"
+                    placeholder="e.g. Chicken Dum Biryani"
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
@@ -668,7 +679,7 @@ export function CatalogView() {
                     </label>
                     <input
                       type="text"
-                      placeholder="per kg"
+                      placeholder="per plate"
                       value={newUnit}
                       onChange={(e) => setNewUnit(e.target.value)}
                       className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
@@ -722,7 +733,7 @@ export function CatalogView() {
               </form>
             </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+            <div className="flex items-center justify-end gap-2 border-t border-border bg-card px-6 py-4">
               <button
                 type="button"
                 onClick={() => setAddOpen(false)}
