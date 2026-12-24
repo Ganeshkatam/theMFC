@@ -163,3 +163,65 @@ export function evaluateOrderTransition({
         : ORDER_STATUS_MESSAGES[nextStatus],
   };
 }
+
+// --- Batch 20 (DB-GAP-001): Separate Payment Method & Payment Status ---
+export const PAYMENT_METHODS = Object.freeze(["cod", "pay_at_counter"]);
+
+export const PAYMENT_STATUSES = Object.freeze([
+  "unpaid",
+  "pending",
+  "paid",
+  "refunded",
+  "failed",
+]);
+
+export const DEFAULT_PAYMENT_STATUS = "unpaid";
+
+export function defaultPaymentMethodForFulfillment(fulfillment) {
+  return fulfillment === "delivery" ? "cod" : "pay_at_counter";
+}
+
+/**
+ * Resolve and validate payment_method against fulfillment mode.
+ * Never accepts or trusts a client-provided payment_status.
+ */
+export function resolveOrderPayment({ fulfillment, requestedPaymentMethod } = {}) {
+  const defaultMethod = defaultPaymentMethodForFulfillment(fulfillment);
+  const raw =
+    requestedPaymentMethod !== undefined && requestedPaymentMethod !== null
+      ? String(requestedPaymentMethod).trim().toLowerCase()
+      : "";
+
+  const method = raw || defaultMethod;
+  if (!PAYMENT_METHODS.includes(method)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_PAYMENT_METHOD",
+      error: `Unsupported payment method '${method}'. Allowed in V1: ${PAYMENT_METHODS.join(", ")}.`,
+    };
+  }
+
+  if (fulfillment === "delivery" && method !== "cod") {
+    return {
+      ok: false,
+      status: 400,
+      code: "INCOMPATIBLE_PAYMENT_METHOD",
+      error: "Delivery orders must use Cash on Delivery (cod) in V1.",
+    };
+  }
+  if ((fulfillment === "pickup" || fulfillment === "dine_in") && method !== "pay_at_counter") {
+    return {
+      ok: false,
+      status: 400,
+      code: "INCOMPATIBLE_PAYMENT_METHOD",
+      error: "Pickup and dine-in orders must use pay_at_counter in V1.",
+    };
+  }
+
+  return {
+    ok: true,
+    paymentMethod: method,
+    paymentStatus: DEFAULT_PAYMENT_STATUS,
+  };
+}

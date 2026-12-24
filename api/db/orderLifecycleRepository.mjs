@@ -267,6 +267,8 @@ export async function listCustomerOrders(customerId, limit = 50) {
     branchName: o.branch_name,
     branchPhone: o.branch_phone,
     fulfillment: o.fulfillment,
+    paymentMethod: o.payment_method || (o.fulfillment === "delivery" ? "cod" : "pay_at_counter"),
+    paymentStatus: o.payment_status || "unpaid",
     customerName: o.customer_name,
     customerPhone: o.customer_phone,
     ...(o.delivery_address ? { deliveryAddress: o.delivery_address } : {}),

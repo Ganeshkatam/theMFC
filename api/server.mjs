@@ -104,6 +104,7 @@ import {
   INITIAL_ORDER_STATUS,
   ORDER_STATUS_MESSAGES,
   isCanonicalOrderStatus,
+  resolveOrderPayment,
 } from "./lib/orderLifecycle.mjs";
 import {
   listBranchCatalogue,
@@ -1293,9 +1294,26 @@ const server = http.createServer(async (req, res) => {
         branch = routed.assignedBranch;
       }
 
-      // STRICT COD ENFORCEMENT: runs unconditionally (even if branchId was supplied explicitly)
-      const paymentMethod = String(body.paymentMethod || "").trim().toLowerCase();
-      if (fulfillment === "delivery" && paymentMethod === "cod") {
+      // Batch 20 (DB-GAP-001): Separate payment_method / payment_status (never trust client paymentStatus)
+      const rawPaymentMethod =
+        body.paymentMethod !== undefined && body.paymentMethod !== null
+          ? String(body.paymentMethod).trim().toLowerCase()
+          : "";
+      const payment = resolveOrderPayment({
+        fulfillment,
+        requestedPaymentMethod: rawPaymentMethod || undefined,
+      });
+      if (!payment.ok) {
+        return sendJson(req, res, payment.status, {
+          code: payment.code,
+          error: payment.error,
+        });
+      }
+      const paymentMethod = payment.paymentMethod;
+      const paymentStatus = payment.paymentStatus;
+
+      // STRICT COD ENFORCEMENT: runs unconditionally when COD is explicitly requested
+      if (fulfillment === "delivery" && rawPaymentMethod === "cod") {
         const codCheck = resolveFulfillment({
           branches: [branch],
           menu: store.menu,
@@ -1397,6 +1415,9 @@ const server = http.createServer(async (req, res) => {
               ? `₹${priced.unitRate} ${priced.unit}`
               : formatMenuItemRate(menuItem),
           lineSubtotal,
+          variantId: priced.variantId ?? null,
+          packMultiplier: priced.multiplier ?? 1,
+          priceSource: priced.priceSource ?? null,
         });
       }
 
@@ -1416,6 +1437,8 @@ const server = http.createServer(async (req, res) => {
         branchName: branch.shortName,
         branchPhone: branch.primaryPhone,
         fulfillment,
+        paymentMethod,
+        paymentStatus,
         customerName,
         customerPhone,
         ...(authenticatedCustomerId ? { customerId: authenticatedCustomerId } : {}),
@@ -3182,7 +3205,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 403, { error: "Invalid CSRF token." });
       }
       const body = await readBody(req);
-      for (const k of ["emailEnabled", "smsEnabled", "inAppEnabled"]) {
+      for (const k of ["emailEnabled", "smsEnabled", "inAppEnabled", "pushEnabled"]) {
         if (body[k] !== undefined && typeof body[k] !== "boolean") {
           return sendJson(req, res, 400, { error: `${k} must be a boolean.` });
         }
@@ -3191,6 +3214,7 @@ const server = http.createServer(async (req, res) => {
         emailEnabled: body.emailEnabled,
         smsEnabled: body.smsEnabled,
         inAppEnabled: body.inAppEnabled,
+        pushEnabled: body.pushEnabled,
       });
       return sendJson(req, res, 200, { preferences });
     }

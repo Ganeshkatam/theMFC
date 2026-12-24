@@ -12,10 +12,15 @@ export async function verifyStaticPrivilegeManifest() {
   const manifest = JSON.parse(await fs.readFile(MANIFEST_PATH, "utf-8"));
   const declaredOps = new Set(manifest.operationalTables);
   const declaredAudit = new Set(manifest.auditAppendOnlyTables);
+  const declaredMigOnly = new Set(manifest.migrationOnlyTables || []);
 
   // No overlap
   for (const t of declaredAudit) {
     assert.ok(!declaredOps.has(t), `Table '${t}' cannot be both operational and audit`);
+    assert.ok(!declaredMigOnly.has(t), `Table '${t}' cannot be both audit and migration-only`);
+  }
+  for (const t of declaredMigOnly) {
+    assert.ok(!declaredOps.has(t), `Table '${t}' cannot be both operational and migration-only`);
   }
 
   const migDir = path.join(DB_DIR, "migrations");
@@ -36,7 +41,7 @@ export async function verifyStaticPrivilegeManifest() {
     }
   }
 
-  const declaredAll = new Set([...declaredOps, ...declaredAudit]);
+  const declaredAll = new Set([...declaredOps, ...declaredAudit, ...declaredMigOnly]);
   const missing = [...discovered].filter((t) => !declaredAll.has(t)).sort();
   const stale = [...declaredAll].filter((t) => !discovered.has(t)).sort();
 
@@ -55,6 +60,7 @@ export async function verifyStaticPrivilegeManifest() {
     totalTables: discovered.size,
     operationalCount: declaredOps.size,
     auditCount: declaredAudit.size,
+    migrationOnlyCount: declaredMigOnly.size,
     manifest,
   };
 }
@@ -127,6 +133,16 @@ export async function verifyLiveDatabasePrivileges() {
     }
   }
 
+  for (const t of manifest.migrationOnlyTables || []) {
+    assert.equal(rlsMap.get(t), true, `Migration-only table '${t}' must have RLS enabled`);
+    const p = privMap.get(t) || new Set();
+    assert.equal(
+      p.size,
+      0,
+      `Migration-only table '${t}' must grant ZERO privileges to mfc_app_role (found: ${[...p].join(",")})`
+    );
+  }
+
   // 4. Verify anon/authenticated have zero grants on public tables/sequences
   const badGrants = await pool.query(
     `SELECT grantee, table_name, privilege_type
@@ -140,7 +156,10 @@ export async function verifyLiveDatabasePrivileges() {
   );
 
   return {
-    verifiedTables: manifest.operationalTables.length + manifest.auditAppendOnlyTables.length,
+    verifiedTables:
+      manifest.operationalTables.length +
+      manifest.auditAppendOnlyTables.length +
+      (manifest.migrationOnlyTables || []).length,
     policies: polRes.rows.length,
   };
 }

@@ -207,6 +207,7 @@ export async function getCustomerNotificationPreferences(customerId) {
       emailEnabled: true,
       smsEnabled: false,
       inAppEnabled: true,
+      pushEnabled: true,
     };
   }
   return {
@@ -214,36 +215,40 @@ export async function getCustomerNotificationPreferences(customerId) {
     emailEnabled: Boolean(rows[0].email_enabled),
     smsEnabled: Boolean(rows[0].sms_enabled),
     inAppEnabled: Boolean(rows[0].in_app_enabled),
+    pushEnabled: rows[0].push_enabled !== undefined ? Boolean(rows[0].push_enabled) : true,
   };
 }
 
 export async function updateCustomerNotificationPreferences(
   customerId,
-  { emailEnabled, smsEnabled, inAppEnabled }
+  { emailEnabled, smsEnabled, inAppEnabled, pushEnabled }
 ) {
   const current = await getCustomerNotificationPreferences(customerId);
   const nextEmail = emailEnabled !== undefined ? Boolean(emailEnabled) : current.emailEnabled;
   const nextSms = smsEnabled !== undefined ? Boolean(smsEnabled) : current.smsEnabled;
   const nextInApp = inAppEnabled !== undefined ? Boolean(inAppEnabled) : current.inAppEnabled;
+  const nextPush = pushEnabled !== undefined ? Boolean(pushEnabled) : current.pushEnabled;
   const pool = getPool();
   const { rows } = await pool.query(
     `INSERT INTO customer_notification_preferences (
-      customer_id, email_enabled, sms_enabled, in_app_enabled, updated_at
-    ) VALUES ($1, $2, $3, $4, NOW())
+      customer_id, email_enabled, sms_enabled, in_app_enabled, push_enabled, updated_at
+    ) VALUES ($1, $2, $3, $4, $5, NOW())
     ON CONFLICT (customer_id)
     DO UPDATE SET
       email_enabled = EXCLUDED.email_enabled,
       sms_enabled = EXCLUDED.sms_enabled,
       in_app_enabled = EXCLUDED.in_app_enabled,
+      push_enabled = EXCLUDED.push_enabled,
       updated_at = NOW()
     RETURNING *`,
-    [customerId, nextEmail, nextSms, nextInApp]
+    [customerId, nextEmail, nextSms, nextInApp, nextPush]
   );
   return {
     customerId: rows[0].customer_id,
     emailEnabled: Boolean(rows[0].email_enabled),
     smsEnabled: Boolean(rows[0].sms_enabled),
     inAppEnabled: Boolean(rows[0].in_app_enabled),
+    pushEnabled: rows[0].push_enabled !== undefined ? Boolean(rows[0].push_enabled) : true,
   };
 }
 

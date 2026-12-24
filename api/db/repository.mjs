@@ -446,16 +446,19 @@ export async function createOrder(
     await client.query(
       `INSERT INTO orders (
         id, branch_id, branch_name, branch_phone, fulfillment,
+        payment_method, payment_status,
         customer_name, customer_phone, delivery_address, instructions,
         known_subtotal, has_unlisted_rates, status, customer_message,
         customer_id, dine_in_session_id, idempotency_key, idempotency_fingerprint, access_token_hash, created_at, updated_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
       [
         order.id,
         order.branchId,
         order.branchName,
         order.branchPhone,
         order.fulfillment,
+        order.paymentMethod || (order.fulfillment === "delivery" ? "cod" : "pay_at_counter"),
+        "unpaid", // Never trust caller-supplied paymentStatus on order creation
         order.customerName,
         order.customerPhone,
         order.deliveryAddress ?? null,
@@ -477,8 +480,9 @@ export async function createOrder(
     for (const line of order.lines) {
       await client.query(
         `INSERT INTO order_items (
-          order_id, product_id, name, quantity, unit_rate, unit, rate_label, line_subtotal
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          order_id, product_id, name, quantity, unit_rate, unit, rate_label, line_subtotal,
+          variant_id, pack_multiplier, price_source
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
         [
           order.id,
           line.productId,
@@ -488,6 +492,9 @@ export async function createOrder(
           line.unit,
           line.rateLabel,
           line.lineSubtotal,
+          line.variantId ?? null,
+          line.packMultiplier ?? null,
+          line.priceSource ?? null,
         ]
       );
     }
@@ -538,6 +545,8 @@ async function hydrateOrderRows(pool, orderRows) {
     branchName: o.branch_name,
     branchPhone: o.branch_phone,
     fulfillment: o.fulfillment,
+    paymentMethod: o.payment_method || (o.fulfillment === "delivery" ? "cod" : "pay_at_counter"),
+    paymentStatus: o.payment_status || "unpaid",
     customerName: o.customer_name,
     customerPhone: o.customer_phone,
     ...(o.customer_id ? { customerId: o.customer_id } : {}),

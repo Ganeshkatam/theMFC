@@ -206,12 +206,12 @@ test("dispatchCustomerPushForEvent enforces preferences, dedup, hashed keys, saf
     },
   };
 
-  // Opted-out customer receives 0 pushes
+  // Opted-out push customer (even when inAppEnabled is true!) receives 0 pushes
   const skipped = await dispatchCustomerPushForEvent(
     { id: "evt_1", eventType: "ORDER_ACCEPTED", customerId: "cust_1", aggregateType: "order", aggregateId: "T-009" },
     {
       fcmProvider: mockProvider,
-      getPrefsFn: async () => ({ inAppEnabled: false }),
+      getPrefsFn: async () => ({ inAppEnabled: true, pushEnabled: false }),
       listTokensFn: async () => [{ token: "live_tok_1234567890", platform: "web" }],
       deactivateTokenFn: async (t) => deactivated.push(t),
       wasKeySentFn: async (k) => alreadySentKeys.has(k),
@@ -221,13 +221,13 @@ test("dispatchCustomerPushForEvent enforces preferences, dedup, hashed keys, saf
   assert.equal(skipped.sent, 0);
   assert.equal(sentCalls.length, 0);
 
-  // Delivery event missing payload.orderId falls back to /account instead of /orders/del_99
+  // Delivery event missing payload.orderId falls back to /account; pushEnabled=true works even if inAppEnabled=false
   const res = await dispatchCustomerPushForEvent(
     { id: "evt_2", eventType: "DELIVERY_PICKED_UP", customerId: "cust_1", aggregateType: "delivery", aggregateId: "del_99", payload: {} },
     {
       fcmProvider: mockProvider,
       storefrontUrl: "https://mfc.grkone.in/",
-      getPrefsFn: async () => ({ inAppEnabled: true }),
+      getPrefsFn: async () => ({ inAppEnabled: false, pushEnabled: true }),
       listTokensFn: async () => [
         { token: "already_sent_tok_1234", platform: "web" },
         { token: "live_tok_1234567890", platform: "web" },
@@ -348,8 +348,11 @@ test("FCM backend revocation, platform validation, and privilege manifest invari
   assert.match(serverSrc, /Platform must be android, ios, or web\./);
   assert.match(serverSrc, /Platform must be web, android, or ios\./);
 
-  // Migration 014 widens channel CHECK additively and manifest stays at 40 tables
+  // Migration 014 widens channel CHECK additively; manifest is now 41 tables after Batch 20 migration 018
   assert.match(mig014, /CHECK \(channel IN \('email', 'sms', 'in_app', 'push'\)\)/);
   const summary = await verifyStaticPrivilegeManifest();
-  assert.equal(summary.totalTables, 40);
+  assert.equal(summary.totalTables, 41);
+  assert.equal(summary.operationalCount, 34);
+  assert.equal(summary.auditCount, 6);
+  assert.equal(summary.migrationOnlyCount, 1);
 });

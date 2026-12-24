@@ -133,6 +133,7 @@ export function resolveEffectiveLinePrice({
       }
       return {
         ok: true,
+        variantId: unitVariant.id !== undefined ? Number(unitVariant.id) : null,
         unitRate: unitVariant.effectiveRate,
         unit: unitVariant.label,
         multiplier: 1,
@@ -142,6 +143,7 @@ export function resolveEffectiveLinePrice({
 
     return {
       ok: true,
+      variantId: null,
       unitRate: effective.rate,
       unit: item.unit,
       multiplier: 1,
@@ -170,6 +172,7 @@ export function resolveEffectiveLinePrice({
 
   return {
     ok: true,
+    variantId: matched.id !== undefined ? Number(matched.id) : null,
     unitRate: matched.effectiveRate,
     unit: matched.label,
     multiplier: mult,

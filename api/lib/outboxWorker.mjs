@@ -108,7 +108,8 @@ export async function dispatchCustomerPushForEvent(
 
   try {
     const prefs = await getPrefsFn(ev.customerId);
-    if (!prefs?.inAppEnabled) return summary;
+    // DB-GAP-005: pushEnabled is independent of inAppEnabled
+    if (!prefs?.pushEnabled) return summary;
 
     const tokens = await listTokensFn(ev.customerId);
     if (!tokens || tokens.length === 0) return summary;

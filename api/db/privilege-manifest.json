@@ -2,14 +2,17 @@
   "runtimeRole": "mfc_app_role",
   "securityModel": "trusted-backend-rls",
   "auditAppendOnlyTables": [
+    "audit_logs",
     "authorization_audit_logs",
     "catalogue_price_audit_logs",
     "delivery_events",
     "kitchen_ticket_events",
     "order_lifecycle_audit_logs"
   ],
+  "migrationOnlyTables": [
+    "schema_migrations"
+  ],
   "operationalTables": [
-    "audit_logs",
     "branch_menu_item_overrides",
     "branch_variant_overrides",
     "branches",
