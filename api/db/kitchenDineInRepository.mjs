@@ -582,6 +582,38 @@ export async function transitionKitchenTicket({
   try {
     await client.query("BEGIN");
 
+    // Canonical parent-order-first lock order: orders -> kitchen_tickets
+    const ktLookup = await client.query(
+      "SELECT id, order_id, branch_id FROM kitchen_tickets WHERE id = $1 LIMIT 1",
+      [ticketId]
+    );
+    if (ktLookup.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { ok: false, status: 404, code: "TICKET_NOT_FOUND", error: "Kitchen ticket not found." };
+    }
+    if (ktLookup.rows[0].branch_id !== branchId) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 404,
+        code: "TICKET_NOT_FOUND_IN_BRANCH",
+        error: "Kitchen ticket not found in this branch.",
+      };
+    }
+    const ordLock = await client.query(
+      "SELECT status FROM orders WHERE id = $1 FOR SHARE",
+      [ktLookup.rows[0].order_id]
+    );
+    if (ordLock.rows[0]?.status === "REJECTED") {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "ORDER_CANCELLED",
+        error: "Parent order has been rejected and cancelled.",
+      };
+    }
+
     const curRes = await client.query(
       `SELECT id, branch_id, order_id, status
        FROM kitchen_tickets
@@ -611,20 +643,6 @@ export async function transitionKitchenTicket({
         status: 409,
         code: "TICKET_CANCELLED",
         error: "Kitchen ticket has been cancelled and cannot be modified.",
-      };
-    }
-
-    const ordLock = await client.query(
-      "SELECT status FROM orders WHERE id = $1 FOR SHARE",
-      [row.order_id]
-    );
-    if (ordLock.rows[0]?.status === "REJECTED") {
-      await client.query("ROLLBACK");
-      return {
-        ok: false,
-        status: 409,
-        code: "ORDER_CANCELLED",
-        error: "Parent order has been rejected and cancelled.",
       };
     }
 

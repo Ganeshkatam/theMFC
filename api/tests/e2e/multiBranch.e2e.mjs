@@ -721,7 +721,199 @@ try {
   }
   assert.equal(rollbackRefused, true, "Migration 020 rollback must refuse when multi-branch/stop/cancelled data exists");
 
-  console.log("PASS: Multi-branch single-order orchestration, unified customer abstraction, V1 branch exclusion, Decision 1, Decision 2 & rollback guard passed!");
+  // =========================================================================
+  // 6. STRICT V1 ALLOWLIST: ACTIVE UNAPPROVED BRANCH CANNOT ENTER WORKFLOWS
+  // =========================================================================
+  const unapprovedId = `unapproved_${RUN_ID}`;
+  try {
+    await migPool.query(
+      `INSERT INTO branches (
+        id, slug, name, short_name, badge, address, pin,
+        primary_phone, whatsapp_phone, secondary_phones,
+        hours_summary, hours_detail, is_hours_verified,
+        open_hour, open_minute, close_hour, close_minute,
+        floors, ratings_summary, google_maps_query, active, latitude, longitude
+      ) VALUES ($1,$1,'Unapproved Branch','Unapproved','Test','Test Rd','531162',
+        '9999999999','919999999999','[]'::jsonb,
+        '9-9','9-9',TRUE,9,0,21,0,'[]'::jsonb,'N/A','Test',TRUE,$2,$3)`,
+      [unapprovedId, lat, lng]
+    );
+    const brList = await req("GET", "/branches");
+    assert.equal(brList.status, 200);
+    assert.equal(brList.json.branches.some((b) => b.id === unapprovedId), false);
+    const unStore = await req("GET", `/store?branchId=${unapprovedId}`);
+    assert.equal(unStore.status, 409);
+    assert.equal(unStore.json.code, "BRANCH_EXCLUDED_V1");
+    const unQuote = await req("POST", "/orders/quote", {
+      body: { branchId: unapprovedId, fulfillment: "pickup", items: [{ productId: itemA.id, quantity: 1 }] },
+    });
+    assert.equal(unQuote.status, 409);
+    assert.equal(unQuote.json.code, "BRANCH_EXCLUDED_V1");
+    const unOrd = await req("POST", "/orders", {
+      headers: custHdr,
+      body: {
+        branchId: BRANCH_A,
+        fulfillment: "pickup",
+        paymentMethod: "pay_at_counter",
+        customerName: "MB Unapproved",
+        customerPhone: "9876543210",
+        items: [{ productId: itemA.id, quantity: 1, branchId: unapprovedId }],
+      },
+    });
+    assert.equal(unOrd.status, 409);
+    assert.equal(unOrd.json.code, "BRANCH_EXCLUDED_V1");
+  } finally {
+    await migPool.query("DELETE FROM branches WHERE id = $1", [unapprovedId]);
+  }
+
+  // =========================================================================
+  // 7. CONCURRENT REJECTION RACES (PARENT-ORDER-FIRST LOCKING)
+  // =========================================================================
+  // 7a. Concurrent reject vs rider assignment -> ZERO active assignments on rejected order
+  const rOrd1 = await req("POST", "/orders", {
+    headers: custHdr,
+    body: {
+      branchId: BRANCH_A,
+      fulfillment: "delivery",
+      paymentMethod: "cod",
+      customerName: "MB Race 1",
+      customerPhone: "9876543210",
+      deliveryAddress: "1 Race Way, Visakhapatnam",
+      location: { lat, lng, source: "geolocation" },
+      items: [
+        { productId: itemA.id, quantity: 1, branchId: BRANCH_A },
+        { productId: itemB.id, quantity: 1, branchId: BRANCH_B },
+      ],
+    },
+  });
+  assert.equal(rOrd1.status, 201);
+  const rOrd1Id = rOrd1.json.order.id;
+  const r1gA = (await req("GET", `/admin/v1/branches/${BRANCH_A}/order-groups`, { headers: mgrAHdr })).json.groups.find((g) => g.orderId === rOrd1Id);
+  const r1gB = (await req("GET", `/admin/v1/branches/${BRANCH_B}/order-groups`, { headers: mgrBHdr })).json.groups.find((g) => g.orderId === rOrd1Id);
+  const r1Acc = await req("POST", `/admin/v1/branches/${BRANCH_A}/order-groups/${r1gA.id}/accept`, { headers: mgrAHdr });
+  assert.equal(r1Acc.status, 200);
+  const [raceAssign, raceRej1] = await Promise.all([
+    req("POST", `/admin/v1/deliveries/${r1Acc.json.deliveryId}/assign`, { headers: mgrAHdr, body: { riderId: rider1Id } }),
+    req("POST", `/admin/v1/branches/${BRANCH_B}/order-groups/${r1gB.id}/reject`, { headers: mgrBHdr, body: { reason: "Race cancel assign" } }),
+  ]);
+  assert.equal(raceRej1.status, 200, raceRej1.text);
+  assert.ok([200, 409].includes(raceAssign.status), `unexpected assign status ${raceAssign.status}: ${raceAssign.text}`);
+  const r1ActiveAssign = (await appPool.query("SELECT COUNT(*)::int AS c FROM delivery_assignments WHERE delivery_id = $1 AND status = 'ACTIVE'", [r1Acc.json.deliveryId])).rows[0].c;
+  assert.equal(r1ActiveAssign, 0, "Rejected order must never retain an ACTIVE rider assignment");
+
+  // 7b. Concurrent reject vs stop collection -> cancelled order leaves zero active stops
+  const rOrd2 = await req("POST", "/orders", {
+    headers: custHdr,
+    body: {
+      branchId: BRANCH_A,
+      fulfillment: "delivery",
+      paymentMethod: "cod",
+      customerName: "MB Race 2",
+      customerPhone: "9876543210",
+      deliveryAddress: "2 Race Way, Visakhapatnam",
+      location: { lat, lng, source: "geolocation" },
+      items: [
+        { productId: itemA.id, quantity: 1, branchId: BRANCH_A },
+        { productId: itemB.id, quantity: 1, branchId: BRANCH_B },
+      ],
+    },
+  });
+  assert.equal(rOrd2.status, 201);
+  const rOrd2Id = rOrd2.json.order.id;
+  const r2gA = (await req("GET", `/admin/v1/branches/${BRANCH_A}/order-groups`, { headers: mgrAHdr })).json.groups.find((g) => g.orderId === rOrd2Id);
+  const r2gB = (await req("GET", `/admin/v1/branches/${BRANCH_B}/order-groups`, { headers: mgrBHdr })).json.groups.find((g) => g.orderId === rOrd2Id);
+  const r2Acc = await req("POST", `/admin/v1/branches/${BRANCH_A}/order-groups/${r2gA.id}/accept`, { headers: mgrAHdr });
+  assert.equal(r2Acc.status, 200);
+  await req("POST", `/admin/v1/deliveries/${r2Acc.json.deliveryId}/assign`, { headers: mgrAHdr, body: { riderId: rider1Id } });
+  await req("POST", `/admin/v1/branches/${BRANCH_A}/kitchen/tickets/${r2Acc.json.kitchenTicketId}/transition`, { headers: kitAHdr, body: { status: "IN_PREPARATION", expectedStatus: "QUEUED" } });
+  await req("POST", `/admin/v1/branches/${BRANCH_A}/kitchen/tickets/${r2Acc.json.kitchenTicketId}/transition`, { headers: kitAHdr, body: { status: "READY", expectedStatus: "IN_PREPARATION" } });
+  const [raceStop, raceRej2] = await Promise.all([
+    req("POST", `/rider/deliveries/${r2Acc.json.deliveryId}/stops/${r2Acc.json.stopId}/collect`, { headers: r1Hdr }),
+    req("POST", `/admin/v1/branches/${BRANCH_B}/order-groups/${r2gB.id}/reject`, { headers: mgrBHdr, body: { reason: "Race cancel stop" } }),
+  ]);
+  assert.equal(raceRej2.status, 200, raceRej2.text);
+  assert.ok([200, 409].includes(raceStop.status), `unexpected stop status ${raceStop.status}: ${raceStop.text}`);
+  const r2OpenStops = (await appPool.query("SELECT COUNT(*)::int AS c FROM delivery_stops WHERE delivery_id = $1 AND status <> 'CANCELLED'", [r2Acc.json.deliveryId])).rows[0].c;
+  assert.equal(r2OpenStops, 0, "Rejected order must leave zero non-CANCELLED stops");
+
+  // 7c. Concurrent reject vs COD collection (no deadlock; if reject won, payment stays unpaid)
+  const rOrd3 = await req("POST", "/orders", {
+    headers: custHdr,
+    body: {
+      branchId: BRANCH_A,
+      fulfillment: "delivery",
+      paymentMethod: "cod",
+      customerName: "MB Race 3",
+      customerPhone: "9876543210",
+      deliveryAddress: "3 Race Way, Visakhapatnam",
+      location: { lat, lng, source: "geolocation" },
+      items: [{ productId: itemA.id, quantity: 1, branchId: BRANCH_A }],
+    },
+  });
+  assert.equal(rOrd3.status, 201);
+  const rOrd3Id = rOrd3.json.order.id;
+  const r3gA = (await req("GET", `/admin/v1/branches/${BRANCH_A}/order-groups`, { headers: mgrAHdr })).json.groups.find((g) => g.orderId === rOrd3Id);
+  const r3Acc = await req("POST", `/admin/v1/branches/${BRANCH_A}/order-groups/${r3gA.id}/accept`, { headers: mgrAHdr });
+  await req("POST", `/admin/v1/deliveries/${r3Acc.json.deliveryId}/assign`, { headers: mgrAHdr, body: { riderId: rider1Id } });
+  await req("POST", `/rider/deliveries/${r3Acc.json.deliveryId}/accept`, { headers: r1Hdr, body: { expectedStatus: "ASSIGNED" } });
+  await req("POST", `/rider/deliveries/${r3Acc.json.deliveryId}/pickup`, { headers: r1Hdr, body: { expectedStatus: "ACCEPTED" } });
+  const [raceCod, raceRej3] = await Promise.all([
+    req("POST", `/rider/deliveries/${r3Acc.json.deliveryId}/payment/collect`, { headers: r1Hdr, body: {} }),
+    req("POST", `/admin/v1/branches/${BRANCH_A}/order-groups/${r3gA.id}/reject`, { headers: mgrAHdr, body: { reason: "Race cancel cod" } }),
+  ]);
+  assert.equal(raceRej3.status, 200, raceRej3.text);
+  assert.ok([200, 409].includes(raceCod.status), `unexpected COD status ${raceCod.status}: ${raceCod.text}`);
+  if (raceCod.status === 409) {
+    const r3Pay = (await appPool.query("SELECT payment_status FROM orders WHERE id = $1", [rOrd3Id])).rows[0].payment_status;
+    assert.equal(r3Pay, "unpaid");
+  }
+
+  // =========================================================================
+  // 8. CUSTOMER LOCATION WORKFLOW: SERVICEABILITY & COD QUOTE WITHOUT BRANCH LEAK
+  // =========================================================================
+  const locNear = await req("POST", "/location/resolve", {
+    body: { address: "Near Branch Rd", pin: "531162", lat, lng, source: "geolocation", fulfillmentMode: "delivery" },
+  });
+  assert.equal(locNear.status, 200);
+  assert.equal(locNear.json.serviceable, true);
+  assert.equal(locNear.json.cod?.available, true);
+  assert.equal(locNear.json.branchId, undefined);
+  assert.equal(locNear.json.branchName, undefined);
+
+  const nearQuote = await req("POST", "/orders/quote", {
+    body: {
+      fulfillment: "delivery",
+      location: { pin: "531162", lat, lng, source: "geolocation" },
+      items: [{ productId: itemA.id, quantity: 1 }],
+    },
+  });
+  assert.equal(nearQuote.status, 200, nearQuote.text);
+  assert.equal(nearQuote.json.cod?.available, true);
+  assert.equal(nearQuote.json.branchId, undefined);
+  assert.equal(nearQuote.json.branchName, undefined);
+
+  const farLoc = await req("POST", "/location/resolve", {
+    body: { address: "Far Away Rd", pin: "531162", lat: lat + 0.15, lng, source: "geolocation", fulfillmentMode: "delivery" },
+  });
+  assert.equal(farLoc.status, 200);
+  assert.equal(farLoc.json.cod?.available, false);
+  assert.equal(farLoc.json.branchId, undefined);
+  assert.equal(farLoc.json.branchName, undefined);
+
+  // Unpinned PIN-only quote still succeeds for serviceability check while keeping COD unavailable
+  const pinOnlyQuote = await req("POST", "/orders/quote", {
+    body: {
+      fulfillment: "delivery",
+      location: { pin: "531162", source: "user-address" },
+      items: [{ productId: itemA.id, quantity: 1 }],
+    },
+  });
+  assert.equal(pinOnlyQuote.status, 200, pinOnlyQuote.text);
+  assert.equal(pinOnlyQuote.json.cod?.available, false);
+  assert.equal(pinOnlyQuote.json.branchId, undefined);
+  assert.equal(pinOnlyQuote.json.branchName, undefined);
+
+  console.log("PASS: Multi-branch single-order orchestration, strict V1 allowlist, parent-order-first concurrency, customer location workflow & rollback guard passed!");
 } finally {
   try {
     const migPool = getMigrationPool();

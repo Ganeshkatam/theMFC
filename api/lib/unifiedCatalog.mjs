@@ -55,10 +55,8 @@ export function buildUnifiedCustomerMenu({
     compareCanonicalBranchId(a.id, b.id)
   );
   if (activeBranches.length === 0) {
-    return menu.map((item) => ({
-      ...item,
-      ...(formatMenuItemRate ? { rateLabel: formatMenuItemRate(item) } : {}),
-    }));
+    // Fail closed when no active V1 participating branches are available
+    return [];
   }
 
   const unified = [];

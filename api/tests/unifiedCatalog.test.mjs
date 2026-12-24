@@ -80,6 +80,31 @@ test("unified customer menu combines V1 participating branches, ignores pydibhim
   // item-gone unavailable in both participating branches (pydibhimavaram ignored) -> unavailable
   const g = unified.find((i) => i.id === "item-gone");
   assert.equal(g.available, false);
+
+  // Active unapproved branch must be ignored by strict V1 allowlist
+  const withUnapproved = buildUnifiedCustomerMenu({
+    menu: MENU,
+    participatingBranches: [
+      { id: "unapproved_city", shortName: "Unapproved", active: true },
+    ],
+    overridesByBranch: new Map(),
+    resolveEffectiveItem,
+    formatMenuItemRate: fmt,
+  });
+  assert.deepEqual(withUnapproved, []);
+
+  // Empty active V1 branch scope fails closed (never falls back to global menu)
+  const emptyScope = buildUnifiedCustomerMenu({
+    menu: MENU,
+    participatingBranches: [
+      { id: "thagarapuvalasa", active: false },
+      { id: "sangivalasa", active: false },
+    ],
+    overridesByBranch: new Map(),
+    resolveEffectiveItem,
+    formatMenuItemRate: fmt,
+  });
+  assert.deepEqual(emptyScope, []);
 });
 
 test("allocateUnifiedCartLines deterministically routes items across participating branches and rejects excluded/unavailable", () => {

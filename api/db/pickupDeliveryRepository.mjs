@@ -10,7 +10,7 @@ import {
 } from "../lib/deliveryWorkflow.mjs";
 import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
 import { loadStopsByDeliveryIds } from "./multiBranchOrderRepository.mjs";
-import { isV1ExcludedBranch } from "../lib/v1BranchScope.mjs";
+import { isV1ParticipatingBranch } from "../lib/v1BranchScope.mjs";
 
 const VERIFICATION_CODE_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 
@@ -251,12 +251,23 @@ export async function assignRiderToDelivery({
       "SELECT DISTINCT branch_id FROM order_branch_groups WHERE order_id = $1 AND status NOT IN ('REJECTED', 'CANCELLED')",
       [parentOrder.id]
     );
-    const participatingBranches =
+    const participatingBranches = (
       grpBranchesRes.rows.length > 0
         ? grpBranchesRes.rows.map((r) => r.branch_id)
-        : [delivery.branch_id];
+        : [delivery.branch_id]
+    ).filter((id) => isV1ParticipatingBranch(id));
 
-    if (branchId && (isV1ExcludedBranch(branchId) || !participatingBranches.includes(branchId))) {
+    if (participatingBranches.length === 0) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 403,
+        code: "BRANCH_EXCLUDED_V1",
+        error: "This order has no participating V1 branches.",
+      };
+    }
+
+    if (branchId && (!isV1ParticipatingBranch(branchId) || !participatingBranches.includes(branchId))) {
       await client.query("ROLLBACK");
       return {
         ok: false,
@@ -265,7 +276,7 @@ export async function assignRiderToDelivery({
         error: "Only a manager of a participating branch may assign or reassign the rider for this order.",
       };
     }
-    if (!isOwner && branchId && isV1ExcludedBranch(branchId)) {
+    if (!isOwner && branchId && !isV1ParticipatingBranch(branchId)) {
       await client.query("ROLLBACK");
       return {
         ok: false,
@@ -559,6 +570,29 @@ export async function transitionRiderDelivery({
   try {
     await client.query("BEGIN");
 
+    // Canonical parent-order-first lock order: orders -> deliveries
+    const delLookup = await client.query(
+      "SELECT id, order_id FROM deliveries WHERE id = $1 LIMIT 1",
+      [deliveryId]
+    );
+    if (delLookup.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { ok: false, status: 404, code: "DELIVERY_NOT_FOUND", error: "Delivery not found." };
+    }
+    const ordCheck = await client.query(
+      "SELECT status FROM orders WHERE id = $1 FOR SHARE",
+      [delLookup.rows[0].order_id]
+    );
+    if (ordCheck.rows[0]?.status === "REJECTED") {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "ORDER_CANCELLED",
+        error: "Parent order has been rejected and cancelled.",
+      };
+    }
+
     const delRes = await client.query(
       `SELECT * FROM deliveries WHERE id = $1 FOR UPDATE`,
       [deliveryId]
@@ -587,20 +621,6 @@ export async function transitionRiderDelivery({
         status: 409,
         code: "DELIVERY_CANCELLED",
         error: "Delivery has been cancelled.",
-      };
-    }
-
-    const ordCheck = await client.query(
-      "SELECT status FROM orders WHERE id = $1 FOR SHARE",
-      [delivery.order_id]
-    );
-    if (ordCheck.rows[0]?.status === "REJECTED") {
-      await client.query("ROLLBACK");
-      return {
-        ok: false,
-        status: 409,
-        code: "ORDER_CANCELLED",
-        error: "Parent order has been rejected and cancelled.",
       };
     }
 

@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { closePools, getMigrationPool, hasMigrationDatabase } from "./client.mjs";
-import { V1_EXCLUDED_BRANCH_IDS, isV1ExcludedBranch } from "../lib/v1BranchScope.mjs";
+import { V1_EXCLUDED_BRANCH_IDS, isV1ParticipatingBranch } from "../lib/v1BranchScope.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_PATH = path.join(__dirname, "schema.sql");
@@ -226,7 +226,7 @@ export async function runMigrationsAndSeed() {
             b.ratingsSummary,
             b.googleMapsQuery,
             b.note ?? null,
-            !isV1ExcludedBranch(b.id),
+            isV1ParticipatingBranch(b.id),
           ]
         );
       }

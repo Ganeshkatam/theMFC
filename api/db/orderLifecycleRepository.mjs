@@ -404,6 +404,7 @@ export async function collectOrderPayment({
   try {
     await client.query("BEGIN");
 
+    // Canonical parent-order-first lock order: orders -> deliveries
     let targetOrderId = orderId;
     let deliveryStatus = null;
 
@@ -412,29 +413,15 @@ export async function collectOrderPayment({
         await client.query("ROLLBACK");
         return { ok: false, status: 400, code: "DELIVERY_ID_REQUIRED", error: "Delivery ID is required." };
       }
-      const dRes = await client.query(
-        `SELECT id, order_id, branch_id, status, current_rider_id
-         FROM deliveries
-         WHERE id = $1
-         FOR SHARE`,
+      const dLookup = await client.query(
+        `SELECT id, order_id FROM deliveries WHERE id = $1 LIMIT 1`,
         [deliveryId]
       );
-      if (dRes.rows.length === 0) {
+      if (dLookup.rows.length === 0) {
         await client.query("ROLLBACK");
         return { ok: false, status: 404, code: "DELIVERY_NOT_FOUND", error: "Delivery not found." };
       }
-      const d = dRes.rows[0];
-      if (d.current_rider_id !== actor?.id) {
-        await client.query("ROLLBACK");
-        return {
-          ok: false,
-          status: 403,
-          code: "DELIVERY_NOT_ASSIGNED_TO_RIDER",
-          error: "You are not assigned to this delivery.",
-        };
-      }
-      targetOrderId = d.order_id;
-      deliveryStatus = d.status;
+      targetOrderId = dLookup.rows[0].order_id;
     }
 
     const curRes = await client.query(
@@ -450,6 +437,31 @@ export async function collectOrderPayment({
       return { ok: false, status: 404, code: "ORDER_NOT_FOUND", error: "Order not found." };
     }
     const row = curRes.rows[0];
+
+    if (actorType === "rider") {
+      const dRes = await client.query(
+        `SELECT id, order_id, branch_id, status, current_rider_id
+         FROM deliveries
+         WHERE id = $1 AND order_id = $2
+         FOR SHARE`,
+        [deliveryId, row.id]
+      );
+      if (dRes.rows.length === 0) {
+        await client.query("ROLLBACK");
+        return { ok: false, status: 404, code: "DELIVERY_NOT_FOUND", error: "Delivery not found." };
+      }
+      const d = dRes.rows[0];
+      if (d.current_rider_id !== actor?.id) {
+        await client.query("ROLLBACK");
+        return {
+          ok: false,
+          status: 403,
+          code: "DELIVERY_NOT_ASSIGNED_TO_RIDER",
+          error: "You are not assigned to this delivery.",
+        };
+      }
+      deliveryStatus = d.status;
+    }
     if (branchId && row.branch_id !== branchId) {
       await client.query("ROLLBACK");
       return {

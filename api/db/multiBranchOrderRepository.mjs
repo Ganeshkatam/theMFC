@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { getPool } from "./client.mjs";
 import { INITIAL_KITCHEN_STATUS } from "../lib/kitchenWorkflow.mjs";
 import { INITIAL_DELIVERY_STATUS } from "../lib/deliveryWorkflow.mjs";
-import { deriveOverallOrderStatus, isV1ExcludedBranch } from "../lib/v1BranchScope.mjs";
+import { deriveOverallOrderStatus, isV1ParticipatingBranch } from "../lib/v1BranchScope.mjs";
 import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
 
 function iso(v) {
@@ -63,7 +63,7 @@ export async function createOrderBranchGroupsTx(
   const byBranch = new Map();
   for (const item of insertedItems) {
     const bId = String(item.branchId || "").trim();
-    if (!bId || isV1ExcludedBranch(bId)) {
+    if (!bId || !isV1ParticipatingBranch(bId)) {
       const err = new Error("Branch is excluded from MFC V1 ordering.");
       err.code = "BRANCH_EXCLUDED_V1";
       err.status = 409;
@@ -309,7 +309,7 @@ async function ensureDeliveryAndStopTx(client, { orderId, coordinatingBranchId, 
  * and ensures parent delivery + branch stop exist for delivery orders).
  */
 export async function acceptOrderBranchGroup({ branchId, groupId, actor }) {
-  if (isV1ExcludedBranch(branchId)) {
+  if (!isV1ParticipatingBranch(branchId)) {
     return {
       ok: false,
       status: 403,
@@ -673,7 +673,7 @@ export async function rejectWholeOrderTx(
 }
 
 export async function rejectOrderBranchGroup({ branchId, groupId, actor, reason }) {
-  if (isV1ExcludedBranch(branchId)) {
+  if (!isV1ParticipatingBranch(branchId)) {
     return {
       ok: false,
       status: 403,
@@ -763,18 +763,18 @@ export async function collectDeliveryStop({ rider, deliveryId, stopId }) {
   try {
     await client.query("BEGIN");
 
-    const delRes = await client.query(
-      "SELECT id, order_id, branch_id, status, current_rider_id FROM deliveries WHERE id = $1 FOR UPDATE",
+    // Canonical parent-order-first lock order: orders -> deliveries -> delivery_stops
+    const delLookup = await client.query(
+      "SELECT id, order_id FROM deliveries WHERE id = $1 LIMIT 1",
       [deliveryId]
     );
-    if (delRes.rows.length === 0) {
+    if (delLookup.rows.length === 0) {
       await client.query("ROLLBACK");
       return { ok: false, status: 404, code: "DELIVERY_NOT_FOUND", error: "Delivery not found." };
     }
-    const delivery = delRes.rows[0];
     const ordCheck = await client.query(
       "SELECT status FROM orders WHERE id = $1 FOR SHARE",
-      [delivery.order_id]
+      [delLookup.rows[0].order_id]
     );
     if (ordCheck.rows[0]?.status === "REJECTED") {
       await client.query("ROLLBACK");
@@ -785,6 +785,16 @@ export async function collectDeliveryStop({ rider, deliveryId, stopId }) {
         error: "Parent order has been rejected and cancelled.",
       };
     }
+
+    const delRes = await client.query(
+      "SELECT id, order_id, branch_id, status, current_rider_id FROM deliveries WHERE id = $1 FOR UPDATE",
+      [deliveryId]
+    );
+    if (delRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { ok: false, status: 404, code: "DELIVERY_NOT_FOUND", error: "Delivery not found." };
+    }
+    const delivery = delRes.rows[0];
     if (delivery.status === "CANCELLED") {
       await client.query("ROLLBACK");
       return { ok: false, status: 409, code: "DELIVERY_CANCELLED", error: "Delivery has been cancelled." };

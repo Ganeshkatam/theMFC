@@ -28,7 +28,7 @@ export function isV1ParticipatingBranch(branchId) {
 export function filterV1ParticipatingBranches(branches = []) {
   if (!Array.isArray(branches)) return [];
   return branches.filter(
-    (b) => b && b.active !== false && !isV1ExcludedBranch(b.id)
+    (b) => b && b.active !== false && isV1ParticipatingBranch(b.id)
   );
 }
 

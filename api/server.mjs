@@ -112,7 +112,7 @@ import {
 } from "./db/multiBranchOrderRepository.mjs";
 import {
   filterV1ParticipatingBranches,
-  isV1ExcludedBranch,
+  isV1ParticipatingBranch,
 } from "./lib/v1BranchScope.mjs";
 import {
   allocateUnifiedCartLines,
@@ -907,16 +907,13 @@ const server = http.createServer(async (req, res) => {
         });
         return { branch: null, menu: unifiedMenu };
       }
-      if (isV1ExcludedBranch(requested)) {
-        return { excluded: true };
-      }
       const branch = (store.branches || []).find(
         (b) => b.id === requested || b.slug === requested
       );
       if (!branch) {
         return { notFound: true };
       }
-      if (isV1ExcludedBranch(branch.id)) {
+      if (!isV1ParticipatingBranch(branch.id)) {
         return { excluded: true };
       }
       const { itemOverridesById, variantOverridesById } = await loadBranchOverrides(branch.id);
@@ -1144,15 +1141,15 @@ const server = http.createServer(async (req, res) => {
       let branch = null;
       if (typeof body.branchId === "string" && body.branchId.trim()) {
         const reqBranchId = body.branchId.trim();
-        if (isV1ExcludedBranch(reqBranchId)) {
+        branch = store.branches.find((b) => b.id === reqBranchId) ?? null;
+        if (!branch) {
+          return sendJson(req, res, 400, { error: "Please select a valid branch." });
+        }
+        if (!isV1ParticipatingBranch(branch.id)) {
           return sendJson(req, res, 409, {
             code: "BRANCH_EXCLUDED_V1",
             error: "This branch is excluded from MFC V1 ordering.",
           });
-        }
-        branch = store.branches.find((b) => b.id === reqBranchId) ?? null;
-        if (!branch) {
-          return sendJson(req, res, 400, { error: "Please select a valid branch." });
         }
         if (branch.active === false) {
           return sendJson(req, res, 409, {
@@ -1271,15 +1268,15 @@ const server = http.createServer(async (req, res) => {
             typeof reqItem?.branchId === "string" && reqItem.branchId.trim()
               ? reqItem.branchId.trim()
               : branch.id;
-          if (isV1ExcludedBranch(itemBranchId)) {
+          const itemBranch = store.branches.find((b) => b.id === itemBranchId);
+          if (!itemBranch) {
+            return sendJson(req, res, 400, { error: `Invalid branch '${itemBranchId}' for item.` });
+          }
+          if (!isV1ParticipatingBranch(itemBranch.id)) {
             return sendJson(req, res, 409, {
               code: "BRANCH_EXCLUDED_V1",
               error: "This branch is excluded from MFC V1 ordering.",
             });
-          }
-          const itemBranch = store.branches.find((b) => b.id === itemBranchId);
-          if (!itemBranch) {
-            return sendJson(req, res, 400, { error: `Invalid branch '${itemBranchId}' for item.` });
           }
           if (itemBranch.active === false) {
             return sendJson(req, res, 409, {
@@ -1424,15 +1421,15 @@ const server = http.createServer(async (req, res) => {
       let branch = null;
       if (typeof body.branchId === "string" && body.branchId.trim()) {
         const reqBranchId = body.branchId.trim();
-        if (isV1ExcludedBranch(reqBranchId)) {
+        branch = store.branches.find((b) => b.id === reqBranchId) ?? null;
+        if (!branch) {
+          return sendJson(req, res, 400, { error: "Please select a valid branch." });
+        }
+        if (!isV1ParticipatingBranch(branch.id)) {
           return sendJson(req, res, 409, {
             code: "BRANCH_EXCLUDED_V1",
             error: "This branch is excluded from MFC V1 ordering.",
           });
-        }
-        branch = store.branches.find((b) => b.id === reqBranchId) ?? null;
-        if (!branch) {
-          return sendJson(req, res, 400, { error: "Please select a valid branch." });
         }
         if (branch.active === false) {
           return sendJson(req, res, 409, {
@@ -1458,10 +1455,14 @@ const server = http.createServer(async (req, res) => {
         branch = routed.assignedBranch;
       }
 
-      // Enforce V1 branch exclusion on every line item before fulfillment/payment checks
+      // Enforce strict V1 branch allowlist on every line item before fulfillment/payment checks
       if (Array.isArray(body.items)) {
         for (const reqItem of body.items) {
-          if (typeof reqItem?.branchId === "string" && isV1ExcludedBranch(reqItem.branchId)) {
+          if (
+            typeof reqItem?.branchId === "string" &&
+            reqItem.branchId.trim() &&
+            !isV1ParticipatingBranch(reqItem.branchId)
+          ) {
             return sendJson(req, res, 409, {
               code: "BRANCH_EXCLUDED_V1",
               error: "This branch is excluded from MFC V1 ordering.",
@@ -1619,7 +1620,7 @@ const server = http.createServer(async (req, res) => {
             typeof reqItem?.branchId === "string" && reqItem.branchId.trim()
               ? reqItem.branchId.trim()
               : branch.id;
-          if (isV1ExcludedBranch(itemBranchId)) {
+          if (!isV1ParticipatingBranch(itemBranchId)) {
             return sendJson(req, res, 409, {
               code: "BRANCH_EXCLUDED_V1",
               error: "This branch is excluded from MFC V1 ordering.",
@@ -3299,7 +3300,7 @@ const server = http.createServer(async (req, res) => {
     );
     if (req.method === "GET" && branchOrderGroupsListMatch) {
       const branchId = decodeURIComponent(branchOrderGroupsListMatch[1]);
-      if (isV1ExcludedBranch(branchId)) {
+      if (!isV1ParticipatingBranch(branchId)) {
         return sendJson(req, res, 403, {
           code: "BRANCH_EXCLUDED_V1",
           error: "This branch is excluded from MFC V1 operations.",
@@ -3320,7 +3321,7 @@ const server = http.createServer(async (req, res) => {
       const branchId = decodeURIComponent(branchOrderGroupActionMatch[1]);
       const groupId = decodeURIComponent(branchOrderGroupActionMatch[2]);
       const action = branchOrderGroupActionMatch[3];
-      if (isV1ExcludedBranch(branchId)) {
+      if (!isV1ParticipatingBranch(branchId)) {
         return sendJson(req, res, 403, {
           code: "BRANCH_EXCLUDED_V1",
           error: "This branch is excluded from MFC V1 operations.",
@@ -3370,7 +3371,7 @@ const server = http.createServer(async (req, res) => {
       if (!isOwner) {
         const memberships = await listUserMemberships(auth.user.id);
         const managerBranches = memberships
-          .filter((m) => m.status === "active" && !isV1ExcludedBranch(m.branchId))
+          .filter((m) => m.status === "active" && isV1ParticipatingBranch(m.branchId))
           .map((m) => m.branchId)
           .filter((bId) =>
             evaluateBranchAuthorization({
@@ -3444,7 +3445,7 @@ const server = http.createServer(async (req, res) => {
       const branchId = decodeURIComponent(branchDeliveryAssignMatch[1]);
       const deliveryId = decodeURIComponent(branchDeliveryAssignMatch[2]);
       const isReassign = branchDeliveryAssignMatch[3] === "reassign";
-      if (isV1ExcludedBranch(branchId)) {
+      if (!isV1ParticipatingBranch(branchId)) {
         return sendJson(req, res, 403, {
           code: "BRANCH_EXCLUDED_V1",
           error: "This branch is excluded from MFC V1 operations.",

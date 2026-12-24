@@ -26,13 +26,15 @@ test("V1 branch scope excludes pydibhimavaram and allows only thagarapuvalasa an
     { id: "thagarapuvalasa", active: true },
     { id: "sangivalasa", active: true },
     { id: "pydibhimavaram", active: true }, // excluded even if flag were true
+    { id: "unapproved_city", active: true }, // strict allowlist excludes ANY unapproved branch
   ]);
   assert.deepEqual(
     filtered.map((b) => b.id),
     ["thagarapuvalasa", "sangivalasa"]
   );
+  assert.equal(isV1ParticipatingBranch("unapproved_city"), false);
 
-  // Fulfillment router never selects pydibhimavaram even when active: true
+  // Fulfillment router never selects unapproved or excluded branches even when active: true
   const routed = resolveFulfillment({
     branches: [
       {
@@ -41,6 +43,14 @@ test("V1 branch scope excludes pydibhimavaram and allows only thagarapuvalasa an
         pin: "532409",
         latitude: 18.1469,
         longitude: 83.6352,
+        floors: ["Ground Floor", "First Floor"],
+      },
+      {
+        id: "unapproved_city",
+        active: true,
+        pin: "531162",
+        latitude: 17.9265,
+        longitude: 83.4285,
         floors: ["Ground Floor", "First Floor"],
       },
     ],
