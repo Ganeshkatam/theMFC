@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { Star } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { getPublicApiBase } from "@/lib/env";
 import type { OrderRecord } from "@/lib/api/schemas";
@@ -38,6 +39,18 @@ export function OrderTrackingClient({
   const [verifyCode, setVerifyCode] = useState("");
   const [codeMsg, setCodeMsg] = useState("");
   const [pollWarning, setPollWarning] = useState("");
+  const [existingReview, setExistingReview] = useState<{
+    id: string;
+    reviewerName: string;
+    rating: number;
+    comment: string | null;
+    createdAt: string;
+  } | null>(null);
+  const [canReview, setCanReview] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewMsg, setReviewMsg] = useState("");
 
   useEffect(() => {
     let token = "";
@@ -54,13 +67,18 @@ export function OrderTrackingClient({
         const headers: Record<string, string> = {};
         if (token) headers["X-Order-Token"] = token;
 
-        const [ordRes, trkRes] = await Promise.all([
+        const [ordRes, trkRes, revRes] = await Promise.all([
           fetch(`${getPublicApiBase()}/orders/${encodeURIComponent(initialOrder.id)}`, {
             headers,
             credentials: "include",
             cache: "no-store",
           }),
           fetch(`${getPublicApiBase()}/orders/${encodeURIComponent(initialOrder.id)}/tracking`, {
+            headers,
+            credentials: "include",
+            cache: "no-store",
+          }),
+          fetch(`${getPublicApiBase()}/orders/${encodeURIComponent(initialOrder.id)}/review`, {
             headers,
             credentials: "include",
             cache: "no-store",
@@ -79,6 +97,14 @@ export function OrderTrackingClient({
         if (!cancelled && trkRes.ok) {
           const data = (await trkRes.json()) as { tracking?: TrackingProjection };
           if (data.tracking) setTracking(data.tracking);
+        }
+        if (!cancelled && revRes.ok) {
+          const data = (await revRes.json()) as {
+            review?: typeof existingReview;
+            canReview?: boolean;
+          };
+          setExistingReview(data.review ?? null);
+          setCanReview(Boolean(data.canReview));
         }
         if (!cancelled) setPollWarning("");
       } catch {
@@ -126,6 +152,55 @@ export function OrderTrackingClient({
       setCodeMsg("Share this 6-digit code only at pickup or delivery handover.");
     } catch {
       setCodeMsg("Network error. Please try again.");
+    }
+  };
+
+  const submitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setReviewMsg("");
+    setReviewBusy(true);
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (orderToken) {
+        headers["X-Order-Token"] = orderToken;
+      } else {
+        try {
+          const csrf =
+            window.localStorage.getItem("mfc_customer_csrf") ||
+            window.sessionStorage.getItem("mfc_customer_csrf") ||
+            "";
+          if (csrf) headers["X-CSRF-Token"] = csrf;
+        } catch {}
+      }
+      const res = await fetch(
+        `${getPublicApiBase()}/orders/${encodeURIComponent(order.id)}/review`,
+        {
+          method: "POST",
+          headers,
+          credentials: "include",
+          body: JSON.stringify({
+            rating: reviewRating,
+            comment: reviewComment.trim() || null,
+          }),
+        }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        review?: typeof existingReview;
+        error?: string;
+      };
+      if (!res.ok || !data.review) {
+        setReviewMsg(data.error || "Could not submit review.");
+        return;
+      }
+      setExistingReview(data.review);
+      setCanReview(false);
+      setReviewMsg("Thank you! Your verified review has been published.");
+    } catch {
+      setReviewMsg("Network error. Please try again.");
+    } finally {
+      setReviewBusy(false);
     }
   };
 
@@ -332,6 +407,79 @@ export function OrderTrackingClient({
                 </li>
               ))}
             </ul>
+          </div>
+        )}
+
+        {!redacted && (existingReview || canReview) && (
+          <div className="mt-6 rounded-[12px] border border-border-warm bg-parchment/60 p-5">
+            <h2 className="font-serif text-lg font-semibold text-charcoal">
+              {existingReview ? "Your Verified Review" : "Rate Your Order"}
+            </h2>
+            {existingReview ? (
+              <div className="mt-2">
+                <div className="flex items-center gap-1" aria-label={`${existingReview.rating} out of 5 stars`}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <Star
+                      key={n}
+                      className={`h-4 w-4 ${
+                        n <= existingReview.rating
+                          ? "fill-[#D95B16] text-[#D95B16]"
+                          : "text-[#D9C7B5]"
+                      }`}
+                    />
+                  ))}
+                  <span className="ml-2 text-xs font-semibold text-charcoal">
+                    {existingReview.rating} / 5
+                  </span>
+                </div>
+                {existingReview.comment && (
+                  <p className="mt-2 text-sm text-charcoal">&ldquo;{existingReview.comment}&rdquo;</p>
+                )}
+                {reviewMsg && <p className="mt-2 text-xs text-emerald-700">{reviewMsg}</p>}
+              </div>
+            ) : (
+              <form onSubmit={(e) => void submitReview(e)} className="mt-3 space-y-3">
+                <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Star rating">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      role="radio"
+                      aria-checked={reviewRating === n}
+                      aria-label={`${n} ${n === 1 ? "star" : "stars"}`}
+                      onClick={() => setReviewRating(n)}
+                      className="rounded p-1 hover:bg-white focus-visible:outline-2 focus-visible:outline-saffron"
+                    >
+                      <Star
+                        className={`h-6 w-6 ${
+                          n <= reviewRating
+                            ? "fill-[#D95B16] text-[#D95B16]"
+                            : "text-[#D9C7B5]"
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                  maxLength={600}
+                  rows={3}
+                  placeholder="Share how your food and experience were (optional)"
+                  className="w-full rounded-[10px] border border-border-warm bg-white px-3 py-2 text-sm text-charcoal placeholder:text-grey focus:border-maroon focus:outline-none"
+                />
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="submit"
+                    disabled={reviewBusy}
+                    className="min-h-[40px] rounded-[8px] bg-maroon px-4 text-xs font-semibold text-cream hover:bg-maroon-deep disabled:opacity-60"
+                  >
+                    {reviewBusy ? "Submitting..." : "Submit Review"}
+                  </button>
+                  {reviewMsg && <p className="text-xs text-[#991B1B]">{reviewMsg}</p>}
+                </div>
+              </form>
+            )}
           </div>
         )}
 

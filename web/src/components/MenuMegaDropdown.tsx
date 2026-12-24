@@ -104,12 +104,12 @@ export function buildMegaColumns(
     },
     {
       key: "drinks",
-      title: "Drinks & Shakes",
+      title: "Beverages",
       viewAllHref: "/menu/beverages",
       Icon: Coffee,
       links: [
-        ...pickCategoryLinks(safeCategories, ["mocktails", "milkshakes", "beverages"]),
-        ...pickTopItems(safeItems, ["mocktails", "milkshakes", "beverages"], 2),
+        ...pickCategoryLinks(safeCategories, ["beverages"]),
+        ...pickTopItems(safeItems, ["beverages"], 4),
       ].slice(0, 5),
     },
   ];

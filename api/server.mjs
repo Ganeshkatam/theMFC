@@ -115,6 +115,16 @@ import {
   isV1ParticipatingBranch,
 } from "./lib/v1BranchScope.mjs";
 import {
+  createOrderReview,
+  getReviewByOrderId,
+  listPublicReviews,
+} from "./db/reviewRepository.mjs";
+import {
+  formatPublicReviewerName,
+  isOrderEligibleForReview,
+  validateReviewInput,
+} from "./lib/reviewValidation.mjs";
+import {
   filterV1RestaurantCategories,
   filterV1RestaurantMenu,
 } from "./lib/v1RestaurantScope.mjs";
@@ -1034,6 +1044,14 @@ const server = http.createServer(async (req, res) => {
       );
     }
 
+    if (req.method === "GET" && pathname === "/reviews") {
+      const limit = Number(url.searchParams.get("limit")) || 12;
+      const data = await listPublicReviews({ limit });
+      return sendJson(req, res, 200, data, {
+        "Cache-Control": "public, max-age=0, s-maxage=30, stale-while-revalidate=60",
+      });
+    }
+
     if (req.method === "GET" && pathname === "/branches") {
       const store = await getStore();
       const branches = filterV1ParticipatingBranches(store.branches || []).map((b) => ({
@@ -1789,6 +1807,94 @@ const server = http.createServer(async (req, res) => {
         }
         throw err;
       }
+    }
+
+    // --- Verified Customer Order Ratings & Reviews ---
+    const orderReviewMatch = pathname.match(/^\/orders\/([^/]+)\/review$/);
+    if (orderReviewMatch && (req.method === "GET" || req.method === "POST")) {
+      const orderId = decodeURIComponent(orderReviewMatch[1]);
+      const order = await getOrderById(orderId);
+      if (!order) return sendJson(req, res, 404, { error: "Order not found." });
+
+      const providedToken = String(req.headers["x-order-token"] || "").trim();
+      const storedHash = await getOrderAccessHash(orderId);
+      let authorized = false;
+      let authenticatedCustomer = null;
+
+      if (providedToken && storedHash) {
+        const candidateBuf = Buffer.from(sha256(providedToken));
+        const storedBuf = Buffer.from(storedHash);
+        authorized =
+          candidateBuf.length === storedBuf.length &&
+          crypto.timingSafeEqual(candidateBuf, storedBuf);
+      }
+      if (!authorized && order.customerId) {
+        const customerSession = await readCustomerAuth(req);
+        if (customerSession?.customer?.id === order.customerId) {
+          if (req.method === "POST" && !requireCustomerCsrf(customerSession)) {
+            return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+          }
+          authorized = true;
+          authenticatedCustomer = customerSession.customer;
+        }
+      }
+      if (!authorized) {
+        return sendJson(req, res, 403, { error: "Order authorization required." });
+      }
+
+      const [existing, tracking] = await Promise.all([
+        getReviewByOrderId(orderId),
+        getOrderTrackingProjection(orderId, { authorized: true }),
+      ]);
+      const eligible = isOrderEligibleForReview(order, tracking);
+
+      if (req.method === "GET") {
+        return sendJson(
+          req,
+          res,
+          200,
+          { review: existing, canReview: eligible && !existing },
+          { "Cache-Control": "no-store, no-cache, must-revalidate" }
+        );
+      }
+
+      if (existing) {
+        return sendJson(req, res, 409, {
+          code: "REVIEW_ALREADY_SUBMITTED",
+          error: "A review has already been submitted for this order.",
+          review: existing,
+        });
+      }
+      if (!eligible) {
+        return sendJson(req, res, 409, {
+          code: "ORDER_NOT_ELIGIBLE_FOR_REVIEW",
+          error: "You can rate your order once it has been delivered, handed over, or paid.",
+        });
+      }
+
+      const body = await readBody(req);
+      const parsed = validateReviewInput(body);
+      if (!parsed.ok) {
+        return sendJson(req, res, 400, { code: "INVALID_REVIEW", error: parsed.error });
+      }
+
+      const reviewerName = formatPublicReviewerName(
+        parsed.reviewerName || authenticatedCustomer?.name || order.customerName
+      );
+      const created = await createOrderReview({
+        orderId,
+        customerId: authenticatedCustomer?.id ?? order.customerId ?? null,
+        reviewerName,
+        rating: parsed.rating,
+        comment: parsed.comment,
+      });
+      if (!created) {
+        return sendJson(req, res, 409, {
+          code: "REVIEW_ALREADY_SUBMITTED",
+          error: "A review has already been submitted for this order.",
+        });
+      }
+      return sendJson(req, res, 201, { review: created });
     }
 
     // --- B7.6: Unified Customer-Facing Order Tracking API (privacy-safe) ---

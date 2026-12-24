@@ -18,8 +18,6 @@ export const V1_RESTAURANT_CATEGORY_IDS = [
   "noodles",
   "fried-rice",
   "burgers",
-  "mocktails",
-  "milkshakes",
   "beverages",
 ] as const satisfies readonly MenuCategoryId[];
 
@@ -31,6 +29,8 @@ export const DEFERRED_V1_CATEGORY_IDS = [
   "bakery",
   "cakes",
   "pastries",
+  "mocktails",
+  "milkshakes",
 ] as const satisfies readonly MenuCategoryId[];
 
 const V1_RESTAURANT_CATEGORY_SET = new Set<string>(V1_RESTAURANT_CATEGORY_IDS);

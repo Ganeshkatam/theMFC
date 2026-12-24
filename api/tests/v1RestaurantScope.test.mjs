@@ -8,7 +8,7 @@ import {
   isV1RestaurantCategory,
 } from "../lib/v1RestaurantScope.mjs";
 
-test("V1 restaurant category allowlist matches PRODUCT_SCOPE_V1.md and D-05", () => {
+test("V1 restaurant category allowlist matches approved 10 restaurant categories", () => {
   assert.deepEqual([...V1_RESTAURANT_CATEGORY_IDS], [
     "biryani",
     "curries",
@@ -19,8 +19,6 @@ test("V1 restaurant category allowlist matches PRODUCT_SCOPE_V1.md and D-05", ()
     "noodles",
     "fried-rice",
     "burgers",
-    "mocktails",
-    "milkshakes",
     "beverages",
   ]);
   assert.deepEqual([...DEFERRED_V1_CATEGORY_IDS], [
@@ -29,6 +27,8 @@ test("V1 restaurant category allowlist matches PRODUCT_SCOPE_V1.md and D-05", ()
     "bakery",
     "cakes",
     "pastries",
+    "mocktails",
+    "milkshakes",
   ]);
 
   assert.equal(isV1RestaurantCategory("biryani"), true);
@@ -38,6 +38,8 @@ test("V1 restaurant category allowlist matches PRODUCT_SCOPE_V1.md and D-05", ()
   assert.equal(isV1RestaurantCategory("cakes"), false);
   assert.equal(isV1RestaurantCategory("namkeen"), false);
   assert.equal(isV1RestaurantCategory("pastries"), false);
+  assert.equal(isV1RestaurantCategory("mocktails"), false);
+  assert.equal(isV1RestaurantCategory("milkshakes"), false);
 
   const cats = filterV1RestaurantCategories([
     { id: "sweets" },

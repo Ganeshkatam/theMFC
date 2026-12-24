@@ -379,3 +379,20 @@ ALTER TABLE branch_variant_overrides ENABLE ROW LEVEL SECURITY;
 ALTER TABLE catalogue_price_audit_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE order_status_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS customer_reviews (
+  id TEXT PRIMARY KEY,
+  order_id TEXT NOT NULL UNIQUE REFERENCES orders(id) ON DELETE RESTRICT,
+  customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
+  reviewer_name TEXT NOT NULL CHECK (char_length(btrim(reviewer_name)) BETWEEN 1 AND 80),
+  rating SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment TEXT CHECK (comment IS NULL OR char_length(comment) <= 600),
+  visible BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_customer_reviews_visible_created
+  ON customer_reviews(visible, created_at DESC);
+
+ALTER TABLE customer_reviews ENABLE ROW LEVEL SECURITY;

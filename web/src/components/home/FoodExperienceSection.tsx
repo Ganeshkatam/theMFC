@@ -1,8 +1,12 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Users, Utensils } from "lucide-react";
+import { ArrowRight, Award, Clock, Users, Utensils } from "lucide-react";
 
 const EXPERIENCE_PILLARS = [
+  {
+    label: "Quality Ingredients",
+    Icon: Award,
+  },
   {
     label: "Comfortable Dining",
     Icon: Utensils,
@@ -12,8 +16,8 @@ const EXPERIENCE_PILLARS = [
     Icon: Users,
   },
   {
-    label: "Ideal for Gatherings",
-    Icon: CalendarDays,
+    label: "Fast Service",
+    Icon: Clock,
   },
 ];
 
@@ -21,7 +25,7 @@ export function FoodExperienceSection() {
   return (
     <section
       id="experience"
-      aria-label="The MFC Food Experience"
+      aria-label="Why Choose MFC and Dining Experience"
       className="relative overflow-hidden bg-[#460D0B] text-white"
     >
       <div className="grid w-full grid-cols-1 lg:min-h-[540px] lg:grid-cols-12">
@@ -30,7 +34,7 @@ export function FoodExperienceSection() {
           {/* Eyebrow */}
           <div className="flex items-center gap-3.5">
             <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#F5B06C] sm:text-xs">
-              The MFC Experience
+              Why Choose MFC
             </span>
             <span
               className="h-[1px] w-14 bg-[#F5B06C]/55 sm:w-20"
@@ -40,21 +44,20 @@ export function FoodExperienceSection() {
 
           {/* Editorial Serif Headline */}
           <h2 className="mt-4 font-serif text-[36px] font-bold leading-[1.08] tracking-[-0.015em] text-white sm:text-[44px] xl:text-[50px]">
-            Dine, Celebrate
+            Fresh Food,
             <br />
-            and Share
+            Warm Hospitality
             <br />
-            Special Moments
+            Every Visit
           </h2>
 
           {/* Supporting Copy */}
           <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/85 sm:text-[16.5px]">
-            A welcoming space for family dining, small gatherings and special
-            celebrations, with the authentic taste of MFC.
+            Prepared fresh to order in a welcoming space built for family dinners, gatherings, quick pickup, and dependable doorstep delivery.
           </p>
 
-          {/* 3-Pillar Icon Strip */}
-          <div className="mt-8 grid max-w-md grid-cols-3 divide-x divide-white/20 border-y border-white/10 py-4">
+          {/* 4-Pillar Icon Strip */}
+          <div className="mt-8 grid max-w-lg grid-cols-2 gap-y-4 border-y border-white/10 py-4 sm:grid-cols-4 sm:divide-x sm:divide-white/20">
             {EXPERIENCE_PILLARS.map(({ label, Icon }, idx) => (
               <div
                 key={label}

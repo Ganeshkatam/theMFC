@@ -1,28 +1,27 @@
 import type { MenuCategoryId, MenuItem } from "./types";
 
-const SUPABASE_PUBLIC_BUCKET =
-  "https://iufrorvgbxundoxeoome.supabase.co/storage/v1/object/public/menu-images";
-
 const CATEGORY_THUMBNAILS: Partial<Record<MenuCategoryId, string>> = {
-  biryani: `${SUPABASE_PUBLIC_BUCKET}/biryaniplate.webp`,
-  curries: `${SUPABASE_PUBLIC_BUCKET}/dish.webp`,
-  "roti-naans": `${SUPABASE_PUBLIC_BUCKET}/dish.webp`,
-  kababs: `${SUPABASE_PUBLIC_BUCKET}/dish.webp`,
-  starters: `${SUPABASE_PUBLIC_BUCKET}/dish.webp`,
-  "fried-chicken": `${SUPABASE_PUBLIC_BUCKET}/combo.webp`,
-  noodles: `${SUPABASE_PUBLIC_BUCKET}/dish.webp`,
-  "fried-rice": `${SUPABASE_PUBLIC_BUCKET}/biryaniplate.webp`,
-  burgers: `${SUPABASE_PUBLIC_BUCKET}/combo.webp`,
-  mocktails: `${SUPABASE_PUBLIC_BUCKET}/combo.webp`,
-  milkshakes: `${SUPABASE_PUBLIC_BUCKET}/combo.webp`,
-  beverages: `${SUPABASE_PUBLIC_BUCKET}/combo.webp`,
+  biryani: "/images/categories/biryani.webp",
+  curries: "/images/categories/curries.webp",
+  "roti-naans": "/images/categories/roti-naans.webp",
+  kababs: "/images/categories/kababs.webp",
+  starters: "/images/categories/starters.webp",
+  "fried-chicken": "/images/categories/fried-chicken.webp",
+  noodles: "/images/categories/noodles.webp",
+  "fried-rice": "/images/categories/fried-rice.webp",
+  burgers: "/images/categories/burgers.webp",
+  beverages: "/images/categories/beverages.webp",
 };
 
 export function getMenuItemImage(
   item: Pick<MenuItem, "category" | "imageUrl">
 ): string {
-  if (item.imageUrl && item.imageUrl.trim()) {
-    return item.imageUrl.trim();
+  const url = item.imageUrl?.trim();
+  if (
+    url &&
+    !/\/(dish|combo|sweet|fullcake|gulab-jamun|snacks)\.webp(\?|$)/i.test(url)
+  ) {
+    return url;
   }
-  return CATEGORY_THUMBNAILS[item.category] || `${SUPABASE_PUBLIC_BUCKET}/biryaniplate.webp`;
+  return CATEGORY_THUMBNAILS[item.category] || "/images/categories/biryani.webp";
 }

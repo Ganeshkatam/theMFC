@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, Coffee, Flame, UtensilsCrossed } from "lucide-react";
+import { ArrowRight, Bike, Coffee, Flame, QrCode, ShoppingBag, UtensilsCrossed } from "lucide-react";
 import {
   filterV1RestaurantCategories,
   type V1RestaurantCategoryId,
@@ -62,22 +62,33 @@ const RESTAURANT_CATEGORY_VISUALS: Record<
     shortSubtitle: "Veg & Chicken Burgers",
     Icon: UtensilsCrossed,
   },
-  mocktails: {
-    image: "/images/categories/beverages.webp",
-    shortSubtitle: "Chilled Fruit Mocktails",
-    Icon: Coffee,
-  },
-  milkshakes: {
-    image: "/images/combo.webp",
-    shortSubtitle: "Thin & Thick Shakes",
-    Icon: Coffee,
-  },
   beverages: {
     image: "/images/categories/beverages.webp",
     shortSubtitle: "Chilled Drinks & Coolers",
     Icon: Coffee,
   },
 };
+
+const QUICK_ORDER_PATHS = [
+  {
+    href: "/menu",
+    label: "Order Delivery",
+    detail: "Fresh to your doorstep",
+    Icon: Bike,
+  },
+  {
+    href: "/menu",
+    label: "Quick Pickup",
+    detail: "Skip the wait at the counter",
+    Icon: ShoppingBag,
+  },
+  {
+    href: "/qr",
+    label: "Dine-In QR Menu",
+    detail: "Scan & order from your table",
+    Icon: QrCode,
+  },
+] as const;
 
 export function RestaurantCategoriesSection({
   categories,
@@ -89,10 +100,37 @@ export function RestaurantCategoriesSection({
   return (
     <section
       id="categories"
-      aria-label="Explore our restaurant menu categories"
+      aria-label="Quick ordering and restaurant menu categories"
       className="relative overflow-x-clip bg-[#FDF7F0] pb-20 pt-12 sm:pb-28 sm:pt-16"
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
+        {/* Quick Ordering Entry Points (NO branch selector) */}
+        <div className="mb-12 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+          {QUICK_ORDER_PATHS.map(({ href, label, detail, Icon }) => (
+            <Link
+              key={label}
+              href={href}
+              className="group flex items-center justify-between gap-4 rounded-2xl border border-[#EBDCCB] bg-[#FFFBF7] px-5 py-4 shadow-[0_6px_20px_rgba(42,24,16,0.04)] transition hover:-translate-y-0.5 hover:border-[#D95B16]/50 hover:shadow-[0_10px_28px_rgba(42,24,16,0.08)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+            >
+              <div className="flex items-center gap-3.5">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FBE7D6] text-[#D95B16] transition-colors group-hover:bg-[#D95B16] group-hover:text-white">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="font-serif text-base font-bold text-[#2A1810]">
+                    {label}
+                  </p>
+                  <p className="text-xs text-[#5C4940]">{detail}</p>
+                </div>
+              </div>
+              <ArrowRight
+                className="h-4 w-4 shrink-0 text-[#D95B16] transition-transform group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
+            </Link>
+          ))}
+        </div>
+
         <div className="mx-auto max-w-2xl text-center">
           <div className="inline-flex items-center gap-3">
             <span className="h-[1px] w-8 bg-[#D95B16]/60 sm:w-12" aria-hidden="true" />
@@ -106,11 +144,11 @@ export function RestaurantCategoriesSection({
             What Would You Like Today?
           </h2>
           <p className="mt-2.5 text-sm text-[#4B3A32] sm:text-base">
-            Freshly prepared biryanis, curries, tandoori grills, Indo-Chinese favourites, burgers and chilled drinks.
+            Freshly prepared biryanis, curries, tandoori grills, Indo-Chinese favourites, burgers and chilled beverages.
           </p>
         </div>
 
-        <div className="mt-10 grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+        <div className="mt-10 grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {restaurantCategories.map((cat) => {
             const visual = RESTAURANT_CATEGORY_VISUALS[cat.id as V1RestaurantCategoryId];
             const Icon = visual?.Icon ?? UtensilsCrossed;

@@ -242,25 +242,23 @@ export async function runMigrationsAndSeed() {
       }
 
       const DEFAULT_CATEGORY_IMAGES = {
-        biryani: "/images/biryaniplate.webp",
-        curries: "/images/dish.webp",
-        "roti-naans": "/images/dish.webp",
-        kababs: "/images/dish.webp",
-        starters: "/images/dish.webp",
-        "fried-chicken": "/images/combo.webp",
-        noodles: "/images/dish.webp",
-        "fried-rice": "/images/biryaniplate.webp",
-        burgers: "/images/combo.webp",
-        mocktails: "/images/combo.webp",
-        milkshakes: "/images/combo.webp",
-        beverages: "/images/combo.webp",
+        biryani: "/images/categories/biryani.webp",
+        curries: "/images/categories/curries.webp",
+        "roti-naans": "/images/categories/roti-naans.webp",
+        kababs: "/images/categories/kababs.webp",
+        starters: "/images/categories/starters.webp",
+        "fried-chicken": "/images/categories/fried-chicken.webp",
+        noodles: "/images/categories/noodles.webp",
+        "fried-rice": "/images/categories/fried-rice.webp",
+        burgers: "/images/categories/burgers.webp",
+        beverages: "/images/categories/beverages.webp",
       };
 
       for (const m of seed.menu || []) {
         const imageUrl =
           (typeof m.imageUrl === "string" && m.imageUrl.trim()) ||
           DEFAULT_CATEGORY_IMAGES[m.category] ||
-          "/images/biryaniplate.webp";
+          "/images/categories/biryani.webp";
         await client.query(
           `INSERT INTO menu_items (
             id, name, category_id, floor, dietary,

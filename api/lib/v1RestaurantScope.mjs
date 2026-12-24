@@ -17,8 +17,6 @@ export const V1_RESTAURANT_CATEGORY_IDS = Object.freeze([
   "noodles",
   "fried-rice",
   "burgers",
-  "mocktails",
-  "milkshakes",
   "beverages",
 ]);
 
@@ -28,6 +26,8 @@ export const DEFERRED_V1_CATEGORY_IDS = Object.freeze([
   "bakery",
   "cakes",
   "pastries",
+  "mocktails",
+  "milkshakes",
 ]);
 
 const V1_RESTAURANT_CATEGORY_SET = new Set(V1_RESTAURANT_CATEGORY_IDS);

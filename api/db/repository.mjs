@@ -16,22 +16,20 @@ const SUPABASE_PUBLIC_BUCKET =
   "https://iufrorvgbxundoxeoome.supabase.co/storage/v1/object/public/menu-images";
 
 const DEFAULT_CATEGORY_IMAGES = {
-  biryani: `${SUPABASE_PUBLIC_BUCKET}/biryaniplate.webp`,
-  curries: `${SUPABASE_PUBLIC_BUCKET}/dish.webp`,
-  "roti-naans": `${SUPABASE_PUBLIC_BUCKET}/dish.webp`,
-  kababs: `${SUPABASE_PUBLIC_BUCKET}/dish.webp`,
-  starters: `${SUPABASE_PUBLIC_BUCKET}/dish.webp`,
-  "fried-chicken": `${SUPABASE_PUBLIC_BUCKET}/combo.webp`,
-  noodles: `${SUPABASE_PUBLIC_BUCKET}/dish.webp`,
-  "fried-rice": `${SUPABASE_PUBLIC_BUCKET}/biryaniplate.webp`,
-  burgers: `${SUPABASE_PUBLIC_BUCKET}/combo.webp`,
-  mocktails: `${SUPABASE_PUBLIC_BUCKET}/combo.webp`,
-  milkshakes: `${SUPABASE_PUBLIC_BUCKET}/combo.webp`,
-  beverages: `${SUPABASE_PUBLIC_BUCKET}/combo.webp`,
+  biryani: "/images/categories/biryani.webp",
+  curries: "/images/categories/curries.webp",
+  "roti-naans": "/images/categories/roti-naans.webp",
+  kababs: "/images/categories/kababs.webp",
+  starters: "/images/categories/starters.webp",
+  "fried-chicken": "/images/categories/fried-chicken.webp",
+  noodles: "/images/categories/noodles.webp",
+  "fried-rice": "/images/categories/fried-rice.webp",
+  burgers: "/images/categories/burgers.webp",
+  beverages: "/images/categories/beverages.webp",
 };
 
 export function getDefaultCategoryImage(categoryId) {
-  return DEFAULT_CATEGORY_IMAGES[categoryId] || `${SUPABASE_PUBLIC_BUCKET}/biryaniplate.webp`;
+  return DEFAULT_CATEGORY_IMAGES[categoryId] || "/images/categories/biryani.webp";
 }
 
 function mapBranchRow(r) {
