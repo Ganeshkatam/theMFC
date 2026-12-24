@@ -4,12 +4,10 @@ import React, { useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  Cake,
   Info,
   MapPin,
   MessageCircle,
   Minus,
-  PencilLine,
   Plus,
   ShieldCheck,
   Store,
@@ -52,7 +50,7 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
     return (
       <EmptyState
         title="Your cart is empty"
-        description="Explore our sweets, biryani, namkeen, bakery items, and cakes to start your order."
+        description="Explore our biryanis, curries, starters, noodles, burgers, and drinks to start your order."
         actionLabel="Explore Menu"
         actionHref="/menu"
       />
@@ -61,10 +59,7 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
 
   const activeBranch =
     branches.find((b) => b.id === selectedBranchId) ?? branches[0];
-  const cakeEnquiryPhone = activeBranch?.whatsappPhone || "918083444888";
-  const cakeEnquiryUrl = `https://wa.me/${cakeEnquiryPhone}?text=${encodeURIComponent(
-    `Namaskaram MFC! I would like to request a custom cake design.`
-  )}`;
+  void activeBranch;
 
   return (
     <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
@@ -275,32 +270,6 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
           ))}
         </div>
 
-        {/* Custom Cake Request Separate Enquiry Card */}
-        <div className="mt-4 flex flex-col gap-3 rounded-xl border border-[#F0D5C2] bg-[#FDEEE2] p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#C84E10]">
-              <Cake className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-sm font-bold text-[#2A1810]">
-                Custom Cake Request?
-              </p>
-              <p className="text-xs text-[#6B5A50]">
-                Need a special design, message, or custom cake? Send a separate enquiry.
-              </p>
-            </div>
-          </div>
-          <a
-            href={cakeEnquiryUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#C84E10]/55 bg-white px-4 text-sm font-semibold text-[#C84E10] transition-colors hover:border-[#C84E10]"
-          >
-            <PencilLine className="h-4 w-4" aria-hidden="true" />
-            Create Cake Enquiry
-          </a>
-        </div>
-
         {/* Optional Order Note + Clear */}
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex-1">
@@ -315,7 +284,7 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Gift box packing, spice preference, or pickup timing"
+              placeholder="Spice preference, cutlery request, or pickup timing"
               className="mt-1.5 h-[42px] w-full rounded-xl border border-[#E5D5C5] bg-white px-3.5 text-sm text-[#2A1810] placeholder:text-[#9B8A80] focus:border-[#C84E10] focus:outline-none"
             />
           </div>

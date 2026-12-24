@@ -3,9 +3,9 @@ import { getCatalogData } from "@/features/catalog/queries";
 import { MenuExplorer } from "@/components/MenuExplorer";
 
 export const metadata: Metadata = {
-  title: "Food Court",
+  title: "Restaurant Menu",
   description:
-    "First-floor family dining at Manikanta Food Court — Biryani buckets, North Indian curries, Tandoori, Mughlai, Indo-Chinese, chaat, and quick bites.",
+    "Family dining at Manikanta Food Court — Biryani buckets, North Indian curries, Tandoori, Indo-Chinese, fried chicken, burgers, and beverages.",
 };
 
 export default async function FoodCourtPage() {

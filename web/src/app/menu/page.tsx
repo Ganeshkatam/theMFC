@@ -5,7 +5,7 @@ import { MenuExplorer } from "@/components/MenuExplorer";
 export const metadata: Metadata = {
   title: "Our Menu",
   description:
-    "Explore Sri Manikanta Sweets, bakery delights, biryanis, curries, kababs, noodles, fried rice, mocktails, and more.",
+    "Explore Manikanta Food Court biryanis, curries, roti & naans, kababs, starters, fried chicken, noodles, fried rice, burgers, mocktails, milkshakes, and beverages.",
 };
 
 export default async function MenuPage() {
@@ -31,8 +31,8 @@ export default async function MenuPage() {
             Our <span className="text-[#D95B16]">Menu</span>
           </h1>
           <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-[#4B3A32] sm:text-base">
-            Sweets, bakery delights, biryani, snacks and full meals — crafted with
-            tradition and fresh ingredients.
+            Biryanis, curries, tandoori grills, starters, noodles, burgers, and
+            chilled drinks — prepared fresh for dine-in, pickup, and delivery.
           </p>
         </div>
       </section>

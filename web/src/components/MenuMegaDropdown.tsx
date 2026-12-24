@@ -4,13 +4,17 @@ import React from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  CakeSlice,
-  Cookie,
+  Coffee,
   Flame,
-  Sparkles,
+  Sandwich,
+  Soup,
   Utensils,
   UtensilsCrossed,
 } from "lucide-react";
+import {
+  filterV1RestaurantCategories,
+  filterV1RestaurantMenu,
+} from "@/lib/v1Scope";
 import type { MenuCategory, MenuItem } from "@/lib/types";
 
 interface MegaColumn {
@@ -24,20 +28,6 @@ interface MegaColumn {
   links: { label: string; href: string }[];
 }
 
-const RESTAURANT_CAT_IDS = new Set([
-  "curries",
-  "roti-naans",
-  "kababs",
-  "starters",
-  "fried-chicken",
-  "noodles",
-  "fried-rice",
-  "burgers",
-  "mocktails",
-  "milkshakes",
-  "beverages",
-]);
-
 function pickTopItems(items: MenuItem[], categoryIds: string[], limit = 5) {
   const pool = items.filter((i) => i.available && categoryIds.includes(i.category));
   const featured = pool.filter((i) => i.featured);
@@ -48,63 +38,79 @@ function pickTopItems(items: MenuItem[], categoryIds: string[], limit = 5) {
   }));
 }
 
-export function buildMegaColumns(
-  categories: MenuCategory[],
-  menuItems: MenuItem[]
-): MegaColumn[] {
-  const restaurantCats = categories
-    .filter((c) => RESTAURANT_CAT_IDS.has(c.id))
-    .slice(0, 6)
+function pickCategoryLinks(categories: MenuCategory[], categoryIds: string[]) {
+  return categories
+    .filter((c) => categoryIds.includes(c.id))
     .map((c) => ({
       label: c.label,
       href: `/menu/${c.id}`,
     }));
+}
+
+export function buildMegaColumns(
+  categories: MenuCategory[],
+  menuItems: MenuItem[]
+): MegaColumn[] {
+  const safeCategories = filterV1RestaurantCategories(categories);
+  const safeItems = filterV1RestaurantMenu(menuItems);
 
   const cols: MegaColumn[] = [
-    {
-      key: "sweets",
-      title: "Sweets",
-      viewAllHref: "/menu/sweets",
-      Icon: Sparkles,
-      links: pickTopItems(menuItems, ["sweets"], 5),
-    },
-    {
-      key: "namkeen",
-      title: "Namkeen",
-      viewAllHref: "/menu/namkeen",
-      Icon: Flame,
-      links: pickTopItems(menuItems, ["namkeen"], 5),
-    },
-    {
-      key: "bakery",
-      title: "Bakery",
-      viewAllHref: "/menu/bakery",
-      Icon: Cookie,
-      links: pickTopItems(menuItems, ["bakery"], 5),
-    },
-    {
-      key: "cakes",
-      title: "Cakes & Pastries",
-      viewAllHref: "/menu/cakes",
-      Icon: CakeSlice,
-      links: pickTopItems(menuItems, ["cakes", "pastries"], 5),
-    },
     {
       key: "biryani",
       title: "Biryanis",
       viewAllHref: "/menu/biryani",
       Icon: UtensilsCrossed,
-      links: pickTopItems(menuItems, ["biryani"], 5),
+      links: pickTopItems(safeItems, ["biryani"], 5),
     },
     {
-      key: "restaurant",
-      title: "Restaurant",
-      viewAllHref: "/food-court",
+      key: "curries-breads",
+      title: "Curries & Breads",
+      viewAllHref: "/menu/curries",
+      Icon: Soup,
+      links: [
+        ...pickCategoryLinks(safeCategories, ["curries", "roti-naans"]),
+        ...pickTopItems(safeItems, ["curries", "roti-naans"], 3),
+      ].slice(0, 5),
+    },
+    {
+      key: "grill-starters",
+      title: "Starters & Grill",
+      viewAllHref: "/menu/starters",
+      Icon: Flame,
+      links: [
+        ...pickCategoryLinks(safeCategories, ["kababs", "starters"]),
+        ...pickTopItems(safeItems, ["kababs", "starters"], 3),
+      ].slice(0, 5),
+    },
+    {
+      key: "indo-chinese",
+      title: "Indo-Chinese",
+      viewAllHref: "/menu/noodles",
       Icon: Utensils,
-      links:
-        restaurantCats.length > 0
-          ? restaurantCats
-          : [{ label: "View Food Court", href: "/food-court" }],
+      links: [
+        ...pickCategoryLinks(safeCategories, ["noodles", "fried-rice"]),
+        ...pickTopItems(safeItems, ["noodles", "fried-rice"], 3),
+      ].slice(0, 5),
+    },
+    {
+      key: "burgers-chicken",
+      title: "Burgers & Chicken",
+      viewAllHref: "/menu/fried-chicken",
+      Icon: Sandwich,
+      links: [
+        ...pickCategoryLinks(safeCategories, ["fried-chicken", "burgers"]),
+        ...pickTopItems(safeItems, ["fried-chicken", "burgers"], 3),
+      ].slice(0, 5),
+    },
+    {
+      key: "drinks",
+      title: "Drinks & Shakes",
+      viewAllHref: "/menu/beverages",
+      Icon: Coffee,
+      links: [
+        ...pickCategoryLinks(safeCategories, ["mocktails", "milkshakes", "beverages"]),
+        ...pickTopItems(safeItems, ["mocktails", "milkshakes", "beverages"], 2),
+      ].slice(0, 5),
     },
   ];
 
@@ -128,7 +134,6 @@ export function MenuMegaDropdown({
       aria-label="Menu categories"
       className="absolute left-1/2 top-full z-50 mt-2 w-[min(94vw,1120px)] -translate-x-1/2 pt-1"
     >
-      {/* Subtle pointer notch */}
       <div
         aria-hidden="true"
         className="mx-auto mb-[-7px] h-3.5 w-3.5 rotate-45 border-l border-t border-[#EBDCCB] bg-[#FFFDF9]"
@@ -137,10 +142,9 @@ export function MenuMegaDropdown({
 
       <div className="overflow-hidden rounded-2xl border border-[#EBDCCB] bg-[#FFFDF9] p-4 shadow-[0_24px_60px_rgba(42,24,16,0.22)]">
         <div className="grid grid-cols-12 gap-4">
-          {/* Left Promo Card */}
           <div className="relative col-span-12 flex min-h-[225px] flex-col justify-between overflow-hidden rounded-xl bg-[#3A1B0C] p-5 text-[#FFF8F0] xl:col-span-3 lg:col-span-3">
             <img
-              src="/images/gulab-jamun.webp"
+              src="/images/categories/biryani.webp"
               alt=""
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 bottom-0 h-44 w-full object-cover opacity-85"
@@ -155,7 +159,7 @@ export function MenuMegaDropdown({
                 Our Menu
               </p>
               <p className="mt-2 max-w-[180px] text-xs leading-relaxed text-[#F7DFC7]">
-                Sweets, Namkeen, Bakery, Cakes, Biryani &amp; More
+                Biryanis, Curries, Grill, Noodles, Burgers &amp; Drinks
               </p>
             </div>
 
@@ -169,7 +173,6 @@ export function MenuMegaDropdown({
             </Link>
           </div>
 
-          {/* Right Columns */}
           <div className="col-span-12 grid grid-cols-6 divide-x divide-[#EFE3D7] lg:col-span-9">
             {columns.map((col) => {
               const Icon = col.Icon;
@@ -193,7 +196,7 @@ export function MenuMegaDropdown({
 
                     <ul className="mt-3 space-y-2">
                       {col.links.map((link) => (
-                        <li key={link.label}>
+                        <li key={`${col.key}-${link.label}`}>
                           <Link
                             href={link.href}
                             onClick={onNavigate}

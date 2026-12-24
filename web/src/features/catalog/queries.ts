@@ -1,11 +1,16 @@
 import { readStore } from "@/lib/store";
-import type { MenuCategory, MenuCategoryId, MenuItem } from "@/lib/types";
+import {
+  filterV1RestaurantCategories,
+  filterV1RestaurantMenu,
+  isV1RestaurantCategory,
+} from "@/lib/v1Scope";
+import type { MenuCategory, MenuItem } from "@/lib/types";
 
 export async function getCatalogData(branchId?: string) {
   const store = await readStore(branchId);
   return {
-    categories: store.categories,
-    items: store.menu,
+    categories: filterV1RestaurantCategories(store.categories),
+    items: filterV1RestaurantMenu(store.menu),
     branches: store.branches,
   };
 }
@@ -16,18 +21,23 @@ export async function getCategoryPageData(categorySlug: string): Promise<{
   items: MenuItem[];
 }> {
   const store = await readStore();
-  const category =
-    store.categories.find((c) => c.id === (categorySlug as MenuCategoryId)) ??
-    null;
+  const categories = filterV1RestaurantCategories(store.categories);
+  const items = filterV1RestaurantMenu(store.menu);
+
+  if (!isV1RestaurantCategory(categorySlug)) {
+    return { category: null, categories, items: [] };
+  }
+
+  const category = categories.find((c) => c.id === categorySlug) ?? null;
 
   if (!category) {
-    return { category: null, categories: store.categories, items: [] };
+    return { category: null, categories, items: [] };
   }
 
   return {
     category,
-    categories: store.categories,
-    items: store.menu.filter((item) => item.category === category.id),
+    categories,
+    items: items.filter((item) => item.category === category.id),
   };
 }
 
@@ -37,17 +47,19 @@ export async function searchCatalogItems(query: string): Promise<{
   items: MenuItem[];
 }> {
   const store = await readStore();
+  const categories = filterV1RestaurantCategories(store.categories);
+  const allowedItems = filterV1RestaurantMenu(store.menu);
   const q = query.trim().toLowerCase();
   if (!q) {
-    return { query: "", categories: store.categories, items: store.menu };
+    return { query: "", categories, items: allowedItems };
   }
 
-  const items = store.menu.filter(
+  const items = allowedItems.filter(
     (item) =>
       item.name.toLowerCase().includes(q) ||
       (item.note ?? "").toLowerCase().includes(q) ||
       item.category.toLowerCase().includes(q)
   );
 
-  return { query: query.trim(), categories: store.categories, items };
+  return { query: query.trim(), categories, items };
 }

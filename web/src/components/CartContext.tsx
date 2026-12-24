@@ -279,7 +279,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const phone = branch?.whatsappPhone || "918083444888";
 
     const lines = [
-      `Namaskaram MFC / Sri Manikanta!`,
+      `Namaskaram MFC!`,
       `I would like to place a *${fulfillmentMode === "delivery" ? "Delivery" : "Pickup"}* order inquiry:`,
       "",
       ...entries.map((e) => {

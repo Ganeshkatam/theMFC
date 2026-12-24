@@ -61,8 +61,8 @@ export function BranchesSwitcherSection({
           </h2>
 
           <p className="mx-auto mt-3.5 max-w-xl text-[14.5px] leading-relaxed text-[#3D2E27] sm:text-[16px]">
-            Visit any of our MFC branches for authentic sweets, biryanis, dining
-            and more.
+            Visit either of our MFC restaurant outlets for freshly prepared
+            biryanis, curries, grills and family dining.
           </p>
         </div>
 

@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { apiFetch } from "@/lib/api/client";
 import { StoreDataSchema } from "@/lib/api/schemas";
+import { filterV1StoreData } from "@/lib/v1Scope";
 import type { StoreData } from "./types";
 
 export { getApiBase } from "@/lib/env";
@@ -26,7 +27,7 @@ export const readStoreSafe = cache(
             : "unreachable",
       };
     }
-    return { ok: true, data: result.data };
+    return { ok: true, data: filterV1StoreData(result.data) };
   }
 );
 

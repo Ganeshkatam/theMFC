@@ -13,13 +13,16 @@ import {
 import { useCart } from "./CartContext";
 import { useCustomerAuth } from "./CustomerAuthContext";
 import { MenuMegaDropdown } from "./MenuMegaDropdown";
+import {
+  filterV1RestaurantCategories,
+} from "@/lib/v1Scope";
 import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
   { href: "/#our-story", label: "Our Story" },
   { href: "/menu", label: "Menu" },
-  { href: "/catering", label: "Catering & Events" },
+  { href: "/branches", label: "Locations" },
   { href: "/#contact", label: "Contact" },
 ];
 
@@ -97,6 +100,8 @@ export function SiteHeader({
 
   const isSolid = !isHome || scrolled || mobileOpen;
 
+  const safeCategories = filterV1RestaurantCategories(categories);
+
   const isLinkActive = (href: string) => {
     if (href === "/") return pathname === "/" && !activeHash;
     if (href.startsWith("/#")) {
@@ -106,9 +111,6 @@ export function SiteHeader({
       return (
         pathname.startsWith("/menu") ||
         pathname === "/food-court" ||
-        pathname === "/bakery" ||
-        pathname === "/sweets" ||
-        pathname === "/namkeen" ||
         pathname === "/search"
       );
     }
@@ -203,14 +205,14 @@ export function SiteHeader({
                 isSolid ? "text-charcoal" : "text-white"
               }`}
             >
-              Sri Manikanta
+              Manikanta
             </span>
             <span
               className={`text-[11px] font-medium leading-tight transition-colors duration-300 motion-reduce:transition-none ${
                 isSolid ? "text-grey" : "text-white/80"
               }`}
             >
-              Sweets &amp; Bakery
+              Food Court
             </span>
           </div>
         </Link>
@@ -395,7 +397,7 @@ export function SiteHeader({
 
                     {mobileMenuExpanded && (
                       <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl border border-[#EFE3D7] bg-white p-2.5">
-                        {categories.map((cat) => (
+                        {safeCategories.map((cat) => (
                           <Link
                             key={cat.id}
                             href={`/menu/${cat.id}`}

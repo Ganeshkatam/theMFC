@@ -2,7 +2,6 @@ import React from "react";
 import Link from "next/link";
 import {
   Bike,
-  Cake,
   Clock,
   Mail,
   MapPin,
@@ -16,8 +15,7 @@ import type { Branch, BrandInfo } from "@/lib/types";
 const QUICK_LINKS = [
   { href: "/", label: "Home" },
   { href: "/menu", label: "Menu" },
-  { href: "/catering", label: "Catering & Events" },
-  { href: "/bakery", label: "Custom Cakes" },
+  { href: "/food-court", label: "Restaurant" },
   { href: "/branches", label: "Our Branches" },
   { href: "/#contact", label: "Contact Us" },
 ] as const;
@@ -26,8 +24,6 @@ const SERVICES = [
   { href: "/food-court", label: "Dine-In", Icon: Utensils },
   { href: "/menu", label: "Takeaway", Icon: ShoppingBag },
   { href: "/menu", label: "Home Delivery", Icon: Bike },
-  { href: "/catering", label: "Event Catering", Icon: Utensils },
-  { href: "/bakery", label: "Custom Cakes", Icon: Cake },
 ] as const;
 
 export function SiteFooter({
@@ -104,15 +100,15 @@ export function SiteFooter({
                 MFC
               </p>
               <p className="mt-1 text-xs font-semibold tracking-wide text-[#FFE9D0]">
-                Sweets · Biryanis · Dining · Cakes
+                Biryanis · Curries · Grill · Drinks
               </p>
             </div>
 
             <div className="my-4 h-[1px] w-44 bg-[#F8D292]/40" aria-hidden="true" />
 
             <p className="max-w-xs text-xs leading-relaxed text-[#FFE9D0]/90 sm:text-[13px]">
-              A trusted name for authentic sweets, aromatic biryanis,
-              delightful dining and custom cakes since {brand.foundedYear}.
+              A trusted name for authentic biryanis, charcoal grills, curries,
+              and family dining since {brand.foundedYear}.
             </p>
 
             {/* Cream & Gold Social Icons */}

@@ -144,6 +144,8 @@ jobs:
         run: npm --prefix web run lint
       - name: Web push lifecycle behavioral tests (NEW-001, NEW-003, Batch 15A)
         run: node --experimental-strip-types --test web/tests/pushLifecycle.test.mjs
+      - name: Web V1 restaurant-only scope regression tests (FE-01A–G)
+        run: node --experimental-strip-types --test web/tests/v1Scope.test.mjs
       - name: Next.js production build (web)
         run: npm --prefix web run build
 

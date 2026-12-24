@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/feedback/EmptyState";
 
 export const metadata: Metadata = {
   title: "Search Menu",
-  description: "Search sweets, bakery, cakes, namkeen, and food court dishes at MFC.",
+  description: "Search biryanis, curries, kababs, starters, noodles, burgers, and drinks at MFC.",
 };
 
 export default async function SearchPage({
@@ -34,7 +34,7 @@ export default async function SearchPage({
               type="search"
               name="q"
               defaultValue={query}
-              placeholder="Search sweets, biryani, cakes, namkeen..."
+              placeholder="Search biryani, curries, kababs, noodles, burgers..."
               aria-label="Search menu"
               className="h-[44px] w-full rounded-[10px] border border-border-warm bg-surface pl-10 pr-4 text-sm text-charcoal focus:outline-2 focus:outline-maroon"
             />

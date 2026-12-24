@@ -115,6 +115,10 @@ import {
   isV1ParticipatingBranch,
 } from "./lib/v1BranchScope.mjs";
 import {
+  filterV1RestaurantCategories,
+  filterV1RestaurantMenu,
+} from "./lib/v1RestaurantScope.mjs";
+import {
   allocateUnifiedCartLines,
   buildUnifiedCustomerMenu,
   rankParticipatingBranches,
@@ -950,16 +954,22 @@ const server = http.createServer(async (req, res) => {
         ...b,
         liveStatus: getBranchLiveStatus(b),
       }));
-      const menu = scoped.menu.map((item) => ({
+      const menu = (
+        scoped.branch ? scoped.menu : filterV1RestaurantMenu(scoped.menu)
+      ).map((item) => ({
         ...item,
         rateLabel: formatMenuItemRate(item),
       }));
+      const categories = scoped.branch
+        ? store.categories
+        : filterV1RestaurantCategories(store.categories);
       return sendJson(
         req,
         res,
         200,
         {
           ...store,
+          categories,
           ...(scoped.branch ? { branchId: scoped.branch.id } : {}),
           branches,
           menu,
@@ -994,7 +1004,12 @@ const server = http.createServer(async (req, res) => {
       const floor = url.searchParams.get("floor");
       const availableOnly = url.searchParams.get("availableOnly") === "true";
 
-      let items = scoped.menu;
+      let items = scoped.branch
+        ? scoped.menu
+        : filterV1RestaurantMenu(scoped.menu);
+      const categories = scoped.branch
+        ? store.categories
+        : filterV1RestaurantCategories(store.categories);
       if (category) items = items.filter((i) => i.category === category);
       if (dietary) items = items.filter((i) => i.dietary === dietary);
       if (floor) items = items.filter((i) => i.floor === floor);
@@ -1006,7 +1021,7 @@ const server = http.createServer(async (req, res) => {
         200,
         {
           ...(scoped.branch ? { branchId: scoped.branch.id } : {}),
-          categories: store.categories,
+          categories,
           items: items.map((item) => ({
             ...item,
             rateLabel: formatMenuItemRate(item),

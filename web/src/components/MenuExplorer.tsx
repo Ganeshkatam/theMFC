@@ -22,6 +22,10 @@ import type {
 } from "@/lib/types";
 import { formatMenuItemRate } from "@/lib/format";
 import { getMenuItemImage } from "@/lib/images";
+import {
+  filterV1RestaurantCategories,
+  filterV1RestaurantMenu,
+} from "@/lib/v1Scope";
 import { useCart } from "./CartContext";
 import { ProductDetailModal } from "./ProductDetailModal";
 
@@ -56,11 +60,6 @@ function getVariantPrice(
 }
 
 const CATEGORY_PREVIEW_IMAGES: Record<string, string> = {
-  sweets: "/images/categories/sweets.webp",
-  namkeen: "/images/categories/namkeen.webp",
-  bakery: "/images/categories/bakery.webp",
-  cakes: "/images/categories/cakes.webp",
-  pastries: "/images/categories/pastries.webp",
   biryani: "/images/categories/biryani.webp",
   curries: "/images/categories/curries.webp",
   "roti-naans": "/images/categories/roti-naans.webp",
@@ -121,7 +120,7 @@ export function MenuExplorer({
   }, []);
 
   const scopedCategories = useMemo(() => {
-    return categories.filter((c) => {
+    return filterV1RestaurantCategories(categories).filter((c) => {
       if (defaultCategory && c.id !== defaultCategory) return false;
       if (defaultFloor !== "all" && c.floor !== defaultFloor) return false;
       return true;
@@ -135,7 +134,7 @@ export function MenuExplorer({
 
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = items.filter((item) => {
+    const list = filterV1RestaurantMenu(items).filter((item) => {
       if (!scopedCatIds.has(item.category)) return false;
       if (selectedCat !== "all" && item.category !== selectedCat) return false;
       if (diet !== "all" && item.dietary !== diet) return false;
@@ -288,7 +287,7 @@ export function MenuExplorer({
                   <img
                     src={
                       CATEGORY_PREVIEW_IMAGES[cat.id] ||
-                      "/images/sweet.webp"
+                      "/images/categories/biryani.webp"
                     }
                     alt=""
                     aria-hidden="true"

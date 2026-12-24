@@ -63,8 +63,8 @@ function HeritageContent() {
 
       {/* Description */}
       <p className="mt-4 max-w-md text-[15px] leading-relaxed text-[#3D2E27] sm:text-[16px]">
-        A trusted name for authentic sweets, biryanis and celebrations, built on
-        quality, tradition and people&apos;s love for over decades.
+        A trusted name for authentic biryanis, charcoal grills and family
+        dining, built on quality, tradition and people&apos;s love for decades.
       </p>
 
       {/* Three Value Propositions */}

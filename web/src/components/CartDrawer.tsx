@@ -5,7 +5,6 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
-  Cake,
   ChevronRight,
   Info,
   MapPin,
@@ -59,10 +58,7 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
 
   const activeBranch =
     branches.find((b) => b.id === selectedBranchId) ?? branches[0];
-  const cakeEnquiryPhone = activeBranch?.whatsappPhone || "918083444888";
-  const cakeEnquiryUrl = `https://wa.me/${cakeEnquiryPhone}?text=${encodeURIComponent(
-    `Namaskaram MFC! I would like to enquire about a custom celebration cake.`
-  )}`;
+  void activeBranch;
 
   return (
     <AnimatePresence>
@@ -185,7 +181,7 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                     Your cart is empty
                   </p>
                   <p className="mt-1.5 max-w-xs text-sm text-[#6B5A50]">
-                    Add sweets, biryani, namkeen, bakery treats, or cakes from our menu to get started.
+                    Add biryanis, curries, starters, noodles, burgers, or drinks from our menu to get started.
                   </p>
                   <Link
                     href="/menu"
@@ -313,26 +309,6 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                     ))}
                   </div>
 
-                  {/* Separate Custom Cake Request Banner */}
-                  <a
-                    href={cakeEnquiryUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-3 rounded-xl border border-[#F0D5C2] bg-[#FDEEE2] px-3.5 py-3 transition-colors hover:border-[#D95B16]/50"
-                  >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#C84E10]">
-                      <Cake className="h-5 w-5" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-[#2A1810]">
-                        Custom Cake Request?
-                      </p>
-                      <p className="truncate text-xs text-[#6B5A50]">
-                        Need a special design? Send a separate enquiry.
-                      </p>
-                    </div>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-[#C84E10]" />
-                  </a>
                 </div>
               )}
             </div>

@@ -24,19 +24,18 @@ const playfair = Playfair_Display({
 
 export const metadata: Metadata = {
   title: {
-    default: "Manikanta Food Court (MFC) & Sri Manikanta Sweets & Bakery · Since 1996",
-    template: "%s | Manikanta Food Court & Sri Manikanta Sweets",
+    default: "Manikanta Food Court (MFC) · Restaurant Dining, Pickup & Delivery",
+    template: "%s | Manikanta Food Court (MFC)",
   },
   description:
-    "Traditional Andhra sweets, bakery, custom celebration cakes, bulk catering, and two-story family dining in Bheemunipatnam — serving Thagarapuvalasa, Sangivalasa, and Pydibhimavaram since December 2, 1996.",
+    "Freshly prepared biryanis, curries, tandoori grills, Indo-Chinese favourites, burgers, and chilled drinks in Thagarapuvalasa and Sangivalasa.",
   keywords: [
     "Manikanta Food Court",
-    "Sri Manikanta Sweets and Bakery",
+    "MFC restaurant",
     "Thagarapuvalasa restaurant",
-    "Bheemunipatnam sweets",
+    "Bheemunipatnam biryani",
     "Sangivalasa food court",
-    "Pydibhimavaram sweets",
-    "Andhra sweets Visakhapatnam",
+    "Visakhapatnam biryani",
   ],
 };
 
@@ -82,7 +81,7 @@ export default async function RootLayout({
     name: store.brand.name,
     legalName: store.brand.legalName,
     foundingDate: "1996-12-02",
-    servesCuisine: ["Andhra Sweets", "Bakery", "Biryani", "North Indian", "Indo-Chinese", "Tandoori"],
+    servesCuisine: ["Biryani", "North Indian", "Indo-Chinese", "Tandoori", "Burgers", "Beverages"],
     address: {
       "@type": "PostalAddress",
       streetAddress: "Door No. 1-49-163, Bheemili–Thagarapuvalasa Rd, Adarsa Nagar / Sri Nagar",

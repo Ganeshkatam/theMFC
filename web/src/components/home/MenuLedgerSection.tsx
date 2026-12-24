@@ -4,6 +4,7 @@ import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronLeft, ChevronRight, Minus, Plus, Star } from "lucide-react";
 import type { MenuCategory, MenuItem } from "@/lib/types";
+import { filterV1RestaurantCategories, filterV1RestaurantMenu } from "@/lib/v1Scope";
 import { useCart } from "@/components/CartContext";
 import { formatMenuItemRate } from "@/lib/format";
 import { getMenuItemImage } from "@/lib/images";
@@ -18,16 +19,21 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
   const trackRef = useRef<HTMLDivElement>(null);
   const [activePage, setActivePage] = useState(0);
 
+  const safeCategories = useMemo(
+    () => filterV1RestaurantCategories(categories),
+    [categories]
+  );
+
   const categoryLabels = useMemo(() => {
     const map = new Map<string, string>();
-    for (const cat of categories) {
+    for (const cat of safeCategories) {
       map.set(cat.id, cat.label);
     }
     return map;
-  }, [categories]);
+  }, [safeCategories]);
 
   const showcaseItems = useMemo(() => {
-    const sorted = [...items].sort((a, b) => {
+    const sorted = [...filterV1RestaurantMenu(items)].sort((a, b) => {
       const aScore =
         (a.available ? 4 : 0) +
         (a.featured ? 2 : 0) +
@@ -108,7 +114,7 @@ export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps)
               This Week
             </h2>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-[#4B3A32] sm:text-[15px]">
-              The most loved picks from our sweets, bakery and restaurant.
+              The most loved dishes from our restaurant kitchen.
             </p>
 
             <Link

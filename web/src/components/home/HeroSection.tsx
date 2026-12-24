@@ -10,7 +10,7 @@ interface HeroSectionProps {
 
 const PILLARS = [
   {
-    label: "Sweets & Bakery",
+    label: "Signature Biryanis",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -28,7 +28,7 @@ const PILLARS = [
     ),
   },
   {
-    label: "Restaurant Dining",
+    label: "Dine-In Dining",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -48,7 +48,7 @@ const PILLARS = [
     ),
   },
   {
-    label: "Custom Cakes",
+    label: "Fast Pickup",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -60,20 +60,14 @@ const PILLARS = [
         className="h-6 w-6 text-white"
         aria-hidden="true"
       >
-        <path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" />
-        <path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1" />
-        <path d="M2 21h20" />
-        <path d="M7 8v3" />
-        <path d="M12 8v3" />
-        <path d="M17 8v3" />
-        <path d="M7 4h.01" />
-        <path d="M12 4h.01" />
-        <path d="M17 4h.01" />
+        <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+        <path d="M3 6h18" />
+        <path d="M16 10a4 4 0 0 1-8 0" />
       </svg>
     ),
   },
   {
-    label: "Catering & Events",
+    label: "Local Delivery",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -126,7 +120,7 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
           {/* Eyebrow */}
           <div className="flex items-center gap-3.5">
             <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#F5B06C] sm:text-xs">
-              Sri Manikanta Sweets &amp; Bakery
+              Manikanta Food Court
             </span>
             <span className="h-[1px] w-12 bg-[#F97316]/65 sm:w-16" aria-hidden="true" />
           </div>
@@ -142,7 +136,7 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
 
           {/* Supporting Copy */}
           <p className="mt-5 max-w-md text-[15.5px] leading-relaxed text-white/90 sm:text-[17.5px]">
-            Sweets, bakery delights, restaurant dining and catering for every occasion.
+            Freshly prepared biryanis, curries, tandoori grills, Indo-Chinese favourites and chilled drinks — dine-in, pickup or delivery.
           </p>
 
           {/* Primary & Secondary CTAs */}

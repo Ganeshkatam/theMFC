@@ -20,8 +20,6 @@ import { useCart } from "./CartContext";
 
 type ModalTab = "about" | "ordering";
 
-const BAKERY_PACK_CATEGORIES = new Set(["sweets", "namkeen", "bakery", "cakes", "pastries"]);
-
 function getVariantPrice(
   item: MenuItem,
   variant: {
@@ -292,31 +290,6 @@ export function ProductDetailModal({
                         })}
                       </div>
                     </div>
-                  ) : BAKERY_PACK_CATEGORIES.has(item.category) ? (
-                    <div className="mt-4">
-                      <span className="block text-xs font-bold uppercase tracking-wider text-[#7A685E]">
-                        Quick Quantity
-                      </span>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {[1, 2, 4, 6].map((preset) => {
-                          const selected = quantity === preset;
-                          return (
-                            <button
-                              key={preset}
-                              type="button"
-                              onClick={() => setQuantity(preset)}
-                              className={`rounded-xl border px-4 py-2 text-xs font-bold transition ${
-                                selected
-                                  ? "border-[#C84E10] bg-[#FDEEE2] text-[#C84E10]"
-                                  : "border-[#E5D5C5] bg-white text-[#4B3A32] hover:border-[#C84E10]/50"
-                              }`}
-                            >
-                              {preset} × {item.unit}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
                   ) : (
                     <div className="mt-4">
                       <span className="block text-xs font-bold uppercase tracking-wider text-[#7A685E]">
@@ -428,7 +401,7 @@ export function ProductDetailModal({
                       {item.description ||
                         item.note ||
                         category?.subtitle ||
-                        "Freshly prepared at Sri Manikanta Sweets & Bakery / MFC kitchens."}
+                        "Freshly prepared at MFC kitchens."}
                     </p>
                   </div>
 
@@ -485,7 +458,7 @@ export function ProductDetailModal({
                     before it is added.
                   </p>
                   <p>
-                    • Special packing, spice preferences, or gift notes can be
+                    • Special cooking preferences or spice notes can be
                     added on the cart page before checkout.
                   </p>
                 </div>
