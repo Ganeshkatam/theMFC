@@ -2189,6 +2189,73 @@ const server = http.createServer(async (req, res) => {
     }
 
     // --- Protected Admin Endpoints ---
+    if (pathname === "/admin/catalog" && req.method === "GET") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      const store = await getFreshStore();
+      const participating = filterV1ParticipatingBranches(store.branches || []);
+      let permittedBranches = participating;
+      if (auth.user.role !== "owner") {
+        const memberships = await listUserMemberships(auth.user.id);
+        const allowedIds = new Set(
+          memberships
+            .filter((m) => m.status === "active")
+            .map((m) => m.branchId)
+        );
+        if (auth.user.branchId) allowedIds.add(auth.user.branchId);
+        permittedBranches = participating.filter((b) => allowedIds.has(b.id));
+        if (permittedBranches.length === 0) {
+          return sendJson(req, res, 403, { error: "No authorized branch access for catalogue." });
+        }
+      }
+      const overridesByBranch = new Map();
+      await Promise.all(
+        permittedBranches.map(async (b) => {
+          overridesByBranch.set(b.id, await loadBranchOverrides(b.id));
+        })
+      );
+      const items = (store.menu || []).map((item) => {
+        const branchIdentities = permittedBranches.map((b) => {
+          const ov = overridesByBranch.get(b.id) || {
+            itemOverridesById: new Map(),
+            variantOverridesById: new Map(),
+          };
+          const itemOv = ov.itemOverridesById.get(item.id) ?? null;
+          const resolved = resolveEffectiveItem({
+            item,
+            itemOverride: itemOv,
+            variantOverridesById: ov.variantOverridesById,
+          });
+          return {
+            branchId: b.id,
+            branchName: b.shortName || b.name,
+            visible: resolved.visible !== false,
+            available: Boolean(resolved.available),
+            rate: resolved.rate ?? null,
+            overrideRate: itemOv?.overrideRate ?? null,
+            priceSource: resolved.priceSource || "unlisted",
+          };
+        });
+        return {
+          ...item,
+          rateLabel: formatMenuItemRate(item),
+          branches: branchIdentities,
+        };
+      });
+      return sendJson(req, res, 200, {
+        branches: permittedBranches.map((b) => ({
+          id: b.id,
+          name: b.name,
+          shortName: b.shortName,
+          badge: b.badge,
+          active: b.active !== false,
+        })),
+        categories: filterV1RestaurantCategories(store.categories || []),
+        items,
+        updatedAt: store.updatedAt,
+      });
+    }
+
     if (pathname === "/admin/offers" && req.method === "GET") {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
@@ -2352,6 +2419,32 @@ const server = http.createServer(async (req, res) => {
           error: "Name, category, floor, and dietary type are required.",
         });
       }
+
+      // Optional explicit V1 branch assignment on product creation
+      let requestedBranchIds = null;
+      if (body.branchIds !== undefined) {
+        if (!Array.isArray(body.branchIds) || body.branchIds.length === 0) {
+          return sendJson(req, res, 400, {
+            error: "Select at least one participating branch for this product.",
+          });
+        }
+        const cleaned = [...new Set(body.branchIds.map((b) => String(b || "").trim()).filter(Boolean))];
+        for (const bId of cleaned) {
+          if (!isV1ParticipatingBranch(bId)) {
+            return sendJson(req, res, 409, {
+              code: "BRANCH_EXCLUDED_V1",
+              error: `Branch '${bId}' is excluded from MFC V1.`,
+            });
+          }
+        }
+        if (cleaned.length === 0) {
+          return sendJson(req, res, 400, {
+            error: "Select at least one participating branch for this product.",
+          });
+        }
+        requestedBranchIds = new Set(cleaned);
+      }
+
       const imageUrl =
         String(body.imageUrl || "").trim() ||
         getDefaultCategoryImage(body.category);
@@ -2385,11 +2478,32 @@ const server = http.createServer(async (req, res) => {
 
       const saved = await createMenuItem(newItem);
 
+      // Hide unchecked V1 participating branches explicitly via branch overrides
+      if (requestedBranchIds) {
+        const currentStore = await getFreshStore();
+        const participating = filterV1ParticipatingBranches(currentStore.branches || []);
+        for (const b of participating) {
+          if (!requestedBranchIds.has(b.id)) {
+            await upsertBranchItemOverride({
+              actor: auth.user,
+              branchId: b.id,
+              itemId: newItem.id,
+              visible: false,
+              available: false,
+              reason: "Excluded at product creation",
+            });
+          }
+        }
+        invalidateStoreCache();
+      }
+
       await appendAuditLog({
         actor: auth.user,
         action: "MENU_ITEM_CREATED",
         targetId: newItem.id,
-        details: newItem.name,
+        details: requestedBranchIds
+          ? `${newItem.name} [branches: ${[...requestedBranchIds].join(", ")}]`
+          : newItem.name,
       });
 
       return sendJson(req, res, 201, {

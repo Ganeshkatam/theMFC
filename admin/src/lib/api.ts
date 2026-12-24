@@ -51,6 +51,16 @@ export interface AuthUser {
   memberships?: StaffBranchMembership[];
 }
 
+export interface AdminItemBranchIdentity {
+  branchId: string;
+  branchName: string;
+  visible: boolean;
+  available: boolean;
+  rate: number | null;
+  overrideRate: number | null;
+  priceSource: "branch-item-override" | "global-item-rate" | "unlisted";
+}
+
 export interface MenuItem {
   id: string;
   name: string;
@@ -62,6 +72,7 @@ export interface MenuItem {
   available: boolean;
   description?: string;
   imageUrl: string;
+  branches?: AdminItemBranchIdentity[];
 }
 
 export interface MenuCategory {

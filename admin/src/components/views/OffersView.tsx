@@ -141,12 +141,17 @@ function statusPillClasses(status: OfferStatus): string {
 
 interface StoreCatalog {
   categories: { id: string; label: string }[];
-  menu: { id: string; name: string; category: string }[];
+  items: {
+    id: string;
+    name: string;
+    category: string;
+    branches?: { branchId: string; branchName: string; visible: boolean; available: boolean }[];
+  }[];
 }
 
 export function OffersView() {
   const { setStatusMsg } = useAdmin();
-  const [catalog, setCatalog] = useState<StoreCatalog>({ categories: [], menu: [] });
+  const [catalog, setCatalog] = useState<StoreCatalog>({ categories: [], items: [] });
   const [offers, setOffers] = useState<AdminOffer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -166,12 +171,12 @@ export function OffersView() {
     try {
       const [offersData, storeData] = await Promise.all([
         apiFetch<{ offers: AdminOffer[] }>("/admin/offers"),
-        apiFetch<StoreCatalog>("/store").catch(() => ({ categories: [], menu: [] })),
+        apiFetch<StoreCatalog>("/admin/catalog").catch(() => ({ categories: [], items: [] })),
       ]);
       setOffers(offersData.offers || []);
       setCatalog({
         categories: storeData.categories || [],
-        menu: storeData.menu || [],
+        items: storeData.items || [],
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load offers.");
@@ -214,12 +219,12 @@ export function OffersView() {
   const categories = catalog.categories;
   const menuItems = useMemo(() => {
     const q = productQuery.trim().toLowerCase();
-    const list = catalog.menu;
+    const list = catalog.items;
     if (!q) return list.slice(0, 60);
     return list
       .filter((m) => m.name.toLowerCase().includes(q) || m.category.toLowerCase().includes(q))
       .slice(0, 60);
-  }, [catalog.menu, productQuery]);
+  }, [catalog.items, productQuery]);
 
   const openCreateModal = () => {
     setEditingId(null);
@@ -833,7 +838,17 @@ export function OffersView() {
                               }
                               className="h-3.5 w-3.5 accent-brand"
                             />
-                            <span className="truncate font-medium">{item.name}</span>
+                            <div className="min-w-0">
+                              <span className="block truncate font-medium">{item.name}</span>
+                              {item.branches && item.branches.length > 0 && (
+                                <span className="block truncate text-[10px] text-muted">
+                                  {item.branches
+                                    .filter((b) => b.visible)
+                                    .map((b) => b.branchName)
+                                    .join(" · ") || "Hidden in all branches"}
+                                </span>
+                              )}
+                            </div>
                           </label>
                         );
                       })}

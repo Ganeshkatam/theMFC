@@ -13,14 +13,20 @@ export async function verifyStaticPrivilegeManifest() {
   const declaredOps = new Set(manifest.operationalTables);
   const declaredAudit = new Set(manifest.auditAppendOnlyTables);
   const declaredMigOnly = new Set(manifest.migrationOnlyTables || []);
+  const declaredReversal = new Set(manifest.controlledReversalTables || []);
 
   // No overlap
   for (const t of declaredAudit) {
     assert.ok(!declaredOps.has(t), `Table '${t}' cannot be both operational and audit`);
     assert.ok(!declaredMigOnly.has(t), `Table '${t}' cannot be both audit and migration-only`);
+    assert.ok(!declaredReversal.has(t), `Table '${t}' cannot be both audit and controlled-reversal`);
   }
   for (const t of declaredMigOnly) {
     assert.ok(!declaredOps.has(t), `Table '${t}' cannot be both operational and migration-only`);
+    assert.ok(!declaredReversal.has(t), `Table '${t}' cannot be both migration-only and controlled-reversal`);
+  }
+  for (const t of declaredReversal) {
+    assert.ok(!declaredOps.has(t), `Table '${t}' cannot be both operational and controlled-reversal`);
   }
 
   const migDir = path.join(DB_DIR, "migrations");
@@ -41,7 +47,7 @@ export async function verifyStaticPrivilegeManifest() {
     }
   }
 
-  const declaredAll = new Set([...declaredOps, ...declaredAudit, ...declaredMigOnly]);
+  const declaredAll = new Set([...declaredOps, ...declaredAudit, ...declaredMigOnly, ...declaredReversal]);
   const missing = [...discovered].filter((t) => !declaredAll.has(t)).sort();
   const stale = [...declaredAll].filter((t) => !discovered.has(t)).sort();
 
@@ -61,6 +67,7 @@ export async function verifyStaticPrivilegeManifest() {
     operationalCount: declaredOps.size,
     auditCount: declaredAudit.size,
     migrationOnlyCount: declaredMigOnly.size,
+    controlledReversalCount: declaredReversal.size,
     manifest,
   };
 }
@@ -133,6 +140,21 @@ export async function verifyLiveDatabasePrivileges() {
     }
   }
 
+  for (const t of manifest.controlledReversalTables || []) {
+    assert.equal(rlsMap.get(t), true, `Controlled-reversal table '${t}' must have RLS enabled`);
+    assert.ok(polTables.has(t), `Controlled-reversal table '${t}' must have policy for mfc_app_role`);
+    const p = privMap.get(t) || new Set();
+    for (const req of ["SELECT", "INSERT", "UPDATE"]) {
+      assert.ok(p.has(req), `Controlled-reversal table '${t}' missing ${req} for mfc_app_role`);
+    }
+    for (const forbidden of ["DELETE", "TRUNCATE"]) {
+      assert.ok(
+        !p.has(forbidden),
+        `Controlled-reversal table '${t}' must NOT grant ${forbidden} to mfc_app_role`
+      );
+    }
+  }
+
   for (const t of manifest.migrationOnlyTables || []) {
     assert.equal(rlsMap.get(t), true, `Migration-only table '${t}' must have RLS enabled`);
     const p = privMap.get(t) || new Set();
@@ -159,6 +181,7 @@ export async function verifyLiveDatabasePrivileges() {
     verifiedTables:
       manifest.operationalTables.length +
       manifest.auditAppendOnlyTables.length +
+      (manifest.controlledReversalTables || []).length +
       (manifest.migrationOnlyTables || []).length,
     policies: polRes.rows.length,
   };

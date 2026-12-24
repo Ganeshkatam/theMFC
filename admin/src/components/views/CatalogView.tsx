@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Pencil, Plus, Save, Search, Upload, X } from "lucide-react";
+import Link from "next/link";
+import { MapPin, Pencil, Plus, Save, Search, Upload, X } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
@@ -13,17 +14,27 @@ import {
 } from "@/components/ui/SurfaceCard";
 import { apiFetch, MenuCategory, MenuItem } from "@/lib/api";
 
+interface CatalogBranch {
+  id: string;
+  name: string;
+  shortName: string;
+  badge?: string;
+  active: boolean;
+}
+
 const PAGE_SIZE = 15;
 
 export function CatalogView() {
-  const { searchQuery, setStatusMsg } = useAdmin();
+  const { selectedBranchId, searchQuery, setStatusMsg } = useAdmin();
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [categories, setCategories] = useState<MenuCategory[]>([]);
+  const [catalogBranches, setCatalogBranches] = useState<CatalogBranch[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   // Filters & pagination
   const [localSearch, setLocalSearch] = useState("");
+  const [branchFilter, setBranchFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [dietFilter, setDietFilter] = useState<"all" | "veg" | "non-veg">("all");
   const [floorFilter, setFloorFilter] = useState<"all" | "ground" | "first">("all");
@@ -40,6 +51,7 @@ export function CatalogView() {
   const [newUnit, setNewUnit] = useState("per plate");
   const [newDescription, setNewDescription] = useState("");
   const [newImageUrl, setNewImageUrl] = useState("");
+  const [newBranchIds, setNewBranchIds] = useState<string[]>([]);
 
   // Edit drawer state (no direct inline edit fields in list)
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
@@ -84,7 +96,16 @@ export function CatalogView() {
     setLoading(true);
     setError("");
     try {
-      const data = await apiFetch<{ items: MenuItem[]; categories: MenuCategory[] }>("/menu");
+      const data = await apiFetch<{
+        branches?: CatalogBranch[];
+        items: MenuItem[];
+        categories: MenuCategory[];
+      }>("/admin/catalog");
+      const branchList = data.branches || [];
+      setCatalogBranches(branchList);
+      setNewBranchIds((prev) =>
+        prev.length > 0 ? prev : branchList.map((b) => b.id)
+      );
       setMenu(data.items || []);
       setCategories(data.categories || []);
     } catch (err) {
@@ -93,6 +114,10 @@ export function CatalogView() {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    setBranchFilter(selectedBranchId || "all");
+  }, [selectedBranchId]);
 
   useEffect(() => {
     void loadMenu();
@@ -136,6 +161,7 @@ export function CatalogView() {
       setMenu((prev) => prev.map((m) => (m.id === editingItem.id ? data.item : m)));
       setEditingItem(null);
       setStatusMsg(`Updated ${data.item.name}.`);
+      await loadMenu();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not update product.");
     }
@@ -145,6 +171,10 @@ export function CatalogView() {
     e.preventDefault();
     if (!newName.trim()) {
       setStatusMsg("Product name is required.");
+      return;
+    }
+    if (catalogBranches.length > 0 && newBranchIds.length === 0) {
+      setStatusMsg("Select at least one branch for this product.");
       return;
     }
     const parsedRate = newRate.trim() === "" ? null : Number(newRate);
@@ -161,15 +191,17 @@ export function CatalogView() {
           unit: newUnit.trim() || "in-store",
           description: newDescription.trim(),
           imageUrl: newImageUrl.trim(),
+          ...(catalogBranches.length > 0 ? { branchIds: newBranchIds } : {}),
         }),
       });
-      setMenu((prev) => [...prev, data.item]);
       setNewName("");
       setNewRate("");
       setNewDescription("");
       setNewImageUrl("");
+      setNewBranchIds(catalogBranches.map((b) => b.id));
       setAddOpen(false);
       setStatusMsg(`Added ${data.item.name}.`);
+      await loadMenu();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not add product.");
     }
@@ -178,11 +210,25 @@ export function CatalogView() {
   const filtered = useMemo(() => {
     const q = (localSearch || searchQuery).trim().toLowerCase();
     return menu.filter((m) => {
+      if (branchFilter !== "all" && Array.isArray(m.branches)) {
+        const bInfo = m.branches.find((b) => b.branchId === branchFilter);
+        if (!bInfo || !bInfo.visible) return false;
+      }
       if (categoryFilter !== "all" && m.category !== categoryFilter) return false;
       if (dietFilter !== "all" && m.dietary !== dietFilter) return false;
       if (floorFilter !== "all" && m.floor !== floorFilter) return false;
-      if (availabilityFilter === "available" && !m.available) return false;
-      if (availabilityFilter === "sold_out" && m.available) return false;
+      if (availabilityFilter === "available") {
+        if (branchFilter !== "all" && Array.isArray(m.branches)) {
+          const bInfo = m.branches.find((b) => b.branchId === branchFilter);
+          if (!bInfo?.available) return false;
+        } else if (!m.available) return false;
+      }
+      if (availabilityFilter === "sold_out") {
+        if (branchFilter !== "all" && Array.isArray(m.branches)) {
+          const bInfo = m.branches.find((b) => b.branchId === branchFilter);
+          if (bInfo?.available) return false;
+        } else if (m.available) return false;
+      }
       if (!q) return true;
       return (
         m.name.toLowerCase().includes(q) ||
@@ -190,10 +236,11 @@ export function CatalogView() {
         (m.description ?? "").toLowerCase().includes(q)
       );
     });
-  }, [menu, localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
+  }, [menu, branchFilter, localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
 
   const hasActiveFilters =
     Boolean(localSearch.trim()) ||
+    branchFilter !== "all" ||
     categoryFilter !== "all" ||
     dietFilter !== "all" ||
     floorFilter !== "all" ||
@@ -201,6 +248,7 @@ export function CatalogView() {
 
   const clearFilters = () => {
     setLocalSearch("");
+    setBranchFilter("all");
     setCategoryFilter("all");
     setDietFilter("all");
     setFloorFilter("all");
@@ -209,7 +257,7 @@ export function CatalogView() {
 
   useEffect(() => {
     setPage(1);
-  }, [localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
+  }, [branchFilter, localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pagedMenu = useMemo(() => {
@@ -254,6 +302,20 @@ export function CatalogView() {
                   className="w-36 bg-transparent text-xs text-ink outline-none"
                 />
               </div>
+              {catalogBranches.length > 0 && (
+                <CustomSelect
+                  ariaLabel="Filter by branch"
+                  value={branchFilter}
+                  onChange={setBranchFilter}
+                  options={[
+                    { value: "all", label: "All branches" },
+                    ...catalogBranches.map((b) => ({
+                      value: b.id,
+                      label: b.shortName || b.name,
+                    })),
+                  ]}
+                />
+              )}
               <CustomSelect
                 ariaLabel="Filter by category"
                 value={categoryFilter}
@@ -364,6 +426,37 @@ export function CatalogView() {
                     <p className="text-xs text-muted">
                       {item.category} · {item.unit}
                     </p>
+                    {Array.isArray(item.branches) && item.branches.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {item.branches.map((b) => {
+                          const isOverride = b.priceSource === "branch-item-override";
+                          const pillClass = !b.visible
+                            ? "border-border bg-subtle text-muted line-through"
+                            : b.available
+                              ? isOverride
+                                ? "border-brand/40 bg-brand-soft text-brand"
+                                : "border-[#C9E7D4] bg-[#EAF6EE] text-[#14663b]"
+                              : "border-[#F3C8CD] bg-[#FCECED] text-[#991B1B]";
+                          return (
+                            <span
+                              key={b.branchId}
+                              title={`${b.branchName}: ${!b.visible ? "Hidden" : b.available ? "Available" : "Sold Out"}${isOverride ? " (custom branch price)" : ""}`}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${pillClass}`}
+                            >
+                              <MapPin className="h-2.5 w-2.5" aria-hidden="true" />
+                              <span>{b.branchName}</span>
+                              {b.visible && (
+                                <span className="tabular-nums">
+                                  · {b.rate !== null ? `₹${b.rate}` : "Unlisted"}
+                                  {isOverride ? "*" : ""}
+                                </span>
+                              )}
+                              {!b.visible && <span>· Hidden</span>}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
                     {item.description && (
                       <p className="mt-0.5 line-clamp-1 max-w-md text-xs text-muted/80">
                         {item.description}
@@ -513,6 +606,35 @@ export function CatalogView() {
                     ]}
                   />
                 </div>
+
+                {Array.isArray(editingItem.branches) && editingItem.branches.length > 0 && (
+                  <div className="rounded-xl border border-border bg-subtle/60 p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-ink">Branch Identity</span>
+                      <Link
+                        href="/branch-pricing"
+                        className="text-[11px] font-semibold text-brand hover:underline"
+                      >
+                        Edit overrides →
+                      </Link>
+                    </div>
+                    <div className="mt-2 space-y-1.5 text-xs">
+                      {editingItem.branches.map((b) => (
+                        <div key={b.branchId} className="flex items-center justify-between">
+                          <span className="inline-flex items-center gap-1 font-medium text-ink">
+                            <MapPin className="h-3 w-3 text-brand" aria-hidden="true" />
+                            {b.branchName}
+                          </span>
+                          <span className="tabular-nums text-muted">
+                            {!b.visible
+                              ? "Hidden"
+                              : `${b.rate !== null ? `₹${b.rate}` : "Unlisted"} · ${b.available ? "Available" : "Sold Out"}${b.priceSource === "branch-item-override" ? " (Override)" : ""}`}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-ink">
@@ -686,6 +808,44 @@ export function CatalogView() {
                     />
                   </div>
                 </div>
+
+                {catalogBranches.length > 0 && (
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-ink">
+                      Available Branches *
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {catalogBranches.map((b) => {
+                        const checked = newBranchIds.includes(b.id);
+                        return (
+                          <label
+                            key={b.id}
+                            className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                              checked
+                                ? "border-brand bg-brand-soft text-brand"
+                                : "border-border bg-card text-muted hover:text-ink"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setNewBranchIds((prev) =>
+                                  prev.includes(b.id)
+                                    ? prev.filter((id) => id !== b.id)
+                                    : [...prev, b.id]
+                                )
+                              }
+                              className="h-3.5 w-3.5 accent-brand"
+                            />
+                            <MapPin className="h-3 w-3" aria-hidden="true" />
+                            <span>{b.shortName || b.name}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-ink">

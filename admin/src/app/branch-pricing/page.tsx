@@ -41,6 +41,7 @@ interface BranchCatalogueItem {
 export default function BranchPricingPage() {
   const { branches, selectedBranchId, setStatusMsg } = useAdmin();
   const branchId = selectedBranchId || branches[0]?.id || "";
+  const activeBranchObj = branches.find((b) => b.id === branchId) ?? null;
   const [items, setItems] = useState<BranchCatalogueItem[]>([]);
   const [search, setSearch] = useState("");
   const [draftRates, setDraftRates] = useState<Record<string, string>>({});
@@ -135,7 +136,13 @@ export default function BranchPricingPage() {
       <SurfaceCard>
         <WidgetHeader
           title={`Branch Catalogue (${filtered.length})`}
-          subtitle={branchId ? `Branch: ${branchId}` : "Select a branch"}
+          subtitle={
+            activeBranchObj
+              ? `Branch: ${activeBranchObj.shortName || activeBranchObj.name}`
+              : branchId
+                ? `Branch: ${branchId}`
+                : "Select a branch"
+          }
           action={
             <div className="flex items-center rounded-full border border-border bg-subtle px-3 py-1.5">
               <Search className="mr-1.5 h-3.5 w-3.5 text-muted" aria-hidden="true" />
@@ -175,7 +182,16 @@ export default function BranchPricingPage() {
               return (
                 <div key={it.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div>
-                    <p className="font-semibold text-ink">{it.name}</p>
+                    <p className="font-semibold text-ink">
+                      {it.name}
+                      <span className={`ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        it.priceSource === "branch-item-override"
+                          ? "bg-brand-soft text-brand"
+                          : "bg-subtle text-muted"
+                      }`}>
+                        {it.priceSource === "branch-item-override" ? "Branch override" : "Global rate"}
+                      </span>
+                    </p>
                     <p className="text-muted">
                       {it.category} · Global: {it.globalRate !== null ? `₹${it.globalRate}` : "—"} · Effective:{" "}
                       {it.rate !== null ? `₹${it.rate}` : "—"}

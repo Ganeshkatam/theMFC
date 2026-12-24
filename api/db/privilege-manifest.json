@@ -13,6 +13,9 @@
   "migrationOnlyTables": [
     "schema_migrations"
   ],
+  "controlledReversalTables": [
+    "offer_redemptions"
+  ],
   "operationalTables": [
     "branch_group_items",
     "branch_menu_item_overrides",
@@ -40,7 +43,6 @@
     "notification_templates",
     "offer_categories",
     "offer_products",
-    "offer_redemptions",
     "offers",
     "order_branch_groups",
     "order_items",
