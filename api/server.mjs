@@ -68,6 +68,7 @@ import {
   revokeCustomerSessionByToken,
   revokeOtherCustomerSessions,
   rotateCustomerCsrfToken,
+  updateCustomerProfile,
   upsertCustomerDeviceToken,
   deactivateCustomerDeviceToken,
   verifyCsrfToken,
@@ -1700,6 +1701,11 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
+      // Bind customer identity strictly from authenticated customer session cookie
+      // BEFORE idempotency replay lookup (ACC-006).
+      const customerSession = await readCustomerAuth(req);
+      const authenticatedCustomerId = customerSession?.customer?.id ?? null;
+
       const rawIdempotencyKey =
         req.headers["idempotency-key"] ?? body.idempotencyKey;
       const idempotencyKey =
@@ -1712,6 +1718,7 @@ const server = http.createServer(async (req, res) => {
       const idempotencyFingerprint = computeOrderFingerprint({
         branchId: branch.id,
         fulfillment,
+        customerId: authenticatedCustomerId,
         dineInSessionId,
         dineInTableId,
         couponCode: orderCouponCode,
@@ -1725,11 +1732,19 @@ const server = http.createServer(async (req, res) => {
       if (idempotencyKey) {
         const replay = await getOrderByIdempotencyKey(idempotencyKey);
         if (replay?.order) {
+          const replayOwner = replay.order.customerId ?? null;
+          if (replayOwner !== authenticatedCustomerId) {
+            return sendJson(req, res, 409, {
+              code: "IDEMPOTENCY_KEY_CONFLICT",
+              error: "Idempotency key cannot be reused across accounts.",
+            });
+          }
           if (
             replay.idempotencyFingerprint &&
             replay.idempotencyFingerprint !== idempotencyFingerprint
           ) {
             return sendJson(req, res, 409, {
+              code: "IDEMPOTENCY_KEY_CONFLICT",
               error: "Idempotency key already used with different order details.",
             });
           }
@@ -1890,10 +1905,6 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 400, { error: "Your cart is empty." });
       }
 
-      // Bind customer identity strictly from authenticated customer session cookie (never from body)
-      const customerSession = await readCustomerAuth(req);
-      const authenticatedCustomerId = customerSession?.customer?.id ?? null;
-
       const now = new Date().toISOString();
       const orderId = generateUniqueOrderId(branch);
       const order = {
@@ -1963,11 +1974,19 @@ const server = http.createServer(async (req, res) => {
         if (idempotencyKey && err?.code === "23505") {
           const replay = await getOrderByIdempotencyKey(idempotencyKey);
           if (replay?.order) {
+            const replayOwner = replay.order.customerId ?? null;
+            if (replayOwner !== authenticatedCustomerId) {
+              return sendJson(req, res, 409, {
+                code: "IDEMPOTENCY_KEY_CONFLICT",
+                error: "Idempotency key cannot be reused across accounts.",
+              });
+            }
             if (
               replay.idempotencyFingerprint &&
               replay.idempotencyFingerprint !== idempotencyFingerprint
             ) {
               return sendJson(req, res, 409, {
+                code: "IDEMPOTENCY_KEY_CONFLICT",
                 error: "Idempotency key already used with different order details.",
               });
             }
@@ -4551,6 +4570,24 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 401, { error: "Authentication required." });
       }
       return sendJson(req, res, 200, { customer: session.customer });
+    }
+
+    if (req.method === "PATCH" && pathname === "/customer/auth/me") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const body = await readBody(req);
+      const updated = await updateCustomerProfile(session.customer.id, {
+        name: body.name,
+      });
+      if (!updated.ok) {
+        return sendJson(req, res, updated.status, { error: updated.error });
+      }
+      return sendJson(req, res, 200, { customer: updated.customer });
     }
 
     // B19-009: Origin-restricted CSRF recovery endpoint (never weakens mutation CSRF checks).

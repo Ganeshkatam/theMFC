@@ -22,6 +22,10 @@ interface CustomerOrder {
   fulfillment: string;
   paymentMethod?: "cod" | "pay_at_counter";
   paymentStatus?: "unpaid" | "pending" | "paid" | "refunded" | "failed";
+  couponCode?: string;
+  discountAmountInr?: number;
+  originalSubtotalInr?: number;
+  payableTotalInr?: number;
   status: string;
   knownSubtotal: number;
   hasUnlistedRates?: boolean;
@@ -73,8 +77,11 @@ interface CustomerSession {
 }
 
 export function AccountClient() {
-  const { customer, loading, csrfToken, logout, authedFetch } = useCustomerAuth();
+  const { customer, loading, csrfToken, updateProfile, logout, authedFetch } = useCustomerAuth();
   const [tab, setTab] = useState<AccountTab>("orders");
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileName, setProfileName] = useState("");
+  const [profileBusy, setProfileBusy] = useState(false);
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
@@ -139,6 +146,18 @@ export function AccountClient() {
       setBusy(false);
     }
   }, [authedFetch, customer]);
+
+  // ACC-008/ACC-009: Strictly clear all customer-owned state on logout or identity switch
+  useEffect(() => {
+    setOrders([]);
+    setAddresses([]);
+    setNotifications([]);
+    setSessions([]);
+    setPrefs({ emailEnabled: true, inAppEnabled: true, pushEnabled: true });
+    setNotice("");
+    setEditingProfile(false);
+    setProfileName(customer?.name || "");
+  }, [customer?.id]);
 
   useEffect(() => {
     void loadData();
@@ -338,6 +357,24 @@ export function AccountClient() {
     }
   };
 
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!csrfToken) {
+      setNotice("Please sign in again to update your profile.");
+      return;
+    }
+    setProfileBusy(true);
+    setNotice("");
+    const res = await updateProfile(profileName);
+    setProfileBusy(false);
+    if (!res.ok) {
+      setNotice(res.error || "Could not update profile.");
+      return;
+    }
+    setEditingProfile(false);
+    setNotice("Profile updated.");
+  };
+
   const unreadCount = notifications.filter((n) => !n.readAt).length;
 
   return (
@@ -345,7 +382,51 @@ export function AccountClient() {
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border-warm pb-5">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-grey">Customer Account</p>
-          <h1 className="mt-0.5 font-serif text-3xl font-bold text-charcoal">{customer.name}</h1>
+          {editingProfile ? (
+            <form onSubmit={handleSaveProfile} className="mt-1.5 flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={80}
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                aria-label="Full name"
+                className="rounded-[10px] border border-border-warm bg-white px-3 py-1.5 text-sm font-semibold text-charcoal outline-none focus:border-maroon"
+              />
+              <button
+                type="submit"
+                disabled={profileBusy}
+                className="rounded-[10px] bg-maroon px-3 py-1.5 text-xs font-semibold text-cream hover:bg-maroon-deep disabled:opacity-50"
+              >
+                {profileBusy ? "Saving…" : "Save"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingProfile(false);
+                  setProfileName(customer.name);
+                }}
+                className="rounded-[10px] border border-border-warm bg-white px-3 py-1.5 text-xs font-semibold text-charcoal"
+              >
+                Cancel
+              </button>
+            </form>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="mt-0.5 font-serif text-3xl font-bold text-charcoal">{customer.name}</h1>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileName(customer.name);
+                  setEditingProfile(true);
+                }}
+                className="text-xs font-semibold text-maroon hover:underline"
+              >
+                Edit name
+              </button>
+            </div>
+          )}
           <p className="text-xs text-grey">
             {customer.email}{" "}
             {customer.emailVerified ? (

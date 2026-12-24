@@ -21,6 +21,7 @@ interface CustomerAuthContextValue {
   refresh: () => Promise<void>;
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string; code?: string }>;
   register: (name: string, email: string, password: string) => Promise<{ ok: boolean; error?: string; verificationEmailSent?: boolean }>;
+  updateProfile: (name: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
   authedFetch: (path: string, init?: RequestInit) => Promise<Response>;
 }
@@ -180,6 +181,33 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     }
   }, []);
 
+  const updateProfile = useCallback(
+    async (name: string) => {
+      try {
+        const headers = new Headers({ "Content-Type": "application/json" });
+        if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
+        const res = await fetch(`${getPublicApiBase()}/customer/auth/me`, {
+          method: "PATCH",
+          headers,
+          credentials: "include",
+          body: JSON.stringify({ name: name.trim() }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          customer?: CustomerProfile;
+          error?: string;
+        };
+        if (!res.ok || !data.customer) {
+          return { ok: false, error: data.error || "Could not update profile." };
+        }
+        setCustomer(data.customer);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: "Network error. Please try again." };
+      }
+    },
+    [csrfToken]
+  );
+
   const logout = useCallback(async () => {
     try {
       const headers = new Headers();
@@ -223,7 +251,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
 
   return (
     <CustomerAuthContext.Provider
-      value={{ customer, loading, csrfToken, refresh, login, register, logout, authedFetch }}
+      value={{ customer, loading, csrfToken, refresh, login, register, updateProfile, logout, authedFetch }}
     >
       {children}
     </CustomerAuthContext.Provider>

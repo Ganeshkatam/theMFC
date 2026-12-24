@@ -442,6 +442,29 @@ export async function listCustomerAddresses(customerId) {
   return rows.map(mapAddressRow);
 }
 
+export async function updateCustomerProfile(customerId, { name }) {
+  const trimmed = String(name || "").trim();
+  if (trimmed.length < 2 || trimmed.length > 80) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Full name must be between 2 and 80 characters.",
+    };
+  }
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `UPDATE customers
+     SET name = $2, updated_at = NOW()
+     WHERE id = $1 AND active = TRUE
+     RETURNING *`,
+    [customerId, trimmed]
+  );
+  if (rows.length === 0) {
+    return { ok: false, status: 404, error: "Account not found." };
+  }
+  return { ok: true, customer: mapCustomerRow(rows[0]) };
+}
+
 export async function createCustomerAddress(customerId, input) {
   const pool = getPool();
   const client = await pool.connect();
@@ -449,6 +472,8 @@ export async function createCustomerAddress(customerId, input) {
 
   try {
     await client.query("BEGIN");
+    // Serialize concurrent default-address mutations per customer
+    await client.query("SELECT id FROM customers WHERE id = $1 FOR UPDATE", [customerId]);
     if (input.isDefault) {
       await client.query(
         "UPDATE customer_addresses SET is_default = FALSE WHERE customer_id = $1",

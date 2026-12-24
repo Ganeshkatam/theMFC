@@ -322,6 +322,10 @@ export async function listCustomerOrders(customerId, limit = 50) {
     branchName: o.branch_name,
     branchPhone: o.branch_phone,
     fulfillment: o.fulfillment,
+    isMultiBranch: Boolean(o.is_multi_branch),
+    ...(o.completed_at
+      ? { completedAt: o.completed_at instanceof Date ? o.completed_at.toISOString() : o.completed_at }
+      : {}),
     paymentMethod: o.payment_method || (o.fulfillment === "delivery" ? "cod" : "pay_at_counter"),
     paymentStatus: o.payment_status || "unpaid",
     ...(o.paid_at
@@ -330,6 +334,17 @@ export async function listCustomerOrders(customerId, limit = 50) {
     ...(o.payment_collected_amount_inr !== null && o.payment_collected_amount_inr !== undefined
       ? { paymentCollectedAmountInr: Number(o.payment_collected_amount_inr) }
       : {}),
+    ...(o.offer_id ? { offerId: o.offer_id } : {}),
+    ...(o.coupon_code ? { couponCode: o.coupon_code } : {}),
+    discountAmountInr: Number(o.discount_amount_inr ?? 0),
+    originalSubtotalInr:
+      o.original_subtotal_inr !== null && o.original_subtotal_inr !== undefined
+        ? Number(o.original_subtotal_inr)
+        : Number(o.known_subtotal ?? 0),
+    payableTotalInr:
+      o.payable_total_inr !== null && o.payable_total_inr !== undefined
+        ? Number(o.payable_total_inr)
+        : Math.max(0, Number(o.known_subtotal ?? 0) - Number(o.discount_amount_inr ?? 0)),
     customerName: o.customer_name,
     customerPhone: o.customer_phone,
     ...(o.delivery_address ? { deliveryAddress: o.delivery_address } : {}),
@@ -345,6 +360,12 @@ export async function listCustomerOrders(customerId, limit = 50) {
         unit: i.unit,
         rateLabel: i.rate_label,
         lineSubtotal: i.line_subtotal,
+        ...(i.variant_id !== null && i.variant_id !== undefined
+          ? { variantId: Number(i.variant_id) }
+          : {}),
+        ...(i.pack_multiplier !== null && i.pack_multiplier !== undefined
+          ? { packMultiplier: Number(i.pack_multiplier) }
+          : {}),
       })),
     knownSubtotal: o.known_subtotal,
     hasUnlistedRates: o.has_unlisted_rates,
