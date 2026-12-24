@@ -223,7 +223,7 @@ export default function RiderMobileApp() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ amountInr: delivery.knownSubtotal ?? 0 }),
+          body: JSON.stringify({}),
         }
       );
       setNotice(`Recorded COD collection of ₹${res.amountInr} for ${delivery.orderId}.`);
@@ -455,14 +455,20 @@ export default function RiderMobileApp() {
                       {d.status === "PICKED_UP" &&
                         d.paymentMethod !== "pay_at_counter" &&
                         d.paymentStatus !== "paid" && (
-                          <button
-                            type="button"
-                            disabled={!online || actionBusyId === d.id}
-                            onClick={() => void collectCodPayment(d)}
-                            className="ml-auto rounded-full bg-[#15803d] px-3 py-1 text-[11px] font-bold text-white active:opacity-90 disabled:opacity-50"
-                          >
-                            {actionBusyId === d.id ? "Saving…" : "Mark COD Paid"}
-                          </button>
+                          d.hasUnlistedRates || !d.knownSubtotal || d.knownSubtotal <= 0 ? (
+                            <span className="ml-auto rounded-full bg-[#FDF3E7] px-3 py-1 text-[11px] font-bold text-[#9e5705]">
+                              Unresolved pricing
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!online || actionBusyId === d.id}
+                              onClick={() => void collectCodPayment(d)}
+                              className="ml-auto rounded-full bg-[#15803d] px-3 py-1 text-[11px] font-bold text-white active:opacity-90 disabled:opacity-50"
+                            >
+                              {actionBusyId === d.id ? "Saving…" : "Mark COD Paid"}
+                            </button>
+                          )
                         )}
                     </div>
 
@@ -577,14 +583,20 @@ export default function RiderMobileApp() {
                       {d.isVerified ? " · Verified" : ""}
                     </p>
                     {d.paymentMethod !== "pay_at_counter" && d.paymentStatus !== "paid" && (
-                      <button
-                        type="button"
-                        disabled={!online || actionBusyId === d.id}
-                        onClick={() => void collectCodPayment(d)}
-                        className="mt-2 rounded-lg bg-[#15803d] px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50"
-                      >
-                        {actionBusyId === d.id ? "Saving…" : "Record COD Collected"}
-                      </button>
+                      d.hasUnlistedRates || !d.knownSubtotal || d.knownSubtotal <= 0 ? (
+                        <p className="mt-1 text-[11px] font-semibold text-[#9e5705]">
+                          Unresolved pricing — confirm with branch
+                        </p>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!online || actionBusyId === d.id}
+                          onClick={() => void collectCodPayment(d)}
+                          className="mt-2 rounded-lg bg-[#15803d] px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50"
+                        >
+                          {actionBusyId === d.id ? "Saving…" : "Record COD Collected"}
+                        </button>
+                      )
                     )}
                     {d.deliveredAt && (
                       <p className="mt-0.5 text-[11px] text-muted">

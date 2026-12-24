@@ -227,7 +227,7 @@ export function resolveOrderPayment({ fulfillment, requestedPaymentMethod } = {}
 }
 
 /**
- * Pure validator for V1 cash collection recording (Batch 22B).
+ * Pure validator for V1 cash collection recording (Batch 22B + P1 integrity fix).
  *
  * Rules:
  *   - Only ACCEPTED orders may have payment collected.
@@ -236,7 +236,12 @@ export function resolveOrderPayment({ fulfillment, requestedPaymentMethod } = {}
  *   - Actor-to-method separation:
  *       * rider -> cod ONLY (delivery must be PICKED_UP or DELIVERED)
  *       * staff -> pay_at_counter ONLY
- *   - Collected amount defaults to knownSubtotal; if provided, must be a non-negative integer.
+ *   - Authoritative server-side total enforcement:
+ *       * Rejects orders with unresolved/unlisted pricing (409 UNRESOLVED_ORDER_PRICING)
+ *       * Rejects zero or negative payable totals (409 INVALID_PAYABLE_TOTAL)
+ *       * Requires client-supplied amountInr (if provided) to equal payableAmountInr exactly
+ *         (400 UNDERPAYMENT_NOT_ALLOWED / 400 OVERPAYMENT_NOT_ALLOWED)
+ *       * Defaults to server-derived payableAmountInr when amountInr is omitted
  */
 export function evaluatePaymentCollection({
   orderStatus,
@@ -245,6 +250,9 @@ export function evaluatePaymentCollection({
   actorType,
   deliveryStatus = null,
   knownSubtotal = 0,
+  payableAmountInr = undefined,
+  hasUnlistedRates = false,
+  hasNullLineSubtotal = false,
   amountInr = undefined,
 } = {}) {
   if (orderStatus !== "ACCEPTED") {
@@ -309,23 +317,61 @@ export function evaluatePaymentCollection({
     };
   }
 
-  const resolvedAmount =
-    amountInr !== undefined && amountInr !== null && amountInr !== ""
-      ? Number(amountInr)
-      : Number(knownSubtotal ?? 0);
-  if (!Number.isInteger(resolvedAmount) || resolvedAmount < 0 || resolvedAmount > 1_000_000) {
+  if (hasUnlistedRates || hasNullLineSubtotal) {
     return {
       ok: false,
-      status: 400,
-      code: "INVALID_COLLECTION_AMOUNT",
-      error: "Collected amount must be a whole number (INR) of 0 or more.",
+      status: 409,
+      code: "UNRESOLVED_ORDER_PRICING",
+      error: "Order total is incomplete because one or more items have unlisted prices. Resolve pricing before recording payment.",
     };
+  }
+
+  const authoritativeTotal = Number(
+    payableAmountInr !== undefined ? payableAmountInr : knownSubtotal ?? 0
+  );
+  if (!Number.isInteger(authoritativeTotal) || authoritativeTotal <= 0 || authoritativeTotal > 1_000_000) {
+    return {
+      ok: false,
+      status: 409,
+      code: "INVALID_PAYABLE_TOTAL",
+      error: "Order payable total must be a whole number greater than zero before recording payment.",
+    };
+  }
+
+  const hasClientAmount =
+    amountInr !== undefined && amountInr !== null && amountInr !== "";
+  if (hasClientAmount) {
+    const submitted = Number(amountInr);
+    if (!Number.isInteger(submitted) || submitted < 0 || submitted > 1_000_000) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_COLLECTION_AMOUNT",
+        error: "Collected amount must be a whole number (INR) of 0 or more.",
+      };
+    }
+    if (submitted < authoritativeTotal) {
+      return {
+        ok: false,
+        status: 400,
+        code: "UNDERPAYMENT_NOT_ALLOWED",
+        error: `Collected amount (₹${submitted}) is less than the payable order total (₹${authoritativeTotal}). Partial payments are not supported in V1.`,
+      };
+    }
+    if (submitted > authoritativeTotal) {
+      return {
+        ok: false,
+        status: 400,
+        code: "OVERPAYMENT_NOT_ALLOWED",
+        error: `Collected amount (₹${submitted}) exceeds the payable order total (₹${authoritativeTotal}).`,
+      };
+    }
   }
 
   return {
     ok: true,
     fromStatus: currentPaymentStatus,
     toStatus: "paid",
-    amountInr: resolvedAmount,
+    amountInr: authoritativeTotal,
   };
 }

@@ -529,10 +529,55 @@ try {
     );
     assert.equal(kitchenPayDeny.status, 403, "kitchen_staff must NOT collect payments");
 
+    // Underpayment & overpayment MUST be rejected without mutating payment_status
+    const underPay = await req(
+      "POST",
+      `/admin/v1/branches/${BRANCH}/orders/${pickupOrderId}/payment/collect`,
+      { headers: handoverHdr, body: { amountInr: overrideRate * 2 - 1 } }
+    );
+    assert.equal(underPay.status, 400);
+    assert.equal(underPay.json.code, "UNDERPAYMENT_NOT_ALLOWED");
+
+    const overPay = await req(
+      "POST",
+      `/admin/v1/branches/${BRANCH}/orders/${pickupOrderId}/payment/collect`,
+      { headers: handoverHdr, body: { amountInr: overrideRate * 2 + 1 } }
+    );
+    assert.equal(overPay.status, 400);
+    assert.equal(overPay.json.code, "OVERPAYMENT_NOT_ALLOWED");
+
+    // Unlisted-rate / null-subtotal order MUST be rejected even if client passes knownSubtotal
+    await migPool.query("UPDATE orders SET has_unlisted_rates = TRUE WHERE id = $1", [pickupOrderId]);
+    const unlistedDeny = await req(
+      "POST",
+      `/admin/v1/branches/${BRANCH}/orders/${pickupOrderId}/payment/collect`,
+      { headers: handoverHdr, body: { amountInr: overrideRate * 2 } }
+    );
+    assert.equal(unlistedDeny.status, 409);
+    assert.equal(unlistedDeny.json.code, "UNRESOLVED_ORDER_PRICING");
+    await migPool.query("UPDATE orders SET has_unlisted_rates = FALSE WHERE id = $1", [pickupOrderId]);
+
+    // Zero-total order MUST be rejected
+    const zeroOrderId = `MFCZERO_${RUN_ID}`;
+    await migPool.query(
+      `INSERT INTO orders (id, branch_id, branch_name, branch_phone, fulfillment, payment_method, payment_status,
+                           customer_name, customer_phone, known_subtotal, has_unlisted_rates, status, customer_message)
+       VALUES ($1,$2,'MFC','9999999999','pickup','pay_at_counter','unpaid','Zero','9876543210',0,FALSE,'ACCEPTED','Accepted')`,
+      [zeroOrderId, BRANCH]
+    );
+    const zeroDeny = await req(
+      "POST",
+      `/admin/v1/branches/${BRANCH}/orders/${zeroOrderId}/payment/collect`,
+      { headers: handoverHdr, body: {} }
+    );
+    assert.equal(zeroDeny.status, 409);
+    assert.equal(zeroDeny.json.code, "INVALID_PAYABLE_TOTAL");
+
+    // Omit amountInr so server derives authoritative total itself
     const payPickupOk = await req(
       "POST",
       `/admin/v1/branches/${BRANCH}/orders/${pickupOrderId}/payment/collect`,
-      { headers: handoverHdr, body: { amountInr: overrideRate * 2, note: "Cash received at counter" } }
+      { headers: handoverHdr, body: { note: "Cash received at counter" } }
     );
     assert.equal(payPickupOk.status, 200, payPickupOk.text);
     assert.equal(payPickupOk.json.paymentStatus, "paid");

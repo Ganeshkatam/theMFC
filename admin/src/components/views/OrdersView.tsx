@@ -92,7 +92,7 @@ export function OrdersView() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ amountInr: order.knownSubtotal }),
+          body: JSON.stringify({}),
         }
       );
       if (data.order) {
@@ -357,16 +357,22 @@ export function OrdersView() {
                       {order.status === "ACCEPTED" &&
                         order.paymentMethod === "pay_at_counter" &&
                         order.paymentStatus !== "paid" && (
-                          <button
-                            type="button"
-                            disabled={collectingOrderId === order.id}
-                            onClick={() => void collectCounterPayment(order)}
-                            className="rounded-full bg-[#14663b] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
-                          >
-                            {collectingOrderId === order.id
-                              ? "Saving…"
-                              : `Mark Paid (${formatInr(order.knownSubtotal)})`}
-                          </button>
+                          order.hasUnlistedRates || order.knownSubtotal <= 0 ? (
+                            <span className="rounded-full bg-[#FDF3E7] px-3 py-1 text-[11px] font-semibold text-[#9e5705]">
+                              Unresolved pricing
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={collectingOrderId === order.id}
+                              onClick={() => void collectCounterPayment(order)}
+                              className="rounded-full bg-[#14663b] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                            >
+                              {collectingOrderId === order.id
+                                ? "Saving…"
+                                : `Mark Paid (${formatInr(order.knownSubtotal)})`}
+                            </button>
+                          )
                         )}
                       {order.paidAt && (
                         <span className="text-[11px] font-medium text-[#14663b]">

@@ -114,7 +114,7 @@ export default function PickupPage() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ amountInr: item.knownSubtotal ?? 0 }),
+          body: JSON.stringify({}),
         }
       );
       setQueue((prev) =>
@@ -212,16 +212,22 @@ export default function PickupPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {item.paymentMethod !== "cod" && item.paymentStatus !== "paid" && (
-                    <button
-                      type="button"
-                      disabled={collectingOrderId === item.orderId}
-                      onClick={() => void collectCounterPayment(item)}
-                      className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
-                    >
-                      {collectingOrderId === item.orderId
-                        ? "Saving…"
-                        : `Mark Paid${item.knownSubtotal ? ` (₹${item.knownSubtotal})` : ""}`}
-                    </button>
+                    item.hasUnlistedRates || !item.knownSubtotal || item.knownSubtotal <= 0 ? (
+                      <span className="rounded-lg bg-[#FDF3E7] px-2.5 py-1.5 text-[11px] font-semibold text-[#9e5705]">
+                        Unresolved pricing
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={collectingOrderId === item.orderId}
+                        onClick={() => void collectCounterPayment(item)}
+                        className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                      >
+                        {collectingOrderId === item.orderId
+                          ? "Saving…"
+                          : `Mark Paid (₹${item.knownSubtotal})`}
+                      </button>
+                    )
                   )}
                   <input
                     type="text"

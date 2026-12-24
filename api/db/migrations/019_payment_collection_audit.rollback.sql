@@ -1,8 +1,15 @@
 -- Rollback for 019_payment_collection_audit.sql
 -- WARNING: Dropping payment_events removes recorded cash collection audit history.
--- Run only on disposable databases or after exporting an archival backup.
+-- Refuses to execute automatically when payment_events contains any rows.
 
 BEGIN;
+
+DO $$
+BEGIN
+  IF to_regclass('public.payment_events') IS NOT NULL AND EXISTS (SELECT 1 FROM public.payment_events LIMIT 1) THEN
+    RAISE EXCEPTION 'Refusing rollback of 019_payment_collection_audit: payment_events contains audit records. Export and archive before any manual rollback.';
+  END IF;
+END $$;
 
 DROP POLICY IF EXISTS mfc_app_role_audit_select ON public.payment_events;
 DROP POLICY IF EXISTS mfc_app_role_audit_insert ON public.payment_events;

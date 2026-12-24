@@ -387,7 +387,7 @@ export async function collectOrderPayment({
 
     const curRes = await client.query(
       `SELECT id, branch_id, fulfillment, status, payment_method, payment_status,
-              known_subtotal, paid_at
+              known_subtotal, has_unlisted_rates, paid_at
        FROM orders
        WHERE id = $1
        FOR UPDATE`,
@@ -408,6 +408,19 @@ export async function collectOrderPayment({
       };
     }
 
+    // Recompute authoritative payable total from order_items inside the transaction
+    const itemsAgg = await client.query(
+      `SELECT COUNT(*)::int AS item_count,
+              COUNT(*) FILTER (WHERE line_subtotal IS NULL)::int AS null_count,
+              COALESCE(SUM(line_subtotal), 0)::int AS items_total
+       FROM order_items
+       WHERE order_id = $1`,
+      [row.id]
+    );
+    const agg = itemsAgg.rows[0] || { item_count: 0, null_count: 0, items_total: 0 };
+    const authoritativeTotal =
+      agg.item_count > 0 ? Number(agg.items_total) : Number(row.known_subtotal ?? 0);
+
     const check = evaluatePaymentCollection({
       orderStatus: row.status,
       paymentMethod: row.payment_method,
@@ -415,6 +428,9 @@ export async function collectOrderPayment({
       actorType,
       deliveryStatus,
       knownSubtotal: row.known_subtotal,
+      payableAmountInr: authoritativeTotal,
+      hasUnlistedRates: Boolean(row.has_unlisted_rates),
+      hasNullLineSubtotal: Number(agg.null_count) > 0,
       amountInr,
     });
     if (!check.ok) {

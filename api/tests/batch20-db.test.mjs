@@ -199,4 +199,85 @@ test("Batch 22B: evaluatePaymentCollection enforces role separation, lifecycle, 
     }).code,
     "INVALID_COLLECTION_AMOUNT"
   );
+
+  // Authoritative payable total enforcement (P1 payment integrity fix)
+  assert.equal(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "pay_at_counter",
+      currentPaymentStatus: "unpaid",
+      actorType: "staff",
+      payableAmountInr: 300,
+      hasUnlistedRates: true,
+      amountInr: 300,
+    }).code,
+    "UNRESOLVED_ORDER_PRICING"
+  );
+  assert.equal(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "cod",
+      currentPaymentStatus: "unpaid",
+      actorType: "rider",
+      deliveryStatus: "PICKED_UP",
+      payableAmountInr: 300,
+      hasNullLineSubtotal: true,
+    }).code,
+    "UNRESOLVED_ORDER_PRICING"
+  );
+  assert.equal(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "pay_at_counter",
+      currentPaymentStatus: "unpaid",
+      actorType: "staff",
+      payableAmountInr: 0,
+    }).code,
+    "INVALID_PAYABLE_TOTAL"
+  );
+  assert.equal(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "pay_at_counter",
+      currentPaymentStatus: "unpaid",
+      actorType: "staff",
+      payableAmountInr: 350,
+      amountInr: 300,
+    }).code,
+    "UNDERPAYMENT_NOT_ALLOWED"
+  );
+  assert.equal(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "cod",
+      currentPaymentStatus: "unpaid",
+      actorType: "rider",
+      deliveryStatus: "PICKED_UP",
+      payableAmountInr: 350,
+      amountInr: 400,
+    }).code,
+    "OVERPAYMENT_NOT_ALLOWED"
+  );
+  assert.deepEqual(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "pay_at_counter",
+      currentPaymentStatus: "unpaid",
+      actorType: "staff",
+      payableAmountInr: 350,
+      amountInr: 350,
+    }),
+    { ok: true, fromStatus: "unpaid", toStatus: "paid", amountInr: 350 }
+  );
+  assert.deepEqual(
+    evaluatePaymentCollection({
+      orderStatus: "ACCEPTED",
+      paymentMethod: "cod",
+      currentPaymentStatus: "unpaid",
+      actorType: "rider",
+      deliveryStatus: "PICKED_UP",
+      payableAmountInr: 350,
+    }),
+    { ok: true, fromStatus: "unpaid", toStatus: "paid", amountInr: 350 }
+  );
 });
