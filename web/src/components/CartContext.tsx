@@ -18,6 +18,14 @@ import {
   wouldCreateNewGroup,
   type CartFulfillmentGroup,
 } from "@/lib/cartGroups";
+import {
+  addCartEntry,
+  computeCartCounts,
+  parseCartState,
+  removeCartEntry,
+  serializeCartState,
+  updateCartEntryQty,
+} from "@/lib/cartLineCore";
 import type { Branch, MenuItem } from "@/lib/types";
 
 export interface CartEntry {
@@ -43,8 +51,8 @@ interface CartContextValue {
     quantity?: number,
     packMultiplier?: number
   ) => boolean;
-  removeItem: (id: string) => void;
-  updateQty: (id: string, qty: number) => void;
+  removeItem: (id: string, packMultiplier?: number) => void;
+  updateQty: (id: string, qty: number, packMultiplier?: number) => void;
   clearCart: () => void;
   selectedBranchId: string;
   setSelectedBranchId: (id: string) => void;
@@ -97,28 +105,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   } | null>(null);
   const toastTimerRef = React.useRef<number | null>(null);
 
-  const { entries, selectedBranchId, fulfillmentMode } = useMemo(() => {
-    try {
-      const parsed = JSON.parse(rawSnapshot) as {
-        entries?: CartEntry[];
-        selectedBranchId?: string;
-        fulfillmentMode?: FulfillmentMode;
-      };
-      return {
-        entries: Array.isArray(parsed.entries) ? parsed.entries : [],
-        selectedBranchId: parsed.selectedBranchId || "thagarapuvalasa",
-        fulfillmentMode: (parsed.fulfillmentMode === "pickup"
-          ? "pickup"
-          : "delivery") as FulfillmentMode,
-      };
-    } catch {
-      return {
-        entries: [] as CartEntry[],
-        selectedBranchId: "thagarapuvalasa",
-        fulfillmentMode: "delivery" as FulfillmentMode,
-      };
-    }
-  }, [rawSnapshot]);
+  const { entries, selectedBranchId, fulfillmentMode } = useMemo(
+    () => parseCartState(rawSnapshot),
+    [rawSnapshot]
+  );
 
   const persistCart = useCallback(
     (
@@ -129,7 +119,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       try {
         localStorage.setItem(
           STORAGE_KEY,
-          JSON.stringify({
+          serializeCartState({
             entries: nextEntries,
             selectedBranchId: nextBranchId,
             fulfillmentMode: nextFulfillment,
@@ -160,26 +150,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const commitAddItem = useCallback(
     (item: MenuItem, quantity = 1, packMultiplier?: number) => {
       const safeQty = Math.max(1, Math.round(quantity));
-      const existing = entries.find(
-        (e) =>
-          e.item.id === item.id &&
-          (e.packMultiplier ?? 1) === (packMultiplier ?? 1)
-      );
-      const next = existing
-        ? entries.map((e) =>
-            e.item.id === item.id &&
-            (e.packMultiplier ?? 1) === (packMultiplier ?? 1)
-              ? { ...e, quantity: e.quantity + safeQty }
-              : e
-          )
-        : [
-            ...entries,
-            {
-              item,
-              quantity: safeQty,
-              ...(packMultiplier !== undefined ? { packMultiplier } : {}),
-            },
-          ];
+      const next = addCartEntry(entries, item, safeQty, packMultiplier);
       persistCart(next, selectedBranchId, fulfillmentMode);
 
       setToastItem(safeQty > 1 ? `${safeQty} × ${item.name}` : item.name);
@@ -227,9 +198,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const removeItem = useCallback(
-    (id: string) => {
+    (id: string, packMultiplier?: number) => {
       persistCart(
-        entries.filter((e) => e.item.id !== id),
+        removeCartEntry(entries, id, packMultiplier),
         selectedBranchId
       );
     },
@@ -237,17 +208,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateQty = useCallback(
-    (id: string, qty: number) => {
-      if (qty <= 0) {
-        removeItem(id);
-        return;
-      }
+    (id: string, qty: number, packMultiplier?: number) => {
       persistCart(
-        entries.map((e) => (e.item.id === id ? { ...e, quantity: qty } : e)),
+        updateCartEntryQty(entries, id, qty, packMultiplier),
         selectedBranchId
       );
     },
-    [entries, selectedBranchId, persistCart, removeItem]
+    [entries, selectedBranchId, persistCart]
   );
 
   const clearCart = useCallback(() => {
@@ -260,19 +227,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const stats = useMemo(() => {
-    const totalCount = entries.length;
-    let totalQuantity = 0;
-    let knownSubtotal = 0;
-    let hasUnlistedRates = false;
-    for (const entry of entries) {
-      totalQuantity += entry.quantity;
-      if (entry.item.rate !== null) {
-        knownSubtotal += entry.item.rate * entry.quantity;
-      } else {
-        hasUnlistedRates = true;
-      }
-    }
-    return { totalCount, totalQuantity, knownSubtotal, hasUnlistedRates };
+    const c = computeCartCounts(entries);
+    return {
+      totalCount: c.uniqueProducts,
+      totalQuantity: c.totalQuantity,
+      knownSubtotal: c.knownSubtotal,
+      hasUnlistedRates: c.hasUnlistedRates,
+    };
   }, [entries]);
 
   const buildWhatsAppUrl = (branches: Branch[], customerNote?: string) => {

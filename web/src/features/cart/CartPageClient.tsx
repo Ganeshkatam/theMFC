@@ -19,6 +19,7 @@ import { useLocation } from "@/components/LocationContext";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { getMenuItemImage } from "@/lib/images";
 import { formatMenuItemRate } from "@/lib/format";
+import { getCartLineKey } from "@/lib/cartLineCore";
 import { getPublicApiBase } from "@/lib/env";
 import type { Branch } from "@/lib/types";
 
@@ -236,13 +237,13 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
               )}
 
               <ul className="divide-y divide-[#EFE3D7]">
-                {group.entries.map(({ item, quantity }) => {
+                {group.entries.map(({ item, quantity, packMultiplier }) => {
                   const lineTotal =
                     item.rate !== null ? `₹${item.rate * quantity}` : "On call";
 
                   return (
                     <li
-                      key={item.id}
+                      key={getCartLineKey(item.id, packMultiplier)}
                       className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-4">
@@ -296,7 +297,7 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
                         <div className="inline-flex items-center rounded-xl border border-[#E5D5C5] bg-white">
                           <button
                             type="button"
-                            onClick={() => updateQty(item.id, quantity - 1)}
+                            onClick={() => updateQty(item.id, quantity - 1, packMultiplier)}
                             aria-label={`Decrease ${item.name} quantity`}
                             className="p-2.5 text-[#2A1810] hover:text-[#C84E10]"
                           >
@@ -307,7 +308,7 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
                           </span>
                           <button
                             type="button"
-                            onClick={() => updateQty(item.id, quantity + 1)}
+                            onClick={() => updateQty(item.id, quantity + 1, packMultiplier)}
                             aria-label={`Increase ${item.name} quantity`}
                             className="p-2.5 text-[#2A1810] hover:text-[#C84E10]"
                           >
@@ -321,7 +322,7 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
 
                         <button
                           type="button"
-                          onClick={() => removeItem(item.id)}
+                          onClick={() => removeItem(item.id, packMultiplier)}
                           aria-label={`Remove ${item.name}`}
                           className="rounded-xl border border-[#EFE3D7] bg-white p-2.5 text-[#7A685E] transition-colors hover:border-[#C84E10]/40 hover:text-[#C84E10]"
                         >

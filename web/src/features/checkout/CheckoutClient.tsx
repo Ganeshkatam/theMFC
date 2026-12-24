@@ -13,6 +13,7 @@ import { TextInput } from "@/components/ui/TextInput";
 import { AddressMapPicker } from "./AddressMapPicker";
 import { getPublicApiBase } from "@/lib/env";
 import { canPlaceDineInOrder, type DineInTableResolution } from "@/lib/dineIn";
+import { getCartLineKey } from "@/lib/cartLineCore";
 import type { OrderQuote } from "@/lib/api/schemas";
 import type { Branch } from "@/lib/types";
 
@@ -680,7 +681,7 @@ export function CheckoutClient({
             <ul className="divide-y divide-border-warm text-sm">
               {quote.lines.map((line) => (
                 <li
-                  key={line.productId}
+                  key={getCartLineKey(line.productId, line.packMultiplier)}
                   className="flex items-center justify-between gap-3 py-2.5"
                 >
                   <span className="text-charcoal">

@@ -21,6 +21,7 @@ import { useLocation } from "./LocationContext";
 import { getMenuItemImage } from "@/lib/images";
 import type { Branch } from "@/lib/types";
 import { formatMenuItemRate } from "@/lib/format";
+import { getCartLineKey } from "@/lib/cartLineCore";
 
 function formatCategoryName(categoryId: string): string {
   return categoryId
@@ -221,9 +222,9 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                           </div>
                         )}
                         <ul className="divide-y divide-[#EFE3D7]">
-                          {group.entries.map(({ item, quantity }) => (
+                          {group.entries.map(({ item, quantity, packMultiplier }) => (
                             <li
-                              key={item.id}
+                              key={getCartLineKey(item.id, packMultiplier)}
                               className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"
                             >
                               <div className="h-14 w-16 shrink-0 overflow-hidden rounded-xl border border-[#EFE3D7] bg-[#FDF7F0]">
@@ -275,7 +276,7 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                                 <div className="inline-flex items-center rounded-lg border border-[#E5D5C5] bg-white">
                                   <button
                                     type="button"
-                                    onClick={() => updateQty(item.id, quantity - 1)}
+                                    onClick={() => updateQty(item.id, quantity - 1, packMultiplier)}
                                     aria-label={`Decrease ${item.name} quantity`}
                                     className="p-1.5 text-[#2A1810] hover:text-[#C84E10]"
                                   >
@@ -286,7 +287,7 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                                   </span>
                                   <button
                                     type="button"
-                                    onClick={() => updateQty(item.id, quantity + 1)}
+                                    onClick={() => updateQty(item.id, quantity + 1, packMultiplier)}
                                     aria-label={`Increase ${item.name} quantity`}
                                     className="p-1.5 text-[#2A1810] hover:text-[#C84E10]"
                                   >
@@ -295,7 +296,7 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                                 </div>
                                 <button
                                   type="button"
-                                  onClick={() => removeItem(item.id)}
+                                  onClick={() => removeItem(item.id, packMultiplier)}
                                   aria-label={`Remove ${item.name}`}
                                   className="rounded-lg border border-[#EFE3D7] bg-white p-1.5 text-[#7A685E] transition-colors hover:border-[#C84E10]/40 hover:text-[#C84E10]"
                                 >
