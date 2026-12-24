@@ -66,11 +66,16 @@ async function waitForHealth() {
   throw new Error("multiBranch E2E server failed to start.");
 }
 
-async function req(method, urlPath, { body, headers = {} } = {}) {
+const SUITE_IP_BASE = `10.20.${crypto.randomInt(1, 250)}`;
+let ipCounter = 1;
+const nextIp = () => `${SUITE_IP_BASE}.${Math.min(254, ipCounter++)}`;
+
+async function req(method, urlPath, { body, headers = {}, ip } = {}) {
   const res = await fetch(`${BASE}${urlPath}`, {
     method,
     headers: {
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(ip ? { "X-Forwarded-For": ip } : {}),
       ...headers,
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -171,7 +176,7 @@ try {
   );
 
   const login = async (email) => {
-    const r = await req("POST", "/auth/login", { body: { email, password: PASS } });
+    const r = await req("POST", "/auth/login", { ip: nextIp(), body: { email, password: PASS } });
     assert.equal(r.status, 200, `login failed for ${email}: ${r.text}`);
     return { Authorization: `Bearer ${r.json.token}` };
   };
@@ -185,6 +190,7 @@ try {
   // Register & verify customer
   const custEmail = `mb_cust_${RUN_ID}@mfc.test`;
   const reg = await req("POST", "/customer/auth/register", {
+    ip: nextIp(),
     headers: { Origin: ORIGIN },
     body: { name: "MB Customer", email: custEmail, phone: "9876543210", password: PASS },
   });
@@ -192,6 +198,7 @@ try {
   const custId = reg.json.customer.id;
   await migPool.query("UPDATE customers SET email_verified = TRUE WHERE id = $1", [custId]);
   const cLogin = await req("POST", "/customer/auth/login", {
+    ip: nextIp(),
     headers: { Origin: ORIGIN },
     body: { email: custEmail, password: PASS },
   });
@@ -209,6 +216,7 @@ try {
   assert.equal(r1Res.status, 201, r1Res.text);
   const rider1Id = r1Res.json.rider.id;
   const r1Login = await req("POST", "/rider/auth/login", {
+    ip: nextIp(),
     body: { email: `mbr1_${RUN_ID}@mfc.test`, password: PASS },
   });
   const r1Hdr = { Authorization: `Bearer ${r1Login.json.token}` };
@@ -221,6 +229,7 @@ try {
   assert.equal(r2Res.status, 201, r2Res.text);
   const rider2Id = r2Res.json.rider.id;
   const r2Login = await req("POST", "/rider/auth/login", {
+    ip: nextIp(),
     body: { email: `mbr2_${RUN_ID}@mfc.test`, password: PASS },
   });
   const r2Hdr = { Authorization: `Bearer ${r2Login.json.token}` };
