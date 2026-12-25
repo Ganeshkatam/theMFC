@@ -60,7 +60,7 @@ export function CookieBanner() {
               Cookies &amp; local storage
             </p>
             <p className="mt-0.5 text-xs leading-relaxed text-grey">
-              We use essential cookies and browser storage to save your cart and selected branch.
+              We use essential cookies and browser storage to keep you signed in and remember your preferences.
             </p>
           </div>
         </div>

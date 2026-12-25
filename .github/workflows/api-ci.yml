@@ -125,6 +125,30 @@ jobs:
           MIGRATION_DATABASE_URL: postgresql://postgres:mfc_test_password@127.0.0.1:5432/mfc_test
         run: node api/tests/e2e/multiBranch.e2e.mjs
 
+      - name: Catalogue Sync, Branch Override Isolation & Microsecond Cursor E2E
+        env:
+          DATABASE_URL: postgresql://mfc_app_role:mfc_app_test_pw@127.0.0.1:5432/mfc_test
+          MIGRATION_DATABASE_URL: postgresql://postgres:mfc_test_password@127.0.0.1:5432/mfc_test
+        run: node api/tests/e2e/catalogueSync.e2e.mjs
+
+      - name: Authenticated PostgreSQL Cart & Optimistic Concurrency E2E (Phase 1)
+        env:
+          DATABASE_URL: postgresql://mfc_app_role:mfc_app_test_pw@127.0.0.1:5432/mfc_test
+          MIGRATION_DATABASE_URL: postgresql://postgres:mfc_test_password@127.0.0.1:5432/mfc_test
+        run: node api/tests/e2e/customerCart.e2e.mjs
+
+      - name: QR Dine-In Branch/Table/Session Validation E2E (Phase 2)
+        env:
+          DATABASE_URL: postgresql://mfc_app_role:mfc_app_test_pw@127.0.0.1:5432/mfc_test
+          MIGRATION_DATABASE_URL: postgresql://postgres:mfc_test_password@127.0.0.1:5432/mfc_test
+        run: node api/tests/e2e/qrDineIn.e2e.mjs
+
+      - name: Customer Table Reservations, btree_gist Overlap & Immutable Audit E2E (Phase 3)
+        env:
+          DATABASE_URL: postgresql://mfc_app_role:mfc_app_test_pw@127.0.0.1:5432/mfc_test
+          MIGRATION_DATABASE_URL: postgresql://postgres:mfc_test_password@127.0.0.1:5432/mfc_test
+        run: node api/tests/e2e/reservations.e2e.mjs
+
   web-build:
     runs-on: ubuntu-latest
     steps:
@@ -142,10 +166,8 @@ jobs:
       - name: ESLint baseline report (web — temporary non-blocking, see docs/lint-baseline.md)
         continue-on-error: true
         run: npm --prefix web run lint
-      - name: Web push lifecycle behavioral tests (NEW-001, NEW-003, Batch 15A)
-        run: node --experimental-strip-types --test web/tests/pushLifecycle.test.mjs
-      - name: Web V1 restaurant-only scope regression tests (FE-01A–G)
-        run: node --experimental-strip-types --test web/tests/v1Scope.test.mjs
+      - name: Web unit & regression tests (all suites)
+        run: node --experimental-strip-types --test web/tests/*.test.mjs
       - name: Next.js production build (web)
         run: npm --prefix web run build
 

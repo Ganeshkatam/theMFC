@@ -110,13 +110,21 @@ export interface PollerCursorState {
   lastItemVersion: string | null;
 }
 
+function extractFractionalDigits(iso: string): string {
+  const match = iso.match(/\.(\d+)(?:Z|[+-]\d{2}:?\d{2})$/i);
+  return match?.[1] || "";
+}
+
 export function maxIsoVersion(a?: string | null, b?: string | null): string | null {
   const am = a ? Date.parse(a) : NaN;
   const bm = b ? Date.parse(b) : NaN;
   if (Number.isFinite(am) && Number.isFinite(bm)) {
     if (bm !== am) return bm > am ? b! : a!;
-    const fracA = (a!.match(/\.(\d+)Z$/)?.[1] || "").padEnd(6, "0");
-    const fracB = (b!.match(/\.(\d+)Z$/)?.[1] || "").padEnd(6, "0");
+    const rawA = extractFractionalDigits(a!);
+    const rawB = extractFractionalDigits(b!);
+    const width = Math.max(rawA.length, rawB.length, 6);
+    const fracA = rawA.padEnd(width, "0");
+    const fracB = rawB.padEnd(width, "0");
     return fracB >= fracA ? b! : a!;
   }
   if (Number.isFinite(bm)) return b!;
@@ -157,7 +165,9 @@ export async function processStoreSyncUpdate<T extends { id: string }>(
   if (action.type === "patch_items") {
     try {
       const res = await deps.fetchItemsByIds(action.itemIds);
-      if (deps.isCancelled?.()) return { action, rolledBack: false };
+      if (deps.isCancelled?.() || cursor.lastSnapshot !== data) {
+        return { action, rolledBack: false };
+      }
       deps.applyPatch(res.items || [], res.removedIds || []);
       for (const item of res.items || []) {
         deps.setCachedItem(item);
@@ -167,7 +177,7 @@ export async function processStoreSyncUpdate<T extends { id: string }>(
       }
       return { action, rolledBack: false };
     } catch {
-      if (!deps.isCancelled?.()) {
+      if (!deps.isCancelled?.() && cursor.lastSnapshot === data) {
         cursor.lastSnapshot = previousSnapshot;
         cursor.lastItemVersion = previousItemVersion;
         return { action, rolledBack: true };

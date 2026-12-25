@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   applyCatalogueItemPatches,
   classifyStoreVersionChange,
+  maxIsoVersion,
   processStoreSyncUpdate,
 } from "../src/lib/cataloguePatchCore.ts";
 
@@ -188,4 +189,86 @@ test("processStoreSyncUpdate rolls back both cursor refs on failed targeted fetc
   assert.equal(storeInvalidations, 0);
   assert.equal(branchInvalidations, 0);
   assert.equal(routeRefreshes, 0);
+});
+
+test("maxIsoVersion compares UTC and non-UTC offsets with microsecond precision", () => {
+  // Same instant in UTC vs +05:30; non-UTC timestamp has higher microseconds
+  assert.equal(
+    maxIsoVersion("2026-12-25T00:00:00.123100Z", "2026-12-25T05:30:00.123456+05:30"),
+    "2026-12-25T05:30:00.123456+05:30"
+  );
+  // Reverse order still picks the greater microsecond fraction
+  assert.equal(
+    maxIsoVersion("2026-12-25T05:30:00.123456+05:30", "2026-12-25T00:00:00.123100Z"),
+    "2026-12-25T05:30:00.123456+05:30"
+  );
+  // Timestamp with no fractional part loses to .000001
+  assert.equal(
+    maxIsoVersion("2026-12-25T00:00:00Z", "2026-12-25T00:00:00.000001Z"),
+    "2026-12-25T00:00:00.000001Z"
+  );
+  // Malformed values are ignored safely
+  assert.equal(maxIsoVersion("not-a-date", "2026-12-25T00:00:00.000Z"), "2026-12-25T00:00:00.000Z");
+  assert.equal(maxIsoVersion("bad-a", "bad-b"), null);
+});
+
+test("processStoreSyncUpdate does not let an older failed poll overwrite a newer cursor", async () => {
+  const initialSnapshot = {
+    updatedAt: "2026-12-25T00:00:00.000Z",
+    versions: baseVersions,
+  };
+  const olderSnapshot = {
+    updatedAt: "2026-12-25T00:01:00.000Z",
+    versions: { ...baseVersions, menu: "2026-12-25T00:01:00.000Z" },
+    changedItemIds: ["item-old"],
+  };
+  const newerSnapshot = {
+    updatedAt: "2026-12-25T00:02:00.000Z",
+    versions: { ...baseVersions, menu: "2026-12-25T00:02:00.000Z" },
+    changedItemIds: ["item-new"],
+  };
+  const cursor = {
+    lastSnapshot: initialSnapshot,
+    lastItemVersion: "2026-12-25T00:00:00.000Z",
+  };
+
+  let rejectOld;
+  const oldFetchPromise = new Promise((_, reject) => {
+    rejectOld = reject;
+  });
+
+  let applied = 0;
+  const commonDeps = {
+    applyPatch: () => {
+      applied += 1;
+    },
+    setCachedItem: () => {},
+    removeCachedItem: () => {},
+    invalidateMenuQueries: () => {},
+    invalidateStoreQueries: () => {},
+    invalidateBranchQueries: () => {},
+    clearPatches: () => {},
+    refreshRoute: () => {},
+  };
+
+  const olderRun = processStoreSyncUpdate(cursor, olderSnapshot, {
+    ...commonDeps,
+    fetchItemsByIds: () => oldFetchPromise,
+  });
+
+  const newerRun = await processStoreSyncUpdate(cursor, newerSnapshot, {
+    ...commonDeps,
+    fetchItemsByIds: async () => ({
+      items: [{ id: "item-new", name: "New", rate: 199 }],
+      removedIds: [],
+    }),
+  });
+  assert.equal(newerRun.rolledBack, false);
+  assert.equal(applied, 1);
+
+  rejectOld(new Error("Late failure from older poll"));
+  const olderResult = await olderRun;
+  assert.equal(olderResult.rolledBack, false);
+  assert.deepEqual(cursor.lastSnapshot, newerSnapshot);
+  assert.equal(cursor.lastItemVersion, "2026-12-25T00:02:00.000Z");
 });
