@@ -75,8 +75,9 @@ test("cart line operations track individual quantities, unique products, and tot
 });
 
 test("same product with different pack multipliers stays independent on add, update, and remove", () => {
+  const HALF_A = { ...PROD_A, rate: 150 };
   let entries = addCartEntry([], PROD_A, 1, 1);
-  entries = addCartEntry(entries, PROD_A, 2, 0.5);
+  entries = addCartEntry(entries, HALF_A, 2, 0.5);
   assert.equal(entries.length, 2);
   assert.notEqual(getCartLineKey(PROD_A.id, 1), getCartLineKey(PROD_A.id, 0.5));
 
@@ -84,17 +85,22 @@ test("same product with different pack multipliers stays independent on add, upd
   assert.equal(counts.uniqueProductCount, 1, "Different pack multipliers must NOT inflate uniqueProductCount");
   assert.equal(counts.lineCount, 2);
   assert.equal(counts.totalQuantity, 3);
+  assert.equal(counts.knownSubtotal, 1 * 250 + 2 * 150);
 
   // Updating 0.5x pack must NOT touch 1x pack
   entries = updateCartEntryQty(entries, PROD_A.id, 4, 0.5);
   assert.equal(entries.find((e) => e.packMultiplier === 1)?.quantity, 1);
   assert.equal(entries.find((e) => e.packMultiplier === 0.5)?.quantity, 4);
+  assert.equal(computeCartCounts(entries).knownSubtotal, 1 * 250 + 4 * 150);
+  assert.equal(computeCartCounts(entries).uniqueProductCount, 1);
+  assert.equal(computeCartCounts(entries).totalQuantity, 5);
 
   // Removing 1x pack must NOT remove 0.5x pack
   entries = removeCartEntry(entries, PROD_A.id, 1);
   assert.equal(entries.length, 1);
   assert.equal(entries[0].packMultiplier, 0.5);
   assert.equal(entries[0].quantity, 4);
+  assert.equal(computeCartCounts(entries).knownSubtotal, 4 * 150);
 });
 
 test("serialized cart state preserves exact entries and pack multipliers across refresh", () => {

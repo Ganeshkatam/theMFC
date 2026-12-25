@@ -117,8 +117,8 @@ try {
   const firstItem = storeRes.json.menu.find((m) => m.available && m.rate !== null);
   const branchId = "thagarapuvalasa";
 
-  // 1. Setup Owner + DEF-008 (bad JSON) + DEF-009 (CSRF Origin)
-  const badJson = await fetch(`${BASE}/orders`, {
+  // 1. Setup Owner + DEF-008 (bad JSON on public endpoint) + DEF-009 (CSRF Origin)
+  const badJson = await fetch(`${BASE}/orders/quote`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: "{not-json",

@@ -445,12 +445,7 @@ export async function acceptOrderBranchGroup({ branchId, groupId, actor }) {
           `Accepted by branch ${grp.branch_id}`,
         ]
       );
-      await reverseOfferRedemptionForOrderTx(client, {
-    orderId,
-    reason: cleanReason,
-  });
-
-  await enqueueOutboxEventTx(client, {
+      await enqueueOutboxEventTx(client, {
         eventType: "ORDER_ACCEPTED",
         aggregateType: "order",
         aggregateId: ord.id,
