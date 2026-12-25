@@ -4,16 +4,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import {
   ArrowRight,
-  Bike,
   ChevronLeft,
   ChevronRight,
   Crown,
   Drumstick,
   Flame,
   LayoutGrid,
-  QrCode,
   Sandwich,
-  ShoppingBag,
   Soup,
   Utensils,
   UtensilsCrossed,
@@ -39,12 +36,6 @@ const CATEGORY_ICON_MAP = new Map<string, CategoryIconComponent>([
   ["burgers", Sandwich],
 ]);
 
-const QUICK_ORDER_PATHS = [
-  { href: "/menu", label: "Delivery", Icon: Bike },
-  { href: "/menu", label: "Pickup", Icon: ShoppingBag },
-  { href: "/qr", label: "Dine-In QR", Icon: QrCode },
-] as const;
-
 function resolveCategoryImage(category: MenuCategory): string {
   return category.imageUrl || `/images/categories/${category.id}.webp`;
 }
@@ -57,35 +48,35 @@ function SmallCategoryCard({ category }: { category: MenuCategory }) {
   return (
     <Link
       href={href}
-      className="group relative flex min-h-[154px] snap-start items-stretch justify-between overflow-hidden rounded-2xl border border-[#F3E2D0] bg-[#FDF1E4] shadow-[0_8px_22px_rgba(24,24,27,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-saffron/45 hover:shadow-[0_14px_30px_rgba(24,24,27,0.08)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+      className="group relative flex h-[164px] snap-start flex-col justify-between overflow-hidden rounded-2xl bg-charcoal p-4 shadow-[0_8px_22px_rgba(24,24,27,0.12)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(24,24,27,0.2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:h-[172px]"
     >
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col justify-between p-4 pr-2 sm:p-5 sm:pr-2">
-        <div>
-          <Icon className="h-6 w-6 text-saffron" strokeWidth={1.7} aria-hidden={true} />
-          <h3 className="mt-2 font-serif text-[19px] font-bold leading-[1.14] text-charcoal transition-colors group-hover:text-saffron sm:text-[21px]">
-            {category.label}
-          </h3>
-        </div>
+      <img
+        src={imageSrc}
+        alt={`${category.label} — ${category.subtitle}`}
+        loading="lazy"
+        className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(24,24,27,0.2)_0%,rgba(24,24,27,0.34)_45%,rgba(24,24,27,0.86)_100%)]"
+      />
 
-        <span
-          aria-hidden="true"
-          className="mt-3 inline-flex h-8 w-8 items-center justify-center rounded-full bg-saffron text-white shadow-xs transition-transform group-hover:translate-x-0.5 group-hover:bg-saffron-deep"
-        >
-          <ArrowRight className="h-4 w-4" />
+      <div className="relative z-10 flex items-center justify-between">
+        <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/18 text-white backdrop-blur-xs">
+          <Icon className="h-4 w-4" strokeWidth={1.9} aria-hidden={true} />
         </span>
       </div>
 
-      <div className="relative w-[44%] shrink-0 overflow-hidden sm:w-[46%]">
-        <img
-          src={imageSrc}
-          alt={`${category.label} — ${category.subtitle}`}
-          loading="lazy"
-          className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
-        />
-        <div
+      <div className="relative z-10 flex items-end justify-between gap-2">
+        <h3 className="font-serif text-[19px] font-bold leading-[1.12] text-white drop-shadow-xs sm:text-[21px]">
+          {category.label}
+        </h3>
+        <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-[#FDF1E4] to-transparent"
-        />
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-saffron text-white shadow-xs transition-transform group-hover:translate-x-0.5 group-hover:bg-saffron-deep"
+        >
+          <ArrowRight className="h-3.5 w-3.5" />
+        </span>
       </div>
     </Link>
   );
@@ -153,10 +144,10 @@ export function RestaurantCategoriesSection({
       className="relative overflow-hidden bg-[#FFF9F3] py-14 sm:py-16 lg:py-20"
     >
       <div className="relative z-10 mx-auto w-full px-5 sm:px-8 lg:px-12 xl:px-16">
-        <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12 lg:gap-8">
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(300px,30%)_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] lg:gap-10">
           {/* Left Editorial Column */}
-          <div className="flex flex-col justify-between lg:col-span-4 xl:col-span-3">
-            <div className="lg:pt-6">
+          <div className="flex flex-col justify-between">
+            <div className="lg:pt-2">
               <div className="flex items-center gap-3">
                 <span className="h-[1.5px] w-8 bg-saffron/65" aria-hidden="true" />
                 <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-saffron sm:text-xs">
@@ -165,7 +156,7 @@ export function RestaurantCategoriesSection({
                 <span className="h-[1.5px] w-8 bg-saffron/65" aria-hidden="true" />
               </div>
 
-              <h2 className="mt-4 font-serif text-[38px] font-bold leading-[1.06] tracking-[-0.02em] text-charcoal sm:text-[44px] xl:text-[42px]">
+              <h2 className="mt-4 font-serif text-[38px] font-bold leading-[1.06] tracking-[-0.02em] text-charcoal sm:text-[44px] xl:text-[46px]">
                 What Are You
                 <br />
                 <span className="text-saffron">Craving Today?</span>
@@ -184,20 +175,6 @@ export function RestaurantCategoriesSection({
                   <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                 </Link>
               </div>
-
-              {/* Subtle Quick Ordering links (no branch selector) */}
-              <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-grey">
-                {QUICK_ORDER_PATHS.map(({ href, label, Icon }) => (
-                  <Link
-                    key={label}
-                    href={href}
-                    className="inline-flex items-center gap-1.5 transition-colors hover:text-saffron"
-                  >
-                    <Icon className="h-3.5 w-3.5 text-saffron" aria-hidden="true" />
-                    {label}
-                  </Link>
-                ))}
-              </div>
             </div>
 
             {/* Subtle Heritage Fort Sketch Accent */}
@@ -212,21 +189,21 @@ export function RestaurantCategoriesSection({
           </div>
 
           {/* Right Bento: Pinned Spotlight + Scrollable 2-Row Category Grid */}
-          <div className="grid grid-cols-1 items-stretch gap-4 lg:col-span-8 xl:col-span-9 md:grid-cols-[minmax(220px,28%)_minmax(0,1fr)] xl:grid-cols-[minmax(230px,26%)_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(220px,28%)_minmax(0,1fr)] xl:grid-cols-[235px_minmax(0,1fr)]">
             {/* Pinned Spotlight Category */}
             <Link
               href={`/menu/${encodeURIComponent(spotlight.id)}`}
-              className="group relative flex min-h-[324px] flex-col justify-between overflow-hidden rounded-3xl bg-charcoal p-6 text-white shadow-[0_14px_34px_rgba(24,24,27,0.22)] transition duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+              className="group relative flex h-[280px] flex-col justify-between overflow-hidden rounded-3xl bg-charcoal p-5 text-white shadow-[0_14px_34px_rgba(24,24,27,0.22)] transition duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:p-6 md:h-[360px]"
             >
               <img
                 src={resolveCategoryImage(spotlight)}
                 alt={`${spotlight.label} — ${spotlight.subtitle}`}
                 loading="lazy"
-                className="absolute inset-0 h-full w-full object-cover object-bottom transition-transform duration-500 group-hover:scale-105"
+                className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(24,24,27,0.9)_0%,rgba(24,24,27,0.68)_44%,rgba(24,24,27,0.16)_78%,rgba(24,24,27,0.32)_100%)]"
+                className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(24,24,27,0.88)_0%,rgba(24,24,27,0.62)_46%,rgba(24,24,27,0.16)_80%,rgba(24,24,27,0.34)_100%)]"
               />
 
               <div className="relative z-10">
@@ -280,7 +257,7 @@ export function RestaurantCategoriesSection({
                 role="region"
                 aria-label="Scrollable menu categories"
                 onScroll={updateScrollState}
-                className="grid h-full snap-x snap-mandatory grid-flow-col grid-rows-2 gap-4 overflow-x-auto scroll-smooth py-0.5 no-scrollbar auto-cols-[80%] sm:auto-cols-[calc((100%-1rem)/2)] xl:auto-cols-[calc((100%-2rem)/3)]"
+                className="grid snap-x snap-mandatory grid-flow-col grid-rows-[164px_164px] gap-4 overflow-x-auto scroll-smooth no-scrollbar auto-cols-[80%] sm:grid-rows-[172px_172px] sm:auto-cols-[calc((100%-1rem)/2)] xl:auto-cols-[calc((100%-2rem)/3)]"
               >
                 {others.map((category) => (
                   <SmallCategoryCard key={category.id} category={category} />
@@ -288,7 +265,7 @@ export function RestaurantCategoriesSection({
 
                 <Link
                   href="/menu"
-                  className="group flex min-h-[154px] snap-start flex-col items-center justify-center rounded-2xl border-[1.5px] border-dashed border-saffron/45 bg-[#FFF8F1] p-5 text-center transition duration-200 hover:-translate-y-0.5 hover:border-saffron hover:bg-[#FDF0E3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                  className="group flex h-[164px] snap-start flex-col items-center justify-center rounded-2xl border-[1.5px] border-dashed border-saffron/45 bg-[#FFF8F1] p-5 text-center transition duration-200 hover:-translate-y-0.5 hover:border-saffron hover:bg-[#FDF0E3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:h-[172px]"
                 >
                   <LayoutGrid
                     className="h-7 w-7 text-saffron"

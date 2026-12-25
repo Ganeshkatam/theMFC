@@ -45,7 +45,7 @@ export default async function HomePage() {
       {/* 3. Popular This Week */}
       <MenuLedgerSection categories={store.categories} items={store.menu} />
       {/* 4. Chef's Recommendations & Meal Combos */}
-      <ChefCombosSection items={store.menu} />
+      <ChefCombosSection items={store.menu} categories={store.categories} />
       {/* 5. Food Gallery */}
       <FoodGallerySection />
       {/* 6. Why Choose MFC & Dining Experience */}

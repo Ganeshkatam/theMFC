@@ -7,6 +7,7 @@ import type { MenuCategory, MenuItem } from "@/lib/types";
 import { filterV1RestaurantCategories, filterV1RestaurantMenu } from "@/lib/v1Scope";
 import { useCart } from "@/components/CartContext";
 import { usePatchedMenuItems } from "@/components/CataloguePatchContext";
+import { ProductDetailModal } from "@/components/ProductDetailModal";
 import { formatMenuItemRate } from "@/lib/format";
 import { getMenuItemImage } from "@/lib/images";
 
@@ -95,6 +96,7 @@ export function MenuLedgerSection({ categories, items: rawItems }: MenuLedgerSec
   const [totalPages, setTotalPages] = useState(1);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
 
   const rawFavs = useSyncExternalStore(
     subscribeFavs,
@@ -385,18 +387,25 @@ export function MenuLedgerSection({ categories, items: rawItems }: MenuLedgerSec
                   >
                     {/* Dish Photo with Dietary Badge & Heart */}
                     <div className="relative aspect-[4/3] w-full overflow-hidden rounded-t-3xl bg-[#F6ECE2]">
-                      <img
-                        src={thumb}
-                        alt={item.name}
-                        loading="lazy"
-                        className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => setSelectedItem(item)}
+                        aria-label={`View details for ${item.name}`}
+                        className="block h-full w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#D9480F]"
+                      >
+                        <img
+                          src={thumb}
+                          alt={item.name}
+                          loading="lazy"
+                          className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+                        />
+                      </button>
 
                       {/* Veg / Non-Veg Indicator */}
                       <span
                         title={isVeg ? "Vegetarian" : "Non-Vegetarian"}
                         aria-label={isVeg ? "Vegetarian" : "Non-Vegetarian"}
-                        className={`absolute left-3.5 top-3.5 inline-flex h-6 w-6 items-center justify-center rounded-[5px] border-2 bg-white shadow-xs ${
+                        className={`pointer-events-none absolute left-3.5 top-3.5 inline-flex h-6 w-6 items-center justify-center rounded-[5px] border-2 bg-white shadow-xs ${
                           isVeg ? "border-[#15803D]" : "border-[#C81E1E]"
                         }`}
                       >
@@ -416,7 +425,10 @@ export function MenuLedgerSection({ categories, items: rawItems }: MenuLedgerSec
                             ? `Remove ${item.name} from favourites`
                             : `Save ${item.name} to favourites`
                         }
-                        onClick={() => toggleFav(item.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleFav(item.id);
+                        }}
                         className="absolute right-3.5 top-3.5 flex h-9 w-9 items-center justify-center rounded-full bg-black/28 text-white backdrop-blur-xs transition hover:bg-black/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                       >
                         <Heart
@@ -433,12 +445,18 @@ export function MenuLedgerSection({ categories, items: rawItems }: MenuLedgerSec
                     {/* Card Content */}
                     <div className="flex flex-1 flex-col justify-between p-3.5 sm:p-4">
                       <div>
-                        <h3 className="line-clamp-1 text-[16px] font-extrabold leading-snug text-[#2D160B] sm:text-[17px]">
-                          {item.name}
-                        </h3>
-                        <p className="mt-0.5 line-clamp-1 text-[13px] font-medium text-[#6B5A50]">
-                          {subtitle}
-                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedItem(item)}
+                          className="block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F]"
+                        >
+                          <h3 className="line-clamp-1 text-[16px] font-extrabold leading-snug text-[#2D160B] transition-colors group-hover:text-[#D9480F] sm:text-[17px]">
+                            {item.name}
+                          </h3>
+                          <p className="mt-0.5 line-clamp-1 text-[13px] font-medium text-[#6B5A50]">
+                            {subtitle}
+                          </p>
+                        </button>
 
                         {/* Price Row */}
                         <div className="mt-2.5 flex flex-wrap items-baseline gap-2 tabular-nums">
@@ -543,6 +561,16 @@ export function MenuLedgerSection({ categories, items: rawItems }: MenuLedgerSec
           </Link>
         </div>
       </div>
+
+      <ProductDetailModal
+        item={selectedItem}
+        category={
+          selectedItem
+            ? safeCategories.find((c) => c.id === selectedItem.category)
+            : undefined
+        }
+        onClose={() => setSelectedItem(null)}
+      />
     </section>
   );
 }

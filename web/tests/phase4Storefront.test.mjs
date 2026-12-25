@@ -32,10 +32,11 @@ test("Phase 4: homepage categories and chef combos are database-driven with no h
   assert.equal(catsSrc.includes("sortOrder"), true);
 
   const combosSrc = readSrc("components/home/ChefCombosSection.tsx");
+  const showcaseCoreSrc = readSrc("lib/chefShowcaseCore.ts");
   assert.equal(combosSrc.includes("COMBO_IDS"), false);
   assert.equal(/bucket\|combo\|family\|khazana\|platter/i.test(combosSrc), false);
-  assert.equal(combosSrc.includes("isChefCombo"), true);
-  assert.equal(combosSrc.includes("comboSortOrder"), true);
+  assert.equal(showcaseCoreSrc.includes("isChefCombo"), true);
+  assert.equal(showcaseCoreSrc.includes("comboSortOrder"), true);
 });
 
 test("Phase 4: no maroon aliases or hardcoded #4A0E14 remain in web/src", () => {
