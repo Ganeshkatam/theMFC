@@ -18,7 +18,6 @@ type AccountTab = "orders" | "addresses" | "notifications" | "sessions";
 
 interface CustomerOrder {
   id: string;
-  branchName?: string;
   fulfillment: string;
   paymentMethod?: "cod" | "pay_at_counter";
   paymentStatus?: "unpaid" | "pending" | "paid" | "refunded" | "failed";
@@ -210,7 +209,7 @@ export function AccountClient() {
           <div className="mt-6 flex flex-col gap-3">
             <Link
               href="/login"
-              className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-maroon px-5 py-2.5 text-sm font-semibold text-cream hover:bg-maroon-deep"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-saffron px-5 py-2.5 text-sm font-semibold text-cream hover:bg-saffron-deep"
             >
               Sign In
             </Link>
@@ -392,12 +391,12 @@ export function AccountClient() {
                 value={profileName}
                 onChange={(e) => setProfileName(e.target.value)}
                 aria-label="Full name"
-                className="rounded-[10px] border border-border-warm bg-white px-3 py-1.5 text-sm font-semibold text-charcoal outline-none focus:border-maroon"
+                className="rounded-[10px] border border-border-warm bg-white px-3 py-1.5 text-sm font-semibold text-charcoal outline-none focus:border-saffron"
               />
               <button
                 type="submit"
                 disabled={profileBusy}
-                className="rounded-[10px] bg-maroon px-3 py-1.5 text-xs font-semibold text-cream hover:bg-maroon-deep disabled:opacity-50"
+                className="rounded-[10px] bg-saffron px-3 py-1.5 text-xs font-semibold text-cream hover:bg-saffron-deep disabled:opacity-50"
               >
                 {profileBusy ? "Saving…" : "Save"}
               </button>
@@ -421,7 +420,7 @@ export function AccountClient() {
                   setProfileName(customer.name);
                   setEditingProfile(true);
                 }}
-                className="text-xs font-semibold text-maroon hover:underline"
+                className="text-xs font-semibold text-saffron hover:underline"
               >
                 Edit name
               </button>
@@ -478,7 +477,7 @@ export function AccountClient() {
               onClick={() => setTab(item.id)}
               className={`inline-flex min-h-[40px] items-center gap-2 rounded-full px-4 text-xs font-semibold transition ${
                 active
-                  ? "bg-maroon text-cream"
+                  ? "bg-saffron text-cream"
                   : "border border-border-warm bg-white text-charcoal hover:bg-parchment"
               }`}
             >
@@ -497,7 +496,7 @@ export function AccountClient() {
             {orders.length === 0 ? (
               <p className="text-sm text-grey">
                 No orders yet.{" "}
-                <Link href="/menu" className="font-semibold text-maroon underline">
+                <Link href="/menu" className="font-semibold text-saffron underline">
                   Browse menu
                 </Link>
               </p>
@@ -520,12 +519,23 @@ export function AccountClient() {
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-sm font-bold tabular-nums text-charcoal">
-                      ₹{o.knownSubtotal}
-                    </span>
+                    <div className="text-right">
+                      <span className="text-sm font-bold tabular-nums text-charcoal">
+                        ₹{o.payableTotalInr ?? o.knownSubtotal}
+                        {o.hasUnlistedRates ? "+" : ""}
+                      </span>
+                      {o.discountAmountInr && o.discountAmountInr > 0 ? (
+                        <p className="text-[11px] font-medium text-leaf tabular-nums">
+                          {o.couponCode ? `${o.couponCode} · ` : ""}Saved ₹{o.discountAmountInr}
+                          {o.originalSubtotalInr && o.originalSubtotalInr > (o.payableTotalInr ?? o.knownSubtotal)
+                            ? ` (was ₹${o.originalSubtotalInr})`
+                            : ""}
+                        </p>
+                      ) : null}
+                    </div>
                     <Link
                       href={`/orders/${encodeURIComponent(o.id)}`}
-                      className="rounded-[8px] bg-maroon px-3 py-1.5 text-xs font-semibold text-cream hover:bg-maroon-deep"
+                      className="rounded-[8px] bg-saffron px-3 py-1.5 text-xs font-semibold text-white hover:bg-saffron-deep"
                     >
                       Track
                     </Link>
@@ -578,7 +588,7 @@ export function AccountClient() {
               />
               <button
                 type="submit"
-                className="min-h-[42px] rounded-[10px] bg-maroon px-4 text-sm font-semibold text-cream hover:bg-maroon-deep"
+                className="min-h-[42px] rounded-[10px] bg-saffron px-4 text-sm font-semibold text-cream hover:bg-saffron-deep"
               >
                 Save Address
               </button>
@@ -593,7 +603,7 @@ export function AccountClient() {
                   <div>
                     <span className="font-semibold text-charcoal">{a.tag}</span>
                     {a.isDefault && (
-                      <span className="ml-2 text-xs font-semibold text-maroon">Default</span>
+                      <span className="ml-2 text-xs font-semibold text-saffron">Default</span>
                     )}
                     <p className="text-xs text-grey">
                       {a.doorNo}, {a.street}
@@ -653,7 +663,7 @@ export function AccountClient() {
                 className={`min-h-[36px] rounded-[8px] px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                   devicePushRegistered
                     ? "border border-border-warm bg-parchment text-charcoal hover:bg-white"
-                    : "bg-maroon text-cream hover:bg-maroon-deep"
+                    : "bg-saffron text-cream hover:bg-saffron-deep"
                 }`}
               >
                 {pushBusy
@@ -676,7 +686,7 @@ export function AccountClient() {
                   <div
                     key={n.id}
                     className={`rounded-[12px] border p-4 ${
-                      n.readAt ? "border-border-warm bg-white" : "border-maroon/40 bg-parchment/70"
+                      n.readAt ? "border-border-warm bg-white" : "border-saffron/40 bg-parchment/70"
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -687,7 +697,7 @@ export function AccountClient() {
                         <button
                           type="button"
                           onClick={() => void handleMarkRead(n.id)}
-                          className="text-xs font-semibold text-maroon hover:underline"
+                          className="text-xs font-semibold text-saffron hover:underline"
                         >
                           Mark read
                         </button>
@@ -697,7 +707,7 @@ export function AccountClient() {
                     {n.orderId && (
                       <Link
                         href={`/orders/${encodeURIComponent(n.orderId)}`}
-                        className="mt-2 inline-block text-xs font-semibold text-maroon hover:underline"
+                        className="mt-2 inline-block text-xs font-semibold text-saffron hover:underline"
                       >
                         View order {n.orderId}
                       </Link>

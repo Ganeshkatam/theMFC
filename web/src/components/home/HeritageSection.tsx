@@ -57,7 +57,7 @@ function HeritageContent() {
       </div>
 
       {/* Main Serif Heading */}
-      <h2 className="mt-3.5 font-serif text-[34px] font-bold leading-[1.1] tracking-[-0.015em] text-[#4A0E14] sm:text-[42px] xl:text-[48px]">
+      <h2 className="mt-3.5 font-serif text-[34px] font-bold leading-[1.1] tracking-[-0.015em] text-charcoal sm:text-[42px] xl:text-[48px]">
         The Legacy of MFC
       </h2>
 

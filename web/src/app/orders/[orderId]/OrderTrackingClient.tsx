@@ -28,6 +28,33 @@ interface TrackingProjection {
   rejectionReason?: string;
 }
 
+const TERMINAL_ORDER_STATUSES = new Set([
+  "COMPLETED",
+  "REJECTED",
+  "CANCELLED",
+  "DELIVERED",
+  "HANDED_OVER",
+]);
+
+function isTerminalTrackingState(
+  order?: Pick<OrderRecord, "status"> | null,
+  tracking?: TrackingProjection | null
+): boolean {
+  if (order?.status && TERMINAL_ORDER_STATUSES.has(order.status.toUpperCase())) {
+    return true;
+  }
+  if (
+    tracking?.overallStatus &&
+    TERMINAL_ORDER_STATUSES.has(tracking.overallStatus.toUpperCase())
+  ) {
+    return true;
+  }
+  if (tracking?.completedAt) return true;
+  if (tracking?.delivery?.status === "DELIVERED") return true;
+  if (tracking?.pickup?.handedOverAt) return true;
+  return false;
+}
+
 export function OrderTrackingClient({
   initialOrder,
   initialRedacted,
@@ -62,6 +89,14 @@ export function OrderTrackingClient({
     setOrderToken(token);
 
     let cancelled = false;
+    let pollId: number | null = null;
+    const stopPolling = () => {
+      if (pollId !== null) {
+        window.clearInterval(pollId);
+        pollId = null;
+      }
+    };
+
     const loadAuthorized = async () => {
       try {
         const headers: Record<string, string> = {};
@@ -84,19 +119,25 @@ export function OrderTrackingClient({
             cache: "no-store",
           }),
         ]);
+        let nextOrder: OrderRecord | null = null;
+        let nextTracking: TrackingProjection | null = null;
         if (!cancelled && ordRes.ok) {
           const data = (await ordRes.json()) as {
             order?: OrderRecord;
             redacted?: boolean;
           };
           if (data.order) {
+            nextOrder = data.order;
             setOrder(data.order);
             setRedacted(Boolean(data.redacted));
           }
         }
         if (!cancelled && trkRes.ok) {
           const data = (await trkRes.json()) as { tracking?: TrackingProjection };
-          if (data.tracking) setTracking(data.tracking);
+          if (data.tracking) {
+            nextTracking = data.tracking;
+            setTracking(data.tracking);
+          }
         }
         if (!cancelled && revRes.ok) {
           const data = (await revRes.json()) as {
@@ -106,7 +147,12 @@ export function OrderTrackingClient({
           setExistingReview(data.review ?? null);
           setCanReview(Boolean(data.canReview));
         }
-        if (!cancelled) setPollWarning("");
+        if (!cancelled) {
+          setPollWarning("");
+          if (isTerminalTrackingState(nextOrder, nextTracking)) {
+            stopPolling();
+          }
+        }
       } catch {
         if (!cancelled) {
           setPollWarning("Live updates are temporarily paused. Showing last known status.");
@@ -115,12 +161,14 @@ export function OrderTrackingClient({
     };
 
     void loadAuthorized();
-    const pollId = window.setInterval(() => {
-      if (document.visibilityState === "visible") void loadAuthorized();
-    }, 15_000);
+    if (!isTerminalTrackingState(initialOrder, null)) {
+      pollId = window.setInterval(() => {
+        if (document.visibilityState === "visible") void loadAuthorized();
+      }, 15_000);
+    }
     return () => {
       cancelled = true;
-      window.clearInterval(pollId);
+      stopPolling();
     };
   }, [initialOrder.id]);
 
@@ -326,13 +374,13 @@ export function OrderTrackingClient({
               <button
                 type="button"
                 onClick={() => void generateVerificationCode()}
-                className="min-h-[38px] rounded-[8px] bg-maroon px-3.5 text-xs font-semibold text-cream hover:bg-maroon-deep"
+                className="min-h-[38px] rounded-[8px] bg-saffron px-3.5 text-xs font-semibold text-cream hover:bg-saffron-deep"
               >
                 {verifyCode ? "Regenerate Code" : "Generate Code"}
               </button>
             </div>
             {verifyCode && (
-              <p className="mt-3 font-mono text-2xl font-bold tracking-[0.25em] text-maroon">
+              <p className="mt-3 font-mono text-2xl font-bold tracking-[0.25em] text-saffron">
                 {verifyCode}
               </p>
             )}
@@ -466,13 +514,13 @@ export function OrderTrackingClient({
                   maxLength={600}
                   rows={3}
                   placeholder="Share how your food and experience were (optional)"
-                  className="w-full rounded-[10px] border border-border-warm bg-white px-3 py-2 text-sm text-charcoal placeholder:text-grey focus:border-maroon focus:outline-none"
+                  className="w-full rounded-[10px] border border-border-warm bg-white px-3 py-2 text-sm text-charcoal placeholder:text-grey focus:border-saffron focus:outline-none"
                 />
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="submit"
                     disabled={reviewBusy}
-                    className="min-h-[40px] rounded-[8px] bg-maroon px-4 text-xs font-semibold text-cream hover:bg-maroon-deep disabled:opacity-60"
+                    className="min-h-[40px] rounded-[8px] bg-saffron px-4 text-xs font-semibold text-cream hover:bg-saffron-deep disabled:opacity-60"
                   >
                     {reviewBusy ? "Submitting..." : "Submit Review"}
                   </button>
@@ -486,7 +534,7 @@ export function OrderTrackingClient({
         <div className="mt-8 flex flex-wrap gap-3">
           <Link
             href="/menu"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-maroon px-5 py-2.5 text-sm font-semibold text-cream hover:bg-maroon-deep"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-saffron px-5 py-2.5 text-sm font-semibold text-cream hover:bg-saffron-deep"
           >
             Explore Menu
           </Link>

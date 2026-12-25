@@ -231,16 +231,6 @@ export async function runMigrationsAndSeed() {
         );
       }
 
-      for (let idx = 0; idx < (seed.categories || []).length; idx++) {
-        const c = seed.categories[idx];
-        await client.query(
-          `INSERT INTO categories (id, label, floor, subtitle, sort_order)
-           VALUES ($1, $2, $3, $4, $5)
-           ON CONFLICT (id) DO NOTHING`,
-          [c.id, c.label, c.floor, c.subtitle, idx]
-        );
-      }
-
       const DEFAULT_CATEGORY_IMAGES = {
         biryani: "/images/categories/biryani.webp",
         curries: "/images/categories/curries.webp",
@@ -253,16 +243,45 @@ export async function runMigrationsAndSeed() {
         burgers: "/images/categories/burgers.webp",
       };
 
+      const DEFAULT_CHEF_COMBO_ORDER = {
+        "biryani-mfc-spl-family-pack-bucket-chicken-biryani": 1,
+        "kababs-tandoori-khazana-mfc-special": 2,
+        "fried-chicken-big-bucket": 3,
+        "fried-chicken-mini-bucket": 4,
+      };
+
+      for (let idx = 0; idx < (seed.categories || []).length; idx++) {
+        const c = seed.categories[idx];
+        const categoryImageUrl =
+          (typeof c.imageUrl === "string" && c.imageUrl.trim()) ||
+          DEFAULT_CATEGORY_IMAGES[c.id] ||
+          null;
+        const isSpotlight =
+          c.isSpotlight !== undefined ? Boolean(c.isSpotlight) : c.id === "biryani";
+        await client.query(
+          `INSERT INTO categories (id, label, floor, subtitle, sort_order, image_url, is_spotlight)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           ON CONFLICT (id) DO NOTHING`,
+          [c.id, c.label, c.floor, c.subtitle, idx, categoryImageUrl, isSpotlight]
+        );
+      }
+
       for (const m of seed.menu || []) {
         const imageUrl =
           (typeof m.imageUrl === "string" && m.imageUrl.trim()) ||
           DEFAULT_CATEGORY_IMAGES[m.category] ||
           "/images/categories/biryani.webp";
+        const comboSortOrder =
+          m.comboSortOrder !== undefined
+            ? m.comboSortOrder
+            : (DEFAULT_CHEF_COMBO_ORDER[m.id] ?? null);
+        const isChefCombo =
+          m.isChefCombo !== undefined ? Boolean(m.isChefCombo) : comboSortOrder !== null;
         await client.query(
           `INSERT INTO menu_items (
             id, name, category_id, floor, dietary,
-            rate, unit, rate_source, available, featured, note, image_url
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            rate, unit, rate_source, available, featured, is_chef_combo, combo_sort_order, note, image_url
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
           ON CONFLICT (id) DO NOTHING`,
           [
             m.id,
@@ -275,6 +294,8 @@ export async function runMigrationsAndSeed() {
             m.rateSource || "unlisted",
             m.available ?? true,
             Boolean(m.featured),
+            isChefCombo,
+            comboSortOrder,
             m.note ?? null,
             imageUrl,
           ]

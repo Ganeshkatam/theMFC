@@ -20,7 +20,7 @@ export default async function SearchPage({
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10">
       <header className="mb-8 border-b border-border-warm pb-6">
-        <p className="text-xs font-semibold uppercase tracking-widest text-maroon">
+        <p className="text-xs font-semibold uppercase tracking-widest text-saffron">
           Search
         </p>
         <h1 className="mt-1 font-serif text-4xl font-semibold text-charcoal">
@@ -36,12 +36,12 @@ export default async function SearchPage({
               defaultValue={query}
               placeholder="Search biryani, curries, kababs, noodles, burgers..."
               aria-label="Search menu"
-              className="h-[44px] w-full rounded-[10px] border border-border-warm bg-surface pl-10 pr-4 text-sm text-charcoal focus:outline-2 focus:outline-maroon"
+              className="h-[44px] w-full rounded-[10px] border border-border-warm bg-surface pl-10 pr-4 text-sm text-charcoal focus:outline-2 focus:outline-saffron"
             />
           </div>
           <button
             type="submit"
-            className="min-h-[44px] rounded-[10px] bg-maroon px-5 text-sm font-semibold text-cream hover:bg-maroon-deep"
+            className="min-h-[44px] rounded-[10px] bg-saffron px-5 text-sm font-semibold text-cream hover:bg-saffron-deep"
           >
             Search
           </button>

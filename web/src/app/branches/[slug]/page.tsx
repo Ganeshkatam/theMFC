@@ -41,7 +41,7 @@ export default async function BranchDetailPage({
     <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
       <Link
         href="/branches"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-grey hover:text-maroon"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-grey hover:text-saffron"
       >
         <ArrowLeft className="h-4 w-4" />
         All Branches
@@ -57,7 +57,7 @@ export default async function BranchDetailPage({
         </div>
         <div className="p-6 sm:p-8">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="rounded-[4px] border border-gold/50 bg-parchment px-3 py-1 text-xs font-semibold text-maroon">
+          <span className="rounded-[4px] border border-gold/50 bg-parchment px-3 py-1 text-xs font-semibold text-saffron">
             {branch.badge}
           </span>
           <StatusBadge
@@ -72,13 +72,13 @@ export default async function BranchDetailPage({
 
         <div className="mt-5 space-y-3 border-t border-border-warm pt-5 text-sm">
           <p className="flex items-start gap-2.5 text-grey">
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-maroon" />
+            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-saffron" />
             <span>
               {branch.address} — PIN {branch.pin}
             </span>
           </p>
           <p className="flex items-start gap-2.5 text-charcoal">
-            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-maroon" />
+            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-saffron" />
             <span>{branch.hoursDetail}</span>
           </p>
         </div>
@@ -100,7 +100,7 @@ export default async function BranchDetailPage({
           </p>
           <a
             href={`tel:${branch.primaryPhone.replace(/\s+/g, "")}`}
-            className="mt-1 block text-2xl font-bold text-maroon tabular-nums hover:underline"
+            className="mt-1 block text-2xl font-bold text-saffron tabular-nums hover:underline"
           >
             {branch.primaryPhone}
           </a>
@@ -124,7 +124,7 @@ export default async function BranchDetailPage({
         <div className="mt-6 flex flex-wrap gap-3">
           <a
             href={`tel:${branch.primaryPhone.replace(/\s+/g, "")}`}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] bg-maroon px-5 py-2.5 text-sm font-semibold text-cream hover:bg-maroon-deep"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] bg-saffron px-5 py-2.5 text-sm font-semibold text-cream hover:bg-saffron-deep"
           >
             <Phone className="h-4 w-4" />
             Call Branch
@@ -135,14 +135,14 @@ export default async function BranchDetailPage({
             )}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] border border-border-warm bg-cream px-5 py-2.5 text-sm font-semibold text-charcoal hover:border-maroon hover:text-maroon"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] border border-border-warm bg-cream px-5 py-2.5 text-sm font-semibold text-charcoal hover:border-saffron hover:text-saffron"
           >
             <Navigation className="h-4 w-4" />
             Directions
           </a>
           <Link
             href={`/qr/${branch.slug}`}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] border border-border-warm bg-surface px-5 py-2.5 text-sm font-semibold text-maroon hover:border-maroon"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] border border-border-warm bg-surface px-5 py-2.5 text-sm font-semibold text-saffron hover:border-saffron"
           >
             <QrCode className="h-4 w-4" />
             Open Branch QR Menu

@@ -259,7 +259,7 @@ export function AddressMapPicker({
     <div className="space-y-3 rounded-[12px] border border-border-warm bg-gray-50 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-charcoal">
-          <MapPin className="h-3.5 w-3.5 text-maroon" />
+          <MapPin className="h-3.5 w-3.5 text-saffron" />
           Pin Delivery Location on Map
           {isTracking && !locating && (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
@@ -275,7 +275,7 @@ export function AddressMapPicker({
           className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-xs font-semibold transition-colors ${
             isTracking
               ? "border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
-              : "border-border-warm bg-white text-maroon hover:border-maroon"
+              : "border-border-warm bg-white text-saffron hover:border-saffron"
           }`}
         >
           {isTracking ? (
@@ -314,14 +314,14 @@ export function AddressMapPicker({
             }}
             placeholder="Search street, college, or landmark…"
             aria-label="Search delivery area on map"
-            className="h-10 w-full rounded-[8px] border border-border-warm bg-white pl-8 pr-3 text-xs text-charcoal focus:outline-2 focus:outline-maroon"
+            className="h-10 w-full rounded-[8px] border border-border-warm bg-white pl-8 pr-3 text-xs text-charcoal focus:outline-2 focus:outline-saffron"
           />
         </div>
         <button
           type="button"
           onClick={handleSearch}
           disabled={searching}
-          className="h-10 rounded-[8px] bg-charcoal px-3.5 text-xs font-semibold text-white hover:bg-maroon disabled:opacity-50"
+          className="h-10 rounded-[8px] bg-charcoal px-3.5 text-xs font-semibold text-white hover:bg-saffron disabled:opacity-50"
         >
           {searching ? "Searching…" : "Find"}
         </button>

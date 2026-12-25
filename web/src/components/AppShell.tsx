@@ -44,10 +44,10 @@ export function AppShell({
       <MotionConfig reducedMotion="user">
         <CartProvider>
           <div className="flex min-h-screen flex-col bg-cream">
-            <header className="border-b border-gold/25 bg-maroon text-cream">
+            <header className="border-b border-gold/25 bg-saffron text-cream">
               <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-4 sm:px-6 lg:px-8">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-[8px] border border-gold/60 bg-maroon-deep font-serif text-sm font-bold text-gold">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-[8px] border border-gold/60 bg-saffron-deep font-serif text-sm font-bold text-gold">
                     MFC
                   </span>
                   <div>

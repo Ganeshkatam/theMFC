@@ -33,7 +33,7 @@ export function TextInput({
       <input
         id={inputId}
         aria-invalid={isError || undefined}
-        className={`h-[44px] w-full rounded-[10px] border bg-white px-[12px] font-sans text-[14px] text-charcoal placeholder:text-grey/75 focus:outline-2 focus:outline-offset-0 focus:outline-maroon ${
+        className={`h-[44px] w-full rounded-[10px] border bg-white px-[12px] font-sans text-[14px] text-charcoal placeholder:text-grey/75 focus:outline-2 focus:outline-offset-0 focus:outline-saffron ${
           isError ? "border-[#b42332]" : "border-[#e7ded2]"
         }`}
         {...props}

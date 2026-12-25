@@ -268,14 +268,14 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
                               className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[2px] border ${
                                 item.dietary === "veg"
                                   ? "border-leaf"
-                                  : "border-maroon"
+                                  : "border-error"
                               }`}
                             >
                               <span
                                 className={`h-1.5 w-1.5 rounded-full ${
                                   item.dietary === "veg"
                                     ? "bg-leaf"
-                                    : "bg-maroon"
+                                    : "bg-error"
                                 }`}
                               />
                             </span>

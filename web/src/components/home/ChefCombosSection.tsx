@@ -10,37 +10,19 @@ import { formatMenuItemRate } from "@/lib/format";
 import { useCart } from "@/components/CartContext";
 import { usePatchedMenuItems } from "@/components/CataloguePatchContext";
 
-const COMBO_IDS = [
-  "biryani-mfc-spl-family-pack-bucket-chicken-biryani",
-  "kababs-tandoori-khazana-mfc-special",
-  "fried-chicken-big-bucket",
-  "fried-chicken-mini-bucket",
-];
-
 export function ChefCombosSection({ items: rawItems }: { items: MenuItem[] }) {
   const items = usePatchedMenuItems(rawItems);
   const { entries, addItem, updateQty } = useCart();
 
   const combos = useMemo(() => {
     const safe = filterV1RestaurantMenu(items);
-    const byId = new Map(safe.map((i) => [i.id, i]));
-    const picked: MenuItem[] = [];
-    for (const id of COMBO_IDS) {
-      const hit = byId.get(id);
-      if (hit) picked.push(hit);
-    }
-    if (picked.length < 4) {
-      for (const item of safe) {
-        if (
-          /bucket|combo|family|khazana|platter/i.test(item.name) &&
-          !picked.some((p) => p.id === item.id)
-        ) {
-          picked.push(item);
-          if (picked.length >= 4) break;
-        }
-      }
-    }
-    return picked;
+    return safe
+      .filter((item) => Boolean(item.isChefCombo))
+      .sort(
+        (a, b) =>
+          (a.comboSortOrder ?? Number.MAX_SAFE_INTEGER) -
+          (b.comboSortOrder ?? Number.MAX_SAFE_INTEGER)
+      );
   }, [items]);
 
   if (combos.length === 0) return null;
@@ -52,14 +34,14 @@ export function ChefCombosSection({ items: rawItems }: { items: MenuItem[] }) {
     <section
       id="combos"
       aria-label="Chef's Recommendations and Meal Combos"
-      className="bg-[#4A0E14] py-14 text-white sm:py-16 lg:py-20"
+      className="bg-charcoal py-14 text-white sm:py-16 lg:py-20"
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-[#F5B06C]" aria-hidden="true" />
-              <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#F5B06C] sm:text-xs">
+              <Sparkles className="h-4 w-4 text-turmeric-soft" aria-hidden="true" />
+              <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-turmeric-soft sm:text-xs">
                 Chef&apos;s Picks &amp; Sharing Packs
               </span>
             </div>
@@ -72,7 +54,7 @@ export function ChefCombosSection({ items: rawItems }: { items: MenuItem[] }) {
           </div>
           <Link
             href="/menu"
-            className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/10 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
+            className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-bold text-white transition hover:border-saffron hover:bg-saffron"
           >
             View Full Menu
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -85,16 +67,16 @@ export function ChefCombosSection({ items: rawItems }: { items: MenuItem[] }) {
             return (
               <article
                 key={item.id}
-                className="flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-white/5 backdrop-blur-xs"
+                className="flex flex-col overflow-hidden rounded-2xl border border-white/12 bg-white/5 backdrop-blur-xs"
               >
-                <div className="relative aspect-[4/3] overflow-hidden bg-[#35090E]">
+                <div className="relative aspect-[4/3] overflow-hidden bg-black/50">
                   <img
                     src={getMenuItemImage(item)}
                     alt={item.name}
                     loading="lazy"
                     className="h-full w-full object-cover"
                   />
-                  <span className="absolute left-3 top-3 rounded-full bg-[#D95B16] px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-white">
+                  <span className="absolute left-3 top-3 rounded-full bg-saffron px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-white">
                     Sharing Pack
                   </span>
                 </div>
@@ -103,7 +85,7 @@ export function ChefCombosSection({ items: rawItems }: { items: MenuItem[] }) {
                     {item.name}
                   </h3>
                   <div className="mt-4 flex items-center justify-between gap-2">
-                    <span className="text-base font-extrabold text-[#F5B06C] tabular-nums">
+                    <span className="text-base font-extrabold text-turmeric-soft tabular-nums">
                       {formatMenuItemRate(item)}
                     </span>
                     {!item.available ? (
@@ -111,12 +93,12 @@ export function ChefCombosSection({ items: rawItems }: { items: MenuItem[] }) {
                         Sold Out
                       </span>
                     ) : qty > 0 ? (
-                      <div className="inline-flex items-center gap-2 rounded-full bg-white px-2 py-1 text-xs font-bold text-[#4A0E14]">
+                      <div className="inline-flex items-center gap-2 rounded-full bg-white px-2 py-1 text-xs font-bold text-charcoal">
                         <button
                           type="button"
                           aria-label={`Decrease quantity of ${item.name}`}
                           onClick={() => updateQty(item.id, qty - 1)}
-                          className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-[#FBE7D6]"
+                          className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-[#FFF0E5]"
                         >
                           <Minus className="h-3 w-3" aria-hidden="true" />
                         </button>
@@ -127,7 +109,7 @@ export function ChefCombosSection({ items: rawItems }: { items: MenuItem[] }) {
                           type="button"
                           aria-label={`Increase quantity of ${item.name}`}
                           onClick={() => updateQty(item.id, qty + 1)}
-                          className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-[#FBE7D6]"
+                          className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-[#FFF0E5]"
                         >
                           <Plus className="h-3 w-3" aria-hidden="true" />
                         </button>
@@ -136,7 +118,7 @@ export function ChefCombosSection({ items: rawItems }: { items: MenuItem[] }) {
                       <button
                         type="button"
                         onClick={() => addItem(item)}
-                        className="inline-flex items-center gap-1 rounded-full bg-[#D95B16] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#BF4B0E]"
+                        className="inline-flex items-center gap-1 rounded-full bg-saffron px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-saffron-deep"
                       >
                         Add
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />

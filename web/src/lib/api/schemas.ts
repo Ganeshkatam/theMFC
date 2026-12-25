@@ -95,6 +95,8 @@ export const MenuItemSchema = z.object({
   globalAvailable: z.boolean().optional(),
   visible: z.boolean().optional(),
   featured: z.boolean().optional(),
+  isChefCombo: z.boolean().optional(),
+  comboSortOrder: z.number().optional(),
   description: z.string().optional(),
   note: z.string().optional(),
   imageUrl: z.string().optional(),
@@ -107,6 +109,9 @@ export const MenuCategorySchema = z.object({
   label: z.string(),
   floor: FloorTypeSchema,
   subtitle: z.string(),
+  sortOrder: z.number().optional(),
+  imageUrl: z.string().optional(),
+  isSpotlight: z.boolean().optional(),
 });
 
 export const BranchSchema = z.object({

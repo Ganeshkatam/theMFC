@@ -60,7 +60,7 @@ export function CustomSelect({
         aria-controls={listboxId}
         aria-label={ariaLabel}
         onClick={() => setOpen((o) => !o)}
-        className="flex h-[44px] w-full items-center justify-between gap-2 rounded-[10px] border border-border-warm bg-white px-3 text-left text-sm font-medium text-charcoal transition hover:bg-cream focus-visible:outline-2 focus-visible:outline-maroon"
+        className="flex h-[44px] w-full items-center justify-between gap-2 rounded-[10px] border border-border-warm bg-white px-3 text-left text-sm font-medium text-charcoal transition hover:bg-cream focus-visible:outline-2 focus-visible:outline-saffron"
       >
         <span className="truncate">{selected ? selected.label : placeholder}</span>
         <ChevronDown
@@ -90,13 +90,13 @@ export function CustomSelect({
                   }}
                   className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition ${
                     isSelected
-                      ? "bg-maroon/10 font-semibold text-maroon"
+                      ? "bg-saffron/10 font-semibold text-saffron"
                       : "text-charcoal hover:bg-cream"
                   }`}
                 >
                   <span className="truncate">{opt.label}</span>
                   {isSelected && (
-                    <Check className="h-4 w-4 shrink-0 text-maroon" aria-hidden="true" />
+                    <Check className="h-4 w-4 shrink-0 text-saffron" aria-hidden="true" />
                   )}
                 </button>
               </li>

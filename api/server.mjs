@@ -2500,6 +2500,9 @@ const server = http.createServer(async (req, res) => {
         description: body.description,
         note: body.note,
         imageUrl: nextImageUrl,
+        featured: body.featured,
+        isChefCombo: body.isChefCombo,
+        comboSortOrder: body.comboSortOrder,
       });
       if (!updated) return sendJson(req, res, 404, { error: "Menu item not found." });
 
@@ -2607,6 +2610,11 @@ const server = http.createServer(async (req, res) => {
             : "unlisted",
         available: body.available ?? true,
         featured: body.featured ?? false,
+        isChefCombo: Boolean(body.isChefCombo),
+        comboSortOrder:
+          body.comboSortOrder !== undefined && body.comboSortOrder !== null
+            ? Math.trunc(Number(body.comboSortOrder))
+            : null,
         description:
           typeof body.description === "string" && body.description.trim()
             ? body.description.trim().slice(0, 600)

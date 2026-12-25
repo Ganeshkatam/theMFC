@@ -16,8 +16,6 @@
 @theme inline {
   --color-saffron: var(--saffron);
   --color-saffron-deep: var(--saffron-deep);
-  --color-maroon: var(--saffron);
-  --color-maroon-deep: var(--saffron-deep);
   --color-gold: var(--turmeric);
   --color-turmeric: var(--turmeric);
   --color-turmeric-soft: #fbbf24;

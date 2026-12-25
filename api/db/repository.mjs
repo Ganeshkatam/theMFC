@@ -78,6 +78,18 @@ function mapBranchRow(r) {
   };
 }
 
+function mapCategoryRow(r) {
+  return {
+    id: r.id,
+    label: r.label,
+    floor: r.floor,
+    subtitle: r.subtitle,
+    ...(r.sort_order !== undefined && r.sort_order !== null ? { sortOrder: Number(r.sort_order) } : {}),
+    ...(r.image_url ? { imageUrl: r.image_url } : {}),
+    ...(r.is_spotlight !== undefined ? { isSpotlight: Boolean(r.is_spotlight) } : {}),
+  };
+}
+
 function mapMenuRow(r, variants = []) {
   return {
     id: r.id,
@@ -90,6 +102,10 @@ function mapMenuRow(r, variants = []) {
     rateSource: r.rate_source,
     available: r.available,
     featured: r.featured,
+    ...(r.is_chef_combo !== undefined ? { isChefCombo: Boolean(r.is_chef_combo) } : {}),
+    ...(r.combo_sort_order !== undefined && r.combo_sort_order !== null
+      ? { comboSortOrder: Number(r.combo_sort_order) }
+      : {}),
     imageUrl: r.image_url,
     ...(r.description ? { description: r.description } : {}),
     ...(r.note ? { note: r.note } : {}),
@@ -267,7 +283,8 @@ export async function getMenuItemsByIds(ids = []) {
   const [menuRes, variantRes, activeOffers] = await Promise.all([
     pool.query(
       `SELECT id, name, category_id, floor, dietary, rate, unit,
-              rate_source, available, featured, description, note, image_url, updated_at
+              rate_source, available, featured, is_chef_combo, combo_sort_order,
+              description, note, image_url, updated_at
        FROM menu_items
        WHERE id = ANY($1::text[])`,
       [cleaned]
@@ -322,10 +339,13 @@ async function fetchStoreFromDb() {
        FROM branches
        ORDER BY CASE id WHEN 'thagarapuvalasa' THEN 1 WHEN 'sangivalasa' THEN 2 ELSE 3 END`
     ),
-    pool.query("SELECT id, label, floor, subtitle FROM categories ORDER BY sort_order ASC"),
+    pool.query(
+      "SELECT id, label, floor, subtitle, sort_order, image_url, is_spotlight FROM categories ORDER BY sort_order ASC, id ASC"
+    ),
     pool.query(
       `SELECT id, name, category_id, floor, dietary, rate, unit,
-              rate_source, available, featured, description, note, image_url
+              rate_source, available, featured, is_chef_combo, combo_sort_order,
+              description, note, image_url
        FROM menu_items
        ORDER BY created_at ASC, id ASC`
     ),
@@ -376,7 +396,7 @@ async function fetchStoreFromDb() {
     brand: settings.brand,
     floorShowcase: settings.floorShowcase,
     fulfillmentRules: settings.fulfillmentRules ?? {},
-    categories: catRes.rows,
+    categories: catRes.rows.map(mapCategoryRow),
     branches: branchRes.rows.map(mapBranchRow),
     menu: mappedMenu,
     offers: activeOffers.map(sanitizeOfferForPublic).filter(Boolean),
@@ -412,9 +432,22 @@ export async function updateMenuItem(id, patch) {
         : null
       : cur.description;
 
+  const nextFeatured =
+    patch.featured !== undefined ? Boolean(patch.featured) : Boolean(cur.featured);
+  const nextIsChefCombo =
+    patch.isChefCombo !== undefined ? Boolean(patch.isChefCombo) : Boolean(cur.is_chef_combo);
+  const nextComboSortOrder =
+    patch.comboSortOrder !== undefined
+      ? patch.comboSortOrder === null
+        ? null
+        : Number.isFinite(Number(patch.comboSortOrder))
+          ? Math.trunc(Number(patch.comboSortOrder))
+          : cur.combo_sort_order
+      : cur.combo_sort_order;
+
   const { rows } = await pool.query(
     `UPDATE menu_items
-     SET available = $2, rate = $3, unit = $4, note = $5, rate_source = $6, image_url = $7, description = $8, updated_at = NOW()
+     SET available = $2, rate = $3, unit = $4, note = $5, rate_source = $6, image_url = $7, description = $8, featured = $9, is_chef_combo = $10, combo_sort_order = $11, updated_at = NOW()
      WHERE id = $1
      RETURNING *`,
     [
@@ -426,6 +459,9 @@ export async function updateMenuItem(id, patch) {
       updatedRateSource,
       patch.imageUrl !== undefined ? patch.imageUrl : cur.image_url,
       nextDescription,
+      nextFeatured,
+      nextIsChefCombo,
+      nextComboSortOrder,
     ]
   );
 
@@ -463,8 +499,8 @@ export async function createMenuItem(newItem) {
   const pool = getPool();
   const { rows } = await pool.query(
     `INSERT INTO menu_items (
-      id, name, category_id, floor, dietary, rate, unit, rate_source, available, featured, description, note, image_url
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      id, name, category_id, floor, dietary, rate, unit, rate_source, available, featured, is_chef_combo, combo_sort_order, description, note, image_url
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
     RETURNING *`,
     [
       newItem.id,
@@ -477,6 +513,10 @@ export async function createMenuItem(newItem) {
       newItem.rateSource,
       newItem.available,
       Boolean(newItem.featured),
+      Boolean(newItem.isChefCombo),
+      newItem.comboSortOrder !== undefined && newItem.comboSortOrder !== null
+        ? Math.trunc(Number(newItem.comboSortOrder))
+        : null,
       newItem.description ? String(newItem.description).trim().slice(0, 600) : null,
       newItem.note ?? null,
       newItem.imageUrl ?? null,

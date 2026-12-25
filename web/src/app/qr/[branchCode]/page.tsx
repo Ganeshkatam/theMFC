@@ -45,11 +45,11 @@ export default async function BranchQrPage({
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
       <header className="mb-6 rounded-[14px] border border-gold/40 bg-parchment p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold uppercase tracking-widest text-maroon">
+          <span className="text-xs font-semibold uppercase tracking-widest text-saffron">
             MFC QR Menu · {branch.shortName}
           </span>
           {qrState.status === "valid" && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-maroon px-3 py-0.5 text-xs font-semibold text-cream">
+            <span className="inline-flex items-center gap-1 rounded-full bg-saffron px-3 py-0.5 text-xs font-semibold text-cream">
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
               Table {qrState.table.tableCode} · Active Session
             </span>
@@ -77,13 +77,13 @@ export default async function BranchQrPage({
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
             <Link
               href={qrState.checkoutHref}
-              className="inline-flex min-h-[40px] items-center rounded-[10px] bg-maroon px-4 py-2 text-xs font-semibold text-cream hover:bg-maroon-deep"
+              className="inline-flex min-h-[40px] items-center rounded-[10px] bg-saffron px-4 py-2 text-xs font-semibold text-cream hover:bg-saffron-deep"
             >
               Checkout for Table {qrState.table.tableCode}
             </Link>
             <Link
               href={buildAuthHref("/login", qrState.checkoutHref)}
-              className="inline-flex min-h-[40px] items-center rounded-[10px] border border-border-warm bg-white px-4 py-2 text-xs font-semibold text-charcoal hover:border-maroon"
+              className="inline-flex min-h-[40px] items-center rounded-[10px] border border-border-warm bg-white px-4 py-2 text-xs font-semibold text-charcoal hover:border-saffron"
             >
               Sign In to Order
             </Link>

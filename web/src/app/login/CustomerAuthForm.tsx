@@ -84,7 +84,7 @@ export function CustomerAuthForm({
                 autoComplete="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="min-h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3.5 text-sm text-charcoal outline-none focus:border-maroon"
+                className="min-h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3.5 text-sm text-charcoal outline-none focus:border-saffron"
               />
             </div>
           )}
@@ -99,7 +99,7 @@ export function CustomerAuthForm({
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="min-h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3.5 text-sm text-charcoal outline-none focus:border-maroon"
+              className="min-h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3.5 text-sm text-charcoal outline-none focus:border-saffron"
             />
           </div>
 
@@ -111,7 +111,7 @@ export function CustomerAuthForm({
               {mode === "login" && (
                 <Link
                   href="/reset-password"
-                  className="text-xs font-medium text-maroon hover:underline"
+                  className="text-xs font-medium text-saffron hover:underline"
                 >
                   Forgot password?
                 </Link>
@@ -125,7 +125,7 @@ export function CustomerAuthForm({
               autoComplete={mode === "login" ? "current-password" : "new-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="min-h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3.5 text-sm text-charcoal outline-none focus:border-maroon"
+              className="min-h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3.5 text-sm text-charcoal outline-none focus:border-saffron"
             />
           </div>
 
@@ -143,7 +143,7 @@ export function CustomerAuthForm({
           <button
             type="submit"
             disabled={submitting}
-            className="min-h-[44px] w-full rounded-[10px] bg-maroon px-5 py-2.5 text-sm font-semibold text-cream hover:bg-maroon-deep disabled:opacity-50"
+            className="min-h-[44px] w-full rounded-[10px] bg-saffron px-5 py-2.5 text-sm font-semibold text-cream hover:bg-saffron-deep disabled:opacity-50"
           >
             {submitting
               ? mode === "login"
@@ -161,14 +161,14 @@ export function CustomerAuthForm({
               New to MFC?{" "}
               <Link
                 href={buildAuthHref("/register", safeNext)}
-                className="font-semibold text-maroon hover:underline"
+                className="font-semibold text-saffron hover:underline"
               >
                 Create an account
               </Link>
               {" · "}
               <Link
                 href={buildAuthHref("/verify-email", safeNext)}
-                className="font-semibold text-maroon hover:underline"
+                className="font-semibold text-saffron hover:underline"
               >
                 Verify email
               </Link>
@@ -178,7 +178,7 @@ export function CustomerAuthForm({
               Already have an account?{" "}
               <Link
                 href={buildAuthHref("/login", safeNext)}
-                className="font-semibold text-maroon hover:underline"
+                className="font-semibold text-saffron hover:underline"
               >
                 Sign in
               </Link>

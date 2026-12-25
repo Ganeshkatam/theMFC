@@ -192,12 +192,12 @@ export function ProductDetailModal({
                       className={`inline-flex h-4 w-4 items-center justify-center rounded-[3px] border bg-white ${
                         item.dietary === "veg"
                           ? "border-leaf"
-                          : "border-maroon"
+                          : "border-error"
                       }`}
                     >
                       <span
                         className={`h-2 w-2 rounded-full ${
-                          item.dietary === "veg" ? "bg-leaf" : "bg-maroon"
+                          item.dietary === "veg" ? "bg-leaf" : "bg-error"
                         }`}
                       />
                     </span>

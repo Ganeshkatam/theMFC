@@ -52,7 +52,7 @@ export function CookieBanner() {
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-parchment text-maroon">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-parchment text-saffron">
             <Cookie className="h-4 w-4" />
           </span>
           <div>
@@ -69,14 +69,14 @@ export function CookieBanner() {
           <button
             type="button"
             onClick={() => saveChoice("essential")}
-            className="min-h-[38px] rounded-[10px] border border-border-warm bg-white px-3.5 py-1.5 text-xs font-semibold text-charcoal transition-colors hover:border-maroon hover:text-maroon"
+            className="min-h-[38px] rounded-[10px] border border-border-warm bg-white px-3.5 py-1.5 text-xs font-semibold text-charcoal transition-colors hover:border-saffron hover:text-saffron"
           >
             Essential Only
           </button>
           <button
             type="button"
             onClick={() => saveChoice("all")}
-            className="min-h-[38px] rounded-[10px] bg-maroon px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-maroon-deep"
+            className="min-h-[38px] rounded-[10px] bg-saffron px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-saffron-deep"
           >
             Accept All
           </button>

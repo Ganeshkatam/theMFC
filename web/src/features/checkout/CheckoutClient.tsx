@@ -511,7 +511,7 @@ export function CheckoutClient({
         {!authLoading && !customer && (
           <div
             role="alert"
-            className="rounded-[12px] border border-maroon/35 bg-[#FDF3E7] px-4 py-4 text-sm text-charcoal"
+            className="rounded-[12px] border border-saffron/35 bg-[#FDF3E7] px-4 py-4 text-sm text-charcoal"
           >
             <p className="font-bold text-charcoal">
               Sign in required to place your order
@@ -527,7 +527,7 @@ export function CheckoutClient({
                     ? buildQrCheckoutHref(initialBranchId, initialTable)
                     : "/checkout"
                 )}
-                className="inline-flex min-h-[38px] items-center justify-center rounded-[10px] bg-maroon px-4 py-1.5 text-xs font-bold text-cream hover:bg-maroon-deep"
+                className="inline-flex min-h-[38px] items-center justify-center rounded-[10px] bg-saffron px-4 py-1.5 text-xs font-bold text-cream hover:bg-saffron-deep"
               >
                 Sign In
               </Link>
@@ -538,7 +538,7 @@ export function CheckoutClient({
                     ? buildQrCheckoutHref(initialBranchId, initialTable)
                     : "/checkout"
                 )}
-                className="inline-flex min-h-[38px] items-center justify-center rounded-[10px] border border-border-warm bg-white px-4 py-1.5 text-xs font-bold text-charcoal hover:border-maroon"
+                className="inline-flex min-h-[38px] items-center justify-center rounded-[10px] border border-border-warm bg-white px-4 py-1.5 text-xs font-bold text-charcoal hover:border-saffron"
               >
                 Create Account
               </Link>
@@ -579,8 +579,8 @@ export function CheckoutClient({
                 onClick={() => setFulfillment(type)}
                 className={`min-h-[44px] rounded-[10px] border px-4 py-2.5 text-sm font-semibold capitalize transition-colors ${
                   fulfillment === type
-                    ? "border-maroon bg-maroon text-cream"
-                    : "border-border-warm bg-cream text-charcoal hover:border-maroon"
+                    ? "border-saffron bg-saffron text-cream"
+                    : "border-border-warm bg-cream text-charcoal hover:border-saffron"
                 }`}
               >
                 {type === "dine_in"
@@ -619,7 +619,7 @@ export function CheckoutClient({
                   <button
                     type="button"
                     onClick={() => setShowMapOverride(true)}
-                    className="rounded-[8px] px-2.5 py-1.5 text-xs font-semibold text-grey hover:text-maroon"
+                    className="rounded-[8px] px-2.5 py-1.5 text-xs font-semibold text-grey hover:text-saffron"
                   >
                     Adjust pin
                   </button>
@@ -627,7 +627,7 @@ export function CheckoutClient({
               <button
                 type="button"
                 onClick={openPicker}
-                className="rounded-[8px] border border-border-warm bg-white px-3 py-1.5 text-xs font-bold text-maroon hover:border-maroon"
+                className="rounded-[8px] border border-border-warm bg-white px-3 py-1.5 text-xs font-bold text-saffron hover:border-saffron"
               >
                 {activeLocation ? "Change" : "Set Location"}
               </button>
@@ -645,7 +645,7 @@ export function CheckoutClient({
                     setAddressConfirmed(e.target.checked);
                     if (e.target.checked) setErrorMsg("");
                   }}
-                  className="h-4 w-4 rounded accent-maroon"
+                  className="h-4 w-4 rounded accent-saffron"
                 />
                 <span>Yes, deliver to this saved address</span>
               </label>
@@ -695,7 +695,7 @@ export function CheckoutClient({
                       setAddressConfirmed(true);
                       setErrorMsg("");
                     }}
-                    className="rounded-full border border-border-warm bg-parchment/60 px-3 py-1.5 text-xs font-semibold text-charcoal transition hover:border-maroon hover:text-maroon"
+                    className="rounded-full border border-border-warm bg-parchment/60 px-3 py-1.5 text-xs font-semibold text-charcoal transition hover:border-saffron hover:text-saffron"
                   >
                     {addr.tag} · {addr.pin}
                   </button>
@@ -743,7 +743,7 @@ export function CheckoutClient({
               Status: Unpaid (set by server)
             </span>
           </div>
-          <div className="rounded-[10px] border border-maroon bg-white px-4 py-3 text-sm font-semibold text-charcoal">
+          <div className="rounded-[10px] border border-saffron bg-white px-4 py-3 text-sm font-semibold text-charcoal">
             {paymentMethod === "cod" ? "Cash on Delivery (COD)" : "Pay at Counter"}
             <p className="mt-0.5 text-xs font-normal text-grey">
               {paymentMethod === "cod"
@@ -825,7 +825,7 @@ export function CheckoutClient({
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                   placeholder="Enter coupon code"
-                  className="min-w-0 flex-1 rounded-[10px] border border-border-warm bg-white px-3 py-2 font-mono text-sm uppercase text-charcoal outline-none focus:border-maroon"
+                  className="min-w-0 flex-1 rounded-[10px] border border-border-warm bg-white px-3 py-2 font-mono text-sm uppercase text-charcoal outline-none focus:border-saffron"
                 />
                 {appliedCouponCode ? (
                   <button
@@ -843,7 +843,7 @@ export function CheckoutClient({
                     type="button"
                     onClick={() => setAppliedCouponCode(couponInput.trim().toUpperCase())}
                     disabled={!couponInput.trim()}
-                    className="shrink-0 rounded-[10px] bg-maroon px-4 py-2 text-xs font-bold text-white hover:bg-maroon-deep disabled:opacity-50"
+                    className="shrink-0 rounded-[10px] bg-saffron px-4 py-2 text-xs font-bold text-white hover:bg-saffron-deep disabled:opacity-50"
                   >
                     Apply
                   </button>
@@ -921,7 +921,7 @@ export function CheckoutClient({
           href={buildWhatsAppUrl(branches, instructions)}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[12px] border border-border-warm bg-cream px-4 py-2.5 text-sm font-semibold text-maroon hover:border-maroon"
+          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[12px] border border-border-warm bg-cream px-4 py-2.5 text-sm font-semibold text-saffron hover:border-saffron"
         >
           <MessageCircle className="h-4 w-4" />
           Order via WhatsApp Instead

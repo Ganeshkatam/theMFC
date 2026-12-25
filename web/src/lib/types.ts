@@ -85,6 +85,8 @@ export interface MenuItem {
   globalAvailable?: boolean;
   visible?: boolean;
   featured?: boolean;
+  isChefCombo?: boolean;
+  comboSortOrder?: number;
   description?: string;
   note?: string;
   imageUrl?: string;
@@ -97,6 +99,9 @@ export interface MenuCategory {
   label: string;
   floor: FloorType;
   subtitle: string;
+  sortOrder?: number;
+  imageUrl?: string;
+  isSpotlight?: boolean;
 }
 
 export interface Branch {

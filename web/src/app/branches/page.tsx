@@ -16,7 +16,7 @@ export default async function BranchesPage() {
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10">
       <header className="mb-10 border-b border-espresso/10 pb-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-maroon">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-saffron">
           Locations &amp; Timings
         </p>
         <h1 className="mt-1 font-serif text-4xl font-semibold text-espresso sm:text-5xl">
@@ -48,13 +48,13 @@ export default async function BranchesPage() {
 
             <div className="space-y-3 lg:col-span-5">
               <div className="flex flex-wrap items-center gap-2.5">
-                <span className="rounded-full border border-turmeric/60 bg-ivory px-3 py-0.5 text-xs font-semibold uppercase tracking-wider text-maroon">
+                <span className="rounded-full border border-turmeric/60 bg-ivory px-3 py-0.5 text-xs font-semibold uppercase tracking-wider text-saffron">
                   {branch.badge}
                 </span>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-espresso/15 bg-ivory px-3 py-0.5 text-xs font-medium text-espresso">
                   <span
                     className={`h-2 w-2 rounded-full ${
-                      branch.liveStatus?.isOpen ? "bg-leaf" : "bg-maroon"
+                      branch.liveStatus?.isOpen ? "bg-leaf" : "bg-error"
                     }`}
                   />
                   {branch.liveStatus?.label ?? "Call to confirm hours"}
@@ -66,14 +66,14 @@ export default async function BranchesPage() {
               </h2>
 
               <p className="flex items-start gap-2 text-sm text-cocoa">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-maroon" />
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-saffron" />
                 <span>
                   {branch.address} — PIN {branch.pin}
                 </span>
               </p>
 
               <p className="flex items-start gap-2 text-sm text-espresso">
-                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-maroon" />
+                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-saffron" />
                 <span>{branch.hoursDetail}</span>
               </p>
 
@@ -98,7 +98,7 @@ export default async function BranchesPage() {
                 </p>
                 <a
                   href={`tel:${branch.primaryPhone.replace(/\s+/g, "")}`}
-                  className="mt-1 block font-serif text-2xl font-semibold text-maroon tabular-nums hover:underline"
+                  className="mt-1 block font-serif text-2xl font-semibold text-saffron tabular-nums hover:underline"
                 >
                   {branch.primaryPhone}
                 </a>
@@ -122,7 +122,7 @@ export default async function BranchesPage() {
               <div className="mt-5 grid grid-cols-2 gap-2.5">
                 <a
                   href={`tel:${branch.primaryPhone.replace(/\s+/g, "")}`}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-maroon px-4 py-2 text-xs font-semibold text-ivory hover:bg-maroon-deep"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-saffron px-4 py-2 text-xs font-semibold text-ivory hover:bg-saffron-deep"
                 >
                   <Phone className="h-3.5 w-3.5" />
                   Call
@@ -133,7 +133,7 @@ export default async function BranchesPage() {
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full border border-espresso/20 bg-parchment px-4 py-2 text-xs font-semibold text-espresso hover:border-maroon hover:text-maroon"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full border border-espresso/20 bg-parchment px-4 py-2 text-xs font-semibold text-espresso hover:border-saffron hover:text-saffron"
                 >
                   <Navigation className="h-3.5 w-3.5" />
                   Directions

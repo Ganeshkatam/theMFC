@@ -8,9 +8,9 @@ export interface ButtonProps
 
 const VARIANT_CLASSES: Record<NonNullable<ButtonProps["variant"]>, string> = {
   Primary:
-    "bg-maroon text-cream hover:bg-maroon-deep border border-transparent",
+    "bg-saffron text-cream hover:bg-saffron-deep border border-transparent",
   Secondary:
-    "bg-surface text-maroon border border-maroon/40 hover:border-maroon hover:bg-parchment",
+    "bg-surface text-saffron border border-saffron/40 hover:border-saffron hover:bg-parchment",
   Tertiary:
     "bg-surface text-charcoal border border-border-warm hover:border-charcoal/40",
 };
@@ -31,7 +31,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-2 rounded-[12px] font-sans font-semibold leading-normal transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-maroon disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-[12px] font-sans font-semibold leading-normal transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...props}
     >
       {children}

@@ -71,18 +71,18 @@ export function BranchesSwitcherSection({
                 Verified Customer Feedback
               </span>
             </div>
-            <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight text-[#4A0E14] sm:text-4xl">
+            <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight text-charcoal sm:text-4xl">
               Customer Ratings &amp; Reviews
             </h2>
           </div>
 
           <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Live Aggregate Rating Card */}
-            <div className="rounded-2xl border border-[#E6CEB4] bg-[#FFFBF5] p-6 shadow-[0_8px_24px_rgba(74,14,20,0.05)] lg:col-span-4">
+            <div className="rounded-2xl border border-[#E6CEB4] bg-[#FFFBF5] p-6 shadow-[0_8px_24px_rgba(24,24,27,0.05)] lg:col-span-4">
               {summary.totalReviews > 0 && summary.averageRating !== null ? (
                 <>
                   <div className="flex items-end gap-3">
-                    <span className="font-serif text-5xl font-bold text-[#4A0E14] tabular-nums">
+                    <span className="font-serif text-5xl font-bold text-charcoal tabular-nums">
                       {summary.averageRating.toFixed(1)}
                     </span>
                     <div className="pb-1.5">
@@ -124,7 +124,7 @@ export function BranchesSwitcherSection({
                   <p className="text-xs font-bold uppercase tracking-wider text-[#D95B16]">
                     Public Ratings
                   </p>
-                  <p className="mt-2 font-serif text-2xl font-bold text-[#4A0E14]">
+                  <p className="mt-2 font-serif text-2xl font-bold text-charcoal">
                     3.9K Google (4.0★) · 3K Swiggy (4.0★)
                   </p>
                   <p className="mt-2 text-xs leading-relaxed text-[#5C4940]">
@@ -141,7 +141,7 @@ export function BranchesSwitcherSection({
                   {reviews.slice(0, 4).map((rev) => (
                     <article
                       key={rev.id}
-                      className="flex flex-col justify-between rounded-2xl border border-[#E6CEB4] bg-white p-5 shadow-[0_6px_20px_rgba(74,14,20,0.04)]"
+                      className="flex flex-col justify-between rounded-2xl border border-[#E6CEB4] bg-white p-5 shadow-[0_6px_20px_rgba(24,24,27,0.04)]"
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
@@ -216,7 +216,7 @@ export function BranchesSwitcherSection({
             </div>
           </div>
 
-          <h2 className="mt-3.5 font-serif text-[34px] font-bold leading-[1.1] tracking-[-0.015em] text-[#4A0E14] sm:text-[44px] lg:text-[50px]">
+          <h2 className="mt-3.5 font-serif text-[34px] font-bold leading-[1.1] tracking-[-0.015em] text-charcoal sm:text-[44px] lg:text-[50px]">
             Our Outlets Across{" "}
             <span className="italic text-[#D95B16]">the City</span>
           </h2>
@@ -238,7 +238,7 @@ export function BranchesSwitcherSection({
               <Link
                 key={branch.id}
                 href={`/branches/${branch.slug}`}
-                className="group flex flex-col overflow-hidden rounded-2xl border border-[#E6CEB4] bg-[#FFFBF5] shadow-[0_8px_24px_rgba(74,14,20,0.05)] transition duration-200 hover:-translate-y-0.5 hover:border-[#D95B16]/55 hover:shadow-[0_12px_30px_rgba(74,14,20,0.09)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                className="group flex flex-col overflow-hidden rounded-2xl border border-[#E6CEB4] bg-[#FFFBF5] shadow-[0_8px_24px_rgba(24,24,27,0.05)] transition duration-200 hover:-translate-y-0.5 hover:border-[#D95B16]/55 hover:shadow-[0_12px_30px_rgba(24,24,27,0.09)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
               >
                 <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F2E4D5]">
                   <img
@@ -277,7 +277,7 @@ export function BranchesSwitcherSection({
 
                   <div className="flex shrink-0 flex-col gap-1.5">
                     {hasDineIn && (
-                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#FCE7D2]/85 px-2.5 py-1 text-[11px] font-semibold text-[#4A0E14]">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#FCE7D2]/85 px-2.5 py-1 text-[11px] font-semibold text-charcoal">
                         <Utensils
                           className="h-3 w-3 text-[#D95B16]"
                           aria-hidden="true"
@@ -285,7 +285,7 @@ export function BranchesSwitcherSection({
                         Dine-In
                       </span>
                     )}
-                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#FCE7D2]/85 px-2.5 py-1 text-[11px] font-semibold text-[#4A0E14]">
+                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#FCE7D2]/85 px-2.5 py-1 text-[11px] font-semibold text-charcoal">
                       <ShoppingBag
                         className="h-3 w-3 text-[#D95B16]"
                         aria-hidden="true"

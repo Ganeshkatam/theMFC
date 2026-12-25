@@ -89,7 +89,7 @@ export function ResetPasswordClient({ token }: { token: string }) {
             </p>
             <Link
               href="/menu"
-              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[10px] bg-maroon px-5 py-2.5 text-sm font-semibold text-cream hover:bg-maroon-deep"
+              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[10px] bg-saffron px-5 py-2.5 text-sm font-semibold text-cream hover:bg-saffron-deep"
             >
               Return to Storefront
             </Link>
@@ -111,7 +111,7 @@ export function ResetPasswordClient({ token }: { token: string }) {
                 autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="min-h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3.5 text-sm text-charcoal outline-none focus:border-maroon"
+                className="min-h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3.5 text-sm text-charcoal outline-none focus:border-saffron"
               />
             </div>
             <div>
@@ -126,7 +126,7 @@ export function ResetPasswordClient({ token }: { token: string }) {
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="min-h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3.5 text-sm text-charcoal outline-none focus:border-maroon"
+                className="min-h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3.5 text-sm text-charcoal outline-none focus:border-saffron"
               />
             </div>
             {message && (
@@ -137,7 +137,7 @@ export function ResetPasswordClient({ token }: { token: string }) {
             <button
               type="submit"
               disabled={status === "submitting"}
-              className="min-h-[44px] w-full rounded-[10px] bg-maroon px-5 py-2.5 text-sm font-semibold text-cream hover:bg-maroon-deep disabled:opacity-50"
+              className="min-h-[44px] w-full rounded-[10px] bg-saffron px-5 py-2.5 text-sm font-semibold text-cream hover:bg-saffron-deep disabled:opacity-50"
             >
               {status === "submitting" ? "Updating…" : "Update Password"}
             </button>
@@ -154,7 +154,7 @@ export function ResetPasswordClient({ token }: { token: string }) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="min-h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3.5 text-sm text-charcoal outline-none focus:border-maroon"
+              className="min-h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3.5 text-sm text-charcoal outline-none focus:border-saffron"
             />
             {message && (
               <p className="rounded-[10px] border border-[#F3C8CD] bg-[#FCECED] p-3 text-xs text-[#991B1B]">
@@ -164,7 +164,7 @@ export function ResetPasswordClient({ token }: { token: string }) {
             <button
               type="submit"
               disabled={status === "submitting"}
-              className="min-h-[44px] w-full rounded-[10px] bg-maroon px-5 py-2.5 text-sm font-semibold text-cream hover:bg-maroon-deep disabled:opacity-50"
+              className="min-h-[44px] w-full rounded-[10px] bg-saffron px-5 py-2.5 text-sm font-semibold text-cream hover:bg-saffron-deep disabled:opacity-50"
             >
               {status === "submitting" ? "Sending…" : "Send Reset Link"}
             </button>

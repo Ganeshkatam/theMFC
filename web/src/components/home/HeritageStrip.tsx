@@ -56,7 +56,7 @@ export function HeritageStrip({ brand }: { brand: BrandInfo }) {
             </strong>{" "}
             · GSTIN: {brand.gstin}
           </span>
-          <div className="flex flex-wrap items-center gap-5 font-semibold text-maroon">
+          <div className="flex flex-wrap items-center gap-5 font-semibold text-saffron">
             <a
               href={brand.socials.youtube}
               target="_blank"

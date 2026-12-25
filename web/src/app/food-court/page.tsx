@@ -14,7 +14,7 @@ export default async function FoodCourtPage() {
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10">
       <header className="mb-8 border-b border-border-warm pb-6">
-        <p className="text-xs font-semibold uppercase tracking-widest text-maroon">
+        <p className="text-xs font-semibold uppercase tracking-widest text-saffron">
           Family Dining
         </p>
         <h1 className="mt-1 font-serif text-4xl font-semibold text-charcoal sm:text-5xl">
