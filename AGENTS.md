@@ -36,3 +36,19 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
   - Final pass/done/commit claims: `verification-before-completion`
 - After context compaction, re-read any relevant `SKILL.md` before acting on it.
 - If a task has no matching skill, proceed normally without fabricating one.
+
+## Responsive Design Standards
+
+- Do not automatically convert desktop layouts into single-column mobile layouts.
+- Preserve the original section composition wherever practical.
+- Use horizontal scrolling, CSS Grid, controlled overflow, and adaptive positioning where appropriate.
+- Keep important information visible without requiring excessive scrolling.
+- Avoid tiny text, compressed buttons, and inaccessible touch targets.
+- Maintain image proportions and visual hierarchy.
+- Do not force every section to use the same mobile layout.
+- Test UI changes at `360px`, `390px`, `430px`, `768px`, `1024px`, and desktop widths (e.g., `1440px`).
+- Prevent unintended page-level horizontal overflow.
+- Horizontal carousels must support touch, keyboard navigation, and accessible controls.
+- Use content-aware breakpoints rather than blindly applying one breakpoint to every component.
+- Preserve distinct visual identities across all homepage sections.
+- **Acceptance criterion:** The mobile homepage must feel deliberately designed for mobile, not like a desktop website that has been vertically collapsed.

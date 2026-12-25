@@ -69,7 +69,7 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
         className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/50 via-black/20 to-transparent"
       />
 
-      <div className="relative z-10 grid w-full flex-1 grid-cols-1 items-center gap-8 px-5 pb-20 pt-8 sm:px-8 sm:pb-24 sm:pt-10 lg:grid-cols-12 lg:gap-4 lg:px-12 lg:pb-24 lg:pt-6 xl:px-16">
+      <div className="relative z-10 grid w-full flex-1 grid-cols-1 items-center gap-6 px-4 pb-16 pt-4 sm:gap-8 sm:px-8 sm:pb-24 sm:pt-10 lg:grid-cols-12 lg:gap-4 lg:px-12 lg:pb-24 lg:pt-6 xl:px-16">
         {/* Left Editorial Column */}
         <div className="lg:col-span-5 xl:col-span-5">
           {/* Short Accent Rule */}
@@ -79,22 +79,22 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
           />
 
           {/* Headline */}
-          <h1 className="mt-5 font-serif text-[34px] font-bold leading-[1.06] tracking-[-0.02em] text-white sm:text-[50px] md:text-[58px] lg:text-[42px] xl:text-[56px] 2xl:text-[66px]">
+          <h1 className="mt-4 font-serif text-[32px] font-bold leading-[1.06] tracking-[-0.02em] text-white sm:mt-5 sm:text-[50px] md:text-[58px] lg:text-[42px] xl:text-[56px] 2xl:text-[66px]">
             Great Food.
             <br />
-            <span className="whitespace-nowrap text-[#FF8A4C]">Memorable Dining.</span>
+            <span className="text-[#FF8A4C] sm:whitespace-nowrap">Memorable Dining.</span>
           </h1>
 
           {/* Subtitle */}
-          <p className="mt-5 max-w-lg text-[16px] leading-relaxed text-white/88 sm:text-[18px] xl:text-[19px]">
+          <p className="mt-3.5 max-w-lg text-[15px] leading-relaxed text-white/88 sm:mt-5 sm:text-[18px] xl:text-[19px]">
             Freshly prepared biryanis, curries, tandoori grills and Indo-Chinese favourites.
           </p>
 
           {/* Primary & Secondary CTAs */}
-          <div className="mt-8 flex flex-wrap items-center gap-3.5">
+          <div className="mt-6 flex flex-wrap items-center gap-3 sm:mt-8 sm:gap-3.5">
             <Link
               href="/menu"
-              className="inline-flex items-center gap-2.5 rounded-full bg-[#D9480F] px-7 py-3.5 text-sm font-bold text-white shadow-md transition-colors hover:bg-[#BF3C08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316] sm:text-[15px]"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#D9480F] px-6 py-3 text-sm font-bold text-white shadow-md transition-colors hover:bg-[#BF3C08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316] sm:gap-2.5 sm:px-7 sm:py-3.5 sm:text-[15px]"
             >
               <Utensils className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Explore Menu</span>
@@ -103,7 +103,7 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
 
             <Link
               href="/branches"
-              className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-white/45 bg-white/10 px-7 py-3.5 text-sm font-bold text-white backdrop-blur-xs transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:text-[15px]"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-full border-[1.5px] border-white/45 bg-white/10 px-6 py-3 text-sm font-bold text-white backdrop-blur-xs transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:px-7 sm:py-3.5 sm:text-[15px]"
             >
               <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Find a Branch</span>
@@ -111,7 +111,7 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
           </div>
 
           {/* 3-Pillar Feature Strip */}
-          <div className="mt-11 grid max-w-lg grid-cols-3 divide-x divide-white/25">
+          <div className="mt-7 grid max-w-lg grid-cols-3 divide-x divide-white/25 sm:mt-11">
             {PILLARS.map((pillar, idx) => (
               <div
                 key={pillar.label}

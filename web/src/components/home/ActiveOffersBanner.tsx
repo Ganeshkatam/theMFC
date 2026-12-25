@@ -42,11 +42,11 @@ export function ActiveOffersBanner({ offers = [] }: { offers?: PublicOffer[] }) 
           </Link>
         </div>
 
-        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+        <div className="no-scrollbar mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-1 md:grid md:grid-cols-2 md:overflow-visible md:pb-0 lg:grid-cols-3">
           {bannerOffers.slice(0, 3).map((offer) => (
             <div
               key={offer.id}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-[#F0D5BC] bg-white px-4 py-3 shadow-[0_6px_18px_rgba(45,22,11,0.05)]"
+              className="flex w-[84%] max-w-[330px] shrink-0 snap-start items-center justify-between gap-3 rounded-2xl border border-[#F0D5BC] bg-white px-4 py-3 shadow-[0_6px_18px_rgba(45,22,11,0.05)] md:w-auto md:max-w-none"
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">

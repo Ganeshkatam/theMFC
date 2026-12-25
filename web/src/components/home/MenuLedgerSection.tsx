@@ -366,7 +366,7 @@ export function MenuLedgerSection({ categories, items: rawItems }: MenuLedgerSec
               onScroll={syncScrollMetrics}
               onKeyDown={handleTrackKeyDown}
               aria-label="Scrollable popular dishes"
-              className="no-scrollbar -mx-1 flex snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth px-1 py-3 touch-pan-x focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D9480F]"
+              className="no-scrollbar -mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain scroll-smooth px-1 py-3 touch-pan-x focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D9480F] sm:gap-5"
             >
               {showcaseItems.map((item) => {
                 const thumb = getMenuItemImage(item);

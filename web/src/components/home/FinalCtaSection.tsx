@@ -19,7 +19,7 @@ export function FinalCtaSection({
       className="bg-[#FDF7F0] py-14 sm:py-16 lg:py-20"
     >
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        <div className="overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#460D0B_0%,#6A1812_55%,#8E2511_100%)] px-6 py-12 text-center text-white shadow-[0_20px_50px_rgba(70,13,11,0.22)] sm:px-12 sm:py-16">
+        <div className="overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#460D0B_0%,#6A1812_55%,#8E2511_100%)] px-5 py-9 text-center text-white shadow-[0_20px_50px_rgba(70,13,11,0.22)] sm:px-12 sm:py-16">
           <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#F5B06C] sm:text-xs">
             Ready to Order?
           </p>

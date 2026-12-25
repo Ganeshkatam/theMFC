@@ -257,7 +257,7 @@ export function RestaurantCategoriesSection({
                 role="region"
                 aria-label="Scrollable menu categories"
                 onScroll={updateScrollState}
-                className="grid snap-x snap-mandatory grid-flow-col grid-rows-[164px_164px] gap-4 overflow-x-auto scroll-smooth no-scrollbar auto-cols-[80%] sm:grid-rows-[172px_172px] sm:auto-cols-[calc((100%-1rem)/2)] xl:auto-cols-[calc((100%-2rem)/3)]"
+                className="grid snap-x snap-mandatory grid-flow-col grid-rows-[164px_164px] gap-3 overflow-x-auto overscroll-x-contain scroll-smooth no-scrollbar touch-pan-x auto-cols-[66%] sm:gap-4 sm:grid-rows-[172px_172px] sm:auto-cols-[calc((100%-1rem)/2)] xl:auto-cols-[calc((100%-2rem)/3)]"
               >
                 {others.map((category) => (
                   <SmallCategoryCard key={category.id} category={category} />

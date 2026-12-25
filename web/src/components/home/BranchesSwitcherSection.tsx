@@ -59,11 +59,11 @@ export function BranchesSwitcherSection({
     <section
       id="branches-panel"
       aria-label="Customer Reviews and Our Branches"
-      className="relative scroll-mt-[74px] overflow-hidden bg-[radial-gradient(circle_at_50%_20%,#FFFDF9_0%,#FDF5EA_62%,#F8E9D6_100%)] py-14 sm:py-16 lg:py-20"
+      className="relative scroll-mt-[74px] overflow-hidden bg-[radial-gradient(circle_at_50%_20%,#FFFDF9_0%,#FDF5EA_62%,#F8E9D6_100%)] py-11 sm:py-16 lg:py-20"
     >
-      <div className="relative z-10 mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
+      <div className="relative z-10 mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-12">
         {/* Part A: Real Verified Customer Ratings & Reviews */}
-        <div className="mb-16">
+        <div className="mb-11 sm:mb-16">
           <div className="mx-auto max-w-2xl text-center">
             <div className="inline-flex items-center gap-2">
               <MessageSquareQuote className="h-4 w-4 text-[#D95B16]" aria-hidden="true" />
@@ -137,11 +137,11 @@ export function BranchesSwitcherSection({
             {/* Verified Review Cards or Honest Empty State */}
             <div className="lg:col-span-8">
               {reviews.length > 0 ? (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="no-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-1 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:pb-0">
                   {reviews.slice(0, 4).map((rev) => (
                     <article
                       key={rev.id}
-                      className="flex flex-col justify-between rounded-2xl border border-[#E6CEB4] bg-white p-5 shadow-[0_6px_20px_rgba(24,24,27,0.04)]"
+                      className="flex w-[84%] max-w-[320px] shrink-0 snap-start flex-col justify-between rounded-2xl border border-[#E6CEB4] bg-white p-5 shadow-[0_6px_20px_rgba(24,24,27,0.04)] sm:w-auto sm:max-w-none"
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
@@ -227,7 +227,7 @@ export function BranchesSwitcherSection({
           </p>
         </div>
 
-        <div className="mx-auto mt-10 grid max-w-5xl grid-cols-1 gap-6 md:grid-cols-2">
+        <div className="no-scrollbar mx-auto mt-8 flex max-w-5xl snap-x snap-mandatory gap-3.5 overflow-x-auto overscroll-x-contain pb-1 sm:mt-10 md:grid md:grid-cols-2 md:gap-6 md:overflow-visible md:pb-0">
           {branches.map((branch) => {
             const hasDineIn = branch.floors.some((f) =>
               /restaurant|food court|dining/i.test(f)
@@ -238,7 +238,7 @@ export function BranchesSwitcherSection({
               <Link
                 key={branch.id}
                 href={`/branches/${branch.slug}`}
-                className="group flex flex-col overflow-hidden rounded-2xl border border-[#E6CEB4] bg-[#FFFBF5] shadow-[0_8px_24px_rgba(24,24,27,0.05)] transition duration-200 hover:-translate-y-0.5 hover:border-[#D95B16]/55 hover:shadow-[0_12px_30px_rgba(24,24,27,0.09)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                className="group flex w-[85%] max-w-[350px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-[#E6CEB4] bg-[#FFFBF5] shadow-[0_8px_24px_rgba(24,24,27,0.05)] transition duration-200 hover:-translate-y-0.5 hover:border-[#D95B16]/55 hover:shadow-[0_12px_30px_rgba(24,24,27,0.09)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron md:w-auto md:max-w-none"
               >
                 <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F2E4D5]">
                   <img

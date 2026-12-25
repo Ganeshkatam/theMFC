@@ -44,7 +44,7 @@ function HeritageValues() {
 
 function HeritageContent() {
   return (
-    <div className="relative z-10 lg:col-span-5">
+    <div className="relative z-10 md:col-span-6 lg:col-span-5">
       {/* Eyebrow + thin orange rule */}
       <div className="flex items-center gap-3.5">
         <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#D95B16] sm:text-xs">
@@ -86,7 +86,7 @@ function HeritageContent() {
 
 function HeritageIllustration({ brandName }: { brandName: string }) {
   return (
-    <div className="relative lg:col-span-7">
+    <div className="relative md:col-span-6 lg:col-span-7">
       <div className="relative overflow-hidden">
         <img
           src="/images/heritage-storefront.webp"
@@ -94,7 +94,7 @@ function HeritageIllustration({ brandName }: { brandName: string }) {
           width={1029}
           height={710}
           loading="lazy"
-          className="h-auto w-full object-contain mix-blend-multiply"
+          className="mx-auto h-auto max-h-[230px] w-auto object-contain mix-blend-multiply md:max-h-none md:w-full"
         />
         <div
           aria-hidden="true"
@@ -110,10 +110,10 @@ export function HeritageSection({ brand }: { brand: BrandInfo }) {
     <section
       id="our-story"
       aria-label="Our Heritage — The Legacy of MFC"
-      className="relative scroll-mt-[74px] overflow-hidden bg-[radial-gradient(circle_at_25%_30%,#FDF8F0_0%,#FAF1E4_62%,#F6E8D6_100%)] py-14 sm:py-16 lg:py-20"
+      className="relative scroll-mt-[74px] overflow-hidden bg-[radial-gradient(circle_at_25%_30%,#FDF8F0_0%,#FAF1E4_62%,#F6E8D6_100%)] py-10 sm:py-14 lg:py-20"
     >
-      <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
-        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-8">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-12">
+        <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-12 md:gap-8">
           <HeritageContent />
           <HeritageIllustration brandName={brand.shortName} />
         </div>

@@ -30,7 +30,7 @@ export function FoodExperienceSection() {
     >
       <div className="grid w-full grid-cols-1 lg:min-h-[540px] lg:grid-cols-12">
         {/* Left Burgundy Editorial Panel */}
-        <div className="relative z-10 flex flex-col justify-center bg-[#460D0B] px-6 pb-12 pt-12 sm:px-10 lg:col-span-5 lg:py-16 lg:pl-14 lg:pr-6 xl:pl-20 2xl:pl-28">
+        <div className="relative z-10 flex flex-col justify-center bg-[#460D0B] px-5 py-9 sm:px-10 sm:py-12 lg:col-span-5 lg:py-16 lg:pl-14 lg:pr-6 xl:pl-20 2xl:pl-28">
           {/* Eyebrow */}
           <div className="flex items-center gap-3.5">
             <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#F5B06C] sm:text-xs">
@@ -57,7 +57,7 @@ export function FoodExperienceSection() {
           </p>
 
           {/* 4-Pillar Icon Strip */}
-          <div className="mt-8 grid max-w-lg grid-cols-2 gap-y-4 border-y border-white/10 py-4 sm:grid-cols-4 sm:divide-x sm:divide-white/20">
+          <div className="mt-6 grid max-w-lg grid-cols-2 gap-y-4 border-y border-white/10 py-4 min-[420px]:grid-cols-4 min-[420px]:divide-x min-[420px]:divide-white/20 sm:mt-8">
             {EXPERIENCE_PILLARS.map(({ label, Icon }, idx) => (
               <div
                 key={label}
@@ -97,7 +97,7 @@ export function FoodExperienceSection() {
         </div>
 
         {/* Right Full-Bleed Dining Hall Photo */}
-        <div className="relative min-h-[300px] sm:min-h-[380px] lg:col-span-7 lg:min-h-full">
+        <div className="relative aspect-[16/10] max-h-[260px] w-full sm:aspect-[16/9] sm:max-h-[360px] lg:col-span-7 lg:aspect-auto lg:h-full lg:max-h-none">
           <img
             src="/images/experience-dining.webp"
             alt="MFC Restaurant Dining hall with warm lighting, booth seating, and family tables"

@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
   ArrowRight,
   ChefHat,
+  ChevronLeft,
+  ChevronRight,
   Minus,
   Plus,
   ShoppingCart,
@@ -118,7 +120,7 @@ function FeaturedRecommendationCard({
   const priceText = formatPrimaryPrice(item, pricing.sellingPrice);
 
   return (
-    <article className="group relative flex aspect-[4/3] min-h-[320px] w-full flex-col justify-between overflow-hidden rounded-3xl bg-charcoal text-white shadow-[0_14px_34px_rgba(24,24,27,0.18)] sm:aspect-[16/11] sm:min-h-[380px] lg:aspect-[4/3] lg:min-h-[420px]">
+    <article className="group relative flex min-h-[310px] w-full flex-col justify-between overflow-hidden rounded-3xl bg-charcoal text-white shadow-[0_14px_34px_rgba(24,24,27,0.18)] sm:aspect-[16/11] sm:min-h-[340px] lg:aspect-[4/3] lg:min-h-[420px]">
       <button
         type="button"
         onClick={onOpen}
@@ -155,7 +157,7 @@ function FeaturedRecommendationCard({
       </div>
 
       {/* Bottom info & action */}
-      <div className="pointer-events-none relative z-10 flex flex-col gap-4 p-5 sm:p-7">
+      <div className="pointer-events-none relative z-10 flex flex-col gap-3 p-4 sm:gap-4 sm:p-7">
         <button
           type="button"
           onClick={onOpen}
@@ -235,12 +237,12 @@ function ComboProductCard({
   const priceText = formatPrimaryPrice(item, pricing.sellingPrice);
 
   return (
-    <article className="group flex flex-col gap-3 rounded-2xl border border-[#F0DCC9] bg-[#FFFDFB] p-3 shadow-[0_8px_22px_rgba(24,24,27,0.05)] transition duration-200 hover:-translate-y-0.5 hover:border-saffron/45 hover:shadow-[0_14px_30px_rgba(24,24,27,0.09)] sm:flex-row sm:items-stretch sm:gap-4 sm:p-3">
+    <article className="group flex h-full w-[82%] max-w-[320px] shrink-0 snap-start flex-col gap-3 rounded-2xl border border-[#F0DCC9] bg-[#FFFDFB] p-3 shadow-[0_8px_22px_rgba(24,24,27,0.05)] transition duration-200 hover:-translate-y-0.5 hover:border-saffron/45 hover:shadow-[0_14px_30px_rgba(24,24,27,0.09)] lg:h-auto lg:w-auto lg:max-w-none lg:flex-row lg:items-stretch lg:gap-4">
       <button
         type="button"
         onClick={onOpen}
         aria-label={`View details for ${item.name}`}
-        className="relative aspect-[16/10] w-full shrink-0 cursor-pointer overflow-hidden rounded-xl bg-[#F4EAE0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:aspect-[4/3] sm:w-[172px] md:w-[188px]"
+        className="relative aspect-[16/10] w-full shrink-0 cursor-pointer overflow-hidden rounded-xl bg-[#F4EAE0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron lg:aspect-[4/3] lg:w-[172px] xl:w-[188px]"
       >
         {imageUrl ? (
           <img
@@ -351,11 +353,56 @@ export function ChefCombosSection({
   const items = usePatchedMenuItems(rawItems);
   const { entries, addItem, updateQty, cartError } = useCart();
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
+  const comboTrackRef = useRef<HTMLDivElement>(null);
+  const [comboSlide, setComboSlide] = useState(0);
+  const [canPrev, setCanPrev] = useState(false);
+  const [canNext, setCanNext] = useState(false);
 
   const { featured, combos } = useMemo(
     () => selectChefShowcase(filterV1RestaurantMenu(items)),
     [items]
   );
+
+  const syncComboScroll = useCallback(() => {
+    const el = comboTrackRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    setCanPrev(el.scrollLeft > 4);
+    setCanNext(el.scrollLeft < maxScroll - 4);
+    const firstCard = el.querySelector("article");
+    if (firstCard) {
+      const cardStep = firstCard.getBoundingClientRect().width + 14;
+      setComboSlide(Math.min(Math.max(0, combos.length - 1), Math.round(el.scrollLeft / cardStep)));
+    }
+  }, [combos.length]);
+
+  useEffect(() => {
+    syncComboScroll();
+    const el = comboTrackRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(syncComboScroll);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [combos.length, syncComboScroll]);
+
+  const scrollCombos = (dir: -1 | 1) => {
+    const el = comboTrackRef.current;
+    if (!el) return;
+    const firstCard = el.querySelector("article");
+    const step = firstCard ? firstCard.getBoundingClientRect().width + 14 : el.clientWidth * 0.85;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    el.scrollBy({ left: dir * step, behavior: reduce ? "auto" : "smooth" });
+  };
+
+  const handleComboKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      scrollCombos(1);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      scrollCombos(-1);
+    }
+  };
 
   const getQty = (id: string) =>
     entries.find((e) => e.item.id === id && (e.packMultiplier ?? 1) === 1)?.quantity ?? 0;
@@ -450,20 +497,68 @@ export function ChefCombosSection({
               <div
                 className={
                   hasFeatured
-                    ? "flex flex-col gap-4 lg:col-span-6"
+                    ? "lg:col-span-6"
                     : "contents"
                 }
               >
-                {combos.map((item) => (
-                  <ComboProductCard
-                    key={item.id}
-                    item={item}
-                    qty={getQty(item.id)}
-                    onOpen={() => setSelectedItem(item)}
-                    onAdd={() => addItem(item)}
-                    onUpdateQty={(nextQty) => updateQty(item.id, nextQty)}
-                  />
-                ))}
+                {hasFeatured && combos.length > 1 && (
+                  <div className="mb-3 flex items-center justify-between lg:hidden">
+                    <span className="text-xs font-bold uppercase tracking-[0.14em] text-grey">
+                      Meal Combos ({combos.length})
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={!canPrev}
+                        onClick={() => scrollCombos(-1)}
+                        aria-label="Previous combo"
+                        className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E6CEB4] bg-white text-charcoal transition hover:border-saffron hover:text-saffron disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                      >
+                        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canNext}
+                        onClick={() => scrollCombos(1)}
+                        aria-label="Next combo"
+                        className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E6CEB4] bg-white text-charcoal transition hover:border-saffron hover:text-saffron disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                      >
+                        <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div
+                  ref={comboTrackRef}
+                  tabIndex={hasFeatured && combos.length > 1 ? 0 : undefined}
+                  role={hasFeatured && combos.length > 1 ? "region" : undefined}
+                  aria-roledescription={hasFeatured && combos.length > 1 ? "carousel" : undefined}
+                  aria-label={hasFeatured && combos.length > 1 ? "Meal combos" : undefined}
+                  onScroll={syncComboScroll}
+                  onKeyDown={handleComboKeyDown}
+                  className={
+                    hasFeatured
+                      ? "no-scrollbar flex snap-x snap-mandatory gap-3.5 overflow-x-auto overscroll-x-contain pb-2 touch-pan-x focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-saffron lg:flex-col lg:gap-4 lg:overflow-visible lg:pb-0"
+                      : "contents"
+                  }
+                >
+                  {combos.map((item) => (
+                    <ComboProductCard
+                      key={item.id}
+                      item={item}
+                      qty={getQty(item.id)}
+                      onOpen={() => setSelectedItem(item)}
+                      onAdd={() => addItem(item)}
+                      onUpdateQty={(nextQty) => updateQty(item.id, nextQty)}
+                    />
+                  ))}
+                </div>
+                {hasFeatured && combos.length > 1 && (
+                  <p className="sr-only" role="status" aria-live="polite">
+                    Showing combo {comboSlide + 1} of {combos.length}
+                  </p>
+                )}
               </div>
             )}
           </div>

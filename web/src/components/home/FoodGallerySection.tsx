@@ -105,7 +105,7 @@ export function FoodGallerySection({
     <section
       id="gallery"
       aria-label="Food Gallery — Inside MFC"
-      className="relative overflow-x-clip bg-[#FFF9F3] py-14 sm:py-16 lg:py-20"
+      className="relative overflow-x-clip bg-[#FFF9F3] py-10 sm:py-16 lg:py-20"
     >
       {/* Subtle top-left & bottom-right corner accents from approved mockup */}
       <div
@@ -118,7 +118,7 @@ export function FoodGallerySection({
       />
 
       <div className="relative z-10 mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+        <div className="grid grid-cols-1 items-center gap-6 sm:gap-9 lg:grid-cols-12 lg:gap-12">
           {/* Left editorial panel */}
           <div className="lg:col-span-4 xl:col-span-3">
             <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-charcoal">
@@ -192,55 +192,74 @@ export function FoodGallerySection({
                 />
               </div>
             ) : visibleImages.length === 2 ? (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:px-4">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:px-4">
                 {primary.map((img) => (
                   <SlantedGalleryTile
                     key={img.id}
                     image={img}
                     aspectClass="aspect-[4/3]"
-                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                    sizes="(max-width: 1024px) 50vw, 33vw"
                     onOpen={() => openById(img.id)}
                   />
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-12 lg:px-5">
-                {/* Left large column (2 primary images) */}
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:col-span-7 md:flex md:flex-col">
-                  {primary.map((img, i) => (
-                    <SlantedGalleryTile
+              <>
+                {/* Mobile compact asymmetric mosaic: full-width lead photo + crisp 2-col grid (zero orphan rows) */}
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 md:hidden">
+                  {visibleImages.map((img, i) => (
+                    <div
                       key={img.id}
-                      image={img}
-                      aspectClass={i === 0 ? "aspect-[16/10]" : "aspect-[16/9]"}
-                      sizes="(max-width: 768px) 100vw, (max-width: 1280px) 42vw, 520px"
-                      onOpen={() => openById(img.id)}
-                    />
+                      className={
+                        i === 0 || (visibleImages.length % 2 === 0 && i === visibleImages.length - 1)
+                          ? "col-span-2"
+                          : "col-span-1"
+                      }
+                    >
+                      <SlantedGalleryTile
+                        image={img}
+                        aspectClass={i === 0 ? "aspect-[16/10]" : "aspect-[4/3]"}
+                        sizes={i === 0 ? "100vw" : "50vw"}
+                        slanted={false}
+                        onOpen={() => openById(img.id)}
+                      />
+                    </div>
                   ))}
                 </div>
 
-                {/* Right supporting column (1 to 3 secondary images, zero blank cards) */}
-                <div
-                  className={`grid grid-cols-1 gap-4 md:col-span-5 md:flex md:flex-col md:justify-between ${
-                    secondary.length >= 2 ? "sm:grid-cols-2" : ""
-                  }`}
-                >
-                  {secondary.map((img) => (
-                    <SlantedGalleryTile
-                      key={img.id}
-                      image={img}
-                      aspectClass={
-                        secondary.length === 1
-                          ? "aspect-[4/3] md:flex-1"
-                          : secondary.length === 2
-                            ? "aspect-[16/10] md:flex-1"
-                            : "aspect-[16/9]"
-                      }
-                      sizes="(max-width: 768px) 100vw, (max-width: 1280px) 30vw, 380px"
-                      onOpen={() => openById(img.id)}
-                    />
-                  ))}
+                {/* Tablet & Desktop: approved slanted 2-large left + 1-to-3 supporting right column */}
+                <div className="hidden gap-4 md:grid md:grid-cols-12 lg:px-5">
+                  <div className="flex flex-col gap-4 md:col-span-7">
+                    {primary.map((img, i) => (
+                      <SlantedGalleryTile
+                        key={img.id}
+                        image={img}
+                        aspectClass={i === 0 ? "aspect-[16/10]" : "aspect-[16/9]"}
+                        sizes="(max-width: 1280px) 42vw, 520px"
+                        onOpen={() => openById(img.id)}
+                      />
+                    ))}
+                  </div>
+
+                  <div className="flex flex-col justify-between gap-4 md:col-span-5">
+                    {secondary.map((img) => (
+                      <SlantedGalleryTile
+                        key={img.id}
+                        image={img}
+                        aspectClass={
+                          secondary.length === 1
+                            ? "aspect-[4/3] flex-1"
+                            : secondary.length === 2
+                              ? "aspect-[16/10] flex-1"
+                              : "aspect-[16/9]"
+                        }
+                        sizes="(max-width: 1280px) 30vw, 380px"
+                        onOpen={() => openById(img.id)}
+                      />
+                    ))}
+                  </div>
                 </div>
-              </div>
+              </>
             )}
           </div>
         </div>
