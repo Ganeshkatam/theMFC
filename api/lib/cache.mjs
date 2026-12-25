@@ -9,15 +9,20 @@ const MAX_INVALIDATION_QUEUE = 100;
 
 export const DOMAIN_TTL_SECONDS = {
   categories: Number(process.env.CACHE_TTL_CATEGORIES || 3600), // 60m
-  menuList: Number(process.env.CACHE_TTL_MENU_LIST || 300), // 5m
-  productDetail: Number(process.env.CACHE_TTL_PRODUCT_DETAIL || 300), // 5m
+  menuList: Number(process.env.CACHE_TTL_MENU_LIST || 900), // 15m
+  productDetail: Number(process.env.CACHE_TTL_PRODUCT_DETAIL || 900), // 15m
   homepage: Number(process.env.CACHE_TTL_HOMEPAGE || 1800), // 30m
   branchDirectory: Number(process.env.CACHE_TTL_BRANCH_DIRECTORY || 1800), // 30m
   branchDetail: Number(process.env.CACHE_TTL_BRANCH_DETAIL || 900), // 15m
+  branchOverrides: Number(process.env.CACHE_TTL_BRANCH_OVERRIDES || 900), // 15m
   businessHours: Number(process.env.CACHE_TTL_BUSINESS_HOURS || 300), // 5m
   searchSuggestions: Number(process.env.CACHE_TTL_SEARCH_SUGGESTIONS || 120), // 2m
-  store: Number(process.env.CACHE_TTL_STORE || 300), // 5m
-  gallery: Number(process.env.CACHE_TTL_GALLERY || 300), // 5m
+  store: Number(process.env.CACHE_TTL_STORE || 900), // 15m
+  storePublic: Number(process.env.CACHE_TTL_STORE || 900), // 15m
+  storeVersion: Number(process.env.CACHE_TTL_STORE_VERSION || 15), // 15s
+  offers: Number(process.env.CACHE_TTL_OFFERS || 300), // 5m
+  reviews: Number(process.env.CACHE_TTL_REVIEWS || 600), // 10m
+  gallery: Number(process.env.CACHE_TTL_GALLERY || 1800), // 30m
 };
 
 function clampTtl(ttlSeconds) {
@@ -415,7 +420,10 @@ export function createCacheService({
     categoryId,
     { patchItem = null, previousCategoryId = null, updatedAt = null, isNew = false } = {}
   ) {
-    const targets = [];
+    const targets = [
+      { domain: "storePublic", identifier: "default" },
+      { domain: "storeVersion", identifier: "default" },
+    ];
     if (productId) {
       targets.push({ domain: "productDetail", identifier: productId });
     }
@@ -448,7 +456,11 @@ export function createCacheService({
   }
 
   async function invalidateBranchOverride(branchId, productId, categoryId) {
-    const targets = [];
+    const targets = [
+      { domain: "storePublic", identifier: "default" },
+      { domain: "menuList", identifier: "all" },
+      { domain: "storeVersion", identifier: "default" },
+    ];
     if (productId) {
       targets.push({ domain: "productDetail", identifier: productId });
     }
@@ -468,6 +480,8 @@ export function createCacheService({
     const targets = [
       { domain: "categories", identifier: "all" },
       { domain: "store", identifier: "default" },
+      { domain: "storePublic", identifier: "default" },
+      { domain: "storeVersion", identifier: "default" },
       { domain: "menuList", identifier: "all" },
       { domain: "homepage", identifier: "default" },
     ];
@@ -484,11 +498,15 @@ export function createCacheService({
     const targets = [
       { domain: "branchDirectory", identifier: "all" },
       { domain: "store", identifier: "default" },
+      { domain: "storePublic", identifier: "default" },
+      { domain: "storeVersion", identifier: "default" },
+      { domain: "menuList", identifier: "all" },
       { domain: "homepage", identifier: "default" },
     ];
     if (branchId) {
       targets.push({ domain: "branchDetail", identifier: branchId });
       targets.push({ domain: "businessHours", identifier: branchId });
+      targets.push({ domain: "branchOverrides", identifier: branchId });
     }
     return invalidateKeys(targets);
   }
@@ -497,12 +515,36 @@ export function createCacheService({
     return invalidateKeys([
       { domain: "homepage", identifier: "default" },
       { domain: "store", identifier: "default" },
+      { domain: "storePublic", identifier: "default" },
+      { domain: "storeVersion", identifier: "default" },
+    ]);
+  }
+
+  async function invalidateOffers() {
+    return invalidateKeys([
+      { domain: "offers", identifier: "active" },
+      { domain: "store", identifier: "default" },
+      { domain: "storePublic", identifier: "default" },
+      { domain: "storeVersion", identifier: "default" },
+      { domain: "menuList", identifier: "all" },
+    ]);
+  }
+
+  async function invalidateReviews() {
+    return invalidateKeys([
+      { domain: "reviews", identifier: "public" },
     ]);
   }
 
   async function invalidateGallery() {
     return invalidateKeys([
       { domain: "gallery", identifier: "all" },
+    ]);
+  }
+
+  async function invalidateStoreVersion() {
+    return invalidateKeys([
+      { domain: "storeVersion", identifier: "default" },
     ]);
   }
 
@@ -548,7 +590,10 @@ export function createCacheService({
     invalidateCategory,
     invalidateBranch,
     invalidateHomepage,
+    invalidateOffers,
+    invalidateReviews,
     invalidateGallery,
+    invalidateStoreVersion,
     drainFailedInvalidations,
     getStats,
   };

@@ -217,6 +217,19 @@ test("7. Targeted product, branch-override, and branch invalidation keep unrelat
   assert.equal(mock.store.has("mfc:v1:branchDirectory:all"), true);
   assert.equal(mock.store.has("mfc:v1:branchDetail:sangivalasa"), true);
 
+  // Offers & reviews targeted invalidation
+  await cache.set("offers", "active", [{ id: "off_1" }]);
+  await cache.set("reviews", "public", { reviews: [{ id: "rev_1" }] });
+  await cache.set("storePublic", "default", { menu: [] });
+  await cache.set("storeVersion", "default", { updatedAt: "2026-12-26T00:00:00.000Z" });
+  await cache.invalidateOffers();
+  assert.equal(mock.store.has("mfc:v1:offers:active"), false);
+  assert.equal(mock.store.has("mfc:v1:storePublic:default"), false);
+  assert.equal(mock.store.has("mfc:v1:storeVersion:default"), false);
+  assert.equal(mock.store.has("mfc:v1:reviews:public"), true);
+  await cache.invalidateReviews();
+  assert.equal(mock.store.has("mfc:v1:reviews:public"), false);
+
   // Fallback without patchItem safely evicts shared store and menuList:all
   await cache.invalidateProduct("curry-1", "curries");
   assert.equal(mock.store.has("mfc:v1:productDetail:curry-1"), false);
@@ -320,6 +333,13 @@ test("12, 13 & 14. Checkout bypasses cache and protected endpoints stay private"
   assert.ok(serverSource.slice(orderIdx, orderIdx + 3500).includes("getFreshStore()"));
   assert.ok(serverSource.includes("no-store, no-cache, must-revalidate, private"));
   assert.ok(!serverSource.includes("FLUSHDB"));
+  // Public routes use full-fledged Redis cache domains
+  for (const domain of ['"storePublic"', '"menuList"', '"offers"', '"reviews"', '"branchDirectory"', '"gallery"', '"storeVersion"']) {
+    assert.ok(serverSource.includes(domain), `Expected publicCache domain ${domain} in server.mjs`);
+  }
+  assert.ok(serverSource.includes("invalidateOffers()"));
+  assert.ok(serverSource.includes("invalidateReviews()"));
+  assert.ok(serverSource.includes("loadBranchOverridesCached"));
 });
 
 test("15. Shutdown hook closes Redis and server cleanly", async () => {

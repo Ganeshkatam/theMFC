@@ -1,7 +1,7 @@
 import http from "node:http";
 import crypto from "node:crypto";
 import { getPool } from "./db/client.mjs";
-import { publicCache } from "./lib/cache.mjs";
+import { DOMAIN_TTL_SECONDS, publicCache } from "./lib/cache.mjs";
 import { closeRedis, initRedis } from "./lib/redisClient.mjs";
 import {
   customerLoginLimiter,
@@ -201,6 +201,7 @@ import {
   listBranchCatalogue,
   listCataloguePriceAuditLogs,
   loadBranchOverrides,
+  loadBranchOverridesCached,
   upsertBranchItemOverride,
   upsertBranchVariantOverride,
 } from "./db/cataloguePricingRepository.mjs";
@@ -608,6 +609,7 @@ const server = http.createServer(async (req, res) => {
           invalidationFailures: cacheStats.invalidationFailures,
           pendingInvalidations: cacheStats.pendingInvalidations,
           avgRedisLatencyMs: cacheStats.avgRedisLatencyMs,
+          domains: cacheStats.byDomain,
         },
       });
     }
@@ -947,7 +949,14 @@ const server = http.createServer(async (req, res) => {
     // --- Public Storefront & Catalog ---
     if (req.method === "GET" && pathname === "/store/version") {
       const since = url.searchParams.get("since") || null;
-      const versionInfo = await getStoreVersionInfo({ since });
+      const versionInfo = since
+        ? await getStoreVersionInfo({ since })
+        : await publicCache.getOrSet(
+            "storeVersion",
+            "default",
+            () => getStoreVersionInfo({ since: null }),
+            { ttlSeconds: DOMAIN_TTL_SECONDS.storeVersion }
+          );
       return sendJson(
         req,
         res,
@@ -971,7 +980,7 @@ const server = http.createServer(async (req, res) => {
       const overridesByBranch = new Map();
       await Promise.all(
         participating.map(async (b) => {
-          overridesByBranch.set(b.id, await loadBranchOverrides(b.id));
+          overridesByBranch.set(b.id, await loadBranchOverridesCached(b.id));
         })
       );
       const unifiedItems = buildUnifiedCustomerMenu({
@@ -1015,7 +1024,7 @@ const server = http.createServer(async (req, res) => {
         const overridesByBranch = new Map();
         await Promise.all(
           participating.map(async (b) => {
-            overridesByBranch.set(b.id, await loadBranchOverrides(b.id));
+            overridesByBranch.set(b.id, await loadBranchOverridesCached(b.id));
           })
         );
         const unifiedMenu = buildUnifiedCustomerMenu({
@@ -1052,7 +1061,53 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && pathname === "/store") {
       const branchParam =
         url.searchParams.get("branchId") || url.searchParams.get("branch") || "";
-      const store = branchParam ? await getFreshStore() : await getStore();
+      if (!branchParam) {
+        const publicPayload = await publicCache.getOrSet(
+          "storePublic",
+          "default",
+          async () => {
+            const store = await getStore();
+            const scoped = await resolveBranchScopedMenu(store, "");
+            const rawActiveOffers = Array.isArray(store._rawActiveOffers)
+              ? store._rawActiveOffers
+              : [];
+            const menu = filterV1RestaurantMenu(scoped.menu).map((item) => {
+              const activeOffer = resolveBestProductOffer({
+                item,
+                offers: rawActiveOffers,
+              });
+              const { activeOffer: _oldOffer, ...rest } = item;
+              return {
+                ...rest,
+                rateLabel: formatMenuItemRate(rest),
+                ...(activeOffer ? { activeOffer } : {}),
+              };
+            });
+            const categories = filterV1RestaurantCategories(store.categories);
+            const { _rawActiveOffers: _internalOffers, ...publicStore } = store;
+            return {
+              ...publicStore,
+              categories,
+              branches: filterV1ParticipatingBranches(store.branches || []),
+              menu,
+            };
+          },
+          { ttlSeconds: DOMAIN_TTL_SECONDS.storePublic, hotKey: true }
+        );
+        const liveBranches = (publicPayload.branches || []).map((b) => ({
+          ...b,
+          liveStatus: getBranchLiveStatus(b),
+        }));
+        return sendJson(
+          req,
+          res,
+          200,
+          { ...publicPayload, branches: liveBranches },
+          { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
+        );
+      }
+
+      const store = await getFreshStore();
       const scoped = await resolveBranchScopedMenu(store, branchParam);
       if (scoped.excluded) {
         return sendJson(req, res, 409, {
@@ -1073,9 +1128,7 @@ const server = http.createServer(async (req, res) => {
       const rawActiveOffers = Array.isArray(store._rawActiveOffers)
         ? store._rawActiveOffers
         : [];
-      const menu = (
-        scoped.branch ? scoped.menu : filterV1RestaurantMenu(scoped.menu)
-      ).map((item) => {
+      const menu = scoped.menu.map((item) => {
         const activeOffer = resolveBestProductOffer({
           item,
           offers: rawActiveOffers,
@@ -1087,9 +1140,6 @@ const server = http.createServer(async (req, res) => {
           ...(activeOffer ? { activeOffer } : {}),
         };
       });
-      const categories = scoped.branch
-        ? store.categories
-        : filterV1RestaurantCategories(store.categories);
       const { _rawActiveOffers: _internalOffers, ...publicStore } = store;
       return sendJson(
         req,
@@ -1097,23 +1147,57 @@ const server = http.createServer(async (req, res) => {
         200,
         {
           ...publicStore,
-          categories,
-          ...(scoped.branch ? { branchId: scoped.branch.id } : {}),
+          categories: store.categories,
+          branchId: scoped.branch.id,
           branches,
           menu,
         },
-        {
-          "Cache-Control": scoped.branch
-            ? "no-store, no-cache, must-revalidate"
-            : "public, max-age=0, s-maxage=15, stale-while-revalidate=30",
-        }
+        { "Cache-Control": "no-store, no-cache, must-revalidate" }
       );
     }
 
     if (req.method === "GET" && pathname === "/menu") {
       const branchParam =
         url.searchParams.get("branchId") || url.searchParams.get("branch") || "";
-      const store = branchParam ? await getFreshStore() : await getStore();
+      const category = url.searchParams.get("category");
+      const dietary = url.searchParams.get("dietary");
+      const floor = url.searchParams.get("floor");
+      const availableOnly = url.searchParams.get("availableOnly") === "true";
+
+      if (!branchParam) {
+        const base = await publicCache.getOrSet(
+          "menuList",
+          "all",
+          async () => {
+            const store = await getStore();
+            const scoped = await resolveBranchScopedMenu(store, "");
+            return {
+              categories: filterV1RestaurantCategories(store.categories),
+              items: filterV1RestaurantMenu(scoped.menu).map((item) => ({
+                ...item,
+                rateLabel: formatMenuItemRate(item),
+              })),
+              updatedAt: store.updatedAt,
+            };
+          },
+          { ttlSeconds: DOMAIN_TTL_SECONDS.menuList, hotKey: true }
+        );
+        let items = Array.isArray(base.items) ? base.items : [];
+        if (category) items = items.filter((i) => i.category === category);
+        if (dietary) items = items.filter((i) => i.dietary === dietary);
+        if (floor) items = items.filter((i) => i.floor === floor);
+        if (availableOnly) items = items.filter((i) => i.available);
+
+        return sendJson(
+          req,
+          res,
+          200,
+          { categories: base.categories, items, updatedAt: base.updatedAt },
+          { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
+        );
+      }
+
+      const store = await getFreshStore();
       const scoped = await resolveBranchScopedMenu(store, branchParam);
       if (scoped.excluded) {
         return sendJson(req, res, 409, {
@@ -1127,17 +1211,7 @@ const server = http.createServer(async (req, res) => {
           error: "Branch not found.",
         });
       }
-      const category = url.searchParams.get("category");
-      const dietary = url.searchParams.get("dietary");
-      const floor = url.searchParams.get("floor");
-      const availableOnly = url.searchParams.get("availableOnly") === "true";
-
-      let items = scoped.branch
-        ? scoped.menu
-        : filterV1RestaurantMenu(scoped.menu);
-      const categories = scoped.branch
-        ? store.categories
-        : filterV1RestaurantCategories(store.categories);
+      let items = scoped.menu;
       if (category) items = items.filter((i) => i.category === category);
       if (dietary) items = items.filter((i) => i.dietary === dietary);
       if (floor) items = items.filter((i) => i.floor === floor);
@@ -1148,26 +1222,33 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         {
-          ...(scoped.branch ? { branchId: scoped.branch.id } : {}),
-          categories,
+          branchId: scoped.branch.id,
+          categories: store.categories,
           items: items.map((item) => ({
             ...item,
             rateLabel: formatMenuItemRate(item),
           })),
           updatedAt: store.updatedAt,
         },
-        {
-          "Cache-Control": scoped.branch
-            ? "no-store, no-cache, must-revalidate"
-            : "public, max-age=0, s-maxage=15, stale-while-revalidate=30",
-        }
+        { "Cache-Control": "no-store, no-cache, must-revalidate" }
       );
     }
 
     if (req.method === "GET" && pathname === "/reviews") {
-      const limit = Number(url.searchParams.get("limit")) || 12;
-      const data = await listPublicReviews({ limit });
-      return sendJson(req, res, 200, data, {
+      const rawLimit = Number(url.searchParams.get("limit"));
+      const limit = Number.isFinite(rawLimit) && rawLimit > 0
+        ? Math.max(1, Math.min(50, Math.floor(rawLimit)))
+        : 12;
+      const data = await publicCache.getOrSet(
+        "reviews",
+        "public",
+        () => listPublicReviews({ limit: 50 }),
+        { ttlSeconds: DOMAIN_TTL_SECONDS.reviews }
+      );
+      const sliced = Array.isArray(data?.reviews)
+        ? { ...data, reviews: data.reviews.slice(0, limit) }
+        : data;
+      return sendJson(req, res, 200, sliced, {
         "Cache-Control": "public, max-age=0, s-maxage=30, stale-while-revalidate=60",
       });
     }
@@ -1182,7 +1263,7 @@ const server = http.createServer(async (req, res) => {
         "gallery",
         "all",
         () => listPublicGalleryImages({ limit: 60 }),
-        { hotKey: true }
+        { ttlSeconds: DOMAIN_TTL_SECONDS.gallery, hotKey: true }
       );
       return sendJson(
         req,
@@ -1195,14 +1276,20 @@ const server = http.createServer(async (req, res) => {
 
     // --- Public Offers & Promotions ---
     if (req.method === "GET" && pathname === "/offers") {
-      const active = await listActiveOffers();
+      const active = await publicCache.getOrSet(
+        "offers",
+        "active",
+        async () => (await listActiveOffers()).map(sanitizeOfferForPublic).filter(Boolean),
+        { ttlSeconds: DOMAIN_TTL_SECONDS.offers, hotKey: true }
+      );
       const bannerOnly = url.searchParams.get("banner") === "true";
-      const filtered = bannerOnly ? active.filter((o) => o.showBanner) : active;
+      const list = Array.isArray(active) ? active : [];
+      const filtered = bannerOnly ? list.filter((o) => o.showBanner) : list;
       return sendJson(
         req,
         res,
         200,
-        { offers: filtered.map(sanitizeOfferForPublic).filter(Boolean) },
+        { offers: filtered },
         { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
       );
     }
@@ -1295,8 +1382,19 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "GET" && pathname === "/branches") {
-      const store = await getStore();
-      const branches = filterV1ParticipatingBranches(store.branches || []).map((b) => ({
+      const dir = await publicCache.getOrSet(
+        "branchDirectory",
+        "all",
+        async () => {
+          const store = await getStore();
+          return {
+            branches: filterV1ParticipatingBranches(store.branches || []),
+            updatedAt: store.updatedAt,
+          };
+        },
+        { ttlSeconds: DOMAIN_TTL_SECONDS.branchDirectory, hotKey: true }
+      );
+      const branches = (Array.isArray(dir?.branches) ? dir.branches : []).map((b) => ({
         ...b,
         liveStatus: getBranchLiveStatus(b),
       }));
@@ -1304,7 +1402,7 @@ const server = http.createServer(async (req, res) => {
         req,
         res,
         200,
-        { branches, updatedAt: store.updatedAt },
+        { branches, updatedAt: dir?.updatedAt },
         { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
       );
     }
@@ -2213,6 +2311,7 @@ const server = http.createServer(async (req, res) => {
           error: "A review has already been submitted for this order.",
         });
       }
+      await publicCache.invalidateReviews();
       return sendJson(req, res, 201, { review: created });
     }
 
@@ -2428,7 +2527,7 @@ const server = http.createServer(async (req, res) => {
           ...(result.errors ? { errors: result.errors } : {}),
         });
       }
-      invalidateStoreCache();
+      await publicCache.invalidateOffers();
       await appendAuditLog({
         actor: auth.user,
         action: "OFFER_CREATED",
@@ -2467,7 +2566,7 @@ const server = http.createServer(async (req, res) => {
           error: result.error,
         });
       }
-      invalidateStoreCache();
+      await publicCache.invalidateOffers();
       await appendAuditLog({
         actor: auth.user,
         action: "OFFER_STATUS_CHANGED",
@@ -2494,7 +2593,7 @@ const server = http.createServer(async (req, res) => {
           ...(result.errors ? { errors: result.errors } : {}),
         });
       }
-      invalidateStoreCache();
+      await publicCache.invalidateOffers();
       await appendAuditLog({
         actor: auth.user,
         action: "OFFER_UPDATED",

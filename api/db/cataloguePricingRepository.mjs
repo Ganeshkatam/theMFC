@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { getPool } from "./client.mjs";
-import { publicCache } from "../lib/cache.mjs";
+import { DOMAIN_TTL_SECONDS, publicCache } from "../lib/cache.mjs";
 import { resolveEffectiveItem } from "../lib/pricingEngine.mjs";
 
 function mapItemOverrideRow(r) {
@@ -112,6 +112,30 @@ export async function loadBranchOverrides(branchId) {
   }
 
   return { itemOverridesById, variantOverridesById };
+}
+
+/**
+ * Read-only Redis-backed branch override loader strictly for public storefront
+ * browsing (/store, /menu, /menu/items). Checkout and quotes MUST keep calling
+ * `loadBranchOverrides(branchId)` directly against PostgreSQL.
+ */
+export async function loadBranchOverridesCached(branchId) {
+  const payload = await publicCache.getOrSet(
+    "branchOverrides",
+    branchId,
+    async () => {
+      const fresh = await loadBranchOverrides(branchId);
+      return {
+        items: [...fresh.itemOverridesById.entries()],
+        variants: [...fresh.variantOverridesById.entries()],
+      };
+    },
+    { ttlSeconds: DOMAIN_TTL_SECONDS.branchOverrides }
+  );
+  return {
+    itemOverridesById: new Map(Array.isArray(payload?.items) ? payload.items : []),
+    variantOverridesById: new Map(Array.isArray(payload?.variants) ? payload.variants : []),
+  };
 }
 
 export async function listBranchCatalogue(branchId, store) {
