@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense } from "react";
+import { usePathname } from "next/navigation";
 import { MotionConfig } from "framer-motion";
 import { CartProvider } from "./CartContext";
 import { CustomerAuthProvider } from "./CustomerAuthContext";
@@ -17,6 +18,8 @@ import { MobileStickyBar } from "./MobileStickyBar";
 import { PageSkeleton } from "./feedback/PageSkeleton";
 import { RouteTransitionLoader } from "./feedback/RouteTransitionLoader";
 import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
+
+const AUTH_ROUTES = ["/login", "/register", "/verify-email", "/reset-password"] as const;
 
 export function AppShell({
   brand,
@@ -37,6 +40,10 @@ export function AppShell({
   children: React.ReactNode;
   footer: React.ReactNode;
 }) {
+  const pathname = usePathname() || "";
+  const isAuthRoute = AUTH_ROUTES.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`)
+  );
   const flagshipPhone = branches[0]?.primaryPhone ?? "";
 
   if (isAdminSurface) {
@@ -91,7 +98,7 @@ export function AppShell({
               <main className="min-h-[75vh] flex-1">
                 <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
               </main>
-              {footer}
+              {!isAuthRoute ? footer : null}
               <CartDrawer branches={branches} />
               <LocationPickerModal />
               <CookieBanner />

@@ -111,7 +111,8 @@ export function RestaurantCategoriesSection({
   if (!spotlight) return null;
 
   const topOthers = others.slice(0, 4);
-  const remainingOthers = others.slice(4);
+  const bottomOthers = others.slice(4, 6);
+  const moreOthers = others.slice(6);
 
   return (
     <section
@@ -224,9 +225,9 @@ export function RestaurantCategoriesSection({
               ))}
             </div>
 
-            {/* Remaining DB categories + View Full Menu card */}
+            {/* Bottom 3-col row: 2 featured DB categories + View Full Menu card */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
-              {remainingOthers.map((category) => (
+              {bottomOthers.map((category) => (
                 <SmallCategoryCard key={category.id} category={category} />
               ))}
 
@@ -252,6 +253,45 @@ export function RestaurantCategoriesSection({
                 </span>
               </Link>
             </div>
+
+            {/* Remaining DB categories in a horizontally scrollable strip */}
+            {moreOthers.length > 0 && (
+              <div
+                role="region"
+                aria-label="More menu categories"
+                className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 pt-0.5 no-scrollbar"
+              >
+                {moreOthers.map((category) => {
+                  const Icon = CATEGORY_ICON_MAP.get(category.id) ?? UtensilsCrossed;
+                  return (
+                    <Link
+                      key={category.id}
+                      href={`/menu/${encodeURIComponent(category.id)}`}
+                      className="group flex shrink-0 snap-start items-center gap-3 rounded-2xl border border-[#F3E2D0] bg-[#FDF1E4] p-2 pr-4 shadow-[0_6px_16px_rgba(24,24,27,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-saffron/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                    >
+                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-charcoal/5">
+                        <img
+                          src={resolveCategoryImage(category)}
+                          alt={`${category.label} — ${category.subtitle}`}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="flex items-center gap-1.5 font-serif text-[15px] font-bold leading-tight text-charcoal group-hover:text-saffron">
+                          <Icon className="h-3.5 w-3.5 shrink-0 text-saffron" strokeWidth={1.8} aria-hidden={true} />
+                          <span className="whitespace-nowrap">{category.label}</span>
+                        </span>
+                      </div>
+                      <ArrowRight
+                        className="ml-1 h-3.5 w-3.5 shrink-0 text-saffron transition-transform group-hover:translate-x-0.5"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>
