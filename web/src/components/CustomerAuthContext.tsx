@@ -22,7 +22,7 @@ interface CustomerAuthContextValue {
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string; code?: string }>;
   register: (name: string, email: string, password: string) => Promise<{ ok: boolean; error?: string; verificationEmailSent?: boolean }>;
   updateProfile: (name: string) => Promise<{ ok: boolean; error?: string }>;
-  logout: () => Promise<void>;
+  logout: () => Promise<{ ok: boolean; error?: string }>;
   authedFetch: (path: string, init?: RequestInit) => Promise<Response>;
 }
 
@@ -213,6 +213,8 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   );
 
   const logout = useCallback(async () => {
+    let ok = true;
+    let error: string | undefined;
     try {
       const headers = new Headers();
       if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
@@ -226,14 +228,23 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
           cache: "no-store",
         });
       });
-      await fetch(`${getPublicApiBase()}/customer/auth/logout`, {
+      const res = await fetch(`${getPublicApiBase()}/customer/auth/logout`, {
         method: "POST",
         headers,
         credentials: "include",
       });
-    } catch {}
-    setCustomer(null);
-    persistCsrf("");
+      if (!res.ok && res.status !== 401) {
+        ok = false;
+        error = "Signed out on this device, though we couldn't reach MFC to finish closing it.";
+      }
+    } catch {
+      ok = false;
+      error = "Signed out on this device, though your connection dropped before finishing.";
+    } finally {
+      setCustomer(null);
+      persistCsrf("");
+    }
+    return { ok, error };
   }, [csrfToken, persistCsrf]);
 
   const authedFetch = useCallback(

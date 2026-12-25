@@ -419,7 +419,11 @@ export function AccountClient() {
         </div>
         <button
           type="button"
-          onClick={() => void logout()}
+          onClick={() => {
+            void logout().then((res) => {
+              if (!res.ok && res.error) setNotice(res.error);
+            });
+          }}
           className="inline-flex min-h-[40px] items-center gap-2 rounded-[10px] border border-border-warm bg-white px-4 py-2 text-xs font-semibold text-charcoal hover:bg-parchment"
         >
           <LogOut className="h-4 w-4" aria-hidden="true" />

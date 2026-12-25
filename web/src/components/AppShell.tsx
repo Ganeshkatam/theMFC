@@ -85,27 +85,33 @@ export function AppShell({
         <CustomerAuthProvider>
         <LocationProvider>
           <CartProvider>
-            <div className="flex min-h-screen flex-col">
-              <SiteHeader
-                brand={brand}
-                branches={branches}
-                categories={categories}
-                menuItems={menuItems}
-              />
-              <Suspense fallback={null}>
-                <RouteTransitionLoader />
-              </Suspense>
-              <main className="min-h-[75vh] flex-1">
+            {isAuthRoute ? (
+              <div className="flex min-h-screen flex-col bg-[#FFFDF9]">
                 <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
-              </main>
-              {!isAuthRoute ? footer : null}
-              <CartDrawer branches={branches} />
-              <LocationPickerModal />
-              <CookieBanner />
-              <DeploymentNotifier />
-              <StoreSyncPoller initialUpdatedAt={storeUpdatedAt} />
-              <MobileStickyBar primaryPhone={flagshipPhone} />
-            </div>
+              </div>
+            ) : (
+              <div className="flex min-h-screen flex-col">
+                <SiteHeader
+                  brand={brand}
+                  branches={branches}
+                  categories={categories}
+                  menuItems={menuItems}
+                />
+                <Suspense fallback={null}>
+                  <RouteTransitionLoader />
+                </Suspense>
+                <main className="min-h-[75vh] flex-1">
+                  <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
+                </main>
+                {footer}
+                <CartDrawer branches={branches} />
+                <LocationPickerModal />
+                <CookieBanner />
+                <DeploymentNotifier />
+                <StoreSyncPoller initialUpdatedAt={storeUpdatedAt} />
+                <MobileStickyBar primaryPhone={flagshipPhone} />
+              </div>
+            )}
           </CartProvider>
         </LocationProvider>
         </CustomerAuthProvider>

@@ -1,11 +1,54 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Loader2,
+  MailQuestion,
+  MailX,
+  RefreshCw,
+} from "lucide-react";
+import { AuthShell } from "@/components/auth/AuthShell";
+import { AuthAlert } from "@/components/auth/AuthFields";
 import { getPublicApiBase } from "@/lib/env";
 import { buildAuthHref, sanitizeNextPath } from "@/lib/safeRedirect";
 
-type VerifyState = "verifying" | "verified" | "error" | "missing";
+type VerifyState = "verifying" | "verified" | "expired" | "invalid" | "missing";
+
+const PENDING_EMAIL_KEY = "mfc_pending_verify_email";
+
+// Module-level deduplication prevents React StrictMode double-mounts from
+// consuming a single-use confirmation link twice during local development.
+const inFlightVerifications = new Map<string, Promise<{ ok: boolean; error?: string }>>();
+
+function verifyOnce(linkCode: string): Promise<{ ok: boolean; error?: string }> {
+  const existing = inFlightVerifications.get(linkCode);
+  if (existing) return existing;
+
+  const request = fetch(`${getPublicApiBase()}/customer/auth/verify-email`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: linkCode }),
+    cache: "no-store",
+  })
+    .then(async (res) => {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      return res.ok ? { ok: true } : { ok: false, error: data.error };
+    })
+    .catch(() => ({
+      ok: false,
+      error: "We couldn't confirm your email right now. Please try again shortly.",
+    }))
+    .finally(() => {
+      window.setTimeout(() => inFlightVerifications.delete(linkCode), 1500);
+    });
+
+  inFlightVerifications.set(linkCode, request);
+  return request;
+}
 
 export function VerifyEmailClient({
   token,
@@ -15,42 +58,63 @@ export function VerifyEmailClient({
   nextPath?: string;
 }) {
   const safeNext = sanitizeNextPath(nextPath);
+  const emailId = useId();
+  const startedRef = useRef<string | null>(null);
+
   const [state, setState] = useState<VerifyState>(token ? "verifying" : "missing");
-  const [message, setMessage] = useState<string>("");
+  const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
-  const [resendMsg, setResendMsg] = useState("");
   const [sending, setSending] = useState(false);
+  const [resendDone, setResendDone] = useState(false);
+  const [resendMsg, setResendMsg] = useState<{
+    tone: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  // Prefill email smoothly from registration or login recovery (AUTH-008)
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage.getItem(PENDING_EMAIL_KEY);
+      if (saved) setEmail(saved);
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, []);
 
   useEffect(() => {
     if (!token) return;
+    if (startedRef.current === token) return;
+    startedRef.current = token;
     let cancelled = false;
 
-    const run = async () => {
-      try {
-        const res = await fetch(`${getPublicApiBase()}/customer/auth/verify-email`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token }),
-          cache: "no-store",
-        });
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        if (cancelled) return;
-        if (res.ok) {
-          setState("verified");
-          setMessage("Your email address has been verified. You can now sign in and place orders.");
-        } else {
-          setState("error");
-          setMessage(data.error || "This verification link is invalid or expired.");
+    void verifyOnce(token).then((result) => {
+      if (cancelled) return;
+      if (result.ok) {
+        try {
+          window.sessionStorage.removeItem(PENDING_EMAIL_KEY);
+        } catch {
+          // Ignore storage restrictions
         }
-      } catch {
-        if (!cancelled) {
-          setState("error");
-          setMessage("Unable to verify right now. Please try again shortly.");
-        }
+        setState("verified");
+        setMessage("Your email address is confirmed. You're all set to sign in and place orders.");
+        return;
       }
-    };
 
-    void run();
+      const raw = (result.error || "").toLowerCase();
+      if (raw.includes("expired") && !raw.includes("invalid")) {
+        setState("expired");
+        setMessage("This confirmation link has expired. Ask for a fresh link below.");
+      } else if (raw.includes("expired")) {
+        setState("expired");
+        setMessage("This confirmation link is no longer valid or has already been used.");
+      } else {
+        setState("invalid");
+        setMessage(
+          result.error || "This confirmation link isn't valid. Ask for a fresh link below."
+        );
+      }
+    });
+
     return () => {
       cancelled = true;
     };
@@ -58,99 +122,205 @@ export function VerifyEmailClient({
 
   const handleResend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
+    const clean = email.trim().toLowerCase();
+    if (!clean) return;
     setSending(true);
-    setResendMsg("");
+    setResendMsg(null);
+    setResendDone(false);
+    try {
+      window.sessionStorage.setItem(PENDING_EMAIL_KEY, clean);
+    } catch {
+      // Ignore storage restrictions
+    }
     try {
       const res = await fetch(`${getPublicApiBase()}/customer/auth/resend-verification`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
+        body: JSON.stringify({ email: clean }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         message?: string;
         error?: string;
       };
-      setResendMsg(
-        res.ok
-          ? data.message || "If an unverified account exists for this email, a new link has been sent."
-          : data.error || "Could not send verification email."
-      );
+      if (res.ok) {
+        setResendDone(true);
+        setResendMsg({
+          tone: "success",
+          text:
+            data.message ||
+            "If an unconfirmed account matches that email, a fresh link is on its way.",
+        });
+      } else {
+        setResendMsg({
+          tone: "error",
+          text: data.error || "Couldn't send a confirmation email right now.",
+        });
+      }
     } catch {
-      setResendMsg("Couldn't connect right now. Please try again.");
+      setResendMsg({
+        tone: "error",
+        text: "Couldn't connect right now. Please try again.",
+      });
     } finally {
       setSending(false);
     }
   };
 
+  const title =
+    state === "verified"
+      ? "Email confirmed"
+      : state === "verifying"
+        ? "Confirming your email"
+        : state === "expired"
+          ? "Link expired"
+          : state === "invalid"
+            ? "Couldn't confirm link"
+            : "Confirm your email";
+
+  const subtitle =
+    state === "verified"
+      ? "Thank you for confirming your account."
+      : state === "verifying"
+        ? "Please wait just a moment while we check your link."
+        : "Request a fresh confirmation link anytime.";
+
   return (
-    <div className="mx-auto max-w-lg px-4 py-14 sm:px-6">
-      <div className="mfc-card-shadow rounded-[16px] border border-border-warm bg-surface p-6 sm:p-8">
-        <p className="text-xs font-semibold uppercase tracking-wider text-grey">
-          Account Verification
-        </p>
-        <h1 className="mt-1 font-serif text-3xl font-bold text-charcoal">
-          {state === "verified"
-            ? "Email Verified"
-            : state === "verifying"
-              ? "Verifying Email…"
-              : "Verify Your Email"}
-        </h1>
-
-        {state === "verifying" && (
-          <p className="mt-4 text-sm text-grey">
-            Confirming your verification link. Please wait a moment…
-          </p>
-        )}
-
-        {state === "verified" && (
-          <div className="mt-4 space-y-5">
-            <p className="rounded-[12px] border border-[#C9E7D4] bg-[#EAF6EE] p-4 text-sm text-[#166534]">
-              {message}
-            </p>
-            <Link
-              href={safeNext ? buildAuthHref("/login", safeNext) : "/login"}
-              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[10px] bg-saffron px-5 py-2.5 text-sm font-semibold text-cream hover:bg-saffron-deep"
-            >
-              {safeNext ? "Sign In to Continue" : "Sign In"}
-            </Link>
+    <AuthShell
+      eyebrow="Email Confirmation"
+      title={title}
+      subtitle={subtitle}
+      panelTitle="Keeping your MFC account safe."
+      panelSubtitle="Confirming your email helps make sure order updates and table bookings reach the right inbox."
+    >
+      {state === "verifying" && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-col items-center rounded-2xl border border-[#EFE3D7] bg-[#FFF9F3] px-5 py-8 text-center"
+        >
+          <Loader2 className="h-9 w-9 animate-spin text-saffron" aria-hidden="true" />
+          <p className="mt-3 text-sm font-bold text-charcoal">Checking your link…</p>
+          <p className="mt-1 text-xs text-grey">This usually takes just a second.</p>
+          <div className="mt-5 h-1.5 w-full max-w-[200px] overflow-hidden rounded-full bg-[#EFE3D7]">
+            <div className="h-full w-2/3 animate-pulse rounded-full bg-saffron" />
           </div>
-        )}
+        </div>
+      )}
 
-        {(state === "error" || state === "missing") && (
-          <div className="mt-4 space-y-5">
-            <p className="rounded-[12px] border border-[#F3C8CD] bg-[#FCECED] p-4 text-sm text-[#991B1B]">
+      {state === "verified" && (
+        <div className="space-y-4">
+          <div className="flex flex-col items-center rounded-2xl border border-[#C4E4CE] bg-[#EDF8F1] px-5 py-7 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#15803d]/15 text-[#15803d]">
+              <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
+            </span>
+            <p className="mt-3 text-sm font-bold text-[#14532D]">You&apos;re all set!</p>
+            <p className="mt-1 text-xs leading-relaxed text-[#166534]">{message}</p>
+          </div>
+
+          <Link
+            href={safeNext ? buildAuthHref("/login", safeNext) : "/login"}
+            className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-saffron px-5 text-sm font-bold text-white shadow-xs transition hover:bg-saffron-deep"
+          >
+            {safeNext ? "Sign In to Continue" : "Sign In"}
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+      )}
+
+      {(state === "expired" || state === "invalid" || state === "missing") && (
+        <div className="space-y-5">
+          <div
+            className={`flex flex-col items-center rounded-2xl border px-5 py-6 text-center ${
+              state === "expired"
+                ? "border-[#F3D7B3] bg-[#FFF5E8]"
+                : state === "invalid"
+                  ? "border-[#F3C8CD] bg-[#FCECED]"
+                  : "border-[#EFE3D7] bg-[#FFF9F3]"
+            }`}
+          >
+            <span
+              className={`flex h-12 w-12 items-center justify-center rounded-full ${
+                state === "expired"
+                  ? "bg-saffron/15 text-[#9e5705]"
+                  : state === "invalid"
+                    ? "bg-[#dc2626]/12 text-[#b81429]"
+                    : "bg-saffron/15 text-saffron"
+              }`}
+            >
+              {state === "expired" ? (
+                <Clock className="h-6 w-6" aria-hidden="true" />
+              ) : state === "invalid" ? (
+                <MailX className="h-6 w-6" aria-hidden="true" />
+              ) : (
+                <MailQuestion className="h-6 w-6" aria-hidden="true" />
+              )}
+            </span>
+            <p className="mt-3 text-sm font-bold text-charcoal">
+              {state === "expired"
+                ? "This link is no longer active"
+                : state === "invalid"
+                  ? "We couldn't confirm this link"
+                  : "Need a confirmation link?"}
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-[#5C4940]">
               {state === "missing"
-                ? "This link looks incomplete. Please ask for a new email below."
+                ? "Enter your email below and we'll send you a fresh link."
                 : message}
             </p>
+          </div>
 
-            <form onSubmit={handleResend} className="space-y-3 border-t border-border-warm pt-4">
-              <p className="text-sm font-medium text-charcoal">
-                Need a fresh verification link?
-              </p>
+          <form onSubmit={handleResend} className="space-y-3 border-t border-[#EFE3D7] pt-4">
+            <div>
+              <label htmlFor={emailId} className="mb-1.5 block text-xs font-bold text-charcoal">
+                Email Address
+              </label>
               <input
+                id={emailId}
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="min-h-[44px] w-full rounded-[10px] border border-border-warm bg-white px-3.5 text-sm text-charcoal outline-none focus:border-saffron"
+                className="min-h-[46px] w-full rounded-xl border border-[#E6D5C5] bg-[#FFFDF9] px-3.5 text-sm text-charcoal outline-none transition placeholder:text-grey/70 focus:border-saffron focus:bg-white focus:ring-2 focus:ring-saffron/15"
               />
-              <button
-                type="submit"
-                disabled={sending}
-                className="min-h-[44px] w-full rounded-[10px] bg-saffron px-5 py-2.5 text-sm font-semibold text-cream hover:bg-saffron-deep disabled:opacity-50"
-              >
-                {sending ? "Sending…" : "Resend Verification Email"}
-              </button>
-              {resendMsg && (
-                <p className="text-xs text-grey">{resendMsg}</p>
-              )}
-            </form>
+            </div>
+
+            {resendMsg && (
+              <AuthAlert tone={resendMsg.tone}>{resendMsg.text}</AuthAlert>
+            )}
+
+            <button
+              type="submit"
+              disabled={sending}
+              className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-saffron px-5 text-sm font-bold text-white shadow-xs transition hover:bg-saffron-deep disabled:opacity-60"
+            >
+              <RefreshCw className={`h-4 w-4 ${sending ? "animate-spin" : ""}`} aria-hidden="true" />
+              {sending
+                ? "Sending email…"
+                : resendDone
+                  ? "Send Another Link"
+                  : "Send Confirmation Email"}
+            </button>
+          </form>
+
+          <div className="border-t border-[#EFE3D7] pt-4 text-center text-xs text-grey">
+            <Link
+              href={buildAuthHref("/login", safeNext)}
+              className="font-bold text-saffron hover:underline"
+            >
+              Back to Sign In
+            </Link>
+            <span className="mx-1.5 text-[#DFCBB8]">·</span>
+            <Link
+              href={buildAuthHref("/register", safeNext)}
+              className="font-semibold text-charcoal hover:text-saffron hover:underline"
+            >
+              Create an account
+            </Link>
           </div>
-        )}
-      </div>
-    </div>
+        </div>
+      )}
+    </AuthShell>
   );
 }
