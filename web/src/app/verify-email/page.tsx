@@ -8,9 +8,15 @@ export const metadata: Metadata = {
 export default async function VerifyEmailPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string | string[] }>;
+  searchParams: Promise<{ token?: string | string[]; next?: string | string[] }>;
 }) {
   const params = await searchParams;
   const rawToken = Array.isArray(params.token) ? params.token[0] : params.token;
-  return <VerifyEmailClient token={(rawToken || "").trim()} />;
+  const rawNext = Array.isArray(params.next) ? params.next[0] : params.next;
+  return (
+    <VerifyEmailClient
+      token={(rawToken || "").trim()}
+      nextPath={(rawNext || "").trim()}
+    />
+  );
 }

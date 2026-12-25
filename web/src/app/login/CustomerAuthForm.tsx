@@ -4,10 +4,18 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
+import { buildAuthHref, sanitizeNextPath } from "@/lib/safeRedirect";
 
-export function CustomerAuthForm({ mode }: { mode: "login" | "register" }) {
+export function CustomerAuthForm({
+  mode,
+  nextPath = "",
+}: {
+  mode: "login" | "register";
+  nextPath?: string;
+}) {
   const router = useRouter();
   const { login, register } = useCustomerAuth();
+  const safeNext = sanitizeNextPath(nextPath);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,7 +35,7 @@ export function CustomerAuthForm({ mode }: { mode: "login" | "register" }) {
           setError(res.error || "Sign in failed.");
           return;
         }
-        router.push("/account");
+        router.push(safeNext || "/account");
       } else {
         const res = await register(name, email, password);
         if (!res.ok) {
@@ -151,18 +159,27 @@ export function CustomerAuthForm({ mode }: { mode: "login" | "register" }) {
           {mode === "login" ? (
             <>
               New to MFC?{" "}
-              <Link href="/register" className="font-semibold text-maroon hover:underline">
+              <Link
+                href={buildAuthHref("/register", safeNext)}
+                className="font-semibold text-maroon hover:underline"
+              >
                 Create an account
               </Link>
               {" · "}
-              <Link href="/verify-email" className="font-semibold text-maroon hover:underline">
+              <Link
+                href={buildAuthHref("/verify-email", safeNext)}
+                className="font-semibold text-maroon hover:underline"
+              >
                 Verify email
               </Link>
             </>
           ) : (
             <>
               Already have an account?{" "}
-              <Link href="/login" className="font-semibold text-maroon hover:underline">
+              <Link
+                href={buildAuthHref("/login", safeNext)}
+                className="font-semibold text-maroon hover:underline"
+              >
                 Sign in
               </Link>
             </>

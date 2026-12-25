@@ -23,3 +23,16 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Explicit user instructions in the current turn (e.g., "do not commit" or "commit") always override this threshold.
 - Stage only files belonging to the task (avoid sweeping unrelated pre-existing edits into the commit).
 - Never push or deploy automatically; only commit locally unless explicitly requested.
+
+## Skill Usage
+
+- Before planning, editing, debugging, or claiming completion, check the available skills list and read every applicable `SKILL.md` first — do not rely on memory or skip relevant skills.
+- Typical mappings in this repository (non-exhaustive):
+  - Client HTML/CSS/DOM/browser APIs, forms, caching, accessibility: `modern-web-guidance`
+  - React/Next.js components, data fetching, re-renders, performance: `react-best-practices`
+  - PostgreSQL schema, queries, indexes, timestamps, RLS: `supabase-postgres-best-practices` / `supabase`
+  - Bugs, test failures, unexpected behavior: `systematic-debugging`
+  - GSAP / scroll / timeline animations: relevant `gsap-*` skill
+  - Final pass/done/commit claims: `verification-before-completion`
+- After context compaction, re-read any relevant `SKILL.md` before acting on it.
+- If a task has no matching skill, proceed normally without fabricating one.

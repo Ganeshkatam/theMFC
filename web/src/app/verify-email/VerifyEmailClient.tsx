@@ -3,10 +3,18 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { getPublicApiBase } from "@/lib/env";
+import { buildAuthHref, sanitizeNextPath } from "@/lib/safeRedirect";
 
 type VerifyState = "verifying" | "verified" | "error" | "missing";
 
-export function VerifyEmailClient({ token }: { token: string }) {
+export function VerifyEmailClient({
+  token,
+  nextPath = "",
+}: {
+  token: string;
+  nextPath?: string;
+}) {
+  const safeNext = sanitizeNextPath(nextPath);
   const [state, setState] = useState<VerifyState>(token ? "verifying" : "missing");
   const [message, setMessage] = useState<string>("");
   const [email, setEmail] = useState("");
@@ -101,10 +109,10 @@ export function VerifyEmailClient({ token }: { token: string }) {
               {message}
             </p>
             <Link
-              href="/menu"
+              href={safeNext ? buildAuthHref("/login", safeNext) : "/login"}
               className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[10px] bg-maroon px-5 py-2.5 text-sm font-semibold text-cream hover:bg-maroon-deep"
             >
-              Explore Menu
+              {safeNext ? "Sign In to Continue" : "Sign In"}
             </Link>
           </div>
         )}

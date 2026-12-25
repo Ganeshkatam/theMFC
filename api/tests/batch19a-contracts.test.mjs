@@ -229,7 +229,8 @@ test("B19-005: Dine-in QR checkout validates table/session, rejects missing sess
 
   // QR page must pass both branch and table; CheckoutClient must send dineInSessionId
   const qrSrc = await readText("web/src/app/qr/[branchCode]/page.tsx");
-  assert.ok(qrSrc.includes("branch=${encodeURIComponent(branch.id)}&table=${encodeURIComponent(table)}"));
+  assert.ok(qrSrc.includes("resolveQrDineInContext(branch.id, tableCode)"));
+  assert.ok(qrSrc.includes("qrState.checkoutHref"));
 
   const checkoutPageSrc = await readText("web/src/app/checkout/page.tsx");
   assert.ok(checkoutPageSrc.includes("initialBranchId={initialBranchId}"));

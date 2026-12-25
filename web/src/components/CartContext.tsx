@@ -14,6 +14,7 @@ import { AlertTriangle, CheckCircle2, LogIn, X } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { groupCartEntries, type CartFulfillmentGroup } from "@/lib/cartGroups";
 import { computeCartCounts } from "@/lib/cartLineCore";
+import { buildAuthHref } from "@/lib/safeRedirect";
 import type { Branch, MenuItem } from "@/lib/types";
 
 export interface CartEntry {
@@ -554,7 +555,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             )}
             {toast.kind === "auth" && (
               <Link
-                href="/login"
+                href={
+                  typeof window !== "undefined"
+                    ? buildAuthHref(
+                        "/login",
+                        `${window.location.pathname}${window.location.search}`
+                      )
+                    : "/login"
+                }
                 onClick={() => setToast(null)}
                 className="rounded-lg bg-[#C84E10] px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-[#A93F0A]"
               >

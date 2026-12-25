@@ -1341,6 +1341,12 @@ const server = http.createServer(async (req, res) => {
           error: "Dining table not found for this branch.",
         });
       }
+      if (!isV1ParticipatingBranch(resolved.branchId)) {
+        return sendJson(req, res, 409, {
+          code: "BRANCH_EXCLUDED_V1",
+          error: "This branch is not participating in MFC V1 dine-in ordering.",
+        });
+      }
       return sendJson(req, res, 200, resolved, {
         "Cache-Control": "no-store, no-cache, must-revalidate",
       });

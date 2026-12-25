@@ -14,6 +14,7 @@ import { AddressMapPicker } from "./AddressMapPicker";
 import { getPublicApiBase } from "@/lib/env";
 import { canPlaceDineInOrder, type DineInTableResolution } from "@/lib/dineIn";
 import { getCartLineKey } from "@/lib/cartLineCore";
+import { buildAuthHref, buildQrCheckoutHref } from "@/lib/safeRedirect";
 import {
   BEFORE_UPDATE_EVENT,
   CHECKOUT_DRAFT_KEY,
@@ -520,13 +521,23 @@ export function CheckoutClient({
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Link
-                href="/login"
+                href={buildAuthHref(
+                  "/login",
+                  dineInActive && initialBranchId && initialTable
+                    ? buildQrCheckoutHref(initialBranchId, initialTable)
+                    : "/checkout"
+                )}
                 className="inline-flex min-h-[38px] items-center justify-center rounded-[10px] bg-maroon px-4 py-1.5 text-xs font-bold text-cream hover:bg-maroon-deep"
               >
                 Sign In
               </Link>
               <Link
-                href="/register"
+                href={buildAuthHref(
+                  "/register",
+                  dineInActive && initialBranchId && initialTable
+                    ? buildQrCheckoutHref(initialBranchId, initialTable)
+                    : "/checkout"
+                )}
                 className="inline-flex min-h-[38px] items-center justify-center rounded-[10px] border border-border-warm bg-white px-4 py-1.5 text-xs font-bold text-charcoal hover:border-maroon"
               >
                 Create Account
