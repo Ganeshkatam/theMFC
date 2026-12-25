@@ -27,7 +27,6 @@ const NAV_LINKS = [
   { href: "/offers", label: "Offers" },
   { href: "/orders", label: "Orders" },
   { href: "/reservations", label: "Reservations" },
-  { href: "/branches", label: "Branches" },
   { href: "/#contact", label: "Contact" },
 ];
 
@@ -183,77 +182,62 @@ export function SiteHeader({
           : "border-b border-transparent bg-transparent shadow-none"
       }`}
     >
-      <div className="mx-auto flex h-[78px] w-full items-center justify-between gap-2 px-5 sm:px-8 lg:px-4 xl:gap-4 xl:px-14">
+      <div className="mx-auto flex h-[84px] w-full max-w-[1440px] items-center justify-between gap-2 px-5 sm:px-8 lg:px-5 xl:gap-4 xl:px-12">
         {/* Left: Brand Identity (Orange chef-hat MFC lockup + vertical divider + Restaurant text) */}
         <Link
           href="/"
-          className="flex shrink-0 items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D9480F]"
+          className="flex shrink-0 items-center gap-3.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#EA580C]"
         >
           <div className="flex flex-col items-center leading-none">
             <svg
-              viewBox="0 0 64 20"
+              viewBox="0 0 64 22"
               fill="none"
               aria-hidden="true"
-              className={`mb-[-2px] h-4 w-11 transition-colors duration-300 ${
-                isElevated ? "text-[#D9480F]" : "text-[#FF8A4C]"
+              className={`mb-0.5 h-[18px] w-11 transition-colors duration-300 ${
+                isElevated ? "text-[#EA580C]" : "text-[#F97316]"
               }`}
             >
               <path
-                d="M21 17C17 17 14 14.5 14 11C14 8.2 16.1 6 18.8 5.7C20.2 2.9 23.1 1 26.5 1C28.7 1 30.7 1.8 32 3.1C33.3 1.8 35.3 1 37.5 1C40.9 1 43.8 2.9 45.2 5.7C47.9 6 50 8.2 50 11C50 14.5 47 17 43 17H21Z"
+                d="M21 18.5C16.8 18.5 13.5 15.6 13.5 12C13.5 9 15.7 6.6 18.6 6.2C20.1 3.1 23.1 1.2 26.6 1.2C28.8 1.2 30.8 2 32 3.3C33.2 2 35.2 1.2 37.4 1.2C40.9 1.2 43.9 3.1 45.4 6.2C48.3 6.6 50.5 9 50.5 12C50.5 15.6 47.2 18.5 43 18.5H21Z"
                 stroke="currentColor"
-                strokeWidth="2.4"
+                strokeWidth="3"
                 strokeLinejoin="round"
               />
             </svg>
             <span
-              className={`font-serif text-[26px] font-bold leading-none tracking-tight transition-colors duration-300 ${
-                isElevated ? "text-[#D9480F]" : "text-[#FF8A4C]"
+              className={`font-serif text-[27px] font-bold leading-none tracking-tight transition-colors duration-300 ${
+                isElevated ? "text-[#EA580C]" : "text-[#F97316]"
               }`}
             >
               MFC
             </span>
-            <svg
-              viewBox="0 0 64 8"
-              fill="none"
-              aria-hidden="true"
-              className={`mt-0.5 h-1.5 w-12 transition-colors duration-300 ${
-                isElevated ? "text-[#D9480F]" : "text-[#FF8A4C]"
-              }`}
-            >
-              <path
-                d="M3 6C19 1.5 45 1.5 61 6"
-                stroke="currentColor"
-                strokeWidth="2.6"
-                strokeLinecap="round"
-              />
-            </svg>
           </div>
 
           <span
-            className={`hidden h-9 w-px transition-colors duration-300 sm:block ${
-              isElevated ? "bg-[#DFD3C8]" : "bg-white/30"
+            className={`hidden h-10 w-px transition-colors duration-300 sm:block ${
+              isElevated ? "bg-[#DFD3C8]" : "bg-white/35"
             }`}
             aria-hidden="true"
           />
 
-          <div className="hidden flex-col leading-tight sm:flex">
+          <div className="hidden flex-col leading-[1.15] sm:flex">
             <span
-              className={`text-[14px] font-bold tracking-tight transition-colors duration-300 ${
+              className={`text-[15px] font-bold tracking-tight transition-colors duration-300 ${
                 isElevated ? "text-[#2D160B]" : "text-white"
               }`}
             >
               Manikanta
             </span>
             <span
-              className={`text-[14px] font-bold tracking-tight transition-colors duration-300 ${
+              className={`text-[15px] font-bold tracking-tight transition-colors duration-300 ${
                 isElevated ? "text-[#2D160B]" : "text-white"
               }`}
             >
               Food Court
             </span>
             <span
-              className={`text-[11px] font-semibold transition-colors duration-300 ${
-                isElevated ? "text-[#D9480F]" : "text-[#F5B06C]"
+              className={`mt-0.5 text-[10px] font-bold uppercase tracking-[0.2em] transition-colors duration-300 ${
+                isElevated ? "text-[#EA580C]" : "text-[#F97316]"
               }`}
             >
               Restaurant
@@ -264,33 +248,30 @@ export function SiteHeader({
         {/* Center: Primary Navigation */}
         <nav
           aria-label="Primary navigation"
-          className="hidden items-center gap-2.5 lg:flex xl:gap-6"
+          className="hidden items-center gap-1 lg:flex xl:gap-5"
         >
           {NAV_LINKS.map((item) => {
             const active = isLinkActive(item.href);
 
             if (item.href === "/menu") {
+              const menuHighlighted = menuOpen || active;
               return (
                 <div
                   key={item.label}
                   onMouseEnter={openMenuDropdown}
-                  className={`inline-flex items-center rounded-full px-2 py-1.5 transition-colors duration-200 motion-reduce:transition-none xl:px-3 ${
-                    menuOpen
-                      ? "bg-[#D9480F] text-white"
-                      : active
-                        ? isElevated
-                          ? "text-[#D9480F]"
-                          : "text-[#FF8A4C]"
-                        : isElevated
-                          ? "text-[#2D160B] hover:text-[#D9480F]"
-                          : "text-white/90 hover:text-white"
+                  className={`inline-flex items-center rounded-full px-3 py-2 transition-colors duration-200 motion-reduce:transition-none xl:px-4 ${
+                    menuHighlighted
+                      ? "bg-[#EA580C] text-white shadow-[0_4px_14px_rgba(234,88,12,0.3)]"
+                      : isElevated
+                        ? "text-[#2D160B] hover:text-[#EA580C]"
+                        : "text-white/95 hover:text-[#FF8A4C]"
                   }`}
                 >
                   <Link
                     href="/menu"
                     onClick={() => setMenuOpen(false)}
                     aria-current={active ? "page" : undefined}
-                    className="whitespace-nowrap text-[12.5px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D9480F] xl:text-[14px]"
+                    className="whitespace-nowrap text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#EA580C] xl:text-[14px]"
                   >
                     Menu
                   </Link>
@@ -300,7 +281,7 @@ export function SiteHeader({
                     aria-expanded={menuOpen}
                     aria-haspopup="true"
                     aria-label="Toggle menu categories"
-                    className="ml-1 inline-flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F]"
+                    className="ml-1.5 inline-flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C]"
                   >
                     <ChevronDown
                       className={`h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none ${
@@ -319,14 +300,12 @@ export function SiteHeader({
                 href={item.href}
                 onClick={(e) => handleNavClick(e, item.href)}
                 aria-current={active ? "page" : undefined}
-                className={`relative whitespace-nowrap py-1 text-[12.5px] font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D9480F] xl:text-[14px] ${
+                className={`whitespace-nowrap rounded-full px-2.5 py-2 text-[12.5px] font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#EA580C] xl:px-4 xl:text-[14px] ${
                   active
-                    ? isElevated
-                      ? "text-[#D9480F] after:absolute after:inset-x-0 after:-bottom-1 after:h-[2px] after:rounded-full after:bg-[#D9480F]"
-                      : "text-[#FF8A4C] after:absolute after:inset-x-0 after:-bottom-1 after:h-[2px] after:rounded-full after:bg-[#FF8A4C]"
+                    ? "bg-[#EA580C] text-white shadow-[0_4px_14px_rgba(234,88,12,0.3)]"
                     : isElevated
-                      ? "text-[#2D160B] hover:text-[#D9480F]"
-                      : "text-white/90 hover:text-white"
+                      ? "text-[#2D160B] hover:text-[#EA580C]"
+                      : "text-white/95 hover:text-[#FF8A4C]"
                 }`}
               >
                 {item.label}
@@ -335,78 +314,78 @@ export function SiteHeader({
           })}
         </nav>
 
-        {/* Right: Search, Account, Cart Indicator, Order Now & Mobile Toggle */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5 lg:gap-1.5 xl:gap-3">
-          {/* Search Menu Link */}
+        {/* Right: Divider + Outlined Search, Bag, Sign In / Account & Mobile Toggle */}
+        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5 xl:gap-3">
+          <span
+            aria-hidden="true"
+            className={`hidden h-7 w-px transition-colors duration-300 lg:block xl:mr-1 ${
+              isElevated ? "bg-[#DFD3C8]" : "bg-white/35"
+            }`}
+          />
+
+          {/* Search Menu Circle Button */}
           <Link
             href="/search"
             aria-label="Search menu"
             title="Search menu"
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F] ${
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C] ${
               isElevated
-                ? "text-[#2D160B] hover:bg-[#FDF2E9] hover:text-[#D9480F]"
-                : "text-white hover:bg-white/15"
+                ? "border-[#DFD3C8] bg-white text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C]"
+                : "border-white/55 text-white hover:border-white hover:bg-white/10"
             }`}
           >
-            <Search className="h-[19px] w-[19px]" aria-hidden="true" />
+            <Search className="h-[18px] w-[18px]" aria-hidden="true" />
           </Link>
 
-          {/* Customer Account Link / Sign In Button */}
-          {customer ? (
-            <Link
-              href="/account"
-              aria-label="My account"
-              title={customer.name}
-              className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F] ${
-                isElevated
-                  ? "text-[#2D160B] hover:bg-[#FDF2E9] hover:text-[#D9480F]"
-                  : "text-white hover:bg-white/15"
-              }`}
-            >
-              <User className="h-5 w-5" aria-hidden="true" />
-            </Link>
-          ) : (
-            <Link
-              href="/login"
-              aria-label="Sign in"
-              title="Sign in"
-              className={`inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F] sm:h-10 sm:w-auto sm:border sm:px-3.5 sm:text-[13px] sm:font-bold lg:h-9 lg:px-2.5 lg:text-[12.5px] xl:h-10 xl:px-4 xl:text-[13px] ${
-                isElevated
-                  ? "text-[#2D160B] hover:bg-[#FDF2E9] hover:text-[#D9480F] sm:border-[#E6D5C5] sm:bg-white"
-                  : "text-white hover:bg-white/15 sm:border-white/40 sm:bg-white/10 sm:backdrop-blur-xs"
-              }`}
-            >
-              <User className="h-5 w-5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
-              <span className="hidden whitespace-nowrap sm:inline">Sign In</span>
-            </Link>
-          )}
-
-          {/* Shopping Bag Icon with Live Count Badge */}
+          {/* Shopping Bag Circle Button with Count Badge */}
           <button
             type="button"
             onClick={openCart}
             aria-label={`Open shopping bag (${uniqueProductCount} unique product${
               uniqueProductCount === 1 ? "" : "s"
             })`}
-            className={`relative inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F] ${
+            className={`relative inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C] ${
               isElevated
-                ? "text-[#2D160B] hover:bg-[#FDF2E9] hover:text-[#D9480F]"
-                : "text-white hover:bg-white/15"
+                ? "border-[#DFD3C8] bg-white text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C]"
+                : "border-white/55 text-white hover:border-white hover:bg-white/10"
             }`}
           >
-            <ShoppingBag className="h-5 w-5" aria-hidden="true" />
-            <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#D9480F] px-1 text-[10px] font-bold leading-none text-white">
+            <ShoppingBag className="h-[18px] w-[18px]" aria-hidden="true" />
+            <span className="absolute -right-1 -top-1 flex h-[20px] min-w-[20px] items-center justify-center rounded-full bg-[#F59E0B] px-1 text-[11px] font-bold leading-none text-white shadow-xs">
               {uniqueProductCount}
             </span>
           </button>
 
-          {/* Order Now Primary CTA */}
-          <Link
-            href="/menu"
-            className="hidden h-10 items-center whitespace-nowrap rounded-full bg-[#D9480F] px-5 text-[13.5px] font-bold text-white shadow-xs transition-colors hover:bg-[#BF3C08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F] sm:inline-flex lg:h-9 lg:px-3.5 lg:text-[12.5px] xl:h-10 xl:px-5 xl:text-[13.5px]"
-          >
-            Order Now
-          </Link>
+          {/* Sign In Pill / Customer Account Button */}
+          {customer ? (
+            <Link
+              href="/account"
+              aria-label="My account"
+              title={customer.name}
+              className={`inline-flex h-10 w-10 items-center justify-center gap-2 rounded-full border text-[13px] font-semibold transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C] sm:w-auto sm:px-3.5 xl:px-5 xl:text-[14px] ${
+                isElevated
+                  ? "border-[#DFD3C8] bg-white text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C]"
+                  : "border-white/55 text-white hover:border-white hover:bg-white/10"
+              }`}
+            >
+              <User className="h-[17px] w-[17px] shrink-0" aria-hidden="true" />
+              <span className="hidden whitespace-nowrap sm:inline">Account</span>
+            </Link>
+          ) : (
+            <Link
+              href="/login"
+              aria-label="Sign in"
+              title="Sign in"
+              className={`inline-flex h-10 w-10 items-center justify-center gap-2 rounded-full border text-[13px] font-semibold transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C] sm:w-auto sm:px-3.5 xl:px-5 xl:text-[14px] ${
+                isElevated
+                  ? "border-[#DFD3C8] bg-white text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C]"
+                  : "border-white/55 text-white hover:border-white hover:bg-white/10"
+              }`}
+            >
+              <User className="h-[17px] w-[17px] shrink-0" aria-hidden="true" />
+              <span className="hidden whitespace-nowrap sm:inline">Sign In</span>
+            </Link>
+          )}
 
           {/* Mobile Hamburger Toggle */}
           <button
@@ -415,8 +394,8 @@ export function SiteHeader({
             onClick={() => setMobileOpen((v) => !v)}
             className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors lg:hidden ${
               isElevated
-                ? "border-[#E6D5C5] text-[#2D160B] hover:bg-[#FDF2E9]"
-                : "border-white/35 text-white hover:bg-white/15"
+                ? "border-[#DFD3C8] bg-white text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C]"
+                : "border-white/55 text-white hover:border-white hover:bg-white/10"
             }`}
             aria-label={mobileOpen ? "Close menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
