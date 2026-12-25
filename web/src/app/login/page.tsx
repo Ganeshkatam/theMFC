@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CustomerAuthForm } from "./CustomerAuthForm";
+import { LoginView } from "@/components/auth/LoginView";
 
 export const metadata: Metadata = {
   title: "Sign In",
@@ -17,8 +17,7 @@ export default async function LoginPage({
   const rawNext = Array.isArray(params.next) ? params.next[0] : params.next;
   const rawReason = Array.isArray(params.reason) ? params.reason[0] : params.reason;
   return (
-    <CustomerAuthForm
-      mode="login"
+    <LoginView
       nextPath={rawNext || ""}
       reason={rawReason === "session-expired" ? "session-expired" : undefined}
     />

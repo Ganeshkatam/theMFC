@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CustomerAuthForm } from "../login/CustomerAuthForm";
+import { RegisterView } from "@/components/auth/RegisterView";
 
 export const metadata: Metadata = {
   title: "Create Account",
@@ -12,5 +12,5 @@ export default async function RegisterPage({
 }) {
   const params = await searchParams;
   const rawNext = Array.isArray(params.next) ? params.next[0] : params.next;
-  return <CustomerAuthForm mode="register" nextPath={rawNext || ""} />;
+  return <RegisterView nextPath={rawNext || ""} />;
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { ResetPasswordClient } from "./ResetPasswordClient";
+import { ForgotPasswordView } from "@/components/auth/ForgotPasswordView";
+import { NewPasswordView } from "@/components/auth/NewPasswordView";
 
 export async function generateMetadata({
   searchParams,
@@ -9,7 +10,7 @@ export async function generateMetadata({
   const params = await searchParams;
   const rawToken = Array.isArray(params.token) ? params.token[0] : params.token;
   return {
-    title: rawToken?.trim() ? "Reset Password" : "Forgot Password",
+    title: rawToken?.trim() ? "Create New Password" : "Forgot Password",
   };
 }
 
@@ -24,10 +25,11 @@ export default async function ResetPasswordPage({
   const params = await searchParams;
   const rawToken = Array.isArray(params.token) ? params.token[0] : params.token;
   const rawNext = Array.isArray(params.next) ? params.next[0] : params.next;
-  return (
-    <ResetPasswordClient
-      token={(rawToken || "").trim()}
-      nextPath={(rawNext || "").trim()}
-    />
-  );
+  const token = (rawToken || "").trim();
+  const nextPath = (rawNext || "").trim();
+
+  if (token) {
+    return <NewPasswordView token={token} nextPath={nextPath} />;
+  }
+  return <ForgotPasswordView nextPath={nextPath} />;
 }

@@ -21,7 +21,16 @@ interface CustomerAuthContextValue {
   csrfToken: string;
   refresh: () => Promise<void>;
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string; code?: string }>;
-  register: (name: string, email: string, password: string) => Promise<{ ok: boolean; error?: string; verificationEmailSent?: boolean }>;
+  register: (
+    name: string,
+    email: string,
+    password: string
+  ) => Promise<{
+    ok: boolean;
+    error?: string;
+    status?: number;
+    verificationEmailSent?: boolean;
+  }>;
   updateProfile: (name: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<{ ok: boolean; error?: string }>;
   authedFetch: (path: string, init?: RequestInit) => Promise<Response>;
@@ -196,9 +205,20 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
         verificationEmailSent?: boolean;
       };
       if (!res.ok) {
-        return { ok: false, error: data.error || "Registration failed." };
+        return {
+          ok: false,
+          status: res.status,
+          error:
+            res.status === 409
+              ? AUTH_MESSAGES.duplicateAccount
+              : data.error || "Unable to create your account right now.",
+        };
       }
-      return { ok: true, verificationEmailSent: data.verificationEmailSent };
+      return {
+        ok: true,
+        status: res.status,
+        verificationEmailSent: data.verificationEmailSent,
+      };
     } catch {
       return { ok: false, error: AUTH_MESSAGES.networkFailure };
     }

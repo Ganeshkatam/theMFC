@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { VerifyEmailClient } from "./VerifyEmailClient";
+import { VerifyEmailView } from "@/components/auth/VerifyEmailView";
 
 export const metadata: Metadata = {
   title: "Verify Email",
@@ -14,7 +14,7 @@ export default async function VerifyEmailPage({
   const rawToken = Array.isArray(params.token) ? params.token[0] : params.token;
   const rawNext = Array.isArray(params.next) ? params.next[0] : params.next;
   return (
-    <VerifyEmailClient
+    <VerifyEmailView
       token={(rawToken || "").trim()}
       nextPath={(rawNext || "").trim()}
     />
