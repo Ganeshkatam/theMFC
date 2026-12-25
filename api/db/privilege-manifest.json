@@ -22,6 +22,8 @@
     "branch_variant_overrides",
     "branches",
     "brand_settings",
+    "cart_items",
+    "carts",
     "categories",
     "customer_addresses",
     "customer_device_tokens",

@@ -50,6 +50,18 @@ import {
   isValidRiderStatus,
 } from "./lib/deliveryWorkflow.mjs";
 import {
+  addCustomerCartItem,
+  clearCustomerCart,
+  getCustomerCart,
+  removeCustomerCartItem,
+  updateCustomerCartItem,
+} from "./db/cartRepository.mjs";
+import {
+  validateAddCartItemInput,
+  validateExpectedVersion,
+  validateUpdateCartItemInput,
+} from "./lib/cartPolicy.mjs";
+import {
   consumeCustomerToken,
   createCustomerAddress,
   createCustomerSession,
@@ -2018,6 +2030,9 @@ const server = http.createServer(async (req, res) => {
           offerBranchIds,
           branchMetaById,
         });
+        if (body.useServerCart === true && authenticatedCustomerId) {
+          await clearCustomerCart({ customerId: authenticatedCustomerId }).catch(() => {});
+        }
         return sendJson(req, res, 201, {
           order: sanitizeOrderForCustomer(savedOrder),
           accessToken,
@@ -4493,6 +4508,205 @@ const server = http.createServer(async (req, res) => {
       }
       await deactivateCustomerDeviceToken({ customerId: session.customer.id, token });
       return sendJson(req, res, 200, { ok: true });
+    }
+
+    // --- Phase 1: Authenticated-Only PostgreSQL Customer Cart ---
+    const loadUnifiedCartMenuMap = async () => {
+      const store = await getFreshStore();
+      const scoped = await resolveBranchScopedMenu(store, "");
+      const rawActiveOffers = Array.isArray(store._rawActiveOffers)
+        ? store._rawActiveOffers
+        : [];
+      const map = new Map();
+      for (const item of filterV1RestaurantMenu(scoped.menu || [])) {
+        const activeOffer = resolveBestProductOffer({
+          item,
+          offers: rawActiveOffers,
+        });
+        const { activeOffer: _oldOffer, ...rest } = item;
+        map.set(item.id, {
+          ...rest,
+          ...(activeOffer ? { activeOffer } : {}),
+        });
+      }
+      return map;
+    };
+
+    const sendCartError = (err) => {
+      if (err?.status && err?.code) {
+        return sendJson(req, res, err.status, {
+          code: err.code,
+          error: err.message,
+          ...(err.currentVersion !== undefined
+            ? { currentVersion: err.currentVersion }
+            : {}),
+        });
+      }
+      console.error("[cart] unexpected error:", err);
+      return sendJson(req, res, 500, {
+        code: "INTERNAL_ERROR",
+        error: "Unable to process cart request.",
+      });
+    };
+
+    if (req.method === "GET" && pathname === "/customer/cart") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, {
+          code: "CUSTOMER_AUTH_REQUIRED",
+          error: "Please sign in with your customer account to view your cart.",
+        });
+      }
+      try {
+        const unifiedMenuById = await loadUnifiedCartMenuMap();
+        const cart = await getCustomerCart({
+          customerId: session.customer.id,
+          unifiedMenuById,
+        });
+        return sendJson(req, res, 200, { cart });
+      } catch (err) {
+        return sendCartError(err);
+      }
+    }
+
+    if (req.method === "POST" && pathname === "/customer/cart/items") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, {
+          code: "CUSTOMER_AUTH_REQUIRED",
+          error: "Please sign in with your customer account to add items to your cart.",
+        });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const body = await readBody(req);
+      const validated = validateAddCartItemInput(body);
+      if (!validated.ok) {
+        return sendJson(req, res, 422, {
+          code: validated.code,
+          error: validated.error,
+        });
+      }
+      try {
+        const unifiedMenuById = await loadUnifiedCartMenuMap();
+        const cart = await addCustomerCartItem({
+          customerId: session.customer.id,
+          productId: validated.productId,
+          variantId: validated.variantId,
+          packMultiplier: validated.packMultiplier,
+          quantity: validated.quantity,
+          expectedVersion: validated.expectedVersion,
+          unifiedMenuById,
+        });
+        return sendJson(req, res, 200, { cart });
+      } catch (err) {
+        return sendCartError(err);
+      }
+    }
+
+    const customerCartItemMatch = pathname.match(/^\/customer\/cart\/items\/([^/]+)$/);
+    if (customerCartItemMatch && req.method === "PATCH") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, {
+          code: "CUSTOMER_AUTH_REQUIRED",
+          error: "Please sign in with your customer account to update your cart.",
+        });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const itemId = decodeURIComponent(customerCartItemMatch[1]);
+      const body = await readBody(req);
+      const validated = validateUpdateCartItemInput(body);
+      if (!validated.ok) {
+        return sendJson(req, res, 422, {
+          code: validated.code,
+          error: validated.error,
+        });
+      }
+      try {
+        const unifiedMenuById = await loadUnifiedCartMenuMap();
+        const cart = await updateCustomerCartItem({
+          customerId: session.customer.id,
+          itemId,
+          quantity: validated.quantity,
+          expectedVersion: validated.expectedVersion,
+          unifiedMenuById,
+        });
+        return sendJson(req, res, 200, { cart });
+      } catch (err) {
+        return sendCartError(err);
+      }
+    }
+
+    if (customerCartItemMatch && req.method === "DELETE") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, {
+          code: "CUSTOMER_AUTH_REQUIRED",
+          error: "Please sign in with your customer account to update your cart.",
+        });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const itemId = decodeURIComponent(customerCartItemMatch[1]);
+      const versionParam =
+        url.searchParams.get("expectedVersion") ??
+        req.headers["if-match"]?.toString().replaceAll('"', "");
+      const versionCheck = validateExpectedVersion(versionParam);
+      if (!versionCheck.ok) {
+        return sendJson(req, res, 422, {
+          code: versionCheck.code,
+          error: versionCheck.error,
+        });
+      }
+      try {
+        const unifiedMenuById = await loadUnifiedCartMenuMap();
+        const cart = await removeCustomerCartItem({
+          customerId: session.customer.id,
+          itemId,
+          expectedVersion: versionCheck.expectedVersion,
+          unifiedMenuById,
+        });
+        return sendJson(req, res, 200, { cart });
+      } catch (err) {
+        return sendCartError(err);
+      }
+    }
+
+    if (req.method === "DELETE" && pathname === "/customer/cart") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, {
+          code: "CUSTOMER_AUTH_REQUIRED",
+          error: "Please sign in with your customer account to clear your cart.",
+        });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const versionParam =
+        url.searchParams.get("expectedVersion") ??
+        req.headers["if-match"]?.toString().replaceAll('"', "");
+      const versionCheck = validateExpectedVersion(versionParam);
+      if (!versionCheck.ok) {
+        return sendJson(req, res, 422, {
+          code: versionCheck.code,
+          error: versionCheck.error,
+        });
+      }
+      try {
+        const cart = await clearCustomerCart({
+          customerId: session.customer.id,
+          expectedVersion: versionCheck.expectedVersion,
+        });
+        return sendJson(req, res, 200, { cart });
+      } catch (err) {
+        return sendCartError(err);
+      }
     }
 
     if (req.method === "GET" && pathname === "/customer/orders") {

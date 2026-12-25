@@ -459,3 +459,39 @@ ALTER TABLE offers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE offer_products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE offer_categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE offer_redemptions ENABLE ROW LEVEL SECURITY;
+
+-- Phase 1: Authenticated-only PostgreSQL customer carts (no guest carts)
+CREATE TABLE IF NOT EXISTS carts (
+  id TEXT PRIMARY KEY,
+  customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'active'
+    CHECK (status IN ('active', 'converted', 'abandoned')),
+  version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_carts_single_active_per_customer
+  ON carts(customer_id)
+  WHERE status = 'active';
+
+CREATE TABLE IF NOT EXISTS cart_items (
+  id TEXT PRIMARY KEY,
+  cart_id TEXT NOT NULL REFERENCES carts(id) ON DELETE CASCADE,
+  menu_item_id TEXT NOT NULL REFERENCES menu_items(id) ON DELETE CASCADE,
+  variant_id BIGINT REFERENCES menu_item_variants(id) ON DELETE SET NULL,
+  pack_multiplier DOUBLE PRECISION NOT NULL DEFAULT 1
+    CHECK (pack_multiplier > 0 AND pack_multiplier <= 20),
+  quantity INTEGER NOT NULL CHECK (quantity >= 1 AND quantity <= 50),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cart_items_unique_line
+  ON cart_items(cart_id, menu_item_id, COALESCE(variant_id, -1), pack_multiplier);
+
+CREATE INDEX IF NOT EXISTS idx_cart_items_cart_id ON cart_items(cart_id);
+CREATE INDEX IF NOT EXISTS idx_cart_items_menu_item_id ON cart_items(menu_item_id);
+
+ALTER TABLE carts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE cart_items ENABLE ROW LEVEL SECURITY;

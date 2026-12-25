@@ -51,7 +51,7 @@ export function CheckoutClient({
     selectedBranchId,
     fulfillmentMode: cartFulfillment,
     setFulfillmentMode: setCartFulfillment,
-    clearCart,
+    refreshCart,
     buildWhatsAppUrl,
   } = useCart();
   const { activeLocation, openPicker } = useLocation();
@@ -432,9 +432,13 @@ export function CheckoutClient({
       customerPhone,
       deliveryAddress: fulfillment === "delivery" ? resolvedAddress : "",
       instructions,
+      useServerCart: true,
       items: entries.map((entry) => ({
         productId: entry.item.id,
         quantity: entry.quantity,
+        ...(entry.variantId !== undefined && entry.variantId !== null
+          ? { variantId: entry.variantId }
+          : {}),
         ...(entry.packMultiplier !== undefined
           ? { packMultiplier: entry.packMultiplier }
           : {}),
@@ -490,7 +494,7 @@ export function CheckoutClient({
       } catch {
         // Ignore storage restrictions
       }
-      clearCart();
+      await refreshCart();
       router.push(`/orders/${payload.order.id}`);
     } catch {
       setErrorMsg("We couldn't connect. Check your connection and retry.");
