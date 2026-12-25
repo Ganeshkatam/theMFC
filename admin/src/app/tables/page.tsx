@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
+import { ReservationsQueueCard } from "@/components/ReservationsQueueCard";
 import {
   DashboardEmptyState,
   DashboardErrorState,
@@ -260,6 +261,12 @@ export default function TablesPage() {
           </div>
         )}
       </SurfaceCard>
+
+      <ReservationsQueueCard
+        branchId={branchId}
+        tables={tables}
+        onSessionChanged={loadAll}
+      />
     </div>
   );
 }

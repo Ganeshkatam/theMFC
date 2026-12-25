@@ -50,6 +50,20 @@ import {
   isValidRiderStatus,
 } from "./lib/deliveryWorkflow.mjs";
 import {
+  cancelCustomerReservation,
+  checkReservationAvailability,
+  createCustomerReservation,
+  getCustomerReservation,
+  getReservationAuditLogs,
+  listBranchReservations,
+  listCustomerReservations,
+  performBranchReservationAction,
+} from "./db/reservationRepository.mjs";
+import {
+  validateCreateReservationInput,
+  validateReservationWindow,
+} from "./lib/reservationPolicy.mjs";
+import {
   addCustomerCartItem,
   clearCustomerCart,
   getCustomerCart,
@@ -4712,6 +4726,211 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 200, { cart });
       } catch (err) {
         return sendCartError(err);
+      }
+    }
+
+    // --- Phase 3: Public & Authenticated Customer Table Reservations ---
+    const sendReservationError = (err) => {
+      if (err?.status && err?.code) {
+        return sendJson(req, res, err.status, { code: err.code, error: err.message });
+      }
+      console.error("[reservations] unexpected error:", err);
+      return sendJson(req, res, 500, {
+        code: "INTERNAL_ERROR",
+        error: "Unable to process reservation request.",
+      });
+    };
+
+    if (req.method === "GET" && pathname === "/reservations/availability") {
+      const branchId = (url.searchParams.get("branchId") || "").trim();
+      const guestCount = Number(url.searchParams.get("guestCount") || 2);
+      const reservationStart = url.searchParams.get("reservationStart") || "";
+      const durationMinutes = Number(url.searchParams.get("durationMinutes") || 90);
+      if (!branchId) {
+        return sendJson(req, res, 422, { code: "INVALID_RESERVATION", error: "branchId is required." });
+      }
+      if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 20) {
+        return sendJson(req, res, 422, { code: "INVALID_RESERVATION", error: "guestCount must be 1 to 20." });
+      }
+      const win = validateReservationWindow(reservationStart, durationMinutes);
+      if (!win.ok) {
+        return sendJson(req, res, 422, { code: win.code, error: win.error });
+      }
+      try {
+        const availability = await checkReservationAvailability({
+          branchId,
+          startIso: win.startIso,
+          endIso: win.endIso,
+          guestCount,
+        });
+        return sendJson(req, res, 200, availability, {
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+        });
+      } catch (err) {
+        return sendReservationError(err);
+      }
+    }
+
+    if (req.method === "GET" && pathname === "/customer/reservations") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, {
+          code: "CUSTOMER_AUTH_REQUIRED",
+          error: "Please sign in with your customer account to view reservations.",
+        });
+      }
+      try {
+        const reservations = await listCustomerReservations(
+          session.customer.id,
+          url.searchParams.get("limit")
+        );
+        return sendJson(req, res, 200, { reservations });
+      } catch (err) {
+        return sendReservationError(err);
+      }
+    }
+
+    if (req.method === "POST" && pathname === "/customer/reservations") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, {
+          code: "CUSTOMER_AUTH_REQUIRED",
+          error: "Please sign in with your customer account to reserve a table.",
+        });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const body = await readBody(req);
+      const validated = validateCreateReservationInput(body);
+      if (!validated.ok) {
+        return sendJson(req, res, 422, { code: validated.code, error: validated.error });
+      }
+      try {
+        const reservation = await createCustomerReservation({
+          customer: session.customer,
+          branchId: validated.branchId,
+          tableId: validated.tableId,
+          guestCount: validated.guestCount,
+          startIso: validated.startIso,
+          endIso: validated.endIso,
+          notes: validated.notes,
+        });
+        return sendJson(req, res, 201, { reservation });
+      } catch (err) {
+        return sendReservationError(err);
+      }
+    }
+
+    const customerResvCancelMatch = pathname.match(/^\/customer\/reservations\/([^/]+)\/cancel$/);
+    if (req.method === "POST" && customerResvCancelMatch) {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, {
+          code: "CUSTOMER_AUTH_REQUIRED",
+          error: "Please sign in with your customer account.",
+        });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const reservationId = decodeURIComponent(customerResvCancelMatch[1]);
+      const body = await readBody(req);
+      try {
+        const reservation = await cancelCustomerReservation({
+          customer: session.customer,
+          reservationId,
+          reason: typeof body.reason === "string" ? body.reason : null,
+        });
+        return sendJson(req, res, 200, { reservation });
+      } catch (err) {
+        return sendReservationError(err);
+      }
+    }
+
+    const customerResvIdMatch = pathname.match(/^\/customer\/reservations\/([^/]+)$/);
+    if (req.method === "GET" && customerResvIdMatch) {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, {
+          code: "CUSTOMER_AUTH_REQUIRED",
+          error: "Please sign in with your customer account.",
+        });
+      }
+      const reservationId = decodeURIComponent(customerResvIdMatch[1]);
+      try {
+        const reservation = await getCustomerReservation({
+          customerId: session.customer.id,
+          reservationId,
+        });
+        if (!reservation) {
+          return sendJson(req, res, 404, {
+            code: "RESERVATION_NOT_FOUND",
+            error: "Reservation not found.",
+          });
+        }
+        return sendJson(req, res, 200, { reservation });
+      } catch (err) {
+        return sendReservationError(err);
+      }
+    }
+
+    const adminResvListMatch = pathname.match(/^\/admin\/v1\/branches\/([^/]+)\/reservations$/);
+    if (req.method === "GET" && adminResvListMatch) {
+      const branchId = decodeURIComponent(adminResvListMatch[1]);
+      const ok = await authorizeBranch(branchId, "tables.view");
+      if (!ok) return;
+      try {
+        const reservations = await listBranchReservations({
+          branchId,
+          status: url.searchParams.get("status"),
+        });
+        return sendJson(req, res, 200, { reservations });
+      } catch (err) {
+        return sendReservationError(err);
+      }
+    }
+
+    const adminResvAuditMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/reservations\/([^/]+)\/audit-logs$/
+    );
+    if (req.method === "GET" && adminResvAuditMatch) {
+      const branchId = decodeURIComponent(adminResvAuditMatch[1]);
+      const reservationId = decodeURIComponent(adminResvAuditMatch[2]);
+      const ok = await authorizeBranch(branchId, "tables.view");
+      if (!ok) return;
+      try {
+        const logs = await getReservationAuditLogs(branchId, reservationId);
+        return sendJson(req, res, 200, { logs });
+      } catch (err) {
+        return sendReservationError(err);
+      }
+    }
+
+    const adminResvActionMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/reservations\/([^/]+)\/action$/
+    );
+    if (req.method === "POST" && adminResvActionMatch) {
+      const branchId = decodeURIComponent(adminResvActionMatch[1]);
+      const reservationId = decodeURIComponent(adminResvActionMatch[2]);
+      const ok = await authorizeBranch(branchId, "tables.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+      const action = String(body.action || "").trim().toLowerCase();
+      try {
+        const reservation = await performBranchReservationAction({
+          actor: ok.auth.user,
+          branchId,
+          reservationId,
+          action,
+          tableId: body.tableId,
+          reservationStart: body.reservationStart,
+          durationMinutes: body.durationMinutes,
+          reason: typeof body.reason === "string" ? body.reason : null,
+        });
+        return sendJson(req, res, 200, { reservation });
+      } catch (err) {
+        return sendReservationError(err);
       }
     }
 

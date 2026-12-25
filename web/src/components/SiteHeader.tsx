@@ -22,6 +22,7 @@ import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
 const NAV_LINKS = [
   { href: "/", label: "Home" },
   { href: "/menu", label: "Menu" },
+  { href: "/reservations", label: "Reservations" },
   { href: "/#our-story", label: "Our Story" },
   { href: "/branches", label: "Locations" },
   { href: "/#contact", label: "Contact" },
