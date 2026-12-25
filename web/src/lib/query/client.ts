@@ -1,12 +1,13 @@
 import { QueryClient } from "@tanstack/react-query";
+import { WEB_CACHE_TTLS } from "@/lib/cacheConfig";
 
 export function createAppQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        // Explicit shared cache defaults to avoid redundant refetches on remount/focus
-        staleTime: 60_000,
-        gcTime: 10 * 60_000,
+        // Explicit shared cache TTL defaults to avoid redundant refetches on remount/focus
+        staleTime: WEB_CACHE_TTLS.queryStaleMs,
+        gcTime: WEB_CACHE_TTLS.queryGcMs,
         refetchOnWindowFocus: false,
         refetchOnMount: false,
         refetchOnReconnect: true,

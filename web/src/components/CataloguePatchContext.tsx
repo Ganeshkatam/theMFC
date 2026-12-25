@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { MenuItem } from "@/lib/types";
 import { applyCatalogueItemPatches } from "@/lib/cataloguePatchCore";
+import { pruneExpiredEntries, WEB_CACHE_TTLS } from "@/lib/cacheConfig";
 
 interface CataloguePatchContextValue {
   patchedById: Record<string, MenuItem>;
@@ -26,25 +27,33 @@ export function CataloguePatchProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [patchedById, setPatchedById] = useState<Record<string, MenuItem>>({});
-  const [removedIds, setRemovedIds] = useState<Record<string, true>>({});
+  const [patchEntries, setPatchEntries] = useState<
+    Record<string, { value: MenuItem; expiresAt: number }>
+  >({});
+  const [removedEntries, setRemovedEntries] = useState<
+    Record<string, { value: true; expiresAt: number }>
+  >({});
 
   const applyPatch = useCallback((items: MenuItem[], removed: string[] = []) => {
     if (items.length === 0 && removed.length === 0) return;
+    const now = Date.now();
+    const expiresAt = now + WEB_CACHE_TTLS.cataloguePatchTtlMs;
 
     if (items.length > 0) {
-      setPatchedById((prev) => {
-        const next = { ...prev };
+      setPatchEntries((prev) => {
+        const base = pruneExpiredEntries(prev, now);
+        const next = { ...base };
         for (const item of items) {
-          next[item.id] = item;
+          next[item.id] = { value: item, expiresAt };
         }
         return next;
       });
     }
 
-    setRemovedIds((prev) => {
-      const next = { ...prev };
-      let dirty = false;
+    setRemovedEntries((prev) => {
+      const base = pruneExpiredEntries(prev, now);
+      const next = { ...base };
+      let dirty = base !== prev;
       for (const item of items) {
         if (next[item.id]) {
           delete next[item.id];
@@ -52,19 +61,33 @@ export function CataloguePatchProvider({
         }
       }
       for (const id of removed) {
-        if (!next[id]) {
-          next[id] = true;
-          dirty = true;
-        }
+        next[id] = { value: true, expiresAt };
+        dirty = true;
       }
       return dirty ? next : prev;
     });
   }, []);
 
   const clearPatches = useCallback(() => {
-    setPatchedById({});
-    setRemovedIds({});
+    setPatchEntries({});
+    setRemovedEntries({});
   }, []);
+
+  const patchedById = useMemo(() => {
+    const out: Record<string, MenuItem> = {};
+    for (const [id, entry] of Object.entries(patchEntries)) {
+      out[id] = entry.value;
+    }
+    return out;
+  }, [patchEntries]);
+
+  const removedIds = useMemo(() => {
+    const out: Record<string, true> = {};
+    for (const id of Object.keys(removedEntries)) {
+      out[id] = true;
+    }
+    return out;
+  }, [removedEntries]);
 
   const value = useMemo(
     () => ({ patchedById, removedIds, applyPatch, clearPatches }),

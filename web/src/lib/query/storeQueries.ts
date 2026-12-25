@@ -1,4 +1,5 @@
 import { getPublicApiBase } from "@/lib/env";
+import { WEB_CACHE_TTLS } from "@/lib/cacheConfig";
 import type { MenuItem } from "@/lib/types";
 import type { StoreVersionPayload } from "@/lib/cataloguePatchCore";
 
@@ -24,7 +25,7 @@ export async function fetchStoreVersion(
   const qs = since ? `?since=${encodeURIComponent(since)}` : "";
   const res = await fetch(`${apiBase}/store/version${qs}`, {
     cache: "no-store",
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(WEB_CACHE_TTLS.apiRequestTimeoutMs),
   });
   if (!res.ok) {
     throw new Error(`Store version check failed (${res.status})`);
@@ -49,7 +50,7 @@ export async function fetchMenuItemsByIds(ids: string[]): Promise<{
     `${apiBase}/menu/items?ids=${encodeURIComponent(cleaned.join(","))}`,
     {
       cache: "no-store",
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(WEB_CACHE_TTLS.apiRequestTimeoutMs),
     }
   );
   if (!res.ok) {

@@ -15,8 +15,7 @@ import {
   type StoreVersionPayload,
 } from "@/lib/cataloguePatchCore";
 import { useCataloguePatch } from "@/components/CataloguePatchContext";
-
-const POLL_INTERVAL_MS = 30_000;
+import { WEB_CACHE_TTLS } from "@/lib/cacheConfig";
 
 export function StoreSyncPoller({
   initialUpdatedAt,
@@ -52,8 +51,8 @@ export function StoreSyncPoller({
     queryFn: () => fetchStoreVersion(cursorRef.current.lastItemVersion),
     enabled: !isCheckout,
     initialData: initialUpdatedAt ? { updatedAt: initialUpdatedAt } : undefined,
-    staleTime: 15_000,
-    refetchInterval: isCheckout ? false : POLL_INTERVAL_MS,
+    staleTime: WEB_CACHE_TTLS.storeVersionStaleMs,
+    refetchInterval: isCheckout ? false : WEB_CACHE_TTLS.storeVersionPollMs,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
     refetchOnMount: false,

@@ -1,19 +1,16 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { usePathname } from "next/navigation";
 import { getPublicApiBase } from "@/lib/env";
+import { isSecureOriginOrLocal, WEB_CACHE_TTLS } from "@/lib/cacheConfig";
 
 const CLIENT_BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID || "local";
-const THROTTLE_MS = 60_000;
-const INTERVAL_MS = 5 * 60_000;
 const CHUNK_RELOAD_KEY = "mfc_chunk_reload_at";
-const CHUNK_COOLDOWN_MS = 30_000;
 
 function triggerChunkRecoveryReload() {
   try {
     const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || "0");
-    if (Date.now() - last < CHUNK_COOLDOWN_MS) return;
+    if (Date.now() - last < WEB_CACHE_TTLS.chunkReloadCooldownMs) return;
     sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
   } catch {
     // Proceed if storage unavailable
@@ -22,27 +19,33 @@ function triggerChunkRecoveryReload() {
 }
 
 export function DeploymentNotifier() {
-  const pathname = usePathname();
   const pendingUpdateRef = useRef(false);
   const initialApiReleaseRef = useRef<string | null>(null);
   const lastCheckedRef = useRef(0);
 
   useEffect(() => {
     const apiBase = getPublicApiBase();
+    const canCallApiVersion = isSecureOriginOrLocal(apiBase);
 
     const checkDeployments = async () => {
       if (document.visibilityState !== "visible") return;
       const now = Date.now();
-      if (now - lastCheckedRef.current < THROTTLE_MS) return;
+      if (now - lastCheckedRef.current < WEB_CACHE_TTLS.deploymentCheckThrottleMs) return;
       lastCheckedRef.current = now;
 
       try {
         const [appRes, apiRes] = await Promise.all([
-          fetch("/version", { cache: "no-store" }),
-          fetch(`${apiBase}/version`, {
+          fetch("/version", {
             cache: "no-store",
-            headers: { "X-Client-Version": CLIENT_BUILD_ID },
+            signal: AbortSignal.timeout(WEB_CACHE_TTLS.apiRequestTimeoutMs),
           }),
+          canCallApiVersion
+            ? fetch(`${apiBase}/version`, {
+                cache: "no-store",
+                headers: { "X-Client-Version": CLIENT_BUILD_ID },
+                signal: AbortSignal.timeout(WEB_CACHE_TTLS.apiRequestTimeoutMs),
+              })
+            : Promise.resolve(null),
         ]);
 
         if (appRes.ok) {
@@ -58,12 +61,12 @@ export function DeploymentNotifier() {
           }
         }
 
-        if (apiRes.status === 426) {
+        if (apiRes && apiRes.status === 426) {
           pendingUpdateRef.current = true;
           return;
         }
 
-        if (apiRes.ok) {
+        if (apiRes && apiRes.ok) {
           const apiData = (await apiRes.json()) as { releaseId?: string };
           if (apiData.releaseId) {
             if (initialApiReleaseRef.current === null) {
@@ -82,7 +85,7 @@ export function DeploymentNotifier() {
 
     const timer = window.setInterval(() => {
       void checkDeployments();
-    }, INTERVAL_MS);
+    }, WEB_CACHE_TTLS.deploymentVersionPollMs);
 
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
@@ -139,7 +142,7 @@ export function DeploymentNotifier() {
       window.removeEventListener("error", onError);
       window.removeEventListener("unhandledrejection", onRejection);
     };
-  }, [pathname]);
+  }, []);
 
   return null;
 }
