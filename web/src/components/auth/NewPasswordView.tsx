@@ -7,6 +7,8 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Eye,
+  EyeOff,
   Lock,
   MailX,
   ShieldCheck,
@@ -15,7 +17,6 @@ import {
   BuildingSketch,
   MfcWordmark,
   OrangeBottomWave,
-  PadlockEmblem,
   RibbonCheckBadge,
   ScallopedCheckBadge,
   ShieldPedestalArtwork,
@@ -25,7 +26,7 @@ import {
   AuthLoadingIndicator,
   AuthStatusMessage,
   AuthTransitionContainer,
-  PasswordField,
+  InlineFieldError,
   evaluatePasswordRules,
   evaluatePasswordStrength,
 } from "@/components/auth/primitives";
@@ -52,6 +53,8 @@ export function NewPasswordView({
   const [stage, setStage] = useState<ResetStage>("validating");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState("");
   const [touched, setTouched] = useState<{ password?: boolean; confirm?: boolean }>({});
 
@@ -80,11 +83,11 @@ export function NewPasswordView({
       : null;
 
   const requirements = [
-    { met: rules.lengthOk, label: "At least 8 characters" },
-    { met: hasUpper, label: "One uppercase letter (A–Z)" },
-    { met: hasLower, label: "One lowercase letter (a–z)" },
-    { met: hasDigit, label: "One number (0–9)" },
-    { met: hasSpecial, label: "One special character (! @ # $ % & *)" },
+    { met: rules.lengthOk, label: "At least 8 characters", mobile: true },
+    { met: hasUpper, label: "One uppercase letter (A–Z)", mobile: true },
+    { met: hasLower, label: "One lowercase letter (a–z)", mobile: true },
+    { met: hasDigit, label: "One number (0–9)", mobile: true },
+    { met: hasSpecial, label: "One special character (! @ # $ % & *)", mobile: false },
   ];
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -300,7 +303,7 @@ export function NewPasswordView({
           </Link>
         </div>
 
-        <div className="mx-auto my-auto w-full max-w-[700px] px-5 py-6 sm:px-8">
+        <div className="mx-auto my-auto w-full max-w-[460px] px-6 py-5 sm:px-8 lg:max-w-[700px] lg:py-6">
           <AuthTransitionContainer stepKey={stage === "submitting" ? "form" : stage}>
             {stage === "validating" ? (
               <div className="py-10">
@@ -323,9 +326,22 @@ export function NewPasswordView({
                   </div>
                 </div>
 
-                {/* Mobile padlock emblem */}
-                <div className="mb-4 lg:hidden">
-                  <PadlockEmblem className="w-28" />
+                {/* Mobile padlock emblem matching reference */}
+                <div aria-hidden="true" className="relative mx-auto mb-5 flex h-[86px] w-[144px] items-center justify-center lg:hidden">
+                  <span className="h-[72px] w-[132px] -rotate-6 rounded-[42%_58%_52%_48%/54%_46%_54%_46%] bg-[#FCE9D5]" />
+                  <Lock
+                    className="absolute h-12 w-12 text-[#D94F04]"
+                    strokeWidth={2.2}
+                  />
+                  <svg
+                    viewBox="0 0 30 30"
+                    fill="none"
+                    className="absolute right-3 top-0.5 h-8 w-8 text-[#D94F04]"
+                  >
+                    <path d="M5 10L9 3" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+                    <path d="M11 16L20 10" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+                    <path d="M14 23L23 22" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+                  </svg>
                 </div>
 
                 <div className="flex items-center gap-3 text-center lg:text-left">
@@ -333,10 +349,10 @@ export function NewPasswordView({
                     <Lock className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <div className="w-full">
-                    <h1 className="font-serif text-[30px] font-bold leading-tight text-[#241309] outline-none sm:text-[32px]">
+                    <h1 className="font-serif text-[32px] font-bold leading-tight tracking-tight text-[#241309] outline-none sm:text-[36px] lg:text-[32px]">
                       Set a New Password
                     </h1>
-                    <p className="mt-0.5 text-sm text-[#574E45]">
+                    <p className="mx-auto mt-1.5 max-w-[260px] text-[15px] leading-snug text-[#4E433A] lg:mx-0 lg:mt-0.5 lg:max-w-none lg:text-sm lg:text-[#574E45]">
                       Choose a strong password for your MFC account.
                     </p>
                   </div>
@@ -344,27 +360,67 @@ export function NewPasswordView({
 
                 <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
                   <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-                    {/* Inputs column */}
-                    <div className="space-y-4 lg:col-span-6">
+                    {/* Single pair of accessible password inputs (mobile: sr-only label, desktop: visible label) */}
+                    <div className="space-y-3.5 lg:col-span-6 lg:space-y-4">
                       <div>
-                        <PasswordField
-                          id={newPasswordId}
-                          name="newPassword"
-                          label="New Password"
-                          value={newPassword}
-                          autoComplete="new-password"
-                          placeholder="New password"
-                          error={passwordError}
-                          describedBy={reqsId}
-                          onChange={(val) => {
-                            setNewPassword(val);
-                            if (error) setError("");
-                          }}
-                          onBlur={() => setTouched((t) => ({ ...t, password: true }))}
-                        />
+                        <label
+                          htmlFor={newPasswordId}
+                          className="sr-only lg:not-sr-only lg:mb-1.5 lg:block lg:text-xs lg:font-bold lg:text-[#241309]"
+                        >
+                          New Password <span className="hidden text-saffron lg:inline">*</span>
+                        </label>
+                        <div className="relative">
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2E2219]"
+                          >
+                            <Lock className="h-[18px] w-[18px]" strokeWidth={1.7} />
+                          </span>
+                          <input
+                            id={newPasswordId}
+                            name="newPassword"
+                            type={showNewPassword ? "text" : "password"}
+                            required
+                            minLength={8}
+                            maxLength={128}
+                            autoComplete="new-password"
+                            placeholder="New password"
+                            value={newPassword}
+                            aria-invalid={passwordError ? true : false}
+                            aria-describedby={
+                              [reqsId, passwordError ? `${newPasswordId}-error` : undefined]
+                                .filter(Boolean)
+                                .join(" ")
+                            }
+                            onChange={(e) => {
+                              setNewPassword(e.target.value);
+                              if (error) setError("");
+                            }}
+                            onBlur={() => setTouched((t) => ({ ...t, password: true }))}
+                            className={`min-h-[48px] w-full rounded-[12px] border bg-[#FFFCF8] pl-11 pr-11 text-base sm:text-sm text-[#241309] outline-none transition placeholder:text-[#574E45] focus:bg-white focus:ring-2 ${
+                              passwordError
+                                ? "border-[#dc2626] focus:border-[#dc2626] focus:ring-[#dc2626]/15"
+                                : "border-[#C4B8AB] focus:border-saffron focus:ring-saffron/15"
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowNewPassword((v) => !v)}
+                            aria-label={showNewPassword ? "Hide password" : "Show password"}
+                            aria-pressed={showNewPassword}
+                            className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-[#2E2219] hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                          >
+                            {showNewPassword ? (
+                              <EyeOff className="h-[18px] w-[18px]" aria-hidden="true" />
+                            ) : (
+                              <Eye className="h-[18px] w-[18px]" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                        <InlineFieldError id={`${newPasswordId}-error`} message={passwordError} />
 
                         {newPassword.length > 0 && (
-                          <div className="mt-2 flex items-center gap-2">
+                          <div className="mt-2 hidden items-center gap-2 lg:flex">
                             <div className="grid flex-1 grid-cols-4 gap-1" aria-hidden="true">
                               {[1, 2, 3, 4].map((step) => (
                                 <span
@@ -384,55 +440,108 @@ export function NewPasswordView({
                         )}
                       </div>
 
-                      <PasswordField
-                        id={confirmPasswordId}
-                        name="confirmPassword"
-                        label="Confirm New Password"
-                        value={confirmPassword}
-                        autoComplete="new-password"
-                        placeholder="Confirm password"
-                        error={mismatchError}
-                        describedBy={error ? errorId : undefined}
-                        onChange={(val) => {
-                          setConfirmPassword(val);
-                          if (error) setError("");
-                        }}
-                        onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
-                      />
+                      <div>
+                        <label
+                          htmlFor={confirmPasswordId}
+                          className="sr-only lg:not-sr-only lg:mb-1.5 lg:block lg:text-xs lg:font-bold lg:text-[#241309]"
+                        >
+                          Confirm New Password{" "}
+                          <span className="hidden text-saffron lg:inline">*</span>
+                        </label>
+                        <div className="relative">
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2E2219]"
+                          >
+                            <Lock className="h-[18px] w-[18px]" strokeWidth={1.7} />
+                          </span>
+                          <input
+                            id={confirmPasswordId}
+                            name="confirmPassword"
+                            type={showConfirmPassword ? "text" : "password"}
+                            required
+                            minLength={8}
+                            maxLength={128}
+                            autoComplete="new-password"
+                            placeholder="Confirm password"
+                            value={confirmPassword}
+                            aria-invalid={mismatchError ? true : false}
+                            aria-describedby={
+                              [
+                                mismatchError ? `${confirmPasswordId}-error` : undefined,
+                                error ? errorId : undefined,
+                              ]
+                                .filter(Boolean)
+                                .join(" ") || undefined
+                            }
+                            onChange={(e) => {
+                              setConfirmPassword(e.target.value);
+                              if (error) setError("");
+                            }}
+                            onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
+                            className={`min-h-[48px] w-full rounded-[12px] border bg-[#FFFCF8] pl-11 pr-11 text-base sm:text-sm text-[#241309] outline-none transition placeholder:text-[#574E45] focus:bg-white focus:ring-2 ${
+                              mismatchError
+                                ? "border-[#dc2626] focus:border-[#dc2626] focus:ring-[#dc2626]/15"
+                                : "border-[#C4B8AB] focus:border-saffron focus:ring-saffron/15"
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowConfirmPassword((v) => !v)}
+                            aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                            aria-pressed={showConfirmPassword}
+                            className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-[#2E2219] hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                          >
+                            {showConfirmPassword ? (
+                              <EyeOff className="h-[18px] w-[18px]" aria-hidden="true" />
+                            ) : (
+                              <Eye className="h-[18px] w-[18px]" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                        <InlineFieldError id={`${confirmPasswordId}-error`} message={mismatchError} />
+                      </div>
                     </div>
 
-                    {/* Side Requirements Box */}
+                    {/* Requirements Box (Mobile: left orange shield + divider + 4 checks; Desktop: full 5-rule checklist) */}
                     <aside
                       id={reqsId}
                       className="rounded-2xl border border-[#F3DFCA] bg-[#FFF0DF] p-4 lg:col-span-6"
                     >
-                      <div className="mb-2.5 flex items-center gap-2 text-xs font-bold text-[#241309]">
-                        <ShieldCheck className="h-4 w-4 text-saffron lg:hidden" aria-hidden="true" />
-                        <span className="lg:hidden">Password must have:</span>
-                        <span className="hidden lg:inline">Password Requirements</span>
+                      <div className="flex items-start gap-4 lg:block">
+                        <div className="flex shrink-0 items-center self-stretch border-r border-[#E6D4C2] pr-4 pt-1 lg:hidden">
+                          <ShieldCheck
+                            className="h-6 w-6 text-[#D94F04]"
+                            strokeWidth={2}
+                            aria-hidden="true"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="mb-2 text-[13.5px] font-bold text-[#241309] lg:mb-2.5 lg:text-xs">
+                            <span className="lg:hidden">Password must have:</span>
+                            <span className="hidden lg:inline">Password Requirements</span>
+                          </p>
+                          <ul className="space-y-1.5 text-[13px] lg:space-y-2 lg:text-[12px]">
+                            {requirements.map((item) => (
+                              <li
+                                key={item.label}
+                                className={`${item.mobile ? "flex" : "hidden lg:flex"} items-center gap-2 ${
+                                  item.met ? "font-semibold text-[#3C700A]" : "text-[#4E433A]"
+                                }`}
+                              >
+                                <Check
+                                  aria-hidden="true"
+                                  strokeWidth={3}
+                                  className={`h-3.5 w-3.5 shrink-0 ${
+                                    item.met ? "text-[#4D8B0E]" : "text-[#9A8B7E]"
+                                  }`}
+                                />
+                                <span className="leading-snug">{item.label}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
                       </div>
-                      <ul className="space-y-2 text-[12px]">
-                        {requirements.map((item) => (
-                          <li
-                            key={item.label}
-                            className={`flex items-center gap-2 ${
-                              item.met ? "font-semibold text-[#3C700A]" : "text-[#574E45]"
-                            }`}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
-                                item.met
-                                  ? "bg-[#4D8B0E]/15 text-[#4D8B0E]"
-                                  : "border border-[#C9B7A5]"
-                              }`}
-                            >
-                              {item.met && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
-                            </span>
-                            <span className="leading-snug">{item.label}</span>
-                          </li>
-                        ))}
-                      </ul>
                     </aside>
                   </div>
 
@@ -446,12 +555,13 @@ export function NewPasswordView({
                     type="submit"
                     loading={stage === "submitting"}
                     loadingLabel="Updating password…"
+                    className="min-h-[50px] text-[15px]"
                   >
-                    <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                    <ShieldCheck className="hidden h-4 w-4 lg:inline" aria-hidden="true" />
                     <span>Update Password</span>
                   </AuthButton>
 
-                  <p className="flex items-center justify-center gap-2 border-t border-[#ECE0D2] pt-4 text-center text-xs text-grey">
+                  <p className="hidden items-center justify-center gap-2 border-t border-[#ECE0D2] pt-4 text-center text-xs text-grey lg:flex">
                     <ShieldCheck className="h-4 w-4 shrink-0 text-[#B89A7C]" aria-hidden="true" />
                     <span>
                       Your password will be updated securely, and you&apos;ll be signed out from other devices for your safety.

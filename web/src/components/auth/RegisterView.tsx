@@ -2,24 +2,27 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   ArrowLeft,
+  ArrowRight,
   Calendar,
   Check,
   ConciergeBell,
+  Eye,
+  EyeOff,
   Gift,
+  Lock,
   Mail,
+  MousePointerClick,
   Pencil,
   RefreshCw,
   ShieldCheck,
   User,
   UserPlus,
-  ArrowRight,
-  MousePointerClick,
 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import {
-  BiryaniCreamArtwork,
   BuildingSketch,
   EnvelopeArtwork,
   MfcWordmark,
@@ -28,9 +31,8 @@ import {
 import {
   AuthButton,
   AuthStatusMessage,
-  AuthTextField,
   AuthTransitionContainer,
-  PasswordField,
+  InlineFieldError,
   evaluatePasswordRules,
   useCooldown,
 } from "@/components/auth/primitives";
@@ -75,6 +77,8 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
@@ -191,13 +195,12 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
   };
 
   if (registeredEmail) {
-    /* Post-registration Verification Pending handoff matching Mockup #3 (Desktop) & #9 (Mobile) */
+    /* Post-registration Verification Pending handoff */
     return (
       <div
         data-auth-composition="register-two-band-studio"
         className="flex min-h-screen flex-col justify-between bg-[#FCF6EA]"
       >
-        {/* Top bar */}
         <header className="relative flex items-center justify-center px-5 pt-7 sm:pt-9">
           <button
             type="button"
@@ -218,12 +221,10 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
         <main className="mx-auto flex w-full max-w-5xl flex-1 items-center px-5 py-6 sm:px-8">
           <AuthTransitionContainer stepKey="pending" className="w-full">
             <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10">
-              {/* Envelope Artwork */}
               <div className="lg:col-span-5">
                 <EnvelopeArtwork className="w-44 sm:w-56 lg:w-72" />
               </div>
 
-              {/* Right Verification Details */}
               <div className="space-y-5 text-center lg:col-span-7 lg:text-left">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F1D5B8] bg-[#FFF1E1] px-3.5 py-1 text-xs font-semibold text-[#C2410C]">
                   <Mail className="h-3.5 w-3.5" aria-hidden="true" />
@@ -242,7 +243,6 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                   </p>
                 </div>
 
-                {/* Destination Email Box */}
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EFE0D0] bg-white px-4 py-3.5 text-left shadow-xs">
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF2E4] text-saffron">
@@ -263,7 +263,6 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                   </span>
                 </div>
 
-                {/* 3-Step Visual Progress */}
                 <ol className="hidden items-center justify-between gap-2 pt-1 sm:flex">
                   <li className="flex flex-col items-center gap-1.5 text-center">
                     <span className="flex h-11 w-11 items-center justify-center rounded-full bg-saffron text-white shadow-xs">
@@ -343,14 +342,14 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
         </main>
 
         <div>
-          <BuildingSketch className="px-4 pb-1" opacityClass="opacity-45" />
+          <BuildingSketch className="px-4 pb-1" opacityClass="opacity-90" />
           <OrangeBottomWave />
         </div>
       </div>
     );
   }
 
-  const checklist = [
+  const desktopChecklist = [
     { met: passwordRules.lengthOk, label: "At least 8 characters" },
     { met: hasLower, label: "One lowercase letter (a–z)" },
     { met: hasUpper, label: "One uppercase letter (A–Z)" },
@@ -360,90 +359,111 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
   return (
     <div
       data-auth-composition="register-two-band-studio"
-      className="flex min-h-screen flex-col justify-between bg-[#FCF6EA]"
+      className="relative flex min-h-screen flex-col justify-between overflow-x-clip bg-[#FCF6EA]"
     >
+      {/* User's Exact Warm Cream Desktop Background (leaves, MFC sketch, stone table & orange waves) */}
+      <Image
+        src="/images/auth/signup-desktop-bg.webp"
+        alt=""
+        fill
+        priority
+        sizes="(max-width: 1023px) 0vw, 100vw"
+        aria-hidden="true"
+        className="pointer-events-none hidden select-none object-cover object-bottom lg:block"
+      />
+
       {/* Top Editorial Header */}
-      <header className="relative mx-auto flex w-full max-w-6xl items-center justify-between px-5 pt-6 sm:px-8 sm:pt-8">
-        <div className="flex items-center gap-3">
-          <Link
-            href={buildAuthHref("/login", safeNext)}
-            aria-label="Back to Sign In"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-charcoal transition hover:bg-black/5 lg:hidden"
-          >
-            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-          </Link>
-          <MfcWordmark tone="light" compact />
+      <header className="relative z-10 mx-auto flex w-full max-w-[1280px] items-center justify-between px-5 pt-6 sm:px-8 sm:pt-7 lg:px-12">
+        {/* Mobile/Tablet: Back arrow on left + centered MFC lockup */}
+        <Link
+          href={buildAuthHref("/login", safeNext)}
+          aria-label="Back to Sign In"
+          className="absolute left-4 top-6 flex h-10 w-10 items-center justify-center rounded-full text-[#241309] transition hover:bg-black/5 lg:hidden"
+        >
+          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+        </Link>
+
+        <div className="mx-auto lg:mx-0">
+          <MfcWordmark tone="light" compact showSwoosh />
         </div>
 
-        <div className="hidden items-center gap-3 sm:flex">
-          <span className="text-xs font-medium text-[#4E433A]">
+        <div className="hidden items-center gap-3 lg:flex">
+          <span className="text-[13px] font-medium text-[#3D2E25]">
             Already have an account?
           </span>
           <Link
             href={buildAuthHref("/login", safeNext)}
-            className="inline-flex min-h-[38px] items-center rounded-full border border-[#D49F75] bg-white px-5 text-xs font-bold text-[#C2410C] transition hover:bg-saffron hover:text-white"
+            className="inline-flex min-h-[38px] items-center rounded-full border border-[#B8885C] bg-white/90 px-5 text-[13px] font-bold text-[#C2410C] transition hover:bg-saffron hover:text-white"
           >
             Sign In
           </Link>
         </div>
       </header>
 
-      {/* Main Two-Column Asymmetric Layout */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-6 sm:px-8 lg:py-8">
+      {/* Main Content */}
+      <main className="relative z-10 mx-auto w-full max-w-[1280px] flex-1 px-6 py-5 sm:px-8 lg:px-12 lg:py-6">
         <AuthTransitionContainer stepKey="form">
-          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
-            {/* Left Welcome & Perks + Full Uncropped Biryani */}
-            <div className="hidden flex-col justify-between lg:col-span-5 lg:flex">
+          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
+            {/* Desktop Left Column: Join the MFC Family + Perks + Full Uncropped Biryani */}
+            <div className="hidden flex-col justify-between pt-4 lg:col-span-6 lg:flex lg:min-h-[640px]">
               <div>
                 <div className="flex items-center gap-3">
-                  <span aria-hidden="true" className="h-[2px] w-7 bg-saffron" />
-                  <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-saffron">
+                  <span aria-hidden="true" className="h-[2px] w-9 bg-saffron" />
+                  <p className="text-[11.5px] font-extrabold uppercase tracking-[0.22em] text-saffron">
                     Create Your Account
                   </p>
                 </div>
 
-                <h2 className="mt-4 font-serif text-[46px] font-bold leading-[1.05] tracking-tight text-[#241309] xl:text-[52px]">
+                <h2 className="mt-4 font-serif text-[52px] font-bold leading-[1.03] tracking-tight text-[#241309] xl:text-[60px]">
                   Join the
                   <span className="block">MFC Family</span>
                 </h2>
 
-                <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-[#4A3E35]">
+                <p className="mt-4 max-w-md text-[16px] leading-relaxed text-[#3D2E25]">
                   Create your account to order your favourite meals, make table reservations, track orders and unlock exclusive offers.
                 </p>
 
                 <ul className="mt-7 space-y-4">
                   {PERKS.map(({ Icon, title, body }) => (
                     <li key={title} className="flex items-center gap-3.5">
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FCE6CE] text-[#C2410C]">
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#FCE5C8]/90 text-[#C2410C]">
                         <Icon className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
                       </span>
                       <div>
-                        <p className="text-sm font-bold text-[#241309]">{title}</p>
-                        <p className="text-xs text-[#5C4E43]">{body}</p>
+                        <p className="text-[15px] font-bold text-[#241309]">{title}</p>
+                        <p className="text-xs text-[#4E433A]">{body}</p>
                       </div>
                     </li>
                   ))}
                 </ul>
               </div>
 
-              {/* Full uncropped copper biryani handi + subtle MFC building sketch */}
-              <div className="mt-6 space-y-2">
-                <BiryaniCreamArtwork className="w-full max-w-[340px] xl:max-w-[365px]" />
+              {/* User's Exact Full Uncropped Copper Biryani Handi with Onion, Lemon & Mint */}
+              <div className="mt-6 max-w-[390px] xl:max-w-[430px]">
+                <Image
+                  src="/images/auth/signup-biryani.webp"
+                  alt="Hyderabadi chicken dum biryani in a copper handi with red onion rings, lemon, and fresh mint"
+                  width={500}
+                  height={333}
+                  priority
+                  sizes="(max-width: 1023px) 0vw, 430px"
+                  className="h-auto w-full object-contain drop-shadow-[0_14px_24px_rgba(68,32,12,0.22)]"
+                />
               </div>
             </div>
 
-            {/* Right Elevated Form Card (Open on mobile) */}
-            <section className="lg:col-span-7 lg:rounded-[28px] lg:border lg:border-[#EFE1D2] lg:bg-[#FFFCF8] lg:p-9 lg:shadow-[0_18px_48px_rgba(36,19,9,0.08)]">
+            {/* Right Elevated Form Card (Desktop) / Open Cream Column (Mobile & Tablet) */}
+            <section className="mx-auto w-full max-w-[460px] lg:col-span-6 lg:max-w-[540px] lg:rounded-[28px] lg:border lg:border-[#EFE1D2] lg:bg-[#FFFCF8]/96 lg:p-8 lg:shadow-[0_20px_54px_rgba(36,19,9,0.10)] xl:p-9">
               <div className="flex items-center gap-3.5">
                 <span className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#F97316_0%,#C2410C_100%)] text-white shadow-xs lg:flex">
                   <UserPlus className="h-6 w-6" aria-hidden="true" />
                 </span>
                 <div>
-                  <h1 className="font-serif text-[32px] font-bold leading-tight text-[#241309] outline-none sm:text-[34px] lg:text-[30px]">
+                  <h1 className="font-serif text-[34px] font-bold leading-tight text-[#241309] outline-none sm:text-[38px] lg:text-[30px]">
                     <span className="lg:hidden">Create Account</span>
                     <span className="hidden lg:inline">Create Your MFC Account</span>
                   </h1>
-                  <p className="mt-0.5 text-sm text-[#574E45]">
+                  <p className="mt-1 text-[14.5px] leading-snug text-[#4E433A] lg:mt-0.5 lg:text-xs lg:text-[#574E45]">
                     <span className="lg:hidden">
                       Join MFC to order, reserve a table and enjoy exclusive offers.
                     </span>
@@ -451,99 +471,241 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                   </p>
                   <span
                     aria-hidden="true"
-                    className="mt-3 block h-[3px] w-12 rounded-full bg-saffron lg:hidden"
+                    className="mt-3 block h-[3px] w-14 rounded-full bg-saffron lg:hidden"
                   />
                 </div>
               </div>
 
-              <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
-                <AuthTextField
-                  id={nameId}
-                  name="name"
-                  label="Full Name"
-                  autoComplete="name"
-                  placeholder="Full name"
-                  value={name}
-                  minLength={2}
-                  maxLength={120}
-                  valid={nameValid}
-                  leftIcon={<User className="h-[18px] w-[18px]" strokeWidth={1.8} />}
-                  error={nameError}
-                  onChange={(val) => {
-                    setName(val);
-                    if (formError) setFormError("");
-                  }}
-                  onBlur={() => setTouched((t) => ({ ...t, name: true }))}
-                />
+              <form onSubmit={handleSubmit} className="mt-5 space-y-3.5" noValidate>
+                {/* Full Name */}
+                <div>
+                  <label
+                    htmlFor={nameId}
+                    className="sr-only lg:not-sr-only lg:mb-1 lg:block lg:text-xs lg:font-bold lg:text-[#241309]"
+                  >
+                    Full Name <span className="hidden text-saffron lg:inline">*</span>
+                  </label>
+                  <div className="relative">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2E2219]"
+                    >
+                      <User className="h-[18px] w-[18px]" strokeWidth={1.7} />
+                    </span>
+                    <input
+                      id={nameId}
+                      name="name"
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      autoComplete="name"
+                      placeholder="Full name"
+                      value={name}
+                      aria-invalid={nameError ? true : undefined}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        if (formError) setFormError("");
+                      }}
+                      onBlur={() => setTouched((t) => ({ ...t, name: true }))}
+                      className={`min-h-[48px] w-full rounded-[12px] border bg-[#FFFCF8] pl-11 pr-10 text-base sm:text-sm text-[#241309] outline-none transition placeholder:text-[#574E45] focus:bg-white focus:ring-2 ${
+                        nameError
+                          ? "border-[#dc2626] focus:border-[#dc2626] focus:ring-[#dc2626]/15"
+                          : nameValid
+                            ? "border-[#4D8B0E] focus:border-[#4D8B0E] focus:ring-[#4D8B0E]/15"
+                            : "border-[#9C9288] focus:border-saffron focus:ring-saffron/15"
+                      }`}
+                    />
+                    {nameValid && !nameError && (
+                      <Check
+                        aria-hidden="true"
+                        className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4D8B0E]"
+                        strokeWidth={2.6}
+                      />
+                    )}
+                  </div>
+                  <InlineFieldError id={`${nameId}-error`} message={nameError} />
+                </div>
 
-                <AuthTextField
-                  inputRef={emailInputRef}
-                  id={emailId}
-                  name="email"
-                  label="Email Address"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="Email address"
-                  value={email}
-                  valid={emailValid}
-                  leftIcon={<Mail className="h-[18px] w-[18px]" strokeWidth={1.8} />}
-                  error={emailError}
-                  onChange={(val) => {
-                    setEmail(val);
-                    if (formError) {
-                      setFormError("");
-                      setIsDuplicate(false);
-                    }
-                  }}
-                  onBlur={() => setTouched((t) => ({ ...t, email: true }))}
-                />
+                {/* Email Address */}
+                <div>
+                  <label
+                    htmlFor={emailId}
+                    className="sr-only lg:not-sr-only lg:mb-1 lg:block lg:text-xs lg:font-bold lg:text-[#241309]"
+                  >
+                    Email Address <span className="hidden text-saffron lg:inline">*</span>
+                  </label>
+                  <div className="relative">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2E2219]"
+                    >
+                      <Mail className="h-[18px] w-[18px]" strokeWidth={1.7} />
+                    </span>
+                    <input
+                      ref={emailInputRef}
+                      id={emailId}
+                      name="email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      placeholder="Email address"
+                      value={email}
+                      aria-invalid={emailError ? true : undefined}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (formError) {
+                          setFormError("");
+                          setIsDuplicate(false);
+                        }
+                      }}
+                      onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+                      className={`min-h-[48px] w-full rounded-[12px] border bg-[#FFFCF8] pl-11 pr-10 text-base sm:text-sm text-[#241309] outline-none transition placeholder:text-[#574E45] focus:bg-white focus:ring-2 ${
+                        emailError
+                          ? "border-[#dc2626] focus:border-[#dc2626] focus:ring-[#dc2626]/15"
+                          : emailValid
+                            ? "border-[#4D8B0E] focus:border-[#4D8B0E] focus:ring-[#4D8B0E]/15"
+                            : "border-[#9C9288] focus:border-saffron focus:ring-saffron/15"
+                      }`}
+                    />
+                    {emailValid && !emailError && (
+                      <Check
+                        aria-hidden="true"
+                        className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4D8B0E]"
+                        strokeWidth={2.6}
+                      />
+                    )}
+                  </div>
+                  <InlineFieldError id={`${emailId}-error`} message={emailError} />
+                </div>
 
-                <PasswordField
-                  id={passwordId}
-                  name="password"
-                  label="Password"
-                  value={password}
-                  autoComplete="new-password"
-                  placeholder="Password"
-                  error={passwordError}
-                  describedBy={reqsId}
-                  onChange={(val) => {
-                    setPassword(val);
-                    if (formError) setFormError("");
-                  }}
-                  onBlur={() => setTouched((t) => ({ ...t, password: true }))}
-                />
+                {/* Password */}
+                <div>
+                  <label
+                    htmlFor={passwordId}
+                    className="sr-only lg:not-sr-only lg:mb-1 lg:block lg:text-xs lg:font-bold lg:text-[#241309]"
+                  >
+                    Password <span className="hidden text-saffron lg:inline">*</span>
+                  </label>
+                  <div className="relative">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2E2219]"
+                    >
+                      <Lock className="h-[18px] w-[18px]" strokeWidth={1.7} />
+                    </span>
+                    <input
+                      id={passwordId}
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      minLength={8}
+                      maxLength={128}
+                      autoComplete="new-password"
+                      placeholder="Password"
+                      value={password}
+                      aria-describedby={reqsId}
+                      aria-invalid={passwordError ? true : undefined}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (formError) setFormError("");
+                      }}
+                      onBlur={() => setTouched((t) => ({ ...t, password: true }))}
+                      className={`min-h-[48px] w-full rounded-[12px] border bg-[#FFFCF8] pl-11 pr-11 text-base sm:text-sm text-[#241309] outline-none transition placeholder:text-[#574E45] focus:bg-white focus:ring-2 ${
+                        passwordError
+                          ? "border-[#dc2626] focus:border-[#dc2626] focus:ring-[#dc2626]/15"
+                          : "border-[#9C9288] focus:border-saffron focus:ring-saffron/15"
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      aria-pressed={showPassword}
+                      className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-[#2E2219] hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-[18px] w-[18px]" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-[18px] w-[18px]" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                  <InlineFieldError id={`${passwordId}-error`} message={passwordError} />
+                </div>
 
-                <PasswordField
-                  id={confirmId}
-                  name="confirmPassword"
-                  label="Confirm Password"
-                  value={confirmPassword}
-                  autoComplete="new-password"
-                  placeholder="Confirm password"
-                  error={confirmError}
-                  onChange={(val) => {
-                    setConfirmPassword(val);
-                    if (formError) setFormError("");
-                  }}
-                  onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
-                />
+                {/* Confirm Password */}
+                <div>
+                  <label
+                    htmlFor={confirmId}
+                    className="sr-only lg:not-sr-only lg:mb-1 lg:block lg:text-xs lg:font-bold lg:text-[#241309]"
+                  >
+                    Confirm Password <span className="hidden text-saffron lg:inline">*</span>
+                  </label>
+                  <div className="relative">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2E2219]"
+                    >
+                      <Lock className="h-[18px] w-[18px]" strokeWidth={1.7} />
+                    </span>
+                    <input
+                      id={confirmId}
+                      name="confirmPassword"
+                      type={showConfirm ? "text" : "password"}
+                      required
+                      minLength={8}
+                      maxLength={128}
+                      autoComplete="new-password"
+                      placeholder="Confirm password"
+                      value={confirmPassword}
+                      aria-invalid={confirmError ? true : undefined}
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value);
+                        if (formError) setFormError("");
+                      }}
+                      onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
+                      className={`min-h-[48px] w-full rounded-[12px] border bg-[#FFFCF8] pl-11 pr-11 text-base sm:text-sm text-[#241309] outline-none transition placeholder:text-[#574E45] focus:bg-white focus:ring-2 ${
+                        confirmError
+                          ? "border-[#dc2626] focus:border-[#dc2626] focus:ring-[#dc2626]/15"
+                          : "border-[#9C9288] focus:border-saffron focus:ring-saffron/15"
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirm((v) => !v)}
+                      aria-label={showConfirm ? "Hide password" : "Show password"}
+                      aria-pressed={showConfirm}
+                      className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-[#2E2219] hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                    >
+                      {showConfirm ? (
+                        <EyeOff className="h-[18px] w-[18px]" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-[18px] w-[18px]" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                  <InlineFieldError id={`${confirmId}-error`} message={confirmError} />
+                </div>
 
                 {/* Warm Peach Password Requirements Box */}
                 <div
                   id={reqsId}
                   className="rounded-2xl border border-[#F3DFCA] bg-[#FFF0DF] p-4"
                 >
-                  <div className="mb-2.5 flex items-center gap-2 text-xs font-bold text-[#241309]">
+                  <div className="mb-2 flex items-center gap-2 text-xs font-bold text-[#241309]">
                     <ShieldCheck className="h-4 w-4 text-saffron" aria-hidden="true" />
                     <span>Password must have:</span>
                   </div>
-                  <ul className="grid grid-cols-1 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-2">
-                    {checklist.map((item) => (
+                  <ul className="grid grid-cols-1 gap-x-4 gap-y-1.5 text-xs lg:grid-cols-2">
+                    {desktopChecklist.map((item) => (
                       <li
                         key={item.label}
                         className={`flex items-center gap-2 ${
-                          item.met ? "font-semibold text-[#3C700A]" : "text-[#574E45]"
+                          item.met ? "font-semibold text-[#3C700A]" : "text-[#4E433A]"
                         }`}
                       >
                         <span
@@ -588,12 +750,20 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                   type="submit"
                   loading={submitting}
                   loadingLabel="Creating account…"
+                  className="min-h-[50px] text-[15px]"
                 >
                   <span>Create Account</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  <ArrowRight className="hidden h-4 w-4 lg:inline" aria-hidden="true" />
                 </AuthButton>
 
-                <p className="pt-1 text-center text-sm text-[#3D2E25]">
+                {/* Desktop "or" divider */}
+                <div className="hidden items-center gap-3 pt-0.5 lg:flex">
+                  <span aria-hidden="true" className="h-px flex-1 bg-[#E5D6C6]" />
+                  <span className="text-xs font-medium text-[#574E45]">or</span>
+                  <span aria-hidden="true" className="h-px flex-1 bg-[#E5D6C6]" />
+                </div>
+
+                <p className="pt-0.5 text-center text-[14px] text-[#241309]">
                   Already have an account?{" "}
                   <Link
                     href={buildAuthHref("/login", safeNext)}
@@ -603,7 +773,7 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                   </Link>
                 </p>
 
-                {/* Desktop Next Step Note */}
+                {/* Desktop Next Step: Verify Your Email Note */}
                 <div className="hidden items-start gap-3 rounded-2xl border border-[#F2DFCA] bg-[#FFF4E8] p-3.5 lg:flex">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-saffron shadow-xs">
                     <Mail className="h-4 w-4" aria-hidden="true" />
@@ -623,7 +793,8 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
         </AuthTransitionContainer>
       </main>
 
-      <OrangeBottomWave />
+      {/* Mobile & Tablet Orange Bottom Wave (Desktop uses signup-desktop-bg.webp wave!) */}
+      <OrangeBottomWave className="lg:hidden" />
     </div>
   );
 }

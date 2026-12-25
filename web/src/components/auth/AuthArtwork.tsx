@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 
 /**
  * Auth layout artwork slots and brand wordmark.
@@ -107,14 +108,30 @@ export function OrangeBottomWave({ className = "" }: { className?: string }) {
   );
 }
 
-/** Slot awaiting user-supplied MFC building sketch */
+/** Real user-supplied MFC building sketch (full uncropped RGBA WebP) */
 export function BuildingSketch({
   className = "",
+  opacityClass = "opacity-95",
 }: {
   className?: string;
   opacityClass?: string;
 }) {
-  return <div aria-hidden="true" className={className} />;
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none select-none flex justify-center ${className}`}
+    >
+      <Image
+        src="/images/auth/mfc-storefront-sketch.webp"
+        alt=""
+        width={600}
+        height={200}
+        priority
+        sizes="(max-width: 640px) 92vw, 520px"
+        className={`h-auto w-full max-w-[380px] object-contain sm:max-w-[460px] ${opacityClass}`}
+      />
+    </div>
+  );
 }
 
 /** Slot awaiting user-supplied verification envelope asset */
