@@ -5,41 +5,47 @@
 **Repository:** Ganeshkatam/theMFC
 
 ## 1. Product vision
-Provide one reliable digital ordering experience for MFC customers across its three branches. Customers browse the restaurant menu and place dine-in, pickup or delivery orders. The system validates the order, assigns an eligible branch internally, records it durably and provides secure confirmation/status access.
+Provide one reliable digital ordering experience for MFC customers across its two active V1 branches. Customers browse the restaurant-only menu and place dine-in (QR-code or staff-assisted ordering), pickup (collected from the assigned branch) or delivery (fulfilled by MFC's own riders) orders. Customers may also book table reservations as a separate feature (not a fulfilment mode). The system validates the order, assigns an eligible active V1 branch internally, records it durably and provides secure confirmation/status access.
 
 V1 is restaurant-only. Architecture remains extensible for future business types, but a multi-business marketplace is not part of this release.
 
 ## 2. Confirmed scope
-- **DECIDED:** One MFC restaurant brand.
-- **DECIDED:** Three branches: Thagarapuvalasa, Sangivalasa and Pydibhimavaram.
-- **DECIDED:** Dine-in, pickup and delivery are all included in V1.
-- **DECIDED:** Branch assignment is internal routing; no general customer branch picker.
-- **DECIDED:** Customer registration and login are mandatory before order placement; guest checkout is excluded.
+- **DECIDED:** One MFC restaurant brand (9 active restaurant categories; sweets, namkeen, bakery, cakes, pastries, mocktails, milkshakes and beverages excluded from V1).
+- **DECIDED:** Two active V1 branches: **Thagarapuvalasa** and **Sangivalasa**. **Pydibhimavaram** remains excluded from V1.
+- **DECIDED:** Three canonical fulfilment modes:
+  - **Dine-in:** QR-code ordering and staff-assisted ordering (two entry methods of the same mode).
+  - **Pickup:** Customer collects the order from the assigned branch.
+  - **Delivery:** MFC's own riders deliver the order.
+- **DECIDED:** **Table reservations** are included in V1 as a separate feature, **not** a fulfilment mode, and distinct from active dine-in table sessions (`../operations/TABLE_RESERVATIONS_SPEC_V1.md`).
+- **DECIDED:** Branch assignment is internal server-side routing; no general customer-facing branch picker, and internal branch allocation details remain hidden from customers in V1.
+- **DECIDED:** Customer registration and login are mandatory before cart mutations and order placement; guest checkout and `localStorage` cart fallback are excluded.
 - **DECIDED:** MFC backend owns authentication, session management and authorization. Supabase is used as the managed PostgreSQL database, not as the application backend or authentication provider.
-- **DECIDED:** PostgreSQL catalogue/order source of truth; global base prices may have branch overrides.
-- **DEFERRED:** Independent sweets, bakery, namkeen, cakes and catering storefronts/workflows.
+- **DECIDED:** PostgreSQL catalogue/cart/order/reservation source of truth; global base prices may have branch overrides.
+- **DECIDED:** Offers & Promotions (percentage, fixed-amount, product/category/cart, coupons, limits) are included in V1 with server-side calculation.
+- **DEFERRED:** Independent sweets, bakery, namkeen, cakes, pastries, mocktails, milkshakes, beverages and catering storefronts/workflows.
 - **DEFERRED:** Multi-business marketplace, cross-business cart and combined checkout.
+- **DEFERRED:** Third-party delivery integration and automated rider dispatch.
 
 Exact addresses, contacts, hours, coverage, menu content, prices and operating policies require business verification.
 
 ## 3. Goals
 1. Browse active MFC menu and view accurate prices/options/availability.
-2. Support all three approved fulfilment modes.
-3. Assign each order to an eligible branch using server-side rules.
-4. Show assigned branch and fulfilment information after submission.
-5. Calculate authoritative quote before placement.
-6. Create durable, duplicate-safe orders with immutable snapshots.
-7. Provide customer-owned order history and privacy-safe order tracking.
+2. Support all three approved fulfilment modes (dine-in via QR or staff assistance, pickup, own-rider delivery) and separate table reservations.
+3. Assign each order to an eligible active V1 branch using server-side rules (keeping allocation internals hidden from customers).
+4. Show mode-appropriate confirmation, collection/delivery status and table context after submission.
+5. Calculate authoritative quote (including eligible offers/coupons) before placement.
+6. Create durable, duplicate-safe orders with immutable snapshots from the authenticated PostgreSQL cart.
+7. Provide customer-owned order/reservation history and privacy-safe order tracking.
 8. Preserve extension boundaries without exposing other business types in V1.
 
 ## 4. Non-goals
 Group directory, multi-business/split-branch carts, separate sweets/bakery/namkeen/cakes/catering storefronts, catering quote workflows, loyalty/subscriptions/gift cards unless separately approved, online payment gateway before a later release gate, and microservices rewrite without measured justification. Do not destructively remove out-of-scope code/data without dependency and migration review.
 
 ## 5. Customer-facing information architecture
-Proposed navigation: Home, Menu, Search, Cart, Orders/Track Order, Contact/Locations. Core pages: restaurant home, menu category/listing, item detail/configuration, cart, checkout, confirmation, order status and verified contact/location/policy pages. No group directory or independent business storefronts in V1.
+Navigation: Home, Menu, Reservations, Our Story, Locations, Contact (plus Account/Sign In, Bag and Order Now). Core pages: restaurant home, menu category/listing, item detail/configuration, cart, checkout, confirmation, order tracking, dine-in QR entry (`/qr`, `/qr/[branchCode]`), table reservations (`/reservations`), authentication/account and verified location/policy pages. No group directory or independent non-restaurant storefronts in V1.
 
 ## 6. Functional requirements
-See FUNCTIONAL_REQUIREMENTS.md for traceable requirements. P0 requirements include one MFC storefront, three branches, active menu, server-authoritative price/availability, cart validation, dine-in/pickup/delivery, internal branch assignment, durable transactional order creation, idempotent submission and secure order tracking.
+See FUNCTIONAL_REQUIREMENTS.md for traceable requirements. P0 requirements include one MFC storefront, two active V1 branches (`thagarapuvalasa` and `sangivalasa`; `pydibhimavaram` excluded), active restaurant-only menu, server-authoritative price/availability/offers, authenticated PostgreSQL cart, dine-in (QR & staff-assisted)/pickup/own-rider delivery, internal branch assignment, separate table reservations, durable transactional order creation, idempotent submission and secure order tracking.
 
 ## 7. Commerce invariants
 1. Server/database is authoritative for prices, availability, branch eligibility, taxes, discounts and fulfilment charges.
@@ -64,18 +70,19 @@ Use approved MFC brand assets. Do not introduce parent-group or other-business b
 Semantic, keyboard-operable responsive UI; visible focus and accessible errors; strong contrast; optimized imagery; no customer PII in URLs/public markup/analytics/client logs; structured redacted server logs; transactional idempotent mutations; secure order access.
 
 ## 11. V1 acceptance criteria
-- Customer browses verified MFC menu.
-- Customer can choose dine-in, pickup or delivery.
-- A mode is offered only when branch configuration and workflow are active.
-- Dine-in binds to valid branch and approved table/service-point context.
-- Pickup shows system-assigned branch and verified instructions.
-- Delivery passes server-side serviceability checks before final quote.
-- Server validates item IDs, options, quantities, availability and prices at placement.
-- Submission returns durable unique reference and assigned branch.
+- Customer browses verified restaurant-only MFC menu (9 active categories; excluded categories blocked).
+- Customer can choose **dine-in** (QR-code or staff-assisted ordering), **pickup** (assigned branch collection) or **delivery** (MFC's own riders).
+- Customer can request, inspect and cancel eligible **table reservations** separately from ordering fulfilment; PostgreSQL prevents overlapping bookings on the same table.
+- A mode is offered only when branch configuration and workflow are active and the branch is in the V1 allowlist (`thagarapuvalasa`, `sangivalasa`).
+- Dine-in binds to a valid active V1 branch and approved table/service-point context (and rejects excluded, inactive, cross-branch or closed-session references).
+- Pickup uses internal server-side branch assignment and presents verified collection instructions when ready.
+- Delivery passes server-side serviceability checks before final quote and is fulfilled by MFC's own riders.
+- Server validates item IDs, options, quantities, availability, offers and prices at placement.
+- Submission returns durable unique reference and customer-safe fulfilment status without exposing internal branch-allocation metadata.
 - Retry, timeout, duplicate-submit and unavailable-item paths do not create inconsistent/duplicate orders.
-- Customer must authenticate before order placement.
+- Customer must authenticate before cart mutations or order placement; cart persists in PostgreSQL (no `localStorage` fallback).
 - Each order references the customer identity resolved by the backend from the authenticated session.
-- Customers can retrieve their own order history and cannot access another customer's orders.
-- Tracking exposes only authorized data; mobile, desktop and accessibility checks pass.
+- Customers can retrieve their own order and reservation history and cannot access another customer's records.
+- Tracking stops polling on terminal statuses and exposes only authorized data; mobile, desktop and accessibility checks pass.
 
 See PRODUCT_SCOPE_V1.md, FUNCTIONAL_REQUIREMENTS.md and ../decisions/OPEN_DECISIONS.md.

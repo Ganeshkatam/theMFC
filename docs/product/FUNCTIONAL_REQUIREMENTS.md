@@ -5,16 +5,16 @@
 | ID | Requirement | Priority | Acceptance condition | Status |
 |---|---|---:|---|---|
 | MFC-FR-001 | One MFC restaurant storefront | P0 | No group directory or unrelated storefront in V1 navigation | DECIDED |
-| MFC-FR-002 | Three independently configured branches | P0 | Thagarapuvalasa, Sangivalasa and Pydibhimavaram are configurable | DECIDED |
+| MFC-FR-002 | Two active V1 branches | P0 | Only `thagarapuvalasa` and `sangivalasa` are active in V1; `pydibhimavaram` stays excluded everywhere | DECIDED |
 | MFC-FR-003 | Browse active menu | P0 | Only published, valid menu content is shown | REQUIRED |
 | MFC-FR-004 | Authoritative price and availability | P0 | Server/database values are shown and revalidated | REQUIRED |
 | MFC-FR-005 | Configured item options | P0 | Only valid configured options can be selected and snapshotted | REQUIRED |
-| MFC-FR-006 | Cart management | P0 | Add/update/remove validated; stale prices refreshed | REQUIRED |
-| MFC-FR-007 | Dine-in ordering | P0 | Valid branch/service-point context via QR or authorized staff workflow | DECIDED; workflow specified |
-| MFC-FR-008 | Pickup ordering | P0 | Order assigned to eligible branch | DECIDED; operating rules OPEN |
-| MFC-FR-009 | Delivery ordering | P0 | Server-side serviceability validation | DECIDED; operating rules OPEN |
-| MFC-FR-010 | Internal branch assignment | P0 | Server selects only a mode-eligible branch and records assignment | REQUIRED |
-| MFC-FR-011 | Show assigned branch | P0 | Confirmation/status shows assigned branch and verified location | REQUIRED |
+| MFC-FR-006 | Authenticated PostgreSQL cart | P0 | Server-persisted cart with optimistic concurrency; no guest cart or `localStorage` fallback; stale prices refreshed | DECIDED |
+| MFC-FR-007 | Dine-in ordering (QR & staff-assisted) | P0 | QR-code ordering and staff-assisted ordering both create the canonical `dine_in` mode bound to an active V1 branch and table/session | DECIDED; workflow specified |
+| MFC-FR-008 | Pickup ordering | P0 | Customer collects the order from the internally assigned active V1 branch | DECIDED; operating rules OPEN |
+| MFC-FR-009 | Delivery ordering (MFC's own riders) | P0 | Server-side serviceability validation; fulfilled by MFC's own riders (no third-party dispatch) | DECIDED; operating rules OPEN |
+| MFC-FR-010 | Internal branch assignment | P0 | Server selects only an eligible active V1 branch and records assignment; internal allocation details remain hidden from customers in V1 | DECIDED |
+| MFC-FR-011 | Customer-safe confirmation & status | P0 | Confirmation/status shows durable order reference and mode-appropriate status without exposing internal branch allocation details | DECIDED |
 | MFC-FR-012 | Mode-specific inputs | P0 | Dine-in, pickup and delivery have distinct validation | REQUIRED |
 | MFC-FR-013 | Complete order quote | P0 | Server calculates all amounts; unresolved components block final quote | REQUIRED |
 | MFC-FR-014 | Durable order creation | P0 | Order, immutable lines and initial event commit atomically | REQUIRED |
@@ -37,14 +37,19 @@
 | MFC-FR-031 | Single shared kitchen queue per branch | P0 | Every accepted order appears as an independent queue entry in exactly its assigned branch queue; no category/station routing is applied | DECIDED; workflow specified |
 | MFC-FR-032 | Backend-managed customer identity and authentication | P0 | MFC backend authenticates customers and resolves customer identity; Supabase is used as PostgreSQL infrastructure only | DECIDED |
 | MFC-FR-033 | Customer order history | P0 | Authenticated customers can list and view only orders belonging to their customer identity | REQUIRED |
+| MFC-FR-034 | Automatic queue entry on acceptance | P0 | Accepted orders enter the assigned branch queue immediately; no acknowledgement/claim state exists | DECIDED |
+| MFC-FR-035 | Operational role groups | P0 | Branch Manager, Order & Handover Staff, and Kitchen Staff enforce branch-scoped server-side permissions | DECIDED |
+| MFC-FR-036 | Table reservations (separate feature) | P0 | Customer booking, availability, staff approval, rescheduling, check-in, cancellation and completion; not a fulfilment mode; overlap prevented by PostgreSQL `btree_gist` exclusion constraint with immutable audit history | DECIDED |
 
 ## Mode-specific requirements
 
-**Dine-in:** support table QR and staff-assisted entry. Both require a valid service-point context mapped to an active MFC branch. Reject invalid, inactive, revoked or branch-mismatched identifiers. Staff actions require authenticated, branch-scoped authorization. Persist context, active session and entry channel with order. All orders for a table append to its single active session until authorized staff closes it. QR resolution must not expose existing orders or PII. Enforce one active session per table under concurrency.
+**Dine-in:** canonical `dine_in` fulfilment mode with two entry methods — **QR-code ordering** and **staff-assisted ordering**. Both require a valid service-point context mapped to an active V1 MFC branch (`thagarapuvalasa` or `sangivalasa`). Reject excluded, invalid, inactive, revoked or branch-mismatched identifiers. Staff actions require authenticated, branch-scoped authorization. Persist context, active session and entry channel with the order. All orders for a table append to its single active session until authorized staff closes it. QR resolution must not expose existing orders or PII. Enforce one active session per table under concurrency.
 
-**Pickup:** collect required contact details; confirm assigned branch and instructions; offer only server-confirmed slots if scheduling is enabled; do not promise unsupported ready times.
+**Pickup:** customer collects the order from the server-assigned active V1 branch. Collect required contact details; confirm ready-for-collection instructions under approved policy; offer only server-confirmed slots if scheduling is enabled; do not promise unsupported ready times.
 
-**Delivery:** require validated location data; validate coverage and branch eligibility server-side; calculate fee/minimum/estimate from approved configuration; reject when serviceability cannot be determined.
+**Delivery:** fulfilled exclusively by **MFC's own riders** (no third-party marketplace or automated dispatch). Require validated location data; validate coverage and active V1 branch eligibility server-side; calculate fee/minimum/estimate from approved configuration; reject when serviceability cannot be determined.
+
+**Table reservations (not a fulfilment mode):** separate booking feature allowing authenticated customers to request, view and cancel future table reservations. Enforced via PostgreSQL transactions and `btree_gist` exclusion constraints (`409 TABLE_ALREADY_RESERVED`). Staff approval, rescheduling, check-in (atomically creating an `OPEN` dine-in session), completion and no-show transitions are audited immutably. See `../operations/TABLE_RESERVATIONS_SPEC_V1.md`.
 
 ## Kitchen queue requirements
 
@@ -71,13 +76,14 @@
 11. Customer identity is resolved from a validated backend-managed session; never trust a client-supplied customer ID.
 12. Every order references exactly one customer identity; guest orders are not supported in V1.
 13. Customer order-history queries enforce ownership server-side.
-11. Staff authorization is checked server-side on every staff mutation.
-12. Customer submission creates SUBMITTED state; only authorized staff can accept/reject.
-13. No order enters preparation before staff acceptance.
-14. State transitions are atomic, concurrency-safe and append-only auditable events.
-15. Kitchen work is unavailable before staff acceptance.
-16. Only authorized branch staff can move accepted orders to PREPARING and READY.
-17. An accepted order is visible only in the single queue belonging to its assigned branch.
+14. Staff authorization is checked server-side on every staff mutation.
+15. Customer submission creates SUBMITTED state; only authorized staff can accept/reject.
+16. No order enters preparation before staff acceptance.
+17. State transitions are atomic, concurrency-safe and append-only auditable events.
+18. Kitchen work is unavailable before staff acceptance.
+19. Only authorized branch staff can move accepted orders to PREPARING and READY.
+20. An accepted order is visible only in the single queue belonging to its assigned branch.
+21. Table reservations never mutate order fulfilment modes directly; check-in opens an active dine-in session so subsequent orders use `dine_in` fulfilment.
 
 ## Non-functional requirements
 
@@ -91,5 +97,4 @@ Security: server authorization, input validation, rate limits, secure order acce
 - These are the three operational role groups. Handover is combined with Order Staff.
 - Role grants are branch-scoped and checked server-side for every operation. Platform-wide identity/security administration is outside these three roles.
 - Successful acceptance immediately makes the order visible in the assigned branch queue. No acknowledgement/claim state exists.
-- Add requirement MFC-FR-032: automatic queue entry on acceptance, no acknowledgement/claim state.
-- Add requirement MFC-FR-033: three operational role groups with explicit branch-scoped server-side permissions.
+- Requirements `MFC-FR-034` and `MFC-FR-035` in the table above track automatic queue entry and the three operational role groups.

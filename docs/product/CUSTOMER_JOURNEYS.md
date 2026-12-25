@@ -4,22 +4,22 @@
 
 ## 1. Discover and browse
 1. Customer opens MFC restaurant storefront.
-2. Home presents verified MFC information and branch information where appropriate.
+2. Home presents verified MFC information, database-driven restaurant categories (9 active V1 categories), active offers and chef combos. No homepage branch picker.
 3. Customer browses menu categories or searches.
-4. Item details show verified description, price, availability and configured options.
-5. Customer adds eligible items to cart.
+4. Item details show verified description, price, active offer/discount, availability and configured options.
+5. Customer signs in (required before cart mutations) and adds eligible items to the PostgreSQL-backed cart.
 
-No group directory or independent sweets/bakery/catering storefronts are part of V1.
+No group directory or independent sweets/bakery/namkeen/cakes/pastries/mocktails/milkshakes/beverages/catering storefronts are part of V1.
 
 ## 2. Cart and validation
-1. Customer adds, updates or removes menu items.
-2. Cart shows current server-validated information.
-3. Customer chooses dine-in, pickup or delivery.
-4. Server validates items, options, quantity, availability and mode eligibility.
-5. Server calculates a fresh quote.
+1. Authenticated customer adds, updates or removes menu items (persisted in PostgreSQL with optimistic concurrency; no `localStorage` cart fallback).
+2. Cart shows unique product count separately from total unit quantity, plus server-validated prices and availability.
+3. Customer chooses one of the three fulfilment modes: **dine-in** (QR-code or staff-assisted ordering), **pickup**, or **delivery**.
+4. Server validates items, options, quantity, offers/coupons, availability and mode eligibility against active V1 branches (`thagarapuvalasa`, `sangivalasa`).
+5. Server calculates a fresh authoritative quote.
 6. If a required policy or amount is unresolved, checkout is blocked with a clear reason.
 
-A V1 order is assigned to one branch. Cross-branch split fulfilment is out of scope.
+A V1 customer order never exposes internal branch allocation details. Pydibhimavaram is excluded from V1.
 
 ## 3. Dine-in — table QR
 1. Customer scans the QR code on the table/service point.
@@ -47,24 +47,32 @@ Invalid, revoked, disabled or unavailable contexts fail closed. QR resolution do
 Staff-assisted ordering cannot bypass pricing, idempotency, audit or order-state rules.
 
 ## 5. Pickup
-1. Customer selects pickup.
-2. Server identifies eligible branches using explicit pickup capability and current configuration.
-3. System assigns one branch under approved routing policy.
-4. Storefront shows confirmed collection location and verified instructions.
-5. Customer reviews quote and submits.
-6. Confirmation shows reference, assigned branch and approved pickup timing.
+1. Authenticated customer selects **pickup**.
+2. Server identifies eligible active V1 branches (`thagarapuvalasa`, `sangivalasa`) using explicit pickup capability and current configuration.
+3. System assigns one branch internally under approved routing policy (no customer branch picker; internal branch allocation metadata remains hidden).
+4. Storefront shows verified collection instructions and timing once approved.
+5. Customer reviews authoritative quote (including any valid coupon/offer) and submits.
+6. Confirmation shows durable order reference, pickup status and collection handover verification code.
 
-**OPEN:** immediate vs scheduled, preparation lead time, capacity, cut-off and collection workflow.
+**OPEN:** immediate vs scheduled, preparation lead time, capacity and cut-off.
 
-## 6. Delivery
-1. Customer selects delivery and provides required contact/location details.
-2. Server validates serviceability and eligible branches.
-3. Server calculates item totals, taxes, delivery fee and minimum-order constraints.
-4. Storefront displays complete quote and supported estimate.
+## 6. Delivery (MFC's own riders)
+1. Authenticated customer selects **delivery** and provides required contact/location details (saved or newly entered address).
+2. Server validates serviceability, COD eligibility and eligible active V1 branches (`thagarapuvalasa`, `sangivalasa`).
+3. Server calculates item totals, offers/discounts, taxes, delivery fee and minimum-order constraints.
+4. Storefront displays complete server-authoritative quote and supported estimate.
 5. Customer reviews and submits.
-6. Confirmation shows reference, assigned branch and approved delivery status/estimate.
+6. Confirmation shows durable order reference and delivery status. MFC's own riders fulfil the order after manual assignment by authorized branch staff once READY (no third-party delivery integration).
 
-**OPEN:** delivery ownership, zones, fees, minimum order, hours, distance rules and exceptions.
+**OPEN:** zones, fees, minimum order, hours, distance rules and failed-delivery exceptions.
+
+## 6A. Table reservations (separate feature — not a fulfilment mode)
+1. Customer navigates to `/reservations`, selects an active V1 branch (`thagarapuvalasa` or `sangivalasa`), date/time window and guest count.
+2. Server checks real-time table availability excluding overlapping `PENDING`, `CONFIRMED` and `CHECKED_IN` bookings.
+3. Authenticated customer submits a reservation request; PostgreSQL enforces zero overlap atomically (`btree_gist` exclusion constraint).
+4. Authorized branch staff approve, reject, assign a table or reschedule the reservation (recorded in immutable `reservation_audit_logs`).
+5. On arrival, staff check the reservation in — atomically opening an `OPEN` dine-in session linked to the table. Subsequent ordering proceeds via the **dine-in** fulfilment mode (QR-code or staff-assisted ordering).
+6. Customer may cancel eligible reservations (`PENDING` / `CONFIRMED`), and staff mark the reservation `COMPLETED` or `NO_SHOW`. See `../operations/TABLE_RESERVATIONS_SPEC_V1.md`.
 
 ## 7. Order acceptance and tracking
 Every submitted order is pending staff review. Customers must not see it as accepted or preparing until authorized branch staff accepts it. Rejected orders show a customer-safe outcome. Public tracking must not expose internal review notes.

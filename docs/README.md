@@ -1,9 +1,19 @@
 # Product and Engineering Specifications
 
-This directory contains the product requirements and technical specifications for the Manikanta Group customer storefront.
+This directory contains the product requirements, operational policies and technical specifications for **Manikanta Food Court (MFC) Restaurant V1**.
 
-## Documents
-- [Product requirements](product/PRD.md)
+## Canonical V1 model
+- **Active branches:** **Thagarapuvalasa** and **Sangivalasa** (**Pydibhimavaram** stays excluded).
+- **Fulfilment modes (exactly three):**
+  - **Dine-in:** QR-code ordering and staff-assisted ordering (two entry methods of the same mode).
+  - **Pickup:** Customer collects the order from the assigned branch.
+  - **Delivery:** MFC's own riders deliver the order.
+- **Table reservations:** A separate feature, **not** a fulfilment mode (and distinct from physical dining tables and active dine-in sessions).
+
+## Core documents
+- [Product scope V1](product/PRODUCT_SCOPE_V1.md)
+- [Product requirements (PRD)](product/PRD.md)
+- [Functional requirements](product/FUNCTIONAL_REQUIREMENTS.md)
 - [Customer journeys](product/CUSTOMER_JOURNEYS.md)
 - [Current implementation baseline](architecture/CURRENT_IMPLEMENTATION.md)
 - [Commerce architecture](architecture/COMMERCE_ARCHITECTURE.md)
@@ -14,17 +24,15 @@ This directory contains the product requirements and technical specifications fo
 - [Open decisions](decisions/OPEN_DECISIONS.md)
 
 ## Status convention
-- **CONFIRMED** — explicitly established by the project owner or directly verifiable in the repository.
-- **OBSERVED** — found in the current default branch; not a guarantee of production readiness.
+- **DECIDED / CONFIRMED** — explicitly approved by the project owner.
+- **OBSERVED** — found in code; not proof of product authority or production readiness.
 - **PROPOSED** — target behavior recommended here.
 - **OPEN** — requires a business, operational, legal or technical decision.
-
-These documents cover the public customer storefront and commerce. Admin UI redesign is out of scope; existing backend/admin behavior is referenced only where it affects customer operations.
+- **DEFERRED** — excluded from V1.
 
 ## Flow diagrams
-
-- [Flow diagram index](flows/README.md) — Mermaid diagrams for discovery, checkout/fulfilment, order lifecycle and cross-business cart handling.
-
+- [Flow diagram index](flows/README.md) — Mermaid diagrams for discovery, checkout/fulfilment, order lifecycle and historical flows.
+- [Checkout and fulfilment flow](flows/CHECKOUT_FULFILMENT.md)
 
 ## MFC Restaurant V1 specifications
 
@@ -39,7 +47,9 @@ These documents cover the public customer storefront and commerce. Admin UI rede
 - [Branch configuration and fulfilment](operations/BRANCH_CONFIGURATION_AND_FULFILMENT_V1.md)
 - [Staff and rider operations](operations/STAFF_AND_RIDER_OPERATIONS_V1.md)
 - [Delivery and pickup policy](operations/DELIVERY_AND_PICKUP_POLICY_V1.md)
+- [Dine-in workflow (QR & staff-assisted)](operations/DINE_IN_WORKFLOW.md)
 - [Dine-in billing and payment](operations/DINE_IN_BILLING_AND_PAYMENT_V1.md)
+- [Table reservations specification](operations/TABLE_RESERVATIONS_SPEC_V1.md)
 
 ### Applications
 - [Customer Website](applications/CUSTOMER_WEBSITE_SPEC_V1.md)

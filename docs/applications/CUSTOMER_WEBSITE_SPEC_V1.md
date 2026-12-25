@@ -1,22 +1,35 @@
 # Customer Website Specification — V1
 
+**Status:** Aligned to MFC V1 implementation (active branches: **Thagarapuvalasa** and **Sangivalasa**; **Pydibhimavaram** excluded; restaurant-only catalogue of 9 categories).
+
 ## Role
-Customer-facing interface for MFC menu discovery, account management, cart, checkout and authenticated order tracking.
+Customer-facing Next.js web storefront for MFC restaurant menu discovery, account management, authenticated PostgreSQL cart, dine-in/pickup/delivery checkout, table reservations and authenticated order tracking.
 
 ## Screens
-Home/restaurant information; menu/category and item detail; cart; checkout; registration/login/verification/recovery; profile and saved addresses; order confirmation/history/tracking; dine-in QR entry; help and approved policy pages.
+- **Home (`/`):** hero, database-driven restaurant categories (`categories.is_spotlight`, `categories.sort_order`, `categories.image_url`), active offers, popular dishes, database-driven chef combos (`menu_items.is_chef_combo`, `menu_items.combo_sort_order`), gallery, dining experience, heritage, verified reviews & outlets, final CTA. No homepage branch picker and no legacy sweets/bakery/beverages/maroon styling.
+- **Menu & discovery (`/menu`, `/menu/[category]`, `/search`, `/food-court`):** 9 active V1 restaurant categories only; deferred categories return `404` / not-found UI.
+- **Cart (`/cart`) & Drawer:** authenticated-only PostgreSQL cart (`GET/POST/PATCH/DELETE /customer/cart`) with optimistic concurrency, pack-multiplier line identity, distinct **unique product count** vs **total quantity** semantics, and zero `localStorage` cart fallback.
+- **Checkout (`/checkout`):** authenticated-only (`401 CUSTOMER_AUTH_REQUIRED` if signed out), supports all three canonical fulfilment modes:
+  - **Dine-in (`dine_in`):** preserves QR context through login/verification redirects (`?next=`).
+  - **Pickup (`pickup`):** internal server-side branch assignment (branch allocation details hidden from customers).
+  - **Delivery (`delivery`):** saved/new delivery address, server-side serviceability check, COD eligibility, coupon validation; fulfilled by MFC's own riders.
+- **QR dine-in entry (`/qr`, `/qr/[branchCode]`):** validates branch against active V1 allowlist, table ownership and active `OPEN` session; preserves context through auth redirects; rejects excluded/invalid/cross-branch links fail-closed.
+- **Table reservations (`/reservations`):** separate feature (**not** a fulfilment mode) — real-time slot availability check, reservation creation, confirmation reference, reservation history and eligible cancellation (`../operations/TABLE_RESERVATIONS_SPEC_V1.md`).
+- **Auth & account (`/login`, `/register`, `/verify-email`, `/reset-password`, `/account`):** backend-managed sessions, email verification required before login, saved addresses, order history (showing offer/discount & payable totals, no internal branch allocation), notifications/push prefs, active sessions.
+- **Order tracking (`/orders/[orderId]`):** authorized status projection, verification code generation, verified review submission, polls only while non-terminal and stops on terminal statuses (`COMPLETED`, `REJECTED`, `CANCELLED`, `DELIVERED`, `HANDED_OVER`).
+- **Legacy `/manager`:** redirects server-side to `NEXT_PUBLIC_ADMIN_URL` when configured, with a fallback link card when unset. Separate `admin/` application hosts all staff operations.
 
-## Main journey
-Discover menu → select item/options → cart → choose dine-in/pickup/delivery → resolve branch → enter mode-specific details → server quote → authenticated submission → pending staff review → tracking.
+## Main ordering journey
+Discover restaurant menu → sign in → add item/variant to PostgreSQL cart → choose **dine-in** (QR-code or staff-assisted ordering), **pickup**, or **delivery** → server validates mode/context/serviceability & computes authoritative quote (including offers/coupons) → authenticated idempotent submission → `SUBMITTED` (pending staff review) → tracking until terminal status.
 
-## UI states
-Define loading, empty, error, stale, unavailable and success states for data-backed screens. Distinguish submitted/pending review from accepted. Do not imply preparation has started before kitchen transition.
+## Design system & UI states
+Canonical tokens in `web/src/app/globals.css`: MFC **orange** (`saffron` `#ea580c`, `saffron-deep` `#c2410c`), **black** (`charcoal` `#18181b`), and **cream/canvas** (`#ffffff`, `#fff9f3`), with zero `maroon` aliases or `#4A0E14` hexes. Dietary indicators use `leaf` (veg) and `error` (`#dc2626`, non-veg). Define loading, empty, error, stale, unavailable and success states on every data-backed screen.
 
-## Client architecture
-Typed API contracts and centralized error handling. Client state is presentation-only, never authority for price, branch, permissions, availability or order status. Avoid browser localStorage for credentials; use approved secure session mechanism.
+## Client architecture & sync
+Typed Zod-validated API contracts, React Query with targeted entity invalidation (`/store/version` microsecond UTC/offset cursor comparison and overlapping-poll rollback guard), and smooth deployment update detection without data loss. Client state is presentation-only — never authority for price, offers, branch eligibility, permissions, availability or order status.
 
 ## Security and accessibility
-Backend enforces resource ownership. Validate QR context server-side. Rate-limit auth, quote and order endpoints. Protect against XSS, CSRF and open redirects. Use semantic controls, keyboard navigation, visible focus, accessible names, contrast, reduced motion and responsive layouts.
+Backend enforces resource ownership, CSRF origin/token checks and rate limiting. Validate QR context server-side. Protect against XSS, CSRF and open redirects (`safeRedirect.ts`). Semantic controls, keyboard navigation, visible focus, accessible names, contrast, reduced motion and responsive desktop/mobile layouts verified via Playwright (`web/e2e/storefront.spec.ts`).
 
 ## Acceptance
-All enabled journeys work on mobile and desktop; stale/invalid checkout is rejected safely; duplicate submission is idempotent; only the order owner can view order details.
+All enabled journeys work across desktop (`1440×900`) and mobile (`390×844`); stale/invalid checkout is rejected safely; duplicate submission is idempotent; cart persists in PostgreSQL across reloads; deferred routes/categories are blocked; only the order/reservation owner can view private records.
