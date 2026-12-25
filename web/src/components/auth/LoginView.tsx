@@ -2,7 +2,6 @@
 
 import React, { useId, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -13,6 +12,7 @@ import {
 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import {
+  BiryaniDarkArtwork,
   BuildingSketch,
   MfcWordmark,
   OrangeBottomWave,
@@ -134,31 +134,17 @@ export function LoginView({
   return (
     <div
       data-auth-composition="login-editorial-split"
-      className="relative grid min-h-screen grid-cols-1 bg-[#FFF7ED] lg:grid-cols-12"
+      className="relative grid min-h-screen grid-cols-1 bg-[#FCF6EA] lg:grid-cols-12"
     >
       {/* Desktop Dark Left Editorial Column with Curved Orange S-Wave Divider */}
-      <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#120A06] p-10 pr-24 text-white lg:col-span-6 lg:flex xl:p-14 xl:pr-28">
-        <Image
-          src="/images/hero-bg.webp"
-          alt=""
-          fill
-          priority
-          sizes="(max-width: 1024px) 0vw, 50vw"
-          aria-hidden="true"
-          className="object-cover object-center opacity-35"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_35%_75%,rgba(234,88,12,0.22)_0%,rgba(18,10,6,0.92)_68%)]"
-        />
-
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#1D1A15] p-10 pr-24 text-white lg:col-span-6 lg:flex xl:p-14 xl:pr-28">
         {/* Brand Lockup */}
         <div className="relative z-10">
-          <MfcWordmark tone="dark" />
+          <MfcWordmark tone="dark" showSwoosh={false} />
         </div>
 
-        {/* Welcome Heading + Full Uncropped Biryani Spread */}
-        <div className="relative z-10 my-auto py-6">
+        {/* Welcome Heading + Full Uncropped Steaming Copper Biryani Handi */}
+        <div className="relative z-10 my-auto py-4">
           <p className="text-[11px] font-bold uppercase tracking-[0.26em] text-[#F5E6D3]/85">
             Welcome Back
           </p>
@@ -166,21 +152,11 @@ export function LoginView({
             Sign In to Your
             <span className="block text-[#F97316]">MFC Account</span>
           </h2>
-          <p className="mt-4 max-w-md text-[15px] leading-relaxed text-[#F5E6D3]/85">
+          <p className="mt-3 max-w-md text-[15px] leading-relaxed text-[#F5E6D3]/85">
             Order your favourite dishes, track orders, manage reservations and enjoy exclusive offers.
           </p>
 
-          {/* Full uncropped dish showcase */}
-          <div className="relative mt-7 aspect-[16/10] w-full max-w-md">
-            <Image
-              src="/images/hero-spread.webp"
-              alt="Freshly prepared Manikanta Food Court biryani, curry, naan, and tandoori dishes"
-              fill
-              priority
-              sizes="(max-width: 1024px) 0vw, 448px"
-              className="object-contain object-left drop-shadow-[0_18px_36px_rgba(0,0,0,0.55)]"
-            />
-          </div>
+          <BiryaniDarkArtwork className="mt-4 w-full max-w-[390px] xl:max-w-[420px]" />
         </div>
 
         <p className="relative z-10 text-xs text-white/60">
@@ -196,7 +172,7 @@ export function LoginView({
         >
           <path
             d="M120,0 L76,0 C12,180 12,340 48,490 C78,615 50,720 10,800 L120,800 Z"
-            fill="#FFF7ED"
+            fill="#FCF6EA"
           />
           <path
             d="M76,0 C12,180 12,340 48,490 C78,615 50,720 10,800"

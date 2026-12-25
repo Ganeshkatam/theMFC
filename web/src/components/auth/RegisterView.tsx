@@ -2,7 +2,6 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import {
   ArrowLeft,
   Calendar,
@@ -20,6 +19,7 @@ import {
 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import {
+  BiryaniCreamArtwork,
   BuildingSketch,
   EnvelopeArtwork,
   MfcWordmark,
@@ -195,7 +195,7 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
     return (
       <div
         data-auth-composition="register-two-band-studio"
-        className="flex min-h-screen flex-col justify-between bg-[#FFF8F0]"
+        className="flex min-h-screen flex-col justify-between bg-[#FCF6EA]"
       >
         {/* Top bar */}
         <header className="relative flex items-center justify-center px-5 pt-7 sm:pt-9">
@@ -360,7 +360,7 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
   return (
     <div
       data-auth-composition="register-two-band-studio"
-      className="flex min-h-screen flex-col justify-between bg-[#FFF8F0]"
+      className="flex min-h-screen flex-col justify-between bg-[#FCF6EA]"
     >
       {/* Top Editorial Header */}
       <header className="relative mx-auto flex w-full max-w-6xl items-center justify-between px-5 pt-6 sm:px-8 sm:pt-8">
@@ -426,16 +426,9 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                 </ul>
               </div>
 
-              {/* Full uncropped Biryani handi (NOT cut off!) */}
-              <div className="mt-8 flex items-end justify-start gap-4">
-                <Image
-                  src="/images/biryani.webp"
-                  alt="Manikanta Food Court signature biryani handi"
-                  width={230}
-                  height={230}
-                  priority
-                  className="h-auto w-48 object-contain mix-blend-multiply drop-shadow-[0_14px_24px_rgba(68,32,12,0.14)] xl:w-56"
-                />
+              {/* Full uncropped copper biryani handi + subtle MFC building sketch */}
+              <div className="mt-6 space-y-2">
+                <BiryaniCreamArtwork className="w-full max-w-[340px] xl:max-w-[365px]" />
               </div>
             </div>
 

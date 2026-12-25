@@ -2,9 +2,9 @@
 
 import React, { useId, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { ArrowLeft, CheckCircle2, Mail } from "lucide-react";
 import {
+  BiryaniCreamArtwork,
   BuildingSketch,
   MfcWordmark,
   OrangeBottomWave,
@@ -68,7 +68,7 @@ export function ForgotPasswordView({ nextPath = "" }: { nextPath?: string }) {
   return (
     <div
       data-auth-composition="forgot-minimal-recovery"
-      className="flex min-h-screen flex-col justify-between bg-[#FFF8F0]"
+      className="flex min-h-screen flex-col justify-between bg-[#FCF6EA]"
     >
       {/* Top Bar */}
       <header className="relative mx-auto flex w-full max-w-6xl items-center justify-center px-5 pt-6 sm:px-8 sm:pt-8 lg:justify-start">
@@ -96,15 +96,8 @@ export function ForgotPasswordView({ nextPath = "" }: { nextPath?: string }) {
             </p>
             <span aria-hidden="true" className="mt-5 block h-[3.5px] w-14 rounded-full bg-saffron" />
 
-            <div className="mt-8">
-              <Image
-                src="/images/biryani.webp"
-                alt="Manikanta Food Court signature biryani handi"
-                width={250}
-                height={250}
-                priority
-                className="h-auto w-56 object-contain mix-blend-multiply drop-shadow-[0_14px_24px_rgba(68,32,12,0.14)] xl:w-64"
-              />
+            <div className="mt-6">
+              <BiryaniCreamArtwork className="w-full max-w-[350px] xl:max-w-[380px]" />
             </div>
           </div>
 

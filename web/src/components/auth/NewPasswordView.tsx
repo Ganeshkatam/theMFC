@@ -137,7 +137,7 @@ export function NewPasswordView({
     return (
       <div
         data-auth-composition="new-password-security-console"
-        className="flex min-h-screen flex-col justify-between bg-[#FFF8F0]"
+        className="flex min-h-screen flex-col justify-between bg-[#FDF5EA]"
       >
         <header className="flex justify-center px-5 pt-8 sm:pt-10">
           <MfcWordmark tone="light" centered compact />
@@ -187,7 +187,7 @@ export function NewPasswordView({
     return (
       <div
         data-auth-composition="new-password-security-console"
-        className="flex min-h-screen flex-col justify-between bg-[#FFF8F0]"
+        className="flex min-h-screen flex-col justify-between bg-[#FDF5EA]"
       >
         <header className="flex justify-center px-5 pt-8">
           <MfcWordmark tone="light" centered compact />
@@ -230,20 +230,15 @@ export function NewPasswordView({
   return (
     <div
       data-auth-composition="new-password-security-console"
-      className="grid min-h-screen grid-cols-1 bg-[#FFF8F0] lg:grid-cols-12"
+      className="grid min-h-screen grid-cols-1 bg-[#FCF6EA] lg:grid-cols-12"
     >
       {/* Desktop Dark Curved-Wave Left Security Panel (Matches Mockup #5) */}
-      <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#16100C] p-10 pr-24 text-white lg:col-span-5 lg:flex xl:p-14 xl:pr-28">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_45%_72%,rgba(234,88,12,0.22)_0%,rgba(22,16,12,0.96)_70%)]"
-        />
-
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#16130E] p-10 pr-24 text-white lg:col-span-5 lg:flex xl:p-14 xl:pr-28">
         <div className="relative z-10">
-          <MfcWordmark tone="dark" />
+          <MfcWordmark tone="dark" showSwoosh={false} />
         </div>
 
-        <div className="relative z-10 my-auto py-6">
+        <div className="relative z-10 my-auto py-4">
           <h2 className="font-serif text-[42px] font-bold leading-[1.08] tracking-tight text-white xl:text-[48px]">
             Set a
             <span className="block text-[#F97316]">New Password</span>
@@ -253,8 +248,8 @@ export function NewPasswordView({
           </p>
           <span aria-hidden="true" className="mt-5 block h-[3px] w-12 rounded-full bg-[#F97316]" />
 
-          <div className="mt-8">
-            <ShieldPedestalArtwork className="w-56 xl:w-64" />
+          <div className="mt-6">
+            <ShieldPedestalArtwork className="w-64 xl:w-72" />
           </div>
         </div>
 
@@ -271,7 +266,7 @@ export function NewPasswordView({
         >
           <path
             d="M120,0 L76,0 C12,180 12,340 48,490 C78,615 50,720 10,800 L120,800 Z"
-            fill="#FFF8F0"
+            fill="#FCF6EA"
           />
           <path
             d="M76,0 C12,180 12,340 48,490 C78,615 50,720 10,800"
@@ -305,7 +300,7 @@ export function NewPasswordView({
           </Link>
         </div>
 
-        <div className="mx-auto my-auto w-full max-w-2xl px-5 py-6 sm:px-8">
+        <div className="mx-auto my-auto w-full max-w-[700px] px-5 py-6 sm:px-8">
           <AuthTransitionContainer stepKey={stage === "submitting" ? "form" : stage}>
             {stage === "validating" ? (
               <div className="py-10">
@@ -350,7 +345,7 @@ export function NewPasswordView({
                 <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
                   <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
                     {/* Inputs column */}
-                    <div className="space-y-4 lg:col-span-7">
+                    <div className="space-y-4 lg:col-span-6">
                       <div>
                         <PasswordField
                           id={newPasswordId}
@@ -409,14 +404,14 @@ export function NewPasswordView({
                     {/* Side Requirements Box */}
                     <aside
                       id={reqsId}
-                      className="rounded-2xl border border-[#F3DFCA] bg-[#FFF0DF] p-4 lg:col-span-5"
+                      className="rounded-2xl border border-[#F3DFCA] bg-[#FFF0DF] p-4 lg:col-span-6"
                     >
                       <div className="mb-2.5 flex items-center gap-2 text-xs font-bold text-[#241309]">
                         <ShieldCheck className="h-4 w-4 text-saffron lg:hidden" aria-hidden="true" />
                         <span className="lg:hidden">Password must have:</span>
                         <span className="hidden lg:inline">Password Requirements</span>
                       </div>
-                      <ul className="space-y-1.5 text-xs">
+                      <ul className="space-y-2 text-[12px]">
                         {requirements.map((item) => (
                           <li
                             key={item.label}
@@ -434,7 +429,7 @@ export function NewPasswordView({
                             >
                               {item.met && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
                             </span>
-                            <span>{item.label}</span>
+                            <span className="leading-snug">{item.label}</span>
                           </li>
                         ))}
                       </ul>

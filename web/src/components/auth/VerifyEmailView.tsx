@@ -205,7 +205,7 @@ export function VerifyEmailView({
   return (
     <div
       data-auth-composition="verify-status-stage"
-      className="flex min-h-screen flex-col justify-between bg-[#FFF8F0]"
+      className="flex min-h-screen flex-col justify-between bg-[#FCF6EA]"
     >
       {/* Centered MFC Brand Header */}
       <header className="relative flex items-center justify-center px-5 pt-7 sm:pt-9">
@@ -292,7 +292,7 @@ export function VerifyEmailView({
           {(status === "missing" || status === "expired" || status === "invalid") && (
             <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10">
               <div className="lg:col-span-5">
-                <EnvelopeArtwork className="w-44 sm:w-56 lg:w-72" />
+                <EnvelopeArtwork className="w-52 sm:w-64 lg:w-80" />
               </div>
 
               <div className="space-y-5 text-center lg:col-span-7 lg:text-left">
