@@ -200,7 +200,7 @@ This is an intentional migration exception, not permission for new guest orders.
 
 ## 7. Migration plan
 
-### Phase A — Inventory and safety gate
+### Inventory and safety gate
 - Take a provider-verified backup and test restoration into an isolated environment.
 - Record row counts, null distributions, duplicate keys, foreign-key violations, status distributions and existing indexes.
 - Inspect production schema drift against `api/db/schema.sql`; the runtime migration currently applies schema SQL and additional ALTER statements rather than a numbered migration ledger.
@@ -209,7 +209,7 @@ This is an intentional migration exception, not permission for new guest orders.
 
 **Exit:** baseline inventory, backup restore evidence and approved migration window.
 
-### Phase B — Introduce a versioned migration system
+### Introduce a versioned migration system
 - Add a schema migration ledger with immutable migration ID, checksum, applied timestamp and execution metadata.
 - Replace runtime execution of the entire schema file as the production migration mechanism with ordered, reviewed migrations.
 - Use a single migration runner/lock so multiple API instances cannot run the same migration concurrently.
@@ -218,16 +218,16 @@ This is an intentional migration exception, not permission for new guest orders.
 
 **Exit:** migration runner tested for repeat execution, concurrent startup and interrupted migration recovery.
 
-### Phase C — Additive schema
+### Additive schema
 - Create customer identity, branch capability, price, dine-in, kitchen, rider, assignment and outbox tables.
 - Add nullable/compatible columns and indexes concurrently where PostgreSQL supports it and table size warrants it.
 - Add constraints as NOT VALID where appropriate, validate after backfill.
 - Keep old reads/writes operational while the new schema is introduced.
-- Do not drop or rename legacy columns in this phase.
+- Do not drop or rename legacy columns during additive schema rollout.
 
 **Exit:** new structures exist; legacy application behavior remains intact; constraints validated where possible.
 
-### Phase D — Backfill and reconcile
+### Backfill and reconcile
 - Copy current staff identities/sessions with stable mapping.
 - Copy verified global item prices into `menu_prices`; compare counts and amounts.
 - Create branch availability/capability records only from verified business data. Unknown branch/mode capability remains disabled.
@@ -238,7 +238,7 @@ This is an intentional migration exception, not permission for new guest orders.
 
 **Exit:** zero unexplained data loss; all exceptions classified and reviewed.
 
-### Phase E — Dual-read / controlled cutover
+### Dual-read / controlled cutover
 - Deploy code that can read the new model while legacy data remains available.
 - Use a controlled write path; avoid independent dual writes unless both writes are in one transaction and failure behavior is proven.
 - Run shadow comparisons for branch pricing, order totals and status projections.
@@ -247,7 +247,7 @@ This is an intentional migration exception, not permission for new guest orders.
 
 **Exit:** parity evidence, authorization tests and operational sign-off.
 
-### Phase F — Enforce and retire
+### Enforce and retire
 - Enforce new-order NOT NULL customer ownership, valid fulfilment context and all database invariants.
 - Switch all application paths to the target tables/state model.
 - Retain legacy fields/tables through the agreed rollback window.

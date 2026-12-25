@@ -1,7 +1,7 @@
 # Cart and Checkout Specification — V1
 
 ## Scope and invariants
-One MFC brand, three branches, dine-in/pickup/delivery, one branch per order. No split-branch fulfilment or guest checkout. Cart belongs to an authenticated customer. Client price, total, branch eligibility and customer ID are untrusted. One cart checkout has one fulfilment mode and branch context.
+One MFC restaurant brand, **two active V1 branches** (`thagarapuvalasa` and `sangivalasa`; `pydibhimavaram` excluded), three canonical fulfilment modes (**dine-in** via QR-code or staff-assisted ordering, **pickup** collected from the assigned branch, **delivery** by MFC's own riders). **Table reservations** are a separate feature, not a checkout fulfilment mode. No guest checkout and no `localStorage` cart fallback — the cart is authenticated-only and persisted in PostgreSQL (`carts`, `cart_items`, Migration `024`). Client price, offers, totals, branch eligibility and customer ID are untrusted; internal branch allocation details remain hidden from customers in V1.
 
 ## Checkout
 1. Authenticate customer.

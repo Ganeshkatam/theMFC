@@ -6,12 +6,13 @@
 
 MFC is a focused restaurant ordering and delivery platform for the MFC brand and its service areas. It follows the core ordering convenience of large food-ordering platforms, but it is not an open marketplace and does not serve unrelated restaurants.
 
-V1 covers one MFC brand and three branches:
+V1 covers one MFC restaurant brand and **two active branches**:
 - Thagarapuvalasa
 - Sangivalasa
-- Pydibhimavaram
 
-Customers can place dine-in, pickup and delivery orders. Each order is routed to one eligible branch.
+**Pydibhimavaram** remains excluded from V1.
+
+Customers can place **dine-in** (QR-code or staff-assisted ordering), **pickup** (collection from the assigned branch) and **delivery** (MFC's own riders) orders. Customers can also request **table reservations** as a separate capability (not a fulfilment mode). Each order is routed internally to an eligible active V1 branch.
 
 ## Three applications
 

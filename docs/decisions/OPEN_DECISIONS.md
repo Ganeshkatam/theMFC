@@ -5,10 +5,10 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | ID | Decision | Status | Why it matters / input required |
 |---|---|---|---|
 | D-01 | V1 business scope | **DECIDED: MFC restaurant only** | One MFC restaurant brand; marketplace/multi-business deferred. |
-| D-02 | Branch roster | **DECIDED: 3 branches** | Thagarapuvalasa, Sangivalasa, Pydibhimavaram. Verify addresses, contacts, hours and operating status. |
+| D-02 | Branch roster | **DECIDED: 2 active V1 branches** | **Thagarapuvalasa** and **Sangivalasa** only. **Pydibhimavaram** remains excluded from V1. Verify addresses, contacts, hours and operating status. |
 | D-03 | V1 ordering modes | **DECIDED: Dine-in + pickup + delivery** | All three are first-class V1 modes; each requires explicit branch capability and operating rules. |
 | D-04 | Customer branch selection | **DECIDED: No general branch picker** | System assigns eligible branch; disclose it in confirmation/status. Dine-in context identifies its branch. |
-| D-05 | Sweets/bakery/namkeen/cakes/catering | **DEFERRED** | Independent storefronts/workflows excluded from V1; do not delete assets without dependency review. |
+| D-05 | Sweets/bakery/namkeen/cakes/pastries/mocktails/milkshakes/beverages/catering | **DEFERRED** | Excluded from V1 restaurant-only ordering (9 active categories only); do not delete historical records without dependency review. |
 | D-06 | Cross-business cart/checkout | **DEFERRED** | One restaurant and one assigned branch per order. |
 | D-07 | Pickup/delivery payment | **DECIDED: Cash/UPI first** | Existing decision: collection at pickup counter or delivery; online gateway deferred. Revalidate details. |
 | D-08 | Dine-in payment method/timing | OPEN | Decide payment workflow; do not infer from pickup/delivery policy. |
@@ -24,7 +24,7 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | D-18 | Order acceptance policy | **DECIDED: Staff acceptance required** | Every submitted order enters pending review; authorized branch staff accepts or rejects before preparation. Applies to dine-in, pickup and delivery, including staff-assisted entry. |
 | D-19 | Cancellation/modification/refunds | OPEN | Eligibility, deadlines, authority, payment handling and messaging; cancellation transitions remain policy-controlled. |
 | D-20 | Customer notifications | OPEN | SMS/email/WhatsApp, consent and event list. |
-| D-21 | Promotions/loyalty/gift cards | **DEFERRED pending separate approval** | Excluded from V1 baseline. |
+| D-21 | Offers & Promotions vs loyalty/gift cards | **DECIDED: Offers & Promotions in V1; loyalty/gift cards DEFERRED** | Database-backed percentage, fixed-amount, product/category/cart offers and coupons calculated server-side with atomic redemption (no stacking in V1). Loyalty and gift cards remain deferred. |
 | D-22 | Languages/accessibility | OPEN | Confirm English/Telugu and accessibility target. |
 | D-23 | Delivery address/serviceability | OPEN | Pincode, zone polygon, manual review or provider; enforce server-side. |
 | D-24 | Secure public order access | OPEN | Authenticated ownership or signed expiring link; order ID alone insufficient. |
@@ -35,6 +35,7 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | D-29 | Kitchen queue acknowledgement | **DECIDED: Automatic queue entry** | Accepted orders appear immediately in the assigned branch queue; no acknowledgement/claim state or action. |
 | D-30 | Delivery assignment | **DECIDED: Manual branch-staff assignment** | Authorized branch staff assign ready delivery orders to available MFC riders through the Admin Dashboard. Automated assignment is excluded from V1. |
 | D-31 | Authentication and database platform boundary | **DECIDED: MFC-managed authentication; Supabase PostgreSQL only** | MFC backend owns authentication, sessions, authorization and business logic. Supabase is used as managed PostgreSQL infrastructure, not as the application authentication/backend platform. Authentication method and recovery/verification details remain to be specified. |
+| D-32 | Table reservations | **DECIDED: Separate V1 capability (not a fulfilment mode)** | Dedicated booking feature (`table_reservations` + immutable `reservation_audit_logs`, `btree_gist` overlap exclusion). Check-in opens an `OPEN` dine-in session; subsequent ordering flows through `dine_in`. See `../operations/TABLE_RESERVATIONS_SPEC_V1.md`. |
 
 ## Launch-blocking decisions
 

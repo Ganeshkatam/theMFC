@@ -1,8 +1,8 @@
 # MFC V1 — Target Database Architecture
 
 **Status:** Proposed architecture baseline; not an executable migration  
-**Product:** Single MFC restaurant brand, three branches  
-**Scope:** Customer identity, catalogue/pricing, branch operations, orders, dine-in, kitchen, riders, payments and notifications  
+**Product:** Single MFC restaurant brand, two active V1 branches (`thagarapuvalasa` and `sangivalasa`; `pydibhimavaram` excluded)  
+**Scope:** Customer identity, catalogue/pricing/offers, authenticated cart, branch operations, table reservations, orders, dine-in, kitchen, MFC-owned riders, payments and notifications  
 **Database:** PostgreSQL  
 **Source of truth:** PostgreSQL; external providers are delivery channels/integrations, not authoritative order stores.
 

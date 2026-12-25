@@ -6,7 +6,7 @@
 
 Each MFC branch has one logical shared kitchen queue in V1. Every accepted order assigned to that branch enters that queue, regardless of fulfilment mode. V1 does not route orders by category, item, preparation station or kitchen device.
 
-The three branches have independent queues. A queue is a logical application boundary, not a statement about the physical kitchen layout.
+The two active V1 branches (**Thagarapuvalasa** and **Sangivalasa**; **Pydibhimavaram** excluded) have independent queues. A queue is a logical application boundary, not a statement about the physical kitchen layout.
 
 ## 2. Queue membership
 
