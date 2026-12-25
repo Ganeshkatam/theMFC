@@ -36,7 +36,7 @@ export default async function QrTablePage({
           {qrState.status === "valid" && (
             <span className="inline-flex items-center gap-1 rounded-full bg-saffron px-3 py-0.5 text-xs font-semibold text-ivory">
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Table {qrState.table.tableCode} · Active Session
+              Table {qrState.table.tableCode} · Ready to Order
             </span>
           )}
         </div>
@@ -47,8 +47,8 @@ export default async function QrTablePage({
         </h1>
         <p className="mt-1 text-xs text-cocoa">
           {qrState.status === "valid"
-            ? "Your table session is active. Add dishes to your cart and check out for table service."
-            : "Scan your table QR code to link your dine-in session, or browse our restaurant menu below."}
+            ? "Your table is ready. Add dishes to your bag and place your order."
+            : "Scan your table QR code to order from your table, or browse our menu below."}
         </p>
 
         {qrState.status === "invalid" && (

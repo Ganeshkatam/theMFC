@@ -35,14 +35,14 @@ export function ResetPasswordClient({ token }: { token: string }) {
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (res.ok) {
         setStatus("done");
-        setMessage("Your password has been updated. All previous sessions were signed out.");
+        setMessage("Your password has been updated. Your other devices have been signed out.");
       } else {
         setStatus("error");
         setMessage(data.error || "This reset link is invalid or expired.");
       }
     } catch {
       setStatus("error");
-      setMessage("Unable to reach the server. Please try again.");
+      setMessage("Couldn't connect right now. Please try again.");
     }
   };
 
@@ -68,7 +68,7 @@ export function ResetPasswordClient({ token }: { token: string }) {
       );
     } catch {
       setStatus("error");
-      setMessage("Network error. Please try again.");
+      setMessage("Couldn't connect right now. Please try again.");
     }
   };
 

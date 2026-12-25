@@ -210,7 +210,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       const data = (await res.json()) as { cart: ServerCartPayload };
       if (data.cart) applyServerCart(data.cart);
     } catch {
-      setCartError("Unable to reach server to load your cart.");
+      setCartError("Couldn't load your bag right now. Please try again.");
     } finally {
       setCartLoading(false);
     }
@@ -240,7 +240,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (res.status === 409 && data.code === "CART_VERSION_CONFLICT") {
         showToast({
           kind: "error",
-          message: "Cart was updated in another tab. Refreshing…",
+          message: "Your bag changed in another window. Updating it now…",
         });
         await refreshCart();
         return;
@@ -294,7 +294,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         } catch {
           showToast({
             kind: "error",
-            message: "Network error. Could not add item to cart.",
+            message: "Couldn't add this dish right now. Please try again.",
           });
         }
       })();
@@ -331,7 +331,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           setEntries(prevEntries);
           showToast({
             kind: "error",
-            message: "Network error. Could not remove item.",
+            message: "Couldn't remove this dish right now. Please try again.",
           });
         }
       })();
@@ -383,7 +383,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           setEntries(prevEntries);
           showToast({
             kind: "error",
-            message: "Network error. Could not update quantity.",
+            message: "Couldn't update the quantity right now. Please try again.",
           });
         }
       })();
@@ -424,7 +424,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         setEntries(prevEntries);
         showToast({
           kind: "error",
-          message: "Network error. Could not clear cart.",
+          message: "Couldn't clear your bag right now. Please try again.",
         });
       }
     })();

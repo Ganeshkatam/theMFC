@@ -406,7 +406,7 @@ export function CheckoutClient({
     }
     if (fulfillment === "dine_in") {
       if (tableLookupLoading) {
-        setErrorMsg("Still verifying your table session. Please wait a moment.");
+        setErrorMsg("Still checking your table. Please wait a moment.");
         return;
       }
       if (!dineInEligibility.ok) {
@@ -520,7 +520,7 @@ export function CheckoutClient({
       await refreshCart();
       router.push(`/orders/${payload.order.id}`);
     } catch {
-      setErrorMsg("We couldn't connect. Check your connection and retry.");
+      setErrorMsg("We couldn't reach MFC right now. Please check your internet and try again.");
       setSubmitting(false);
     }
   };
@@ -733,7 +733,7 @@ export function CheckoutClient({
               {paymentMethod === "cod"
                 ? "Pay when your order arrives. Exact delivery location is verified for COD availability."
                 : fulfillment === "dine_in"
-                  ? "Pay at the counter when settling your table session."
+                  ? "Pay at the counter after your meal."
                   : "Pay at the counter when picking up your order."}
             </p>
           </div>

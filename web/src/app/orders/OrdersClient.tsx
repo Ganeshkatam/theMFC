@@ -145,7 +145,7 @@ export function OrdersClient() {
       const data = (await res.json()) as { orders?: CustomerOrderItem[] };
       setOrders(Array.isArray(data.orders) ? data.orders : []);
     } catch {
-      setError("Network issue while loading your orders. Please try again.");
+      setError("Couldn't load your orders right now. Please try again.");
     } finally {
       setFetching(false);
     }

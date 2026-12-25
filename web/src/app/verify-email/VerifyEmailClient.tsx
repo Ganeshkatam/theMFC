@@ -77,7 +77,7 @@ export function VerifyEmailClient({
           : data.error || "Could not send verification email."
       );
     } catch {
-      setResendMsg("Network error. Please try again.");
+      setResendMsg("Couldn't connect right now. Please try again.");
     } finally {
       setSending(false);
     }
@@ -121,7 +121,7 @@ export function VerifyEmailClient({
           <div className="mt-4 space-y-5">
             <p className="rounded-[12px] border border-[#F3C8CD] bg-[#FCECED] p-4 text-sm text-[#991B1B]">
               {state === "missing"
-                ? "No verification token was found in this link."
+                ? "This link looks incomplete. Please ask for a new email below."
                 : message}
             </p>
 

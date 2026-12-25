@@ -281,7 +281,7 @@ export function AccountClient() {
       }
       setNotice("Notification preferences updated.");
     } catch {
-      setNotice("Network error while updating preferences.");
+      setNotice("Couldn't save your choices right now. Please try again.");
     } finally {
       setPrefsBusy(false);
     }
@@ -299,20 +299,20 @@ export function AccountClient() {
         const res = await unregisterCustomerWebPush(authedFetch);
         if (res.ok) {
           setDevicePushRegistered(false);
-          setNotice("Browser push alerts disabled for this device.");
+          setNotice("Alerts turned off for this device.");
         } else {
           setNotice(
             res.error ||
-              "Could not turn off push notifications right now. We will retry automatically."
+              "Couldn't turn off alerts right now. Please try again shortly."
           );
         }
       } else {
         const res = await registerCustomerWebPush(authedFetch);
         if (res.ok) {
           setDevicePushRegistered(true);
-          setNotice("Browser push alerts enabled for this device.");
+          setNotice("Alerts turned on for this device.");
         } else {
-          setNotice(res.error || "Could not enable browser push notifications.");
+          setNotice(res.error || "Couldn't turn on alerts for this device.");
         }
       }
     } finally {
@@ -326,7 +326,7 @@ export function AccountClient() {
     });
     if (res.ok) {
       setSessions((prev) => prev.filter((s) => s.id !== id));
-      setNotice("Session revoked.");
+      setNotice("Device signed out.");
     }
   };
 
@@ -334,7 +334,7 @@ export function AccountClient() {
     const res = await authedFetch("/customer/auth/revoke-other-sessions", { method: "POST" });
     if (res.ok) {
       setSessions((prev) => prev.filter((s) => s.current));
-      setNotice("All other sessions signed out.");
+      setNotice("Signed out of all other devices.");
     }
   };
 
@@ -429,11 +429,11 @@ export function AccountClient() {
 
       {!csrfToken && (
         <p className="mt-4 rounded-[10px] border border-[#F4DEC0] bg-[#FDF3E7] p-3 text-xs text-[#9e5705]">
-          Your browser refreshed without a CSRF token. You can view your records, or{" "}
+          Please{" "}
           <Link href="/login" className="font-semibold underline">
             sign in again
           </Link>{" "}
-          to make changes.
+          to make changes to your account.
         </p>
       )}
 
@@ -448,7 +448,7 @@ export function AccountClient() {
           { id: "orders" as const, label: `Orders (${orders.length})`, icon: Package },
           { id: "addresses" as const, label: `Addresses (${addresses.length})`, icon: MapPin },
           { id: "notifications" as const, label: `Notifications${unreadCount ? ` (${unreadCount})` : ""}`, icon: Bell },
-          { id: "sessions" as const, label: `Sessions (${sessions.length})`, icon: Shield },
+          { id: "sessions" as const, label: `Devices (${sessions.length})`, icon: Shield },
         ].map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -471,7 +471,7 @@ export function AccountClient() {
       </div>
 
       <div className="mt-6 mfc-card-shadow rounded-[16px] border border-border-warm bg-surface p-6">
-        {busy && <p className="text-xs text-grey">Refreshing…</p>}
+        {busy && <p className="text-xs text-grey">Updating…</p>}
 
         {tab === "orders" && (
           <div className="space-y-3">
@@ -626,7 +626,7 @@ export function AccountClient() {
                     checked={prefs.inAppEnabled}
                     onChange={(e) => void handleTogglePref("inAppEnabled", e.target.checked)}
                   />
-                  In-app notifications
+                  In-app updates
                 </label>
                 <label className="flex items-center gap-2 font-medium text-charcoal">
                   <input
@@ -635,7 +635,7 @@ export function AccountClient() {
                     checked={prefs.pushEnabled}
                     onChange={(e) => void handleTogglePref("pushEnabled", e.target.checked)}
                   />
-                  Push notifications (account)
+                  Device alerts
                 </label>
               </div>
               <button
@@ -651,9 +651,9 @@ export function AccountClient() {
                 {pushBusy
                   ? "Updating…"
                   : !pushSupported
-                    ? "Push unsupported"
+                    ? "Alerts unavailable"
                     : !pushConfigured
-                      ? "Push unavailable"
+                      ? "Alerts unavailable"
                       : devicePushRegistered
                         ? "Disable this device"
                         : "Enable on this device"}

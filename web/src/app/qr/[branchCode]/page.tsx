@@ -50,7 +50,7 @@ export default async function BranchQrPage({
           {qrState.status === "valid" && (
             <span className="inline-flex items-center gap-1 rounded-full bg-saffron px-3 py-0.5 text-xs font-semibold text-cream">
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Table {qrState.table.tableCode} · Active Session
+              Table {qrState.table.tableCode} · Ready to Order
             </span>
           )}
         </div>

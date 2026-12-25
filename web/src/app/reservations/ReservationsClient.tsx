@@ -134,7 +134,7 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
       }
       setAvailableTables(data.tables || []);
     } catch {
-      setAvailabilityError("Network error while checking availability.");
+      setAvailabilityError("Couldn't check open tables right now. Please try again.");
     } finally {
       setChecking(false);
     }
@@ -181,7 +181,7 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
       setAvailableTables(null);
       await loadReservations();
     } catch {
-      setSubmitError("Network error. Please retry.");
+      setSubmitError("Couldn't send your request right now. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -436,7 +436,7 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
                 )}
                 {r.status === "CHECKED_IN" && r.dineInSessionId && (
                   <p className="mt-1.5 text-[11px] font-semibold text-[#14663b]">
-                    Checked in — active dine-in session linked.
+                    Checked in — your table is ready.
                   </p>
                 )}
                 {(r.status === "PENDING" || r.status === "CONFIRMED") && (

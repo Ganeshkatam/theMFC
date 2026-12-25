@@ -47,7 +47,7 @@ export default async function OffersPage() {
           Exclusive Deals at <span className="text-saffron">MFC</span>
         </h1>
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-grey sm:text-base">
-          Only currently active, server-verified promotions appear here. Eligibility and discounts are recalculated securely at checkout.
+          See our latest deals below. Eligible discounts are applied when you check out.
         </p>
 
         {activeOffers.length === 0 ? (

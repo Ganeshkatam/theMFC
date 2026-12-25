@@ -199,7 +199,7 @@ export function OrderTrackingClient({
       setVerifyCode(data.code);
       setCodeMsg("Share this 6-digit code only at pickup or delivery handover.");
     } catch {
-      setCodeMsg("Network error. Please try again.");
+      setCodeMsg("Couldn't connect right now. Please try again.");
     }
   };
 
@@ -246,7 +246,7 @@ export function OrderTrackingClient({
       setCanReview(false);
       setReviewMsg("Thank you! Your verified review has been published.");
     } catch {
-      setReviewMsg("Network error. Please try again.");
+      setReviewMsg("Couldn't connect right now. Please try again.");
     } finally {
       setReviewBusy(false);
     }
@@ -428,7 +428,7 @@ export function OrderTrackingClient({
         </ul>
 
         <div className="mt-4 flex items-baseline justify-between border-t border-border-warm pt-4 text-base font-semibold text-charcoal">
-          <span>Server Total</span>
+          <span>Order Total</span>
           <span className="tabular-nums">
             {order.knownSubtotal > 0
               ? `₹${order.knownSubtotal}${

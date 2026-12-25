@@ -296,7 +296,7 @@ export function GalleryLightbox({
               </div>
 
               <p className="mt-5 hidden border-t border-[#F2E7DC] pt-3 text-[11px] text-grey md:block">
-                Use ← / → arrow keys to browse · Esc to close
+                Use arrow keys to browse or close anytime
               </p>
             </aside>
           </div>

@@ -235,7 +235,7 @@ export function DeploymentNotifier() {
             <p className="text-[15px] font-bold leading-snug tracking-tight text-charcoal sm:text-[19px]">
               {isRequired
                 ? "A required update for MFC is available."
-                : "A new version of MFC is available."}
+                : "A fresh update of MFC is ready."}
             </p>
             <p className="mt-0.5 text-xs leading-snug text-grey sm:text-[14px]">
               {isRequired

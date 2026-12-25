@@ -159,7 +159,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
         }
         return { ok: true };
       } catch {
-        return { ok: false, error: "Network error. Please try again." };
+        return { ok: false, error: "Couldn't connect right now. Please try again." };
       }
     },
     [persistCsrf]
@@ -181,7 +181,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       }
       return { ok: true, verificationEmailSent: data.verificationEmailSent };
     } catch {
-      return { ok: false, error: "Network error. Please try again." };
+      return { ok: false, error: "Couldn't connect right now. Please try again." };
     }
   }, []);
 
@@ -206,7 +206,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
         setCustomer(data.customer);
         return { ok: true };
       } catch {
-        return { ok: false, error: "Network error. Please try again." };
+        return { ok: false, error: "Couldn't connect right now. Please try again." };
       }
     },
     [csrfToken]
