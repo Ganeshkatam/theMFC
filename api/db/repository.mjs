@@ -137,9 +137,148 @@ export function invalidateStoreCache() {
   void publicCache.invalidateHomepage();
 }
 
+function toIsoTimestamp(value) {
+  if (!value) return new Date(0).toISOString();
+  if (value instanceof Date) return value.toISOString();
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? new Date(0).toISOString() : parsed.toISOString();
+}
+
+function maxIsoTimestamp(...values) {
+  let maxMs = 0;
+  for (const v of values) {
+    const ms = Date.parse(toIsoTimestamp(v));
+    if (Number.isFinite(ms) && ms > maxMs) maxMs = ms;
+  }
+  return new Date(maxMs).toISOString();
+}
+
+export async function getStoreVersionInfo({ since = null, includeBranchOverrides = false } = {}) {
+  const pool = getPool();
+  const [summaryRes, branchOvRes] = await Promise.all([
+    pool.query(`
+      SELECT
+        COALESCE((SELECT updated_at FROM brand_settings WHERE id = 'default'), 'epoch'::timestamptz) AS brand_updated_at,
+        COALESCE((SELECT MAX(updated_at) FROM branches), 'epoch'::timestamptz) AS branches_updated_at,
+        COALESCE((SELECT MAX(updated_at) FROM offers), 'epoch'::timestamptz) AS offers_updated_at,
+        COALESCE((SELECT MAX(updated_at) FROM menu_items), 'epoch'::timestamptz) AS menu_updated_at,
+        COALESCE((SELECT MAX(updated_at) FROM branch_menu_item_overrides), 'epoch'::timestamptz) AS item_overrides_updated_at,
+        COALESCE((SELECT MAX(updated_at) FROM branch_variant_overrides), 'epoch'::timestamptz) AS variant_overrides_updated_at
+    `),
+    includeBranchOverrides
+      ? pool.query(`
+          SELECT branch_id, MAX(updated_at) AS updated_at
+          FROM (
+            SELECT branch_id, updated_at FROM branch_menu_item_overrides
+            UNION ALL
+            SELECT branch_id, updated_at FROM branch_variant_overrides
+          ) ov
+          GROUP BY branch_id
+        `)
+      : Promise.resolve({ rows: [] }),
+  ]);
+
+  const row = summaryRes.rows[0] || {};
+  const brand = toIsoTimestamp(row.brand_updated_at);
+  const branches = toIsoTimestamp(row.branches_updated_at);
+  const offers = toIsoTimestamp(row.offers_updated_at);
+  const menu = toIsoTimestamp(row.menu_updated_at);
+  const overrides = maxIsoTimestamp(row.item_overrides_updated_at, row.variant_overrides_updated_at);
+  const updatedAt = maxIsoTimestamp(brand, branches, offers, menu, overrides);
+
+  const versions = {
+    brand,
+    branches,
+    offers,
+    menu,
+    overrides,
+  };
+
+  if (includeBranchOverrides) {
+    const branchOverrides = {};
+    for (const r of branchOvRes.rows) {
+      if (r.branch_id) branchOverrides[r.branch_id] = toIsoTimestamp(r.updated_at);
+    }
+    versions.branchOverrides = branchOverrides;
+  }
+
+  let changedItemIds;
+  if (since) {
+    const sinceDate = new Date(since);
+    if (!Number.isNaN(sinceDate.getTime())) {
+      const changedRes = await pool.query(
+        `SELECT DISTINCT id FROM (
+          SELECT id FROM menu_items WHERE updated_at > $1
+          UNION
+          SELECT menu_item_id AS id FROM branch_menu_item_overrides WHERE updated_at > $1
+          UNION
+          SELECT v.menu_item_id AS id
+          FROM branch_variant_overrides bvo
+          JOIN menu_item_variants v ON v.id = bvo.variant_id
+          WHERE bvo.updated_at > $1
+        ) changed
+        LIMIT 51`,
+        [sinceDate.toISOString()]
+      );
+      if (changedRes.rows.length <= 50) {
+        changedItemIds = changedRes.rows.map((r) => r.id).filter(Boolean);
+      }
+    }
+  }
+
+  return {
+    updatedAt,
+    versions,
+    ...(changedItemIds !== undefined ? { changedItemIds } : {}),
+  };
+}
+
 export async function getStoreVersion() {
-  const store = await getStore();
-  return store.updatedAt;
+  const info = await getStoreVersionInfo();
+  return info.updatedAt;
+}
+
+export async function getMenuItemsByIds(ids = []) {
+  const cleaned = [...new Set(ids.map((id) => String(id || "").trim()).filter(Boolean))].slice(0, 50);
+  if (cleaned.length === 0) return [];
+  const pool = getPool();
+  const [menuRes, variantRes, activeOffers] = await Promise.all([
+    pool.query(
+      `SELECT id, name, category_id, floor, dietary, rate, unit,
+              rate_source, available, featured, description, note, image_url, updated_at
+       FROM menu_items
+       WHERE id = ANY($1::text[])`,
+      [cleaned]
+    ),
+    pool.query(
+      `SELECT id, menu_item_id, label, short_label, multiplier, override_rate, available, sort_order
+       FROM menu_item_variants
+       WHERE menu_item_id = ANY($1::text[]) AND available = TRUE
+       ORDER BY menu_item_id ASC, sort_order ASC, id ASC`,
+      [cleaned]
+    ),
+    listActiveOffers({ client: pool }),
+  ]);
+
+  const variantsByItem = new Map();
+  for (const v of variantRes.rows) {
+    const list = variantsByItem.get(v.menu_item_id) || [];
+    list.push({
+      id: Number(v.id),
+      label: v.label,
+      shortLabel: v.short_label,
+      multiplier: Number(v.multiplier),
+      available: Boolean(v.available),
+      ...(v.override_rate !== null ? { overrideRate: Number(v.override_rate) } : {}),
+    });
+    variantsByItem.set(v.menu_item_id, list);
+  }
+
+  return menuRes.rows.map((r) => {
+    const item = mapMenuRow(r, variantsByItem.get(r.id) || []);
+    const activeOffer = resolveBestProductOffer({ item, offers: activeOffers });
+    return activeOffer ? { ...item, activeOffer } : item;
+  });
 }
 
 export async function getFreshStore() {
@@ -179,7 +318,9 @@ async function fetchStoreFromDb() {
         COALESCE((SELECT updated_at FROM brand_settings WHERE id = 'default'), 'epoch'::timestamptz),
         COALESCE((SELECT MAX(updated_at) FROM menu_items), 'epoch'::timestamptz),
         COALESCE((SELECT MAX(updated_at) FROM branches), 'epoch'::timestamptz),
-        COALESCE((SELECT MAX(updated_at) FROM offers), 'epoch'::timestamptz)
+        COALESCE((SELECT MAX(updated_at) FROM offers), 'epoch'::timestamptz),
+        COALESCE((SELECT MAX(updated_at) FROM branch_menu_item_overrides), 'epoch'::timestamptz),
+        COALESCE((SELECT MAX(updated_at) FROM branch_variant_overrides), 'epoch'::timestamptz)
       ) AS updated_at
     `),
     listActiveOffers({ client: pool }),
@@ -267,9 +408,34 @@ export async function updateMenuItem(id, patch) {
     ]
   );
 
-  const updatedItem = mapMenuRow(rows[0]);
-  await publicCache.invalidateProduct(updatedItem.id, updatedItem.category);
-  return { item: updatedItem, updatedAt: new Date().toISOString() };
+  const [variantRes, activeOffers] = await Promise.all([
+    pool.query(
+      `SELECT id, menu_item_id, label, short_label, multiplier, override_rate, available, sort_order
+       FROM menu_item_variants
+       WHERE menu_item_id = $1 AND available = TRUE
+       ORDER BY sort_order ASC, id ASC`,
+      [id]
+    ),
+    listActiveOffers({ client: pool }),
+  ]);
+  const variants = variantRes.rows.map((v) => ({
+    id: Number(v.id),
+    label: v.label,
+    shortLabel: v.short_label,
+    multiplier: Number(v.multiplier),
+    available: Boolean(v.available),
+    ...(v.override_rate !== null ? { overrideRate: Number(v.override_rate) } : {}),
+  }));
+  const mappedItem = mapMenuRow(rows[0], variants);
+  const activeOffer = resolveBestProductOffer({ item: mappedItem, offers: activeOffers });
+  const updatedItem = activeOffer ? { ...mappedItem, activeOffer } : mappedItem;
+  const updatedAt = toIsoTimestamp(rows[0].updated_at || new Date());
+  await publicCache.invalidateProduct(updatedItem.id, updatedItem.category, {
+    patchItem: updatedItem,
+    previousCategoryId: cur.category_id,
+    updatedAt,
+  });
+  return { item: updatedItem, updatedAt };
 }
 
 export async function createMenuItem(newItem) {
@@ -296,8 +462,13 @@ export async function createMenuItem(newItem) {
     ]
   );
   const createdItem = mapMenuRow(rows[0]);
-  await publicCache.invalidateProduct(createdItem.id, createdItem.category);
-  return { item: createdItem, updatedAt: new Date().toISOString() };
+  const updatedAt = toIsoTimestamp(rows[0].updated_at || new Date());
+  await publicCache.invalidateProduct(createdItem.id, createdItem.category, {
+    patchItem: createdItem,
+    updatedAt,
+    isNew: true,
+  });
+  return { item: createdItem, updatedAt };
 }
 
 export async function updateBranch(id, patch) {

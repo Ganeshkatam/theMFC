@@ -285,8 +285,8 @@ test("B3 schema, concurrency locking, immutable audit, authoritative checkout, a
   // Concurrency locking + cache invalidation after COMMIT
   const forUpdateMatches = repo.match(/FOR UPDATE/g) || [];
   assert.ok(forUpdateMatches.length >= 2, "Expected FOR UPDATE locks for both item and variant upserts");
-  assert.ok(repo.includes("publicCache.invalidateProduct"));
-  assert.ok(repo.includes("publicCache.invalidateBranch"));
+  assert.ok(repo.includes("publicCache.invalidateBranchOverride"));
+  assert.ok(!repo.includes("publicCache.invalidateBranch("));
 
   // Repository exposes variant id & available for branch_variant_overrides matching
   assert.ok(storeRepo.includes("SELECT id, menu_item_id, label, short_label, multiplier, override_rate, available, sort_order"));

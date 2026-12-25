@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useCart } from "./CartContext";
+import { usePatchedMenuItems } from "./CataloguePatchContext";
 import { useCustomerAuth } from "./CustomerAuthContext";
 import { MenuMegaDropdown } from "./MenuMegaDropdown";
 import {
@@ -30,13 +31,14 @@ export function SiteHeader({
   brand: _brand,
   branches: _branches,
   categories = [],
-  menuItems = [],
+  menuItems: rawMenuItems = [],
 }: {
   brand: BrandInfo;
   branches: Branch[];
   categories?: MenuCategory[];
   menuItems?: MenuItem[];
 }) {
+  const menuItems = usePatchedMenuItems(rawMenuItems);
   const pathname = usePathname();
   const { uniqueProductCount, openCart } = useCart();
   const { customer } = useCustomerAuth();

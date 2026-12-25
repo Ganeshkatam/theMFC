@@ -243,10 +243,7 @@ export async function upsertBranchItemOverride({
 
     await client.query("COMMIT");
 
-    await Promise.allSettled([
-      publicCache.invalidateProduct(itemId, categoryId),
-      publicCache.invalidateBranch(branchId),
-    ]);
+    await publicCache.invalidateBranchOverride(branchId, itemId, categoryId);
 
     return { override: saved, auditId };
   } catch (err) {
@@ -363,10 +360,7 @@ export async function upsertBranchVariantOverride({
 
     await client.query("COMMIT");
 
-    await Promise.allSettled([
-      publicCache.invalidateProduct(menuItemId, categoryId),
-      publicCache.invalidateBranch(branchId),
-    ]);
+    await publicCache.invalidateBranchOverride(branchId, menuItemId, categoryId);
 
     return { override: saved, menuItemId, auditId };
   } catch (err) {

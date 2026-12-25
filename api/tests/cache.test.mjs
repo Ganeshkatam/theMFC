@@ -164,30 +164,106 @@ test("6. Redis unavailable or disabled does not prevent database reads", async (
   assert.equal(downCache.getStats().mode, "db-fallback");
 });
 
-test("7. Domain invalidation removes product, category, menu, homepage, and branch keys", async () => {
+test("7. Targeted product, branch-override, and branch invalidation keep unrelated caches warm", async () => {
   const mock = createMockRedis();
   const cache = makeService(mock);
 
-  await cache.set("productDetail", "biryani-1", { name: "Biryani" });
-  await cache.set("menuList", "all", [{ id: "biryani-1" }]);
-  await cache.set("menuList", buildFilterHash({ category: "biryani" }), [{ id: "biryani-1" }]);
-  await cache.set("store", "default", { updatedAt: "t1" });
+  // Seed two products, two categories, store snapshot, homepage, and two branches
+  await cache.set("productDetail", "biryani-1", { id: "biryani-1", name: "Biryani", rate: 250 });
+  await cache.set("productDetail", "curry-1", { id: "curry-1", name: "Paneer Curry", rate: 220 });
+  await cache.set("menuList", "all", [
+    { id: "biryani-1", rate: 250 },
+    { id: "curry-1", rate: 220 },
+  ]);
+  await cache.set("menuList", buildFilterHash({ category: "biryani" }), [{ id: "biryani-1", rate: 250 }]);
+  await cache.set("menuList", buildFilterHash({ category: "curries" }), [{ id: "curry-1", rate: 220 }]);
+  await cache.set("store", "default", {
+    updatedAt: "2026-12-25T00:00:00.000Z",
+    menu: [
+      { id: "biryani-1", name: "Biryani", rate: 250, variants: [{ id: 1, label: "Half" }] },
+      { id: "curry-1", name: "Paneer Curry", rate: 220 },
+    ],
+  });
   await cache.set("homepage", "default", { hero: true });
   await cache.set("branchDetail", "sangivalasa", { id: "sangivalasa" });
   await cache.set("businessHours", "sangivalasa", { open: 9 });
   await cache.set("branchDirectory", "all", [{ id: "sangivalasa" }]);
+  await cache.set("branchOverrides", "thagarapuvalasa", { "biryani-1": 260 });
+  await cache.set("branchOverrides", "sangivalasa", { "biryani-1": 255 });
 
-  await cache.invalidateProduct("biryani-1", "biryani");
+  // Surgical single-product update: patch store & menuList:all, leave unrelated keys warm
+  await cache.invalidateProduct("biryani-1", "biryani", {
+    patchItem: { id: "biryani-1", name: "Biryani", rate: 280 },
+    updatedAt: "2026-12-25T01:00:00.000Z",
+  });
   assert.equal(mock.store.has("mfc:v1:productDetail:biryani-1"), false);
-  assert.equal(mock.store.has("mfc:v1:menuList:all"), false);
   assert.equal(mock.store.has(`mfc:v1:menuList:${buildFilterHash({ category: "biryani" })}`), false);
-  assert.equal(mock.store.has("mfc:v1:store:default"), false);
+  assert.equal(mock.store.has("mfc:v1:productDetail:curry-1"), true);
+  assert.equal(mock.store.has(`mfc:v1:menuList:${buildFilterHash({ category: "curries" })}`), true);
+  assert.equal(mock.store.has("mfc:v1:homepage:default"), true);
   assert.equal(mock.store.has("mfc:v1:branchDetail:sangivalasa"), true);
 
+  const patchedStore = await cache.get("store", "default");
+  assert.equal(patchedStore.updatedAt, "2026-12-25T01:00:00.000Z");
+  assert.equal(patchedStore.menu.find((m) => m.id === "biryani-1").rate, 280);
+  assert.deepEqual(patchedStore.menu.find((m) => m.id === "biryani-1").variants, [{ id: 1, label: "Half" }]);
+  assert.equal(patchedStore.menu.find((m) => m.id === "curry-1").rate, 220);
+
+  // Branch-override update: only target branch overrides + item/category invalidated
+  await cache.invalidateBranchOverride("thagarapuvalasa", "biryani-1", "biryani");
+  assert.equal(mock.store.has("mfc:v1:branchOverrides:thagarapuvalasa"), false);
+  assert.equal(mock.store.has("mfc:v1:branchOverrides:sangivalasa"), true);
+  assert.equal(mock.store.has("mfc:v1:store:default"), true);
+  assert.equal(mock.store.has("mfc:v1:branchDirectory:all"), true);
+  assert.equal(mock.store.has("mfc:v1:branchDetail:sangivalasa"), true);
+
+  // Fallback without patchItem safely evicts shared store and menuList:all
+  await cache.invalidateProduct("curry-1", "curries");
+  assert.equal(mock.store.has("mfc:v1:productDetail:curry-1"), false);
+  assert.equal(mock.store.has("mfc:v1:store:default"), false);
+  assert.equal(mock.store.has("mfc:v1:menuList:all"), false);
+
+  // Branch metadata change invalidates branch keys
   await cache.invalidateBranch("sangivalasa");
   assert.equal(mock.store.has("mfc:v1:branchDetail:sangivalasa"), false);
   assert.equal(mock.store.has("mfc:v1:businessHours:sangivalasa"), false);
   assert.equal(mock.store.has("mfc:v1:branchDirectory:all"), false);
+});
+
+test("7b. Store version tracking includes branch override tables and admin mutations avoid full reloads", async () => {
+  const repoSource = await fs.readFile(path.join(__dirname, "..", "db", "repository.mjs"), "utf-8");
+  const serverSource = await fs.readFile(path.join(__dirname, "..", "server.mjs"), "utf-8");
+  const catalogView = await fs.readFile(
+    path.join(__dirname, "..", "..", "admin", "src", "components", "views", "CatalogView.tsx"),
+    "utf-8"
+  );
+  const branchPricing = await fs.readFile(
+    path.join(__dirname, "..", "..", "admin", "src", "app", "branch-pricing", "page.tsx"),
+    "utf-8"
+  );
+
+  assert.ok(repoSource.includes("branch_menu_item_overrides"));
+  assert.ok(repoSource.includes("branch_variant_overrides"));
+  assert.ok(repoSource.includes("getStoreVersionInfo"));
+  assert.ok(serverSource.includes('pathname === "/menu/items"'));
+  assert.ok(serverSource.includes("getStoreVersionInfo({ since })"));
+
+  const saveEditSlice = catalogView.slice(
+    catalogView.indexOf("const saveEdit ="),
+    catalogView.indexOf("const addNewItem =")
+  );
+  const addNewSlice = catalogView.slice(
+    catalogView.indexOf("const addNewItem ="),
+    catalogView.indexOf("const filtered =")
+  );
+  const saveOverrideSlice = branchPricing.slice(
+    branchPricing.indexOf("const saveOverride ="),
+    branchPricing.indexOf("const filtered =")
+  );
+
+  assert.ok(!saveEditSlice.includes("loadMenu()"), "saveEdit must not reload full catalogue");
+  assert.ok(!addNewSlice.includes("loadMenu()"), "addNewItem must not reload full catalogue");
+  assert.ok(!saveOverrideSlice.includes("loadCatalogue()"), "saveOverride must not reload full branch catalogue");
 });
 
 test("8. Failed mutation does not trigger invalidation in repository", async () => {

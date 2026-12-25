@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Plus, RefreshCw, X } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import {
   DashboardEmptyState,
@@ -68,6 +68,37 @@ export default function DeliveriesPage() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [unlockAutofill, setUnlockAutofill] = useState(false);
+  const [addRiderOpen, setAddRiderOpen] = useState(false);
+  const [creatingRider, setCreatingRider] = useState(false);
+  const [riderFormError, setRiderFormError] = useState("");
+
+  const activeBranchObj = branches.find((b) => b.id === branchId) ?? null;
+
+  const closeAddRiderModal = useCallback(() => {
+    setAddRiderOpen(false);
+    setRiderFormError("");
+    setUnlockAutofill(false);
+  }, []);
+
+  const openAddRiderModal = () => {
+    setName("");
+    setEmail("");
+    setPhone("");
+    setPassword("");
+    setRiderFormError("");
+    setUnlockAutofill(false);
+    setAddRiderOpen(true);
+  };
+
+  useEffect(() => {
+    if (!addRiderOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeAddRiderModal();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [addRiderOpen, closeAddRiderModal]);
 
   const loadAll = useCallback(async () => {
     if (!branchId) {
@@ -105,6 +136,9 @@ export default function DeliveriesPage() {
 
   const handleCreateRider = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (creatingRider) return;
+    setCreatingRider(true);
+    setRiderFormError("");
     try {
       await apiFetch(`/admin/v1/branches/${encodeURIComponent(branchId)}/riders`, {
         method: "POST",
@@ -115,10 +149,13 @@ export default function DeliveriesPage() {
       setEmail("");
       setPhone("");
       setPassword("");
+      closeAddRiderModal();
       setStatusMsg("Rider account created.");
       await loadAll();
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : "Could not create rider.");
+      setRiderFormError(err instanceof Error ? err.message : "Could not create rider.");
+    } finally {
+      setCreatingRider(false);
     }
   };
 
@@ -275,86 +312,201 @@ export default function DeliveriesPage() {
       <SurfaceCard>
         <WidgetHeader
           title={`Branch Riders (${riders.length})`}
-          subtitle="Create and manage rider accounts for this branch"
+          subtitle={
+            activeBranchObj
+              ? `Create and manage rider accounts for ${activeBranchObj.shortName || activeBranchObj.name}`
+              : "Create and manage rider accounts for this branch"
+          }
+          action={
+            <button
+              type="button"
+              disabled={!branchId}
+              onClick={openAddRiderModal}
+              className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-hover disabled:opacity-50"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Add Rider
+            </button>
+          }
         />
-        <form onSubmit={handleCreateRider} className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <input
-            required
-            placeholder="Full name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="rounded-lg border border-border bg-page px-3 py-2 text-xs"
-          />
-          <input
-            required
-            type="email"
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="rounded-lg border border-border bg-page px-3 py-2 text-xs"
-          />
-          <input
-            required
-            placeholder="10-digit phone"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            className="rounded-lg border border-border bg-page px-3 py-2 text-xs"
-          />
-          <input
-            required
-            type="password"
-            minLength={8}
-            placeholder="Temp password (8+)"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="rounded-lg border border-border bg-page px-3 py-2 text-xs"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white"
-          >
-            Add Rider
-          </button>
-        </form>
 
-        <div className="divide-y divide-border text-xs">
-          {riders.map((r) => (
-            <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-              <div>
-                <p className="font-semibold text-ink">
-                  {r.name}{" "}
-                  <span className="ml-1 text-muted">
-                    ({r.status} · {r.available ? "Online" : "Offline"})
-                  </span>
-                </p>
-                <p className="text-muted">
-                  {r.email} · {r.phone}
-                </p>
+        {riders.length === 0 ? (
+          <DashboardEmptyState
+            title="No riders added yet"
+            description="Add a branch rider account to assign incoming delivery orders."
+          />
+        ) : (
+          <div className="divide-y divide-border text-xs">
+            {riders.map((r) => (
+              <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                <div>
+                  <p className="font-semibold text-ink">
+                    {r.name}{" "}
+                    <span className="ml-1 text-muted">
+                      ({r.status} · {r.available ? "Online" : "Offline"})
+                    </span>
+                  </p>
+                  <p className="text-muted">
+                    {r.email} · {r.phone}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  {r.status !== "active" && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRiderStatus(r.id, "active")}
+                      className="rounded-lg border border-border px-2.5 py-1 font-semibold text-[#14663b]"
+                    >
+                      Activate
+                    </button>
+                  )}
+                  {r.status === "active" && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRiderStatus(r.id, "suspended")}
+                      className="rounded-lg border border-border px-2.5 py-1 font-semibold text-error"
+                    >
+                      Suspend
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="flex gap-2">
-                {r.status !== "active" && (
-                  <button
-                    type="button"
-                    onClick={() => void handleRiderStatus(r.id, "active")}
-                    className="rounded-lg border border-border px-2.5 py-1 font-semibold text-[#14663b]"
-                  >
-                    Activate
-                  </button>
-                )}
-                {r.status === "active" && (
-                  <button
-                    type="button"
-                    onClick={() => void handleRiderStatus(r.id, "suspended")}
-                    className="rounded-lg border border-border px-2.5 py-1 font-semibold text-error"
-                  >
-                    Suspend
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </SurfaceCard>
+
+      {/* Centered Modal: Add Rider */}
+      {addRiderOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-rider-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+          <div
+            className="fixed inset-0 bg-black/45 backdrop-blur-xs"
+            onClick={closeAddRiderModal}
+          />
+          <form
+            onSubmit={handleCreateRider}
+            autoComplete="off"
+            className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div>
+                <h2 id="add-rider-title" className="text-lg font-bold text-ink">
+                  Add Rider
+                </h2>
+                <p className="text-xs text-muted">
+                  {activeBranchObj
+                    ? `Branch: ${activeBranchObj.shortName || activeBranchObj.name}`
+                    : branchId}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={closeAddRiderModal}
+                className="rounded-full p-1.5 text-muted hover:bg-subtle hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {riderFormError && (
+              <div className="mt-4 rounded-xl border border-[#F3C8CD] bg-[#FCECED] px-3 py-2 text-xs font-medium text-[#991B1B]">
+                {riderFormError}
+              </div>
+            )}
+
+            <div className="mt-4 space-y-3 text-xs">
+              <label className="block">
+                <span className="font-semibold text-ink">Full name *</span>
+                <input
+                  required
+                  name="new_rider_full_name"
+                  autoComplete="off"
+                  placeholder="Enter rider's full name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-page px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
+                />
+              </label>
+
+              <label className="block">
+                <span className="font-semibold text-ink">Email *</span>
+                <input
+                  required
+                  name="new_rider_email"
+                  type="email"
+                  autoComplete="off"
+                  spellCheck={false}
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  readOnly={!unlockAutofill}
+                  onFocus={() => setUnlockAutofill(true)}
+                  onPointerDown={() => setUnlockAutofill(true)}
+                  placeholder="rider@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-page px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
+                />
+              </label>
+
+              <label className="block">
+                <span className="font-semibold text-ink">Mobile number *</span>
+                <input
+                  required
+                  name="new_rider_phone"
+                  autoComplete="off"
+                  placeholder="10-digit phone"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-page px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
+                />
+              </label>
+
+              <label className="block">
+                <span className="font-semibold text-ink">Temporary password *</span>
+                <input
+                  required
+                  name="new_rider_temp_password"
+                  type="password"
+                  autoComplete="new-password"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  readOnly={!unlockAutofill}
+                  onFocus={() => setUnlockAutofill(true)}
+                  onPointerDown={() => setUnlockAutofill(true)}
+                  minLength={8}
+                  placeholder="Minimum 8 characters"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-page px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
+                />
+              </label>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2 border-t border-border pt-4">
+              <button
+                type="button"
+                onClick={closeAddRiderModal}
+                className="rounded-full border border-border bg-card px-5 py-2 text-xs font-semibold text-ink hover:bg-subtle"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={creatingRider}
+                className="rounded-full bg-brand px-5 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
+              >
+                {creatingRider ? "Creating…" : "Add Rider"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

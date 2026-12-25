@@ -155,10 +155,19 @@ export function CatalogView() {
           imageUrl: editImageUrl.trim(),
         }),
       });
-      setMenu((prev) => prev.map((m) => (m.id === editingItem.id ? data.item : m)));
+      setMenu((prev) =>
+        prev.map((m) =>
+          m.id === editingItem.id
+            ? {
+                ...m,
+                ...data.item,
+                branches: data.item.branches ?? m.branches,
+              }
+            : m
+        )
+      );
       setEditingItem(null);
       setStatusMsg(`Updated ${data.item.name}.`);
-      await loadMenu();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not update product.");
     }
@@ -191,6 +200,7 @@ export function CatalogView() {
           ...(catalogBranches.length > 0 ? { branchIds: newBranchIds } : {}),
         }),
       });
+      setMenu((prev) => (prev.some((m) => m.id === data.item.id) ? prev : [...prev, data.item]));
       setNewName("");
       setNewRate("");
       setNewDescription("");
@@ -198,7 +208,6 @@ export function CatalogView() {
       setNewBranchIds(catalogBranches.map((b) => b.id));
       setAddOpen(false);
       setStatusMsg(`Added ${data.item.name}.`);
-      await loadMenu();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not add product.");
     }
@@ -572,20 +581,32 @@ export function CatalogView() {
                   />
                 </div>
 
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-ink">
-                    Availability
-                  </label>
-                  <CustomSelect
-                    variant="field"
-                    ariaLabel="Availability"
-                    value={editAvailable ? "available" : "sold_out"}
-                    onChange={(val) => setEditAvailable(val === "available")}
-                    options={[
-                      { value: "available", label: "Available" },
-                      { value: "sold_out", label: "Sold Out" },
-                    ]}
-                  />
+                <div className="flex items-center justify-between rounded-xl border border-border bg-subtle/40 px-3.5 py-2.5">
+                  <div>
+                    <span className="block text-xs font-semibold text-ink">
+                      Availability
+                    </span>
+                    <span className="block text-[11px] text-muted">
+                      {editAvailable ? "Available for ordering" : "Marked sold out globally"}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={editAvailable}
+                    aria-label={`Toggle global availability for ${editingItem.name}`}
+                    onClick={() => setEditAvailable((prev) => !prev)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+                      editAvailable ? "bg-[#16A34A]" : "bg-[#D4D4D8]"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                        editAvailable ? "translate-x-5" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
                 </div>
 
                 {Array.isArray(editingItem.branches) && editingItem.branches.length > 0 && (

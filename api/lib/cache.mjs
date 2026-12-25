@@ -324,12 +324,97 @@ export function createCacheService({
     return results.every(Boolean);
   }
 
-  async function invalidateProduct(productId, categoryId) {
-    const targets = [
-      { domain: "store", identifier: "default" },
-      { domain: "menuList", identifier: "all" },
-      { domain: "homepage", identifier: "default" },
-    ];
+  function mergeUpdatedTimestamp(currentIso, nextIso) {
+    if (!nextIso) return currentIso;
+    if (!currentIso) return nextIso;
+    const curMs = Date.parse(currentIso);
+    const nextMs = Date.parse(nextIso);
+    if (!Number.isFinite(curMs)) return nextIso;
+    if (!Number.isFinite(nextMs)) return currentIso;
+    return nextMs >= curMs ? nextIso : currentIso;
+  }
+
+  async function patchStoreCache(item, { isNew = false, updatedAt = null } = {}) {
+    const cfg = getConfig();
+    if (!cfg.enabled) return true;
+    const client = getClient();
+    if (!client || !isReady()) return true;
+
+    const storeKey = buildKey("store", "default");
+    try {
+      const raw = await timedRedis(() => client.get(storeKey));
+      if (raw === null || raw === undefined) {
+        return true; // Cache miss: nothing to patch or evict
+      }
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.menu)) {
+        return del("store", "default");
+      }
+
+      const idx = parsed.menu.findIndex((m) => m && m.id === item.id);
+      if (idx >= 0) {
+        const existing = parsed.menu[idx];
+        parsed.menu[idx] = {
+          ...existing,
+          ...item,
+          ...(item.variants !== undefined
+            ? { variants: item.variants }
+            : existing.variants !== undefined
+              ? { variants: existing.variants }
+              : {}),
+        };
+      } else if (isNew) {
+        parsed.menu.push(item);
+      } else {
+        // Item missing from warm snapshot; evict to stay authoritative
+        return del("store", "default");
+      }
+
+      if (updatedAt) {
+        parsed.updatedAt = mergeUpdatedTimestamp(parsed.updatedAt, updatedAt);
+      }
+      await set("store", "default", parsed, DOMAIN_TTL_SECONDS.store);
+      return true;
+    } catch {
+      return del("store", "default");
+    }
+  }
+
+  async function patchMenuListAllCache(item, { isNew = false } = {}) {
+    const cfg = getConfig();
+    if (!cfg.enabled) return true;
+    const client = getClient();
+    if (!client || !isReady()) return true;
+
+    const key = buildKey("menuList", "all");
+    try {
+      const raw = await timedRedis(() => client.get(key));
+      if (raw === null || raw === undefined) return true;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) {
+        return del("menuList", "all");
+      }
+      const idx = parsed.findIndex((m) => m && m.id === item.id);
+      if (idx >= 0) {
+        parsed[idx] = { ...parsed[idx], ...item };
+      } else if (isNew) {
+        parsed.push(item);
+      } else {
+        return del("menuList", "all");
+      }
+      await set("menuList", "all", parsed, DOMAIN_TTL_SECONDS.menuList);
+      return true;
+    } catch {
+      return del("menuList", "all");
+    }
+  }
+
+  async function invalidateProduct(
+    productId,
+    categoryId,
+    { patchItem = null, previousCategoryId = null, updatedAt = null, isNew = false } = {}
+  ) {
+    const targets = [];
     if (productId) {
       targets.push({ domain: "productDetail", identifier: productId });
     }
@@ -338,6 +423,42 @@ export function createCacheService({
         domain: "menuList",
         identifier: buildFilterHash({ category: categoryId }),
       });
+    }
+    if (previousCategoryId && previousCategoryId !== categoryId) {
+      targets.push({
+        domain: "menuList",
+        identifier: buildFilterHash({ category: previousCategoryId }),
+      });
+    }
+
+    if (patchItem && typeof patchItem === "object" && patchItem.id) {
+      const [keysOk, storeOk, menuAllOk] = await Promise.all([
+        invalidateKeys(targets),
+        patchStoreCache(patchItem, { isNew, updatedAt }),
+        patchMenuListAllCache(patchItem, { isNew }),
+      ]);
+      return keysOk && storeOk && menuAllOk;
+    }
+
+    // Fallback when no full patch item is supplied: evict shared lists
+    targets.push({ domain: "store", identifier: "default" });
+    targets.push({ domain: "menuList", identifier: "all" });
+    return invalidateKeys(targets);
+  }
+
+  async function invalidateBranchOverride(branchId, productId, categoryId) {
+    const targets = [];
+    if (productId) {
+      targets.push({ domain: "productDetail", identifier: productId });
+    }
+    if (categoryId) {
+      targets.push({
+        domain: "menuList",
+        identifier: buildFilterHash({ category: categoryId }),
+      });
+    }
+    if (branchId) {
+      targets.push({ domain: "branchOverrides", identifier: branchId });
     }
     return invalidateKeys(targets);
   }
@@ -416,6 +537,7 @@ export function createCacheService({
     del,
     getOrSet,
     invalidateProduct,
+    invalidateBranchOverride,
     invalidateCategory,
     invalidateBranch,
     invalidateHomepage,

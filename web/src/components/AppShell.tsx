@@ -11,6 +11,7 @@ import { CartDrawer } from "./CartDrawer";
 import { CookieBanner } from "./CookieBanner";
 import { DeploymentNotifier } from "./DeploymentNotifier";
 import { QueryProvider } from "./QueryProvider";
+import { CataloguePatchProvider } from "./CataloguePatchContext";
 import { StoreSyncPoller } from "./StoreSyncPoller";
 import { MobileStickyBar } from "./MobileStickyBar";
 import { PageSkeleton } from "./feedback/PageSkeleton";
@@ -72,6 +73,7 @@ export function AppShell({
 
   return (
     <QueryProvider>
+      <CataloguePatchProvider>
       <MotionConfig reducedMotion="user">
         <CustomerAuthProvider>
         <LocationProvider>
@@ -101,6 +103,7 @@ export function AppShell({
         </LocationProvider>
         </CustomerAuthProvider>
       </MotionConfig>
+      </CataloguePatchProvider>
     </QueryProvider>
   );
 }

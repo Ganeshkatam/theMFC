@@ -83,7 +83,10 @@ export default function BranchPricingPage() {
       }
     }
     try {
-      await apiFetch(
+      const data = await apiFetch<{
+        override: BranchItemOverride;
+        item?: BranchCatalogueItem;
+      }>(
         `/admin/v1/branches/${encodeURIComponent(branchId)}/catalogue/items/${encodeURIComponent(item.id)}`,
         {
           method: "PATCH",
@@ -102,8 +105,33 @@ export default function BranchPricingPage() {
           return next;
         });
       }
+      setItems((prev) =>
+        prev.map((row) => {
+          if (row.id !== item.id) return row;
+          if (data.item) return { ...row, ...data.item };
+          const nextOverride = data.override ?? row.branchOverride;
+          const nextRate = nextOverride?.overrideRate ?? row.globalRate;
+          const nextAvailable =
+            row.globalAvailable &&
+            nextOverride?.visible !== false &&
+            nextOverride?.available !== false;
+          const nextPriceSource =
+            nextOverride?.overrideRate !== null && nextOverride?.overrideRate !== undefined
+              ? "branch-item-override"
+              : row.globalRate !== null
+                ? "global-item-rate"
+                : "unlisted";
+          return {
+            ...row,
+            branchOverride: nextOverride,
+            rate: nextRate,
+            available: nextAvailable,
+            visible: nextOverride?.visible !== false,
+            priceSource: nextPriceSource,
+          };
+        })
+      );
       setStatusMsg(`Updated branch override for ${item.name}.`);
-      await loadCatalogue();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not save override.");
     }
@@ -223,24 +251,43 @@ export default function BranchPricingPage() {
                     >
                       Save
                     </button>
-                    <button
-                      type="button"
-                      disabled={!it.globalAvailable || !it.visible}
-                      onClick={() => void saveOverride(it, undefined, toggleTarget)}
-                      className={`rounded-lg border px-3 py-1.5 font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
-                        it.available
-                          ? "border-[#C9E7D4] bg-[#EAF6EE] text-[#14663b]"
-                          : "border-[#F3C8CD] bg-[#FCECED] text-[#991B1B]"
-                      }`}
-                    >
-                      {!it.globalAvailable
-                        ? "Global Sold Out"
-                        : !it.visible
-                          ? "Hidden"
-                          : it.available
-                            ? "Available"
-                            : "Unavailable"}
-                    </button>
+                    <div className="flex items-center gap-2 pl-1">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={it.available}
+                        aria-label={`Toggle availability for ${it.name}`}
+                        disabled={!it.globalAvailable || !it.visible}
+                        onClick={() => void saveOverride(it, undefined, toggleTarget)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-45 ${
+                          it.available ? "bg-[#16A34A]" : "bg-[#D4D4D8]"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                            it.available ? "translate-x-5" : "translate-x-0"
+                          }`}
+                        />
+                      </button>
+                      <span
+                        className={`w-[86px] text-[11px] font-semibold ${
+                          !it.globalAvailable || !it.visible
+                            ? "text-muted"
+                            : it.available
+                              ? "text-[#14663b]"
+                              : "text-[#991B1B]"
+                        }`}
+                      >
+                        {!it.globalAvailable
+                          ? "Global Sold Out"
+                          : !it.visible
+                            ? "Hidden"
+                            : it.available
+                              ? "Available"
+                              : "Unavailable"}
+                      </span>
+                    </div>
                   </div>
                 </div>
               );

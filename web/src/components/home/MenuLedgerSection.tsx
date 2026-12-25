@@ -6,6 +6,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, Heart, Minus, Plus } from "lucid
 import type { MenuCategory, MenuItem } from "@/lib/types";
 import { filterV1RestaurantCategories, filterV1RestaurantMenu } from "@/lib/v1Scope";
 import { useCart } from "@/components/CartContext";
+import { usePatchedMenuItems } from "@/components/CataloguePatchContext";
 import { formatMenuItemRate } from "@/lib/format";
 import { getMenuItemImage } from "@/lib/images";
 
@@ -86,7 +87,8 @@ function resolveCardPricing(item: MenuItem): ResolvedCardPricing {
   };
 }
 
-export function MenuLedgerSection({ categories, items }: MenuLedgerSectionProps) {
+export function MenuLedgerSection({ categories, items: rawItems }: MenuLedgerSectionProps) {
+  const items = usePatchedMenuItems(rawItems);
   const { entries, addItem, updateQty } = useCart();
   const trackRef = useRef<HTMLDivElement>(null);
   const [activePage, setActivePage] = useState(0);

@@ -196,11 +196,13 @@ import {
   generateUniqueOrderId,
   getDefaultCategoryImage,
   getFreshStore,
+  getMenuItemsByIds,
   getOrderAccessHash,
   getOrderById,
   getOrderByIdempotencyKey,
   getStore,
   getStoreVersion,
+  getStoreVersionInfo,
   hasAnyUser,
   initRepository,
   listAuditLogs,
@@ -904,12 +906,63 @@ const server = http.createServer(async (req, res) => {
 
     // --- Public Storefront & Catalog ---
     if (req.method === "GET" && pathname === "/store/version") {
-      const updatedAt = await getStoreVersion();
+      const since = url.searchParams.get("since") || null;
+      const versionInfo = await getStoreVersionInfo({ since });
       return sendJson(
         req,
         res,
         200,
-        { updatedAt },
+        versionInfo,
+        { "Cache-Control": "no-store, no-cache, must-revalidate" }
+      );
+    }
+
+    if (req.method === "GET" && pathname === "/menu/items") {
+      const rawIds = url.searchParams.get("ids") || "";
+      const ids = [...new Set(rawIds.split(",").map((s) => s.trim()).filter(Boolean))].slice(0, 50);
+      if (ids.length === 0) {
+        return sendJson(req, res, 200, { items: [], updatedAt: await getStoreVersion() });
+      }
+      const [requestedItems, store] = await Promise.all([
+        getMenuItemsByIds(ids),
+        getStore(),
+      ]);
+      const participating = filterV1ParticipatingBranches(store.branches || []);
+      const overridesByBranch = new Map();
+      await Promise.all(
+        participating.map(async (b) => {
+          overridesByBranch.set(b.id, await loadBranchOverrides(b.id));
+        })
+      );
+      const unifiedItems = buildUnifiedCustomerMenu({
+        menu: requestedItems,
+        participatingBranches: participating,
+        overridesByBranch,
+        resolveEffectiveItem,
+        formatMenuItemRate,
+      });
+      const rawActiveOffers = Array.isArray(store._rawActiveOffers)
+        ? store._rawActiveOffers
+        : [];
+      const items = filterV1RestaurantMenu(unifiedItems).map((item) => {
+        const activeOffer = resolveBestProductOffer({
+          item,
+          offers: rawActiveOffers,
+        });
+        const { activeOffer: _oldOffer, ...rest } = item;
+        return {
+          ...rest,
+          rateLabel: formatMenuItemRate(rest),
+          ...(activeOffer ? { activeOffer } : {}),
+        };
+      });
+      const returnedIds = new Set(items.map((item) => item.id));
+      const removedIds = ids.filter((id) => !returnedIds.has(id));
+      return sendJson(
+        req,
+        res,
+        200,
+        { items, removedIds, updatedAt: await getStoreVersion() },
         { "Cache-Control": "no-store, no-cache, must-revalidate" }
       );
     }
@@ -2422,8 +2475,35 @@ const server = http.createServer(async (req, res) => {
         details: `available=${updated.item.available}, rate=${updated.item.rate}`,
       });
 
+      const storeForBranches = await getFreshStore();
+      const participating = filterV1ParticipatingBranches(storeForBranches.branches || []);
+      const branchIdentities = await Promise.all(
+        participating.map(async (b) => {
+          const ov = await loadBranchOverrides(b.id);
+          const itemOv = ov.itemOverridesById.get(updated.item.id) ?? null;
+          const resolved = resolveEffectiveItem({
+            item: updated.item,
+            itemOverride: itemOv,
+            variantOverridesById: ov.variantOverridesById,
+          });
+          return {
+            branchId: b.id,
+            branchName: b.shortName || b.name,
+            visible: resolved.visible !== false,
+            available: Boolean(resolved.available),
+            rate: resolved.rate ?? null,
+            overrideRate: itemOv?.overrideRate ?? null,
+            priceSource: resolved.priceSource || "unlisted",
+          };
+        })
+      );
+
       return sendJson(req, res, 200, {
-        item: { ...updated.item, rateLabel: formatMenuItemRate(updated.item) },
+        item: {
+          ...updated.item,
+          rateLabel: formatMenuItemRate(updated.item),
+          branches: branchIdentities,
+        },
         updatedAt: updated.updatedAt,
       });
     }
@@ -2503,9 +2583,9 @@ const server = http.createServer(async (req, res) => {
       const saved = await createMenuItem(newItem);
 
       // Hide unchecked V1 participating branches explicitly via branch overrides
+      const currentStore = await getFreshStore();
+      const participating = filterV1ParticipatingBranches(currentStore.branches || []);
       if (requestedBranchIds) {
-        const currentStore = await getFreshStore();
-        const participating = filterV1ParticipatingBranches(currentStore.branches || []);
         for (const b of participating) {
           if (!requestedBranchIds.has(b.id)) {
             await upsertBranchItemOverride({
@@ -2518,8 +2598,23 @@ const server = http.createServer(async (req, res) => {
             });
           }
         }
-        invalidateStoreCache();
       }
+
+      const branchIdentities = participating.map((b) => {
+        const isAssigned = !requestedBranchIds || requestedBranchIds.has(b.id);
+        return {
+          branchId: b.id,
+          branchName: b.shortName || b.name,
+          visible: isAssigned,
+          available: isAssigned ? Boolean(saved.item.available) : false,
+          rate: saved.item.rate ?? null,
+          overrideRate: null,
+          priceSource:
+            saved.item.rate !== null && saved.item.rate !== undefined
+              ? "global-item-rate"
+              : "unlisted",
+        };
+      });
 
       await appendAuditLog({
         actor: auth.user,
@@ -2531,7 +2626,11 @@ const server = http.createServer(async (req, res) => {
       });
 
       return sendJson(req, res, 201, {
-        item: { ...saved.item, rateLabel: formatMenuItemRate(saved.item) },
+        item: {
+          ...saved.item,
+          rateLabel: formatMenuItemRate(saved.item),
+          branches: branchIdentities,
+        },
         updatedAt: saved.updatedAt,
       });
     }
@@ -3212,7 +3311,26 @@ const server = http.createServer(async (req, res) => {
       if (result.notFound === "item") {
         return sendJson(req, res, 404, { error: "Menu item not found." });
       }
-      return sendJson(req, res, 200, result);
+      const [singleItems, overrides] = await Promise.all([
+        getMenuItemsByIds([itemId]),
+        loadBranchOverrides(branchId),
+      ]);
+      const baseItem = singleItems[0];
+      const effectiveItem = baseItem
+        ? {
+            ...resolveEffectiveItem({
+              item: baseItem,
+              itemOverride: result.override,
+              variantOverridesById: overrides.variantOverridesById,
+            }),
+            branchOverride: result.override,
+          }
+        : null;
+      return sendJson(req, res, 200, {
+        ...result,
+        ...(effectiveItem ? { item: effectiveItem } : {}),
+        updatedAt: result.override?.updatedAt ?? new Date().toISOString(),
+      });
     }
 
     const branchCatalogueVariantMatch = pathname.match(

@@ -27,6 +27,7 @@ import {
   filterV1RestaurantMenu,
 } from "@/lib/v1Scope";
 import { useCart } from "./CartContext";
+import { usePatchedMenuItems } from "./CataloguePatchContext";
 import { ProductDetailModal } from "./ProductDetailModal";
 
 type SortMode = "popular" | "price-asc" | "price-desc" | "name-asc";
@@ -74,7 +75,7 @@ const CATEGORY_PREVIEW_IMAGES: Record<string, string> = {
 
 export function MenuExplorer({
   categories,
-  items,
+  items: rawItems,
   defaultFloor = "all",
   defaultCategory,
   compact = false,
@@ -85,6 +86,7 @@ export function MenuExplorer({
   defaultCategory?: MenuCategoryId;
   compact?: boolean;
 }) {
+  const items = usePatchedMenuItems(rawItems);
   const [query, setQuery] = useState("");
   const [selectedCat, setSelectedCat] = useState<"all" | MenuCategoryId>(
     defaultCategory ?? "all"

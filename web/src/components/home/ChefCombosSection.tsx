@@ -8,6 +8,7 @@ import { filterV1RestaurantMenu } from "@/lib/v1Scope";
 import { getMenuItemImage } from "@/lib/images";
 import { formatMenuItemRate } from "@/lib/format";
 import { useCart } from "@/components/CartContext";
+import { usePatchedMenuItems } from "@/components/CataloguePatchContext";
 
 const COMBO_IDS = [
   "biryani-mfc-spl-family-pack-bucket-chicken-biryani",
@@ -16,7 +17,8 @@ const COMBO_IDS = [
   "fried-chicken-mini-bucket",
 ];
 
-export function ChefCombosSection({ items }: { items: MenuItem[] }) {
+export function ChefCombosSection({ items: rawItems }: { items: MenuItem[] }) {
+  const items = usePatchedMenuItems(rawItems);
   const { entries, addItem, updateQty } = useCart();
 
   const combos = useMemo(() => {
