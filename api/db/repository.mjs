@@ -137,20 +137,40 @@ export function invalidateStoreCache() {
   void publicCache.invalidateHomepage();
 }
 
+const SAFE_ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
+
 function toIsoTimestamp(value) {
   if (!value) return new Date(0).toISOString();
+  if (typeof value === "string" && SAFE_ISO_RE.test(value.trim())) {
+    return value.trim();
+  }
   if (value instanceof Date) return value.toISOString();
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? new Date(0).toISOString() : parsed.toISOString();
 }
 
+function compareIsoTimestamps(a, b) {
+  const isoA = toIsoTimestamp(a);
+  const isoB = toIsoTimestamp(b);
+  const msA = Date.parse(isoA);
+  const msB = Date.parse(isoB);
+  if (msA !== msB) return msA - msB;
+  // Tie-break within the same millisecond using padded microsecond fractional digits
+  const fracA = (isoA.match(/\.(\d+)Z$/)?.[1] || "").padEnd(6, "0");
+  const fracB = (isoB.match(/\.(\d+)Z$/)?.[1] || "").padEnd(6, "0");
+  return fracA.localeCompare(fracB);
+}
+
 function maxIsoTimestamp(...values) {
-  let maxMs = 0;
+  let best = new Date(0).toISOString();
   for (const v of values) {
-    const ms = Date.parse(toIsoTimestamp(v));
-    if (Number.isFinite(ms) && ms > maxMs) maxMs = ms;
+    if (!v) continue;
+    const candidate = toIsoTimestamp(v);
+    if (compareIsoTimestamps(candidate, best) > 0) {
+      best = candidate;
+    }
   }
-  return new Date(maxMs).toISOString();
+  return best;
 }
 
 export async function getStoreVersionInfo({ since = null, includeBranchOverrides = false } = {}) {
@@ -158,16 +178,17 @@ export async function getStoreVersionInfo({ since = null, includeBranchOverrides
   const [summaryRes, branchOvRes] = await Promise.all([
     pool.query(`
       SELECT
-        COALESCE((SELECT updated_at FROM brand_settings WHERE id = 'default'), 'epoch'::timestamptz) AS brand_updated_at,
-        COALESCE((SELECT MAX(updated_at) FROM branches), 'epoch'::timestamptz) AS branches_updated_at,
-        COALESCE((SELECT MAX(updated_at) FROM offers), 'epoch'::timestamptz) AS offers_updated_at,
-        COALESCE((SELECT MAX(updated_at) FROM menu_items), 'epoch'::timestamptz) AS menu_updated_at,
-        COALESCE((SELECT MAX(updated_at) FROM branch_menu_item_overrides), 'epoch'::timestamptz) AS item_overrides_updated_at,
-        COALESCE((SELECT MAX(updated_at) FROM branch_variant_overrides), 'epoch'::timestamptz) AS variant_overrides_updated_at
+        to_char(COALESCE((SELECT updated_at FROM brand_settings WHERE id = 'default'), 'epoch'::timestamptz) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS brand_updated_at,
+        to_char(COALESCE((SELECT MAX(updated_at) FROM branches), 'epoch'::timestamptz) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS branches_updated_at,
+        to_char(COALESCE((SELECT MAX(updated_at) FROM offers), 'epoch'::timestamptz) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS offers_updated_at,
+        to_char(COALESCE((SELECT MAX(updated_at) FROM menu_items), 'epoch'::timestamptz) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS menu_updated_at,
+        to_char(COALESCE((SELECT MAX(updated_at) FROM branch_menu_item_overrides), 'epoch'::timestamptz) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS item_overrides_updated_at,
+        to_char(COALESCE((SELECT MAX(updated_at) FROM branch_variant_overrides), 'epoch'::timestamptz) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS variant_overrides_updated_at
     `),
     includeBranchOverrides
       ? pool.query(`
-          SELECT branch_id, MAX(updated_at) AS updated_at
+          SELECT branch_id,
+                 to_char(MAX(updated_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at
           FROM (
             SELECT branch_id, updated_at FROM branch_menu_item_overrides
             UNION ALL
@@ -204,21 +225,23 @@ export async function getStoreVersionInfo({ since = null, includeBranchOverrides
 
   let changedItemIds;
   if (since) {
-    const sinceDate = new Date(since);
+    const trimmedSince = String(since).trim();
+    const sinceDate = new Date(trimmedSince);
     if (!Number.isNaN(sinceDate.getTime())) {
+      const pgSince = SAFE_ISO_RE.test(trimmedSince) ? trimmedSince : sinceDate.toISOString();
       const changedRes = await pool.query(
         `SELECT DISTINCT id FROM (
-          SELECT id FROM menu_items WHERE updated_at > $1
+          SELECT id FROM menu_items WHERE updated_at > $1::timestamptz
           UNION
-          SELECT menu_item_id AS id FROM branch_menu_item_overrides WHERE updated_at > $1
+          SELECT menu_item_id AS id FROM branch_menu_item_overrides WHERE updated_at > $1::timestamptz
           UNION
           SELECT v.menu_item_id AS id
           FROM branch_variant_overrides bvo
           JOIN menu_item_variants v ON v.id = bvo.variant_id
-          WHERE bvo.updated_at > $1
+          WHERE bvo.updated_at > $1::timestamptz
         ) changed
         LIMIT 51`,
-        [sinceDate.toISOString()]
+        [pgSince]
       );
       if (changedRes.rows.length <= 50) {
         changedItemIds = changedRes.rows.map((r) => r.id).filter(Boolean);
@@ -314,14 +337,14 @@ async function fetchStoreFromDb() {
        ORDER BY menu_item_id ASC, sort_order ASC, id ASC`
     ),
     pool.query(`
-      SELECT GREATEST(
+      SELECT to_char(GREATEST(
         COALESCE((SELECT updated_at FROM brand_settings WHERE id = 'default'), 'epoch'::timestamptz),
         COALESCE((SELECT MAX(updated_at) FROM menu_items), 'epoch'::timestamptz),
         COALESCE((SELECT MAX(updated_at) FROM branches), 'epoch'::timestamptz),
         COALESCE((SELECT MAX(updated_at) FROM offers), 'epoch'::timestamptz),
         COALESCE((SELECT MAX(updated_at) FROM branch_menu_item_overrides), 'epoch'::timestamptz),
         COALESCE((SELECT MAX(updated_at) FROM branch_variant_overrides), 'epoch'::timestamptz)
-      ) AS updated_at
+      ) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at
     `),
     listActiveOffers({ client: pool }),
   ]);
@@ -342,8 +365,7 @@ async function fetchStoreFromDb() {
 
   const settings = brandRes.rows[0]?.data ?? {};
   const val = versionRes.rows[0]?.updated_at;
-  const versionIso =
-    val instanceof Date ? val.toISOString() : new Date(val || Date.now()).toISOString();
+  const versionIso = val ? toIsoTimestamp(val) : new Date().toISOString();
 
   const mappedMenu = menuRes.rows.map((r) => {
     const item = mapMenuRow(r, variantsByItem.get(r.id) || []);

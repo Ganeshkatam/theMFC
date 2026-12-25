@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   applyCatalogueItemPatches,
   classifyStoreVersionChange,
+  processStoreSyncUpdate,
 } from "../src/lib/cataloguePatchCore.ts";
 
 const baseVersions = {
@@ -102,4 +103,89 @@ test("applyCatalogueItemPatches patches, appends, removes, and preserves identit
     { id: "b", name: "B", rate: 240 },
     { id: "d", name: "D", rate: 150 },
   ]);
+});
+
+test("processStoreSyncUpdate rolls back both cursor refs on failed targeted fetch and retries cleanly without broad invalidation", async () => {
+  const initialSnapshot = {
+    updatedAt: "2026-12-25T00:00:00.000Z",
+    versions: baseVersions,
+  };
+  const nextSnapshot = {
+    updatedAt: "2026-12-25T00:05:00.000Z",
+    versions: { ...baseVersions, menu: "2026-12-25T00:05:00.000Z" },
+    changedItemIds: ["biryani-1"],
+  };
+  const cursor = {
+    lastSnapshot: initialSnapshot,
+    lastItemVersion: "2026-12-25T00:00:00.000Z",
+  };
+
+  let menuInvalidations = 0;
+  let storeInvalidations = 0;
+  let branchInvalidations = 0;
+  let routeRefreshes = 0;
+  let patchCalls = 0;
+  const cachedSet = [];
+  let attempt = 0;
+  const requestedBatches = [];
+
+  const deps = {
+    fetchItemsByIds: async (ids) => {
+      attempt += 1;
+      requestedBatches.push([...ids]);
+      if (attempt === 1) {
+        throw new Error("Simulated transient network error");
+      }
+      return {
+        items: [{ id: "biryani-1", name: "Dum Biryani", rate: 299 }],
+        removedIds: [],
+      };
+    },
+    applyPatch: (items) => {
+      patchCalls += items.length;
+    },
+    setCachedItem: (item) => {
+      cachedSet.push(item);
+    },
+    removeCachedItem: () => {},
+    invalidateMenuQueries: () => {
+      menuInvalidations += 1;
+    },
+    invalidateStoreQueries: () => {
+      storeInvalidations += 1;
+    },
+    invalidateBranchQueries: () => {
+      branchInvalidations += 1;
+    },
+    clearPatches: () => {},
+    refreshRoute: () => {
+      routeRefreshes += 1;
+    },
+  };
+
+  // Attempt 1 fails: both snapshot & itemVersion MUST roll back, zero broad invalidation
+  const first = await processStoreSyncUpdate(cursor, nextSnapshot, deps);
+  assert.equal(first.action.type, "patch_items");
+  assert.equal(first.rolledBack, true);
+  assert.deepEqual(cursor.lastSnapshot, initialSnapshot);
+  assert.equal(cursor.lastItemVersion, "2026-12-25T00:00:00.000Z");
+  assert.equal(menuInvalidations, 0);
+  assert.equal(storeInvalidations, 0);
+  assert.equal(branchInvalidations, 0);
+  assert.equal(routeRefreshes, 0);
+  assert.equal(patchCalls, 0);
+
+  // Attempt 2 retries with rolled-back baseline and succeeds cleanly
+  const second = await processStoreSyncUpdate(cursor, nextSnapshot, deps);
+  assert.equal(second.action.type, "patch_items");
+  assert.equal(second.rolledBack, false);
+  assert.deepEqual(cursor.lastSnapshot, nextSnapshot);
+  assert.equal(cursor.lastItemVersion, "2026-12-25T00:05:00.000Z");
+  assert.deepEqual(requestedBatches, [["biryani-1"], ["biryani-1"]]);
+  assert.equal(patchCalls, 1);
+  assert.deepEqual(cachedSet, [{ id: "biryani-1", name: "Dum Biryani", rate: 299 }]);
+  assert.equal(menuInvalidations, 0);
+  assert.equal(storeInvalidations, 0);
+  assert.equal(branchInvalidations, 0);
+  assert.equal(routeRefreshes, 0);
 });

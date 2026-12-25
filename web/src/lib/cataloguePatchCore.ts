@@ -104,3 +104,92 @@ export function applyCatalogueItemPatches<T extends { id: string }>(
 
   return changed ? next : items;
 }
+
+export interface PollerCursorState {
+  lastSnapshot: StoreVersionPayload | null;
+  lastItemVersion: string | null;
+}
+
+export function maxIsoVersion(a?: string | null, b?: string | null): string | null {
+  const am = a ? Date.parse(a) : NaN;
+  const bm = b ? Date.parse(b) : NaN;
+  if (Number.isFinite(am) && Number.isFinite(bm)) {
+    if (bm !== am) return bm > am ? b! : a!;
+    const fracA = (a!.match(/\.(\d+)Z$/)?.[1] || "").padEnd(6, "0");
+    const fracB = (b!.match(/\.(\d+)Z$/)?.[1] || "").padEnd(6, "0");
+    return fracB >= fracA ? b! : a!;
+  }
+  if (Number.isFinite(bm)) return b!;
+  if (Number.isFinite(am)) return a!;
+  return null;
+}
+
+export async function processStoreSyncUpdate<T extends { id: string }>(
+  cursor: PollerCursorState,
+  data: StoreVersionPayload,
+  deps: {
+    fetchItemsByIds: (ids: string[]) => Promise<{ items: T[]; removedIds: string[] }>;
+    applyPatch: (items: T[], removedIds: string[]) => void;
+    setCachedItem: (item: T) => void;
+    removeCachedItem: (id: string) => void;
+    invalidateMenuQueries: () => void;
+    invalidateStoreQueries: () => void;
+    invalidateBranchQueries: () => void;
+    clearPatches: () => void;
+    refreshRoute: () => void;
+    isCancelled?: () => boolean;
+  }
+): Promise<{ action: SyncAction; rolledBack: boolean }> {
+  const previousSnapshot = cursor.lastSnapshot;
+  const previousItemVersion = cursor.lastItemVersion;
+  const action = classifyStoreVersionChange(previousSnapshot, data);
+
+  cursor.lastSnapshot = data;
+  const latestItemVersion = maxIsoVersion(data.versions?.menu, data.versions?.overrides);
+  if (latestItemVersion) {
+    cursor.lastItemVersion = latestItemVersion;
+  }
+
+  if (action.type === "noop") {
+    return { action, rolledBack: false };
+  }
+
+  if (action.type === "patch_items") {
+    try {
+      const res = await deps.fetchItemsByIds(action.itemIds);
+      if (deps.isCancelled?.()) return { action, rolledBack: false };
+      deps.applyPatch(res.items || [], res.removedIds || []);
+      for (const item of res.items || []) {
+        deps.setCachedItem(item);
+      }
+      for (const removedId of res.removedIds || []) {
+        deps.removeCachedItem(removedId);
+      }
+      return { action, rolledBack: false };
+    } catch {
+      if (!deps.isCancelled?.()) {
+        cursor.lastSnapshot = previousSnapshot;
+        cursor.lastItemVersion = previousItemVersion;
+        return { action, rolledBack: true };
+      }
+      return { action, rolledBack: false };
+    }
+  }
+
+  if (action.type === "menu_refresh") {
+    deps.invalidateMenuQueries();
+    deps.clearPatches();
+    deps.refreshRoute();
+    return { action, rolledBack: false };
+  }
+
+  if (action.invalidateStore) {
+    deps.invalidateStoreQueries();
+  }
+  if (action.invalidateBranches) {
+    deps.invalidateBranchQueries();
+  }
+  deps.clearPatches();
+  deps.refreshRoute();
+  return { action, rolledBack: false };
+}
