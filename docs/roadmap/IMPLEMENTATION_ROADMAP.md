@@ -3,7 +3,7 @@
 This document summarizes the canonical V1 capability structure by domain for **Manikanta Food Court (MFC) Restaurant V1** across its two active branches (**Thagarapuvalasa** and **Sangivalasa**; **Pydibhimavaram** excluded). For temporary implementation progress, see [ENGINEERING_PROGRESS_REPORT.md](../reports/ENGINEERING_PROGRESS_REPORT.md).
 
 ## 1. Customer experience
-Single restaurant-only customer website (`web/`) with canonical orange, black and cream styling, database-driven homepage categories and chef combos, offers display, verified customer reviews, account management, order tracking and table reservations. No group directory, no obsolete Signature Specialties section, no catering storefront and no deferred sweets/bakery/beverages categories.
+Single restaurant-only customer website (`web/`) with canonical orange, black and cream styling, database-driven homepage categories and chef combos, offers display, verified customer reviews, account management, order tracking and table reservations. No group directory, no obsolete Signature Specialties section and no non-restaurant storefronts or categories.
 
 ## 2. Catalogue, pricing and offers
 PostgreSQL-backed restaurant catalogue of 9 active categories with global base prices, branch-level item/variant overrides, targeted entity-aware cache invalidation and database-backed **Offers & Promotions** (percentage, fixed-amount, product/category/cart, coupons, limits, atomic redemption).
@@ -27,7 +27,7 @@ Separate Admin Dashboard (`admin/`) enforcing branch-scoped permissions across B
 
 ## Out of scope / deferred
 - Multi-business marketplace, group directory and cross-business checkout.
-- Independent sweets, bakery, namkeen, cakes, pastries, mocktails, milkshakes, beverages and catering storefronts/workflows.
+- Non-restaurant categories, storefronts and workflows.
 - Pydibhimavaram branch activation.
 - Loyalty, gift cards and subscriptions.
 - Online payment gateway (pending a later approved release gate).

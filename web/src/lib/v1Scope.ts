@@ -31,7 +31,7 @@ export const DEFERRED_V1_CATEGORY_IDS = [
   "mocktails",
   "milkshakes",
   "beverages",
-] as const satisfies readonly MenuCategoryId[];
+] as const;
 
 const V1_RESTAURANT_CATEGORY_SET = new Set<string>(V1_RESTAURANT_CATEGORY_IDS);
 

@@ -6,7 +6,7 @@
 Customer-facing Next.js web storefront for MFC restaurant menu discovery, account management, authenticated PostgreSQL cart, dine-in/pickup/delivery checkout, table reservations and authenticated order tracking.
 
 ## Screens
-- **Home (`/`):** hero, database-driven restaurant categories (`categories.is_spotlight`, `categories.sort_order`, `categories.image_url`), active offers, popular dishes, database-driven chef combos (`menu_items.is_chef_combo`, `menu_items.combo_sort_order`), gallery, dining experience, heritage, verified reviews & outlets, final CTA. No homepage branch picker and no legacy sweets/bakery/beverages/maroon styling.
+- **Home (`/`):** hero, database-driven restaurant categories (`categories.is_spotlight`, `categories.sort_order`, `categories.image_url`), active offers, popular dishes, database-driven chef combos (`menu_items.is_chef_combo`, `menu_items.combo_sort_order`), gallery, dining experience, heritage, verified reviews & outlets, final CTA. No homepage branch picker and no legacy non-restaurant or maroon styling.
 - **Menu & discovery (`/menu`, `/menu/[category]`, `/search`, `/food-court`):** 9 active V1 restaurant categories only; deferred categories return `404` / not-found UI.
 - **Cart (`/cart`) & Drawer:** authenticated-only PostgreSQL cart (`GET/POST/PATCH/DELETE /customer/cart`) with optimistic concurrency, pack-multiplier line identity, distinct **unique product count** vs **total quantity** semantics, and zero `localStorage` cart fallback.
 - **Checkout (`/checkout`):** authenticated-only (`401 CUSTOMER_AUTH_REQUIRED` if signed out), supports all three canonical fulfilment modes:

@@ -1,6 +1,6 @@
 # MFC Restaurant V1 — Table Reservations Specification
 
-**Status:** DECIDED & implemented locally (Migration `025_table_reservations.sql`; pending coordinated production migration & deployment).  
+**Status:** DECIDED (Migration `025_table_reservations.sql`; pending coordinated production migration & deployment).  
 **Scope:** Active V1 branches only — **Thagarapuvalasa** (`thagarapuvalasa`) and **Sangivalasa** (`sangivalasa`). **Pydibhimavaram** (`pydibhimavaram`) is excluded.
 
 ## 1. Boundary: separate feature, not a fulfilment mode

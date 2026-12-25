@@ -1,10 +1,9 @@
 /**
  * Authoritative MFC V1 Restaurant-Only Category Allowlist.
  *
- * Source of truth: docs/product/PRODUCT_SCOPE_V1.md & docs/decisions/OPEN_DECISIONS.md (D-05).
- * Independent sweets, bakery, namkeen, cakes, pastries and catering storefronts are
- * deferred from V1 customer presentation. Historical database records, order lines,
- * product images, and admin catalogue management remain intact.
+ * MFC V1 is strictly a restaurant with 9 active menu categories.
+ * Any non-restaurant category IDs are rejected by the runtime allowlist
+ * so they never leak into customer-facing catalogue, navigation or search.
  */
 
 export const V1_RESTAURANT_CATEGORY_IDS = Object.freeze([

@@ -10,7 +10,7 @@ Provide one reliable digital ordering experience for MFC customers across its tw
 V1 is restaurant-only. Architecture remains extensible for future business types, but a multi-business marketplace is not part of this release.
 
 ## 2. Confirmed scope
-- **DECIDED:** One MFC restaurant brand (9 active restaurant categories; sweets, namkeen, bakery, cakes, pastries, mocktails, milkshakes and beverages excluded from V1).
+- **DECIDED:** One MFC restaurant brand (9 active restaurant categories only).
 - **DECIDED:** Two active V1 branches: **Thagarapuvalasa** and **Sangivalasa**. **Pydibhimavaram** remains excluded from V1.
 - **DECIDED:** Three canonical fulfilment modes:
   - **Dine-in:** QR-code ordering and staff-assisted ordering (two entry methods of the same mode).
@@ -22,7 +22,7 @@ V1 is restaurant-only. Architecture remains extensible for future business types
 - **DECIDED:** MFC backend owns authentication, session management and authorization. Supabase is used as the managed PostgreSQL database, not as the application backend or authentication provider.
 - **DECIDED:** PostgreSQL catalogue/cart/order/reservation source of truth; global base prices may have branch overrides.
 - **DECIDED:** Offers & Promotions (percentage, fixed-amount, product/category/cart, coupons, limits) are included in V1 with server-side calculation.
-- **DEFERRED:** Independent sweets, bakery, namkeen, cakes, pastries, mocktails, milkshakes, beverages and catering storefronts/workflows.
+- **EXCLUDED:** Non-restaurant categories, storefronts and workflows.
 - **DEFERRED:** Multi-business marketplace, cross-business cart and combined checkout.
 - **DEFERRED:** Third-party delivery integration and automated rider dispatch.
 
@@ -39,7 +39,7 @@ Exact addresses, contacts, hours, coverage, menu content, prices and operating p
 8. Preserve extension boundaries without exposing other business types in V1.
 
 ## 4. Non-goals
-Group directory, multi-business/split-branch carts, separate sweets/bakery/namkeen/cakes/catering storefronts, catering quote workflows, loyalty/subscriptions/gift cards unless separately approved, online payment gateway before a later release gate, and microservices rewrite without measured justification. Do not destructively remove out-of-scope code/data without dependency and migration review.
+Group directory, multi-business/split-branch carts, non-restaurant storefronts/workflows, loyalty/subscriptions/gift cards unless separately approved, online payment gateway before a later release gate, and microservices rewrite without measured justification. Do not destructively remove historical database records without dependency and migration review.
 
 ## 5. Customer-facing information architecture
 Navigation: Home, Menu, Reservations, Our Story, Locations, Contact (plus Account/Sign In, Bag and Order Now). Core pages: restaurant home, menu category/listing, item detail/configuration, cart, checkout, confirmation, order tracking, dine-in QR entry (`/qr`, `/qr/[branchCode]`), table reservations (`/reservations`), authentication/account and verified location/policy pages. No group directory or independent non-restaurant storefronts in V1.

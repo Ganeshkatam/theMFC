@@ -3,11 +3,6 @@ import { z } from "zod";
 export const FloorTypeSchema = z.enum(["ground", "first"]);
 export const DietaryTypeSchema = z.enum(["veg", "non-veg"]);
 export const MenuCategoryIdSchema = z.enum([
-  "sweets",
-  "namkeen",
-  "bakery",
-  "cakes",
-  "pastries",
   "biryani",
   "curries",
   "roti-naans",
@@ -17,9 +12,6 @@ export const MenuCategoryIdSchema = z.enum([
   "noodles",
   "fried-rice",
   "burgers",
-  "mocktails",
-  "milkshakes",
-  "beverages",
 ]);
 export const RateSourceSchema = z.enum([
   "indiamart-ref",

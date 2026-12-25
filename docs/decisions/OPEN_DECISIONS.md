@@ -8,7 +8,7 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | D-02 | Branch roster | **DECIDED: 2 active V1 branches** | **Thagarapuvalasa** and **Sangivalasa** only. **Pydibhimavaram** remains excluded from V1. Verify addresses, contacts, hours and operating status. |
 | D-03 | V1 ordering modes | **DECIDED: Dine-in + pickup + delivery** | All three are first-class V1 modes; each requires explicit branch capability and operating rules. |
 | D-04 | Customer branch selection | **DECIDED: No general branch picker** | System assigns eligible branch; disclose it in confirmation/status. Dine-in context identifies its branch. |
-| D-05 | Sweets/bakery/namkeen/cakes/pastries/mocktails/milkshakes/beverages/catering | **DEFERRED** | Excluded from V1 restaurant-only ordering (9 active categories only); do not delete historical records without dependency review. |
+| D-05 | Non-restaurant categories | **EXCLUDED** | MFC V1 is strictly a restaurant (9 active categories only). Non-restaurant categories and storefronts are excluded from V1. |
 | D-06 | Cross-business cart/checkout | **DEFERRED** | One restaurant and one assigned branch per order. |
 | D-07 | Pickup/delivery payment | **DECIDED: Cash/UPI first** | Existing decision: collection at pickup counter or delivery; online gateway deferred. Revalidate details. |
 | D-08 | Dine-in payment method/timing | OPEN | Decide payment workflow; do not infer from pickup/delivery policy. |

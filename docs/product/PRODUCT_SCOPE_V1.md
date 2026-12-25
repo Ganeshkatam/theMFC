@@ -6,7 +6,7 @@
 MFC V1 is one customer-facing restaurant ordering experience across two active branches. It is not a group directory or multi-business marketplace. Keep domain boundaries extensible for future business types without exposing them in V1.
 
 ## Confirmed scope
-- One MFC restaurant brand (restaurant-only V1 catalogue: 9 active categories — `biryani`, `curries`, `roti-naans`, `kababs`, `starters`, `fried-chicken`, `noodles`, `fried-rice`, `burgers`; sweets, namkeen, bakery, cakes, pastries, mocktails, milkshakes and beverages are excluded from V1).
+- One MFC restaurant brand (strictly restaurant-only V1 catalogue: 9 active categories — `biryani`, `curries`, `roti-naans`, `kababs`, `starters`, `fried-chicken`, `noodles`, `fried-rice`, `burgers`).
 - Two active V1 branches: **Thagarapuvalasa** and **Sangivalasa**. **Pydibhimavaram** remains excluded from V1 ordering, quotes, catalogue, fulfilment, kitchen, delivery and reservations.
 - All three fulfilment modes:
   - **Dine-in:** QR-code ordering and staff-assisted ordering (two entry methods of the same fulfilment mode).
@@ -37,9 +37,8 @@ Browse the active restaurant-only MFC menu; view verified prices, offers and ava
 ## Deferred / excluded
 - Group business directory and multi-business marketplace.
 - Cross-business cart, cross-business checkout and coordinated settlement.
-- Non-restaurant categories and independent sweets, bakery, namkeen, cakes, pastries, mocktails, milkshakes, beverages and catering storefronts/workflows.
+- Non-restaurant categories, storefronts and workflows.
 - Pydibhimavaram branch activation (excluded from V1).
-- Catering enquiry/quotation workflows.
 - Loyalty, gift cards and subscriptions unless separately approved.
 - Online payment gateway until a later approved release gate.
 - Third-party delivery partner integration.

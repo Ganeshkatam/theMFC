@@ -3,11 +3,6 @@ export type FloorType = "ground" | "first";
 export type DietaryType = "veg" | "non-veg";
 
 export type MenuCategoryId =
-  | "sweets"
-  | "namkeen"
-  | "bakery"
-  | "cakes"
-  | "pastries"
   | "biryani"
   | "curries"
   | "roti-naans"
@@ -16,10 +11,7 @@ export type MenuCategoryId =
   | "fried-chicken"
   | "noodles"
   | "fried-rice"
-  | "burgers"
-  | "mocktails"
-  | "milkshakes"
-  | "beverages";
+  | "burgers";
 
 export type RateSource = "indiamart-ref" | "in-store-confirmed" | "unlisted";
 

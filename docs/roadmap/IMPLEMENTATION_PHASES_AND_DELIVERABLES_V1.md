@@ -13,7 +13,7 @@ Deliver MFC Restaurant V1 as a modular monolith backed by managed PostgreSQL and
 - Responsive desktop (`1440×900`) and mobile (`390×844`) layouts, keyboard accessibility, visible focus and smooth deployment update detection.
 
 ## 2. Catalogue
-- Nine active restaurant categories only (`biryani`, `curries`, `roti-naans`, `kababs`, `starters`, `fried-chicken`, `noodles`, `fried-rice`, `burgers`); sweets, namkeen, bakery, cakes, pastries, mocktails, milkshakes, beverages and catering are excluded from V1.
+- Nine active restaurant categories only (`biryani`, `curries`, `roti-naans`, `kababs`, `starters`, `fried-chicken`, `noodles`, `fried-rice`, `burgers`); non-restaurant categories are disabled/removed via Migration `027`.
 - Global base price with optional branch item/variant overrides (`branch_menu_item_overrides`, `branch_variant_overrides`).
 - Database-backed **Offers & Promotions** (percentage, fixed-amount, product/category/cart scope, coupons, validity windows, usage limits, single non-stacking evaluation, atomic redemption; schema Migration `022`).
 - Targeted entity-aware cache invalidation and microsecond UTC/offset cursor synchronization (`/store/version`, `/menu/items`).

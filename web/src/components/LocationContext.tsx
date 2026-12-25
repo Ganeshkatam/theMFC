@@ -21,7 +21,6 @@ export interface Serviceability {
   delivery: boolean;
   pickup: boolean;
   dineIn: boolean;
-  catering?: boolean;
   cod?: boolean;
   codMaxRadiusKm?: number | null;
 }

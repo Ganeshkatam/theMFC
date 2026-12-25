@@ -48,7 +48,7 @@ Different pages must not reuse identical compositions merely for consistency.
 | Authentication | Focused and branded |
 | Customer dashboard | Functional and organized |
 | Admin dashboard | Information-dense and operational |
-| Catering | Promotional and event-oriented |
+| Hero / Dining | Editorial, warm and atmospheric |
 | Branch pages | Location and photography-led |
 
 The appropriate composition depends on the user's task.

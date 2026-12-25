@@ -9,7 +9,7 @@
 4. Item details show verified description, price, active offer/discount, availability and configured options.
 5. Customer signs in (required before cart mutations) and adds eligible items to the PostgreSQL-backed cart.
 
-No group directory or independent sweets/bakery/namkeen/cakes/pastries/mocktails/milkshakes/beverages/catering storefronts are part of V1.
+No group directory or non-restaurant storefronts are part of V1.
 
 ## 2. Cart and validation
 1. Authenticated customer adds, updates or removes menu items (persisted in PostgreSQL with optimistic concurrency; no `localStorage` cart fallback).
@@ -84,4 +84,4 @@ After staff acceptance, the order becomes eligible for branch kitchen/preparatio
 Authorize access before returning order/customer data. Show customer-safe statuses and timestamps only. An order reference alone must not authorize PII access. Cancellation, modification, refund and support options appear only after eligibility and policy are approved and implemented.
 
 ## 10. Deferred journeys
-Group business discovery, multi-business shopping, cross-business/split-branch carts, independent sweets/bakery/namkeen/cakes/catering storefronts and catering quotation are excluded from V1. This does not authorize destructive deletion of existing routes or data without dependency review.
+Group business discovery, multi-business shopping and cross-business/split-branch carts are excluded from V1.
