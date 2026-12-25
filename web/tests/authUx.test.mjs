@@ -49,7 +49,49 @@ test("AUTH-004, AUTH-005 & AUTH-008: Verify and Reset password screens handle di
   assert.ok(reset.includes("Forgot your password?"));
   assert.ok(reset.includes("Create a new password"));
   assert.ok(reset.includes("Request a New Reset Link"));
-  assert.ok(reset.includes("Sign In Now"));
+  assert.ok(reset.includes("Continue to Sign In"));
+  assert.ok(reset.includes('stepKey="forgot-confirmed"'));
+  assert.ok(reset.includes('stepKey="reset-updated"'));
+  assert.ok(reset.includes('buildAuthHref("/login", safeNext)'));
+});
+
+test("AUTH-TRANSITIONS: Exact workflow messages, change-email, reduced-motion, and email-failure honesty", async () => {
+  const messages = await fs.readFile(path.join(WEB_ROOT, "src/lib/authMessages.ts"), "utf-8");
+  const form = await fs.readFile(path.join(WEB_ROOT, "src/app/login/CustomerAuthForm.tsx"), "utf-8");
+  const verify = await fs.readFile(path.join(WEB_ROOT, "src/app/verify-email/VerifyEmailClient.tsx"), "utf-8");
+  const reset = await fs.readFile(path.join(WEB_ROOT, "src/app/reset-password/ResetPasswordClient.tsx"), "utf-8");
+  const shell = await fs.readFile(path.join(WEB_ROOT, "src/components/auth/AuthShell.tsx"), "utf-8");
+  const css = await fs.readFile(path.join(WEB_ROOT, "src/app/globals.css"), "utf-8");
+
+  for (const required of [
+    "Email or password is incorrect.",
+    "Verify your email before signing in.",
+    "Your account has been created. Check your inbox to verify your email.",
+    "A new verification link has been sent.",
+    "This link has expired. Request a new verification link.",
+    "Your email has been verified successfully.",
+    "If an account exists, a password reset link will be sent.",
+    "This reset link has expired. Request another link.",
+    "The passwords do not match.",
+    "Your password has been updated. Sign in with your new password.",
+    "Unable to connect. Check your connection and try again.",
+    "Your session has expired. Sign in again to continue.",
+  ]) {
+    assert.ok(messages.includes(required), `Missing required auth message: ${required}`);
+  }
+
+  assert.ok(form.includes("Change email address"));
+  assert.ok(form.includes("verificationEmailSent === true"));
+  assert.ok(form.includes("data.emailSent !== false"));
+  assert.ok(form.includes("inFlightRef"));
+  assert.ok(form.includes('buildAuthHref("/reset-password", safeNext)'));
+  assert.ok(verify.includes("data.emailSent !== false"));
+  assert.ok(verify.includes("Change email"));
+  assert.ok(reset.includes("data.emailSent !== false"));
+  assert.ok(shell.includes('aria-current={step.state === "current" ? "step" : undefined}'));
+  assert.ok(shell.includes("headingRef.current?.focus"));
+  assert.ok(css.includes("@media (prefers-reduced-motion: no-preference)"));
+  assert.ok(css.includes(".mfc-auth-step"));
 });
 
 test("AUTH-006 & AUTH-009: PasswordField provides show/hide toggle and logout reports failures", async () => {

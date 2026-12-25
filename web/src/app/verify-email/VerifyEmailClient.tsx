@@ -11,8 +11,9 @@ import {
   MailX,
   RefreshCw,
 } from "lucide-react";
-import { AuthShell } from "@/components/auth/AuthShell";
+import { AuthShell, type AuthStepItem } from "@/components/auth/AuthShell";
 import { AuthAlert } from "@/components/auth/AuthFields";
+import { AUTH_MESSAGES } from "@/lib/authMessages";
 import { getPublicApiBase } from "@/lib/env";
 import { buildAuthHref, sanitizeNextPath } from "@/lib/safeRedirect";
 
@@ -21,7 +22,7 @@ type VerifyState = "verifying" | "verified" | "expired" | "invalid" | "missing";
 const PENDING_EMAIL_KEY = "mfc_pending_verify_email";
 
 // Module-level deduplication prevents React StrictMode double-mounts from
-// consuming a single-use confirmation link twice during local development.
+// consuming a single-use verification link twice during local development.
 const inFlightVerifications = new Map<string, Promise<{ ok: boolean; error?: string }>>();
 
 function verifyOnce(linkCode: string): Promise<{ ok: boolean; error?: string }> {
@@ -40,7 +41,7 @@ function verifyOnce(linkCode: string): Promise<{ ok: boolean; error?: string }> 
     })
     .catch(() => ({
       ok: false,
-      error: "We couldn't confirm your email right now. Please try again shortly.",
+      error: AUTH_MESSAGES.networkFailure,
     }))
     .finally(() => {
       window.setTimeout(() => inFlightVerifications.delete(linkCode), 1500);
@@ -60,6 +61,7 @@ export function VerifyEmailClient({
   const safeNext = sanitizeNextPath(nextPath);
   const emailId = useId();
   const startedRef = useRef<string | null>(null);
+  const resendInFlightRef = useRef(false);
 
   const [state, setState] = useState<VerifyState>(token ? "verifying" : "missing");
   const [message, setMessage] = useState("");
@@ -96,22 +98,20 @@ export function VerifyEmailClient({
           // Ignore storage restrictions
         }
         setState("verified");
-        setMessage("Your email address is confirmed. You're all set to sign in and place orders.");
+        setMessage(AUTH_MESSAGES.verificationSuccess);
         return;
       }
 
       const raw = (result.error || "").toLowerCase();
-      if (raw.includes("expired") && !raw.includes("invalid")) {
-        setState("expired");
-        setMessage("This confirmation link has expired. Ask for a fresh link below.");
+      if (raw.includes("unable to connect")) {
+        setState("invalid");
+        setMessage(AUTH_MESSAGES.networkFailure);
       } else if (raw.includes("expired")) {
         setState("expired");
-        setMessage("This confirmation link is no longer valid or has already been used.");
+        setMessage(AUTH_MESSAGES.verificationExpired);
       } else {
         setState("invalid");
-        setMessage(
-          result.error || "This confirmation link isn't valid. Ask for a fresh link below."
-        );
+        setMessage(result.error || AUTH_MESSAGES.verificationInvalid);
       }
     });
 
@@ -123,7 +123,8 @@ export function VerifyEmailClient({
   const handleResend = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = email.trim().toLowerCase();
-    if (!clean) return;
+    if (!clean || resendInFlightRef.current) return;
+    resendInFlightRef.current = true;
     setSending(true);
     setResendMsg(null);
     setResendDone(false);
@@ -141,56 +142,71 @@ export function VerifyEmailClient({
       const data = (await res.json().catch(() => ({}))) as {
         message?: string;
         error?: string;
+        emailSent?: boolean;
       };
-      if (res.ok) {
+      if (res.ok && data.emailSent !== false) {
         setResendDone(true);
         setResendMsg({
           tone: "success",
-          text:
-            data.message ||
-            "If an unconfirmed account matches that email, a fresh link is on its way.",
+          text: AUTH_MESSAGES.verificationEmailSent,
         });
       } else {
         setResendMsg({
           tone: "error",
-          text: data.error || "Couldn't send a confirmation email right now.",
+          text: data.error || AUTH_MESSAGES.verificationEmailFailed,
         });
       }
     } catch {
       setResendMsg({
         tone: "error",
-        text: "Couldn't connect right now. Please try again.",
+        text: AUTH_MESSAGES.networkFailure,
       });
     } finally {
+      resendInFlightRef.current = false;
       setSending(false);
     }
   };
 
+  const steps: AuthStepItem[] =
+    state === "verified"
+      ? [
+          { label: "Details", state: "done" },
+          { label: "Verified", state: "done" },
+          { label: "Sign In", state: "current" },
+        ]
+      : [
+          { label: "Details", state: "done" },
+          { label: "Verify Email", state: "current" },
+          { label: "Sign In", state: "upcoming" },
+        ];
+
   const title =
     state === "verified"
-      ? "Email confirmed"
+      ? "Email verified"
       : state === "verifying"
-        ? "Confirming your email"
+        ? "Verifying your email"
         : state === "expired"
           ? "Link expired"
           : state === "invalid"
-            ? "Couldn't confirm link"
-            : "Confirm your email";
+            ? "Couldn't verify link"
+            : "Verify your email";
 
   const subtitle =
     state === "verified"
-      ? "Thank you for confirming your account."
+      ? AUTH_MESSAGES.verificationSuccess
       : state === "verifying"
-        ? "Please wait just a moment while we check your link."
-        : "Request a fresh confirmation link anytime.";
+        ? "Please wait just a moment while we verify your link."
+        : "Request a fresh verification link anytime.";
 
   return (
     <AuthShell
-      eyebrow="Email Confirmation"
+      stepKey={`verify-${state}`}
+      steps={steps}
+      eyebrow="Email Verification"
       title={title}
       subtitle={subtitle}
       panelTitle="Keeping your MFC account safe."
-      panelSubtitle="Confirming your email helps make sure order updates and table bookings reach the right inbox."
+      panelSubtitle="Verifying your email helps make sure order updates and table bookings reach the right inbox."
     >
       {state === "verifying" && (
         <div
@@ -218,10 +234,10 @@ export function VerifyEmailClient({
           </div>
 
           <Link
-            href={safeNext ? buildAuthHref("/login", safeNext) : "/login"}
+            href={buildAuthHref("/login", safeNext)}
             className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-saffron px-5 text-sm font-bold text-white shadow-xs transition hover:bg-saffron-deep"
           >
-            {safeNext ? "Sign In to Continue" : "Sign In"}
+            Continue to Sign In
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
@@ -259,12 +275,12 @@ export function VerifyEmailClient({
               {state === "expired"
                 ? "This link is no longer active"
                 : state === "invalid"
-                  ? "We couldn't confirm this link"
-                  : "Need a confirmation link?"}
+                  ? "We couldn't verify this link"
+                  : "Need a verification link?"}
             </p>
             <p className="mt-1 text-xs leading-relaxed text-[#5C4940]">
               {state === "missing"
-                ? "Enter your email below and we'll send you a fresh link."
+                ? "Enter your email below and we'll send you a fresh verification link."
                 : message}
             </p>
           </div>
@@ -276,11 +292,18 @@ export function VerifyEmailClient({
               </label>
               <input
                 id={emailId}
+                name="email"
                 type="email"
                 required
                 autoComplete="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (resendMsg) setResendMsg(null);
+                }}
                 placeholder="you@example.com"
                 className="min-h-[46px] w-full rounded-xl border border-[#E6D5C5] bg-[#FFFDF9] px-3.5 text-sm text-charcoal outline-none transition placeholder:text-grey/70 focus:border-saffron focus:bg-white focus:ring-2 focus:ring-saffron/15"
               />
@@ -299,8 +322,8 @@ export function VerifyEmailClient({
               {sending
                 ? "Sending email…"
                 : resendDone
-                  ? "Send Another Link"
-                  : "Send Confirmation Email"}
+                  ? "Resend Verification Link"
+                  : "Send Verification Email"}
             </button>
           </form>
 
@@ -316,7 +339,7 @@ export function VerifyEmailClient({
               href={buildAuthHref("/register", safeNext)}
               className="font-semibold text-charcoal hover:text-saffron hover:underline"
             >
-              Create an account
+              Change email
             </Link>
           </div>
         </div>

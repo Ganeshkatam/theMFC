@@ -1,12 +1,19 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, MailCheck, MailWarning, RefreshCw } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  MailCheck,
+  MailWarning,
+  RefreshCw,
+} from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
-import { AuthShell } from "@/components/auth/AuthShell";
+import { AuthShell, type AuthStepItem } from "@/components/auth/AuthShell";
 import { AuthAlert, PasswordField } from "@/components/auth/AuthFields";
+import { AUTH_MESSAGES } from "@/lib/authMessages";
 import { getPublicApiBase } from "@/lib/env";
 import { buildAuthHref, sanitizeNextPath } from "@/lib/safeRedirect";
 
@@ -33,12 +40,26 @@ function describeReturnDestination(nextPath: string): string | null {
   return "You'll return to where you left off right after signing in.";
 }
 
+const VERIFY_STEPS: AuthStepItem[] = [
+  { label: "Details", state: "done" },
+  { label: "Verify Email", state: "current" },
+  { label: "Sign In", state: "upcoming" },
+];
+
+const REGISTER_STEPS: AuthStepItem[] = [
+  { label: "Details", state: "current" },
+  { label: "Verify Email", state: "upcoming" },
+  { label: "Sign In", state: "upcoming" },
+];
+
 export function CustomerAuthForm({
   mode,
   nextPath = "",
+  reason,
 }: {
   mode: "login" | "register";
   nextPath?: string;
+  reason?: "session-expired";
 }) {
   const router = useRouter();
   const { login, register } = useCustomerAuth();
@@ -49,6 +70,10 @@ export function CustomerAuthForm({
   const emailId = useId();
   const passwordId = useId();
   const errorId = useId();
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const inFlightRef = useRef(false);
+  const resendInFlightRef = useRef(false);
+  const shouldFocusEmailRef = useRef(false);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -66,9 +91,17 @@ export function CustomerAuthForm({
     text: string;
   } | null>(null);
 
+  useEffect(() => {
+    if (!registeredEmail && shouldFocusEmailRef.current) {
+      shouldFocusEmailRef.current = false;
+      emailInputRef.current?.focus();
+    }
+  }, [registeredEmail]);
+
   const handleResendVerification = async (targetEmail: string) => {
     const clean = targetEmail.trim().toLowerCase();
-    if (!clean) return;
+    if (!clean || resendInFlightRef.current) return;
+    resendInFlightRef.current = true;
     setResending(true);
     setResendNotice(null);
     savePendingVerifyEmail(clean);
@@ -81,32 +114,35 @@ export function CustomerAuthForm({
       const data = (await res.json().catch(() => ({}))) as {
         message?: string;
         error?: string;
+        emailSent?: boolean;
       };
-      if (res.ok) {
+      if (res.ok && data.emailSent !== false) {
+        setEmailSentOnRegister(true);
         setResendNotice({
           tone: "success",
-          text:
-            data.message ||
-            "A fresh confirmation link has been sent if your account is waiting for confirmation.",
+          text: AUTH_MESSAGES.verificationEmailSent,
         });
       } else {
         setResendNotice({
           tone: "error",
-          text: data.error || "Couldn't send a confirmation email right now. Please try again shortly.",
+          text: data.error || AUTH_MESSAGES.verificationEmailFailed,
         });
       }
     } catch {
       setResendNotice({
         tone: "error",
-        text: "Couldn't connect right now. Please check your internet and try again.",
+        text: AUTH_MESSAGES.networkFailure,
       });
     } finally {
+      resendInFlightRef.current = false;
       setResending(false);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setError("");
     setResendNotice(null);
     setSubmitting(true);
@@ -120,7 +156,7 @@ export function CustomerAuthForm({
             setUnverifiedEmail(clean);
             return;
           }
-          setError(res.error || "Please check your email and password and try again.");
+          setError(res.error || AUTH_MESSAGES.invalidCredentials);
           return;
         }
         router.replace(safeNext || "/account");
@@ -132,12 +168,13 @@ export function CustomerAuthForm({
           return;
         }
         savePendingVerifyEmail(clean);
-        setEmailSentOnRegister(res.verificationEmailSent !== false);
+        const sent = res.verificationEmailSent === true;
+        setEmailSentOnRegister(sent);
         setRegisteredEmail(clean);
-        setName("");
         setPassword("");
       }
     } finally {
+      inFlightRef.current = false;
       setSubmitting(false);
     }
   };
@@ -146,29 +183,45 @@ export function CustomerAuthForm({
   if (mode === "register" && registeredEmail) {
     return (
       <AuthShell
-        eyebrow="Almost Done"
+        stepKey="verification-pending"
+        steps={VERIFY_STEPS}
+        eyebrow="Verify Your Email"
         title="Check your inbox"
-        subtitle="One quick step left before you can sign in and place orders."
+        subtitle={
+          emailSentOnRegister
+            ? AUTH_MESSAGES.registrationSuccess
+            : AUTH_MESSAGES.registrationEmailNotSent
+        }
         panelTitle="Welcome to the MFC family."
         panelSubtitle="Confirm your email address so we can keep your orders and updates safely linked to you."
       >
         <div className="space-y-4">
-          <div className="flex flex-col items-center rounded-2xl border border-[#EFE3D7] bg-[#FFF9F3] p-5 text-center">
+          <div
+            className={`flex flex-col items-center rounded-2xl border p-5 text-center ${
+              emailSentOnRegister
+                ? "border-[#EFE3D7] bg-[#FFF9F3]"
+                : "border-[#F3D7B3] bg-[#FFF5E8]"
+            }`}
+          >
             <span className="flex h-12 w-12 items-center justify-center rounded-full bg-saffron/15 text-saffron">
-              <MailCheck className="h-6 w-6" aria-hidden="true" />
+              {emailSentOnRegister ? (
+                <MailCheck className="h-6 w-6" aria-hidden="true" />
+              ) : (
+                <MailWarning className="h-6 w-6" aria-hidden="true" />
+              )}
             </span>
             <p className="mt-3 text-sm font-bold text-charcoal">
               {emailSentOnRegister
-                ? "We sent a confirmation link to:"
-                : "Account created for:"}
+                ? "Verification link sent to:"
+                : "Verification email pending for:"}
             </p>
             <p className="mt-1 break-all text-sm font-semibold text-saffron-deep">
               {registeredEmail}
             </p>
             <p className="mt-2 text-xs leading-relaxed text-[#5C4940]">
               {emailSentOnRegister
-                ? "Open the email from MFC and tap the link inside. Check your spam folder if it doesn't appear in a minute."
-                : "We couldn't send the email automatically right now. Tap resend below to try again."}
+                ? "Open the email from MFC and tap the verification link inside. Check your spam folder if it doesn't arrive in a minute."
+                : "We couldn't deliver the email automatically right now. Tap resend below to send a new link."}
             </p>
           </div>
 
@@ -186,7 +239,7 @@ export function CustomerAuthForm({
               className={`h-4 w-4 ${resending ? "animate-spin" : ""}`}
               aria-hidden="true"
             />
-            {resending ? "Sending email…" : "Resend Confirmation Email"}
+            {resending ? "Sending email…" : "Resend Verification Email"}
           </button>
 
           <Link
@@ -197,16 +250,19 @@ export function CustomerAuthForm({
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
 
-          <p className="text-center text-xs text-grey">
-            Already tapped the link? Go straight to{" "}
-            <Link
-              href={buildAuthHref("/login", safeNext)}
-              className="font-semibold text-saffron hover:underline"
-            >
-              Sign In
-            </Link>
-            .
-          </p>
+          <button
+            type="button"
+            onClick={() => {
+              shouldFocusEmailRef.current = true;
+              setRegisteredEmail(null);
+              setResendNotice(null);
+              setError("");
+            }}
+            className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl text-xs font-semibold text-grey transition hover:text-saffron"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Change email address
+          </button>
         </div>
       </AuthShell>
     );
@@ -216,9 +272,11 @@ export function CustomerAuthForm({
   if (mode === "login" && unverifiedEmail) {
     return (
       <AuthShell
-        eyebrow="Confirm Your Email"
+        stepKey="unverified-recovery"
+        steps={VERIFY_STEPS}
+        eyebrow="Verification Required"
         title="Verify before signing in"
-        subtitle="Your account is ready — it just needs a quick email confirmation."
+        subtitle={AUTH_MESSAGES.unverifiedEmail}
       >
         <div className="space-y-4">
           <div className="flex flex-col items-center rounded-2xl border border-[#F3D7B3] bg-[#FFF5E8] p-5 text-center">
@@ -226,13 +284,13 @@ export function CustomerAuthForm({
               <MailWarning className="h-6 w-6" aria-hidden="true" />
             </span>
             <p className="mt-3 text-sm font-bold text-charcoal">
-              This email hasn&apos;t been confirmed yet
+              {AUTH_MESSAGES.unverifiedEmail}
             </p>
             <p className="mt-1 break-all text-sm font-semibold text-saffron-deep">
               {unverifiedEmail}
             </p>
             <p className="mt-2 text-xs leading-relaxed text-[#6E4C2D]">
-              Send yourself a fresh confirmation link, tap it in your inbox, and then sign back in.
+              Request a fresh verification link, open it in your inbox, and then continue to sign in.
             </p>
           </div>
 
@@ -250,7 +308,7 @@ export function CustomerAuthForm({
               className={`h-4 w-4 ${resending ? "animate-spin" : ""}`}
               aria-hidden="true"
             />
-            {resending ? "Sending link…" : "Send a New Confirmation Link"}
+            {resending ? "Sending link…" : "Send a New Verification Link"}
           </button>
 
           <button
@@ -266,12 +324,12 @@ export function CustomerAuthForm({
           </button>
 
           <p className="text-center text-xs text-grey">
-            Have another email to confirm?{" "}
+            Have another email to verify?{" "}
             <Link
               href={buildAuthHref("/verify-email", safeNext)}
               className="font-semibold text-saffron hover:underline"
             >
-              Open confirmation page
+              Open verification page
             </Link>
           </p>
         </div>
@@ -281,6 +339,8 @@ export function CustomerAuthForm({
 
   return (
     <AuthShell
+      stepKey={mode === "login" ? "sign-in" : "register"}
+      steps={mode === "register" ? REGISTER_STEPS : undefined}
       eyebrow="Customer Account"
       title={mode === "login" ? "Sign In" : "Create Account"}
       subtitle={
@@ -300,11 +360,15 @@ export function CustomerAuthForm({
       }
     >
       <div className="space-y-4">
+        {mode === "login" && reason === "session-expired" && (
+          <AuthAlert tone="warning">{AUTH_MESSAGES.sessionExpired}</AuthAlert>
+        )}
+
         {mode === "login" && returnHint && (
           <AuthAlert tone="info">{returnHint}</AuthAlert>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate={false}>
+        <form onSubmit={handleSubmit} className="space-y-4">
           {mode === "register" && (
             <div>
               <label
@@ -315,6 +379,7 @@ export function CustomerAuthForm({
               </label>
               <input
                 id={nameId}
+                name="name"
                 type="text"
                 required
                 minLength={2}
@@ -324,7 +389,10 @@ export function CustomerAuthForm({
                 value={name}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? errorId : undefined}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (error) setError("");
+                }}
                 className="min-h-[46px] w-full rounded-xl border border-[#E6D5C5] bg-[#FFFDF9] px-3.5 text-sm text-charcoal outline-none transition placeholder:text-grey/70 focus:border-saffron focus:bg-white focus:ring-2 focus:ring-saffron/15"
               />
             </div>
@@ -338,15 +406,23 @@ export function CustomerAuthForm({
               Email Address
             </label>
             <input
+              ref={emailInputRef}
               id={emailId}
+              name="email"
               type="email"
               required
               autoComplete="email"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               placeholder="you@example.com"
               value={email}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? errorId : undefined}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (error) setError("");
+              }}
               className="min-h-[46px] w-full rounded-xl border border-[#E6D5C5] bg-[#FFFDF9] px-3.5 text-sm text-charcoal outline-none transition placeholder:text-grey/70 focus:border-saffron focus:bg-white focus:ring-2 focus:ring-saffron/15"
             />
           </div>
@@ -355,7 +431,10 @@ export function CustomerAuthForm({
             id={passwordId}
             label="Password"
             value={password}
-            onChange={setPassword}
+            onChange={(val) => {
+              setPassword(val);
+              if (error) setError("");
+            }}
             autoComplete={mode === "login" ? "current-password" : "new-password"}
             placeholder={mode === "login" ? "Enter your password" : "Create a password"}
             invalid={Boolean(error)}
@@ -364,7 +443,7 @@ export function CustomerAuthForm({
             labelRight={
               mode === "login" ? (
                 <Link
-                  href="/reset-password"
+                  href={buildAuthHref("/reset-password", safeNext)}
                   className="text-xs font-semibold text-saffron hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
                 >
                   Forgot password?
@@ -412,7 +491,7 @@ export function CustomerAuthForm({
                 href={buildAuthHref("/verify-email", safeNext)}
                 className="font-semibold text-charcoal hover:text-saffron hover:underline"
               >
-                Confirm email
+                Verify email
               </Link>
             </p>
           ) : (

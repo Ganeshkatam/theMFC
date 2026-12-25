@@ -1,19 +1,36 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { useId, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, KeyRound, MailCheck, MailX, RefreshCw } from "lucide-react";
-import { AuthShell } from "@/components/auth/AuthShell";
+import {
+  ArrowRight,
+  CheckCircle2,
+  KeyRound,
+  MailCheck,
+  MailX,
+  RefreshCw,
+} from "lucide-react";
+import { AuthShell, type AuthStepItem } from "@/components/auth/AuthShell";
 import { AuthAlert, PasswordField } from "@/components/auth/AuthFields";
+import { AUTH_MESSAGES } from "@/lib/authMessages";
 import { getPublicApiBase } from "@/lib/env";
+import { buildAuthHref, sanitizeNextPath } from "@/lib/safeRedirect";
 
-export function ResetPasswordClient({ token }: { token: string }) {
+export function ResetPasswordClient({
+  token,
+  nextPath = "",
+}: {
+  token: string;
+  nextPath?: string;
+}) {
   const isResetStep = Boolean(token);
+  const safeNext = sanitizeNextPath(nextPath);
 
   const emailId = useId();
   const newPasswordId = useId();
   const confirmPasswordId = useId();
   const errorId = useId();
+  const inFlightRef = useRef(false);
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -25,18 +42,20 @@ export function ResetPasswordClient({ token }: { token: string }) {
 
   const handleReset = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inFlightRef.current) return;
     setMessage("");
     if (newPassword.length < 8 || newPassword.length > 128) {
       setStatus("error");
-      setMessage("Please choose a password between 8 and 128 characters.");
+      setMessage(AUTH_MESSAGES.passwordLength);
       return;
     }
     if (newPassword !== confirmPassword) {
       setStatus("error");
-      setMessage("Both passwords need to match.");
+      setMessage(AUTH_MESSAGES.passwordMismatch);
       return;
     }
 
+    inFlightRef.current = true;
     setStatus("submitting");
     try {
       const res = await fetch(`${getPublicApiBase()}/customer/auth/reset-password`, {
@@ -47,14 +66,14 @@ export function ResetPasswordClient({ token }: { token: string }) {
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (res.ok) {
         setStatus("done");
-        setMessage("Your password has been updated and your other devices have been signed out.");
+        setMessage(AUTH_MESSAGES.passwordUpdated);
         setNewPassword("");
         setConfirmPassword("");
       } else {
         const raw = (data.error || "").toLowerCase();
         if (raw.includes("invalid") || raw.includes("expired") || res.status === 400) {
           setStatus("link-invalid");
-          setMessage(data.error || "This reset link is no longer valid or has expired.");
+          setMessage(AUTH_MESSAGES.resetLinkExpired);
         } else {
           setStatus("error");
           setMessage(data.error || "Couldn't update your password right now.");
@@ -62,12 +81,16 @@ export function ResetPasswordClient({ token }: { token: string }) {
       }
     } catch {
       setStatus("error");
-      setMessage("Couldn't connect right now. Please try again.");
+      setMessage(AUTH_MESSAGES.networkFailure);
+    } finally {
+      inFlightRef.current = false;
     }
   };
 
   const handleRequestLink = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setStatus("submitting");
     setMessage("");
     try {
@@ -79,31 +102,38 @@ export function ResetPasswordClient({ token }: { token: string }) {
       const data = (await res.json().catch(() => ({}))) as {
         message?: string;
         error?: string;
+        emailSent?: boolean;
       };
-      if (res.ok) {
+      if (res.ok && data.emailSent !== false) {
         setStatus("done");
-        setMessage(
-          data.message ||
-            "If an account exists for this email, we've sent a password reset link."
-        );
+        setMessage(AUTH_MESSAGES.resetEmailRequested);
       } else {
         setStatus("error");
-        setMessage(data.error || "Couldn't send a reset link right now. Please try again.");
+        setMessage(data.error || AUTH_MESSAGES.resetEmailFailed);
       }
     } catch {
       setStatus("error");
-      setMessage("Couldn't connect right now. Please try again.");
+      setMessage(AUTH_MESSAGES.networkFailure);
+    } finally {
+      inFlightRef.current = false;
     }
   };
 
   // --- Workflow A: Request a reset link (no token) ---
   if (!isResetStep) {
     if (status === "done") {
+      const steps: AuthStepItem[] = [
+        { label: "Request", state: "done" },
+        { label: "Check Inbox", state: "current" },
+        { label: "Reset", state: "upcoming" },
+      ];
       return (
         <AuthShell
-          eyebrow="Forgot Password"
+          stepKey="forgot-confirmed"
+          steps={steps}
+          eyebrow="Request Sent"
           title="Check your inbox"
-          subtitle="Help is on its way."
+          subtitle={AUTH_MESSAGES.resetEmailRequested}
           panelTitle="We'll get you back in quickly."
           panelSubtitle="Open the email from MFC and follow the link inside to set a new password."
         >
@@ -125,11 +155,11 @@ export function ResetPasswordClient({ token }: { token: string }) {
               className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#E6D5C5] bg-white px-4 text-sm font-bold text-charcoal transition hover:border-saffron hover:text-saffron"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              Send Another Link
+              Request Another Link
             </button>
 
             <Link
-              href="/login"
+              href={buildAuthHref("/login", safeNext)}
               className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-saffron px-5 text-sm font-bold text-white shadow-xs transition hover:bg-saffron-deep"
             >
               Back to Sign In
@@ -140,8 +170,16 @@ export function ResetPasswordClient({ token }: { token: string }) {
       );
     }
 
+    const requestSteps: AuthStepItem[] = [
+      { label: "Request", state: "current" },
+      { label: "Check Inbox", state: "upcoming" },
+      { label: "Reset", state: "upcoming" },
+    ];
+
     return (
       <AuthShell
+        stepKey="forgot-request"
+        steps={requestSteps}
         eyebrow="Forgot Password"
         title="Forgot your password?"
         subtitle="Enter your email address and we'll send you a single-use reset link."
@@ -155,13 +193,23 @@ export function ResetPasswordClient({ token }: { token: string }) {
             </label>
             <input
               id={emailId}
+              name="email"
               type="email"
               required
               autoComplete="email"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={email}
               aria-invalid={status === "error" ? true : undefined}
               aria-describedby={status === "error" ? errorId : undefined}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (status === "error") {
+                  setStatus("idle");
+                  setMessage("");
+                }
+              }}
               placeholder="you@example.com"
               className="min-h-[46px] w-full rounded-xl border border-[#E6D5C5] bg-[#FFFDF9] px-3.5 text-sm text-charcoal outline-none transition placeholder:text-grey/70 focus:border-saffron focus:bg-white focus:ring-2 focus:ring-saffron/15"
             />
@@ -184,7 +232,10 @@ export function ResetPasswordClient({ token }: { token: string }) {
 
           <p className="border-t border-[#EFE3D7] pt-4 text-center text-xs text-grey">
             Remembered it?{" "}
-            <Link href="/login" className="font-bold text-saffron hover:underline">
+            <Link
+              href={buildAuthHref("/login", safeNext)}
+              className="font-bold text-saffron hover:underline"
+            >
               Back to Sign In
             </Link>
           </p>
@@ -195,11 +246,18 @@ export function ResetPasswordClient({ token }: { token: string }) {
 
   // --- Workflow B: Choose a new password (with link) ---
   if (status === "done") {
+    const doneSteps: AuthStepItem[] = [
+      { label: "Request", state: "done" },
+      { label: "New Password", state: "done" },
+      { label: "Updated", state: "current" },
+    ];
     return (
       <AuthShell
+        stepKey="reset-updated"
+        steps={doneSteps}
         eyebrow="Password Updated"
-        title="All set!"
-        subtitle="Your new password is saved and ready to use."
+        title="Password updated"
+        subtitle={AUTH_MESSAGES.passwordUpdated}
         panelTitle="Welcome back to MFC."
         panelSubtitle="For your safety, all other signed-in devices have been signed out automatically."
       >
@@ -208,15 +266,18 @@ export function ResetPasswordClient({ token }: { token: string }) {
             <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#15803d]/15 text-[#15803d]">
               <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
             </span>
-            <p className="mt-3 text-sm font-bold text-[#14532D]">Password changed</p>
+            <p className="mt-3 text-sm font-bold text-[#14532D]">Password updated</p>
             <p className="mt-1 text-xs leading-relaxed text-[#166534]">{message}</p>
+            <p className="mt-2 text-[11px] text-[#166534]/90">
+              Your other signed-in devices have been signed out.
+            </p>
           </div>
 
           <Link
-            href="/login"
+            href={buildAuthHref("/login", safeNext)}
             className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-saffron px-5 text-sm font-bold text-white shadow-xs transition hover:bg-saffron-deep"
           >
-            Sign In Now
+            Continue to Sign In
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
@@ -225,11 +286,18 @@ export function ResetPasswordClient({ token }: { token: string }) {
   }
 
   if (status === "link-invalid") {
+    const expiredSteps: AuthStepItem[] = [
+      { label: "Request", state: "done" },
+      { label: "Link Expired", state: "current" },
+      { label: "Updated", state: "upcoming" },
+    ];
     return (
       <AuthShell
+        stepKey="reset-expired"
+        steps={expiredSteps}
         eyebrow="Reset Password"
-        title="Link expired or used"
-        subtitle="Reset links can only be used once for your safety."
+        title="Reset link expired"
+        subtitle={AUTH_MESSAGES.resetLinkExpired}
       >
         <div className="space-y-4">
           <div className="flex flex-col items-center rounded-2xl border border-[#F3C8CD] bg-[#FCECED] px-5 py-6 text-center">
@@ -241,7 +309,7 @@ export function ResetPasswordClient({ token }: { token: string }) {
           </div>
 
           <Link
-            href="/reset-password"
+            href={buildAuthHref("/reset-password", safeNext)}
             className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-saffron px-5 text-sm font-bold text-white shadow-xs transition hover:bg-saffron-deep"
           >
             Request a New Reset Link
@@ -249,7 +317,10 @@ export function ResetPasswordClient({ token }: { token: string }) {
           </Link>
 
           <p className="text-center text-xs text-grey">
-            <Link href="/login" className="font-bold text-saffron hover:underline">
+            <Link
+              href={buildAuthHref("/login", safeNext)}
+              className="font-bold text-saffron hover:underline"
+            >
               Back to Sign In
             </Link>
           </p>
@@ -259,9 +330,16 @@ export function ResetPasswordClient({ token }: { token: string }) {
   }
 
   const passwordsMatch = confirmPassword.length > 0 && confirmPassword === newPassword;
+  const resetSteps: AuthStepItem[] = [
+    { label: "Request", state: "done" },
+    { label: "New Password", state: "current" },
+    { label: "Updated", state: "upcoming" },
+  ];
 
   return (
     <AuthShell
+      stepKey="reset-entry"
+      steps={resetSteps}
       eyebrow="Reset Password"
       title="Create a new password"
       subtitle="Pick a fresh password you haven't used before."
@@ -278,7 +356,13 @@ export function ResetPasswordClient({ token }: { token: string }) {
           id={newPasswordId}
           label="New Password"
           value={newPassword}
-          onChange={setNewPassword}
+          onChange={(val) => {
+            setNewPassword(val);
+            if (status === "error") {
+              setStatus("idle");
+              setMessage("");
+            }
+          }}
           autoComplete="new-password"
           placeholder="Enter a new password"
           showStrength
@@ -291,7 +375,13 @@ export function ResetPasswordClient({ token }: { token: string }) {
             id={confirmPasswordId}
             label="Confirm New Password"
             value={confirmPassword}
-            onChange={setConfirmPassword}
+            onChange={(val) => {
+              setConfirmPassword(val);
+              if (status === "error") {
+                setStatus("idle");
+                setMessage("");
+              }
+            }}
             autoComplete="new-password"
             placeholder="Re-enter your new password"
             invalid={confirmPassword.length > 0 && !passwordsMatch}
@@ -303,7 +393,7 @@ export function ResetPasswordClient({ token }: { token: string }) {
                 passwordsMatch ? "text-[#15803d]" : "text-[#b81429]"
               }`}
             >
-              {passwordsMatch ? "Passwords match." : "Passwords do not match yet."}
+              {passwordsMatch ? "Passwords match." : AUTH_MESSAGES.passwordMismatch}
             </p>
           )}
         </div>
@@ -325,7 +415,10 @@ export function ResetPasswordClient({ token }: { token: string }) {
 
         <p className="border-t border-[#EFE3D7] pt-4 text-center text-xs text-grey">
           Need a different link?{" "}
-          <Link href="/reset-password" className="font-bold text-saffron hover:underline">
+          <Link
+            href={buildAuthHref("/reset-password", safeNext)}
+            className="font-bold text-saffron hover:underline"
+          >
             Request a new one
           </Link>
         </p>

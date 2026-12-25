@@ -8,9 +8,19 @@ export const metadata: Metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string | string[] }>;
+  searchParams: Promise<{
+    next?: string | string[];
+    reason?: string | string[];
+  }>;
 }) {
   const params = await searchParams;
   const rawNext = Array.isArray(params.next) ? params.next[0] : params.next;
-  return <CustomerAuthForm mode="login" nextPath={rawNext || ""} />;
+  const rawReason = Array.isArray(params.reason) ? params.reason[0] : params.reason;
+  return (
+    <CustomerAuthForm
+      mode="login"
+      nextPath={rawNext || ""}
+      reason={rawReason === "session-expired" ? "session-expired" : undefined}
+    />
+  );
 }

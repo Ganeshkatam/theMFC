@@ -1,14 +1,21 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowLeft, BellRing, CalendarCheck2, ShieldCheck } from "lucide-react";
+import { ArrowLeft, BellRing, CalendarCheck2, Check, ShieldCheck } from "lucide-react";
+
+export interface AuthStepItem {
+  label: string;
+  state: "done" | "current" | "upcoming";
+}
 
 interface AuthShellProps {
   eyebrow: string;
   title: string;
   subtitle: string;
+  stepKey?: string;
+  steps?: AuthStepItem[];
   panelTitle?: string;
   panelSubtitle?: string;
   children: React.ReactNode;
@@ -36,10 +43,29 @@ export function AuthShell({
   eyebrow,
   title,
   subtitle,
+  stepKey,
+  steps,
   panelTitle = "Fresh flavours, right where you left off.",
   panelSubtitle = "Sign in to order freshly prepared biryanis, curries, tandoori grills, and Indo-Chinese favourites from Manikanta Food Court.",
   children,
 }: AuthShellProps) {
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const initialStepRef = useRef<string | undefined>(stepKey);
+
+  // Move keyboard/screen-reader focus smoothly to the new screen heading on
+  // in-page workflow transitions without stealing focus on initial page load.
+  useEffect(() => {
+    if (stepKey === undefined) return;
+    if (initialStepRef.current === undefined) {
+      initialStepRef.current = stepKey;
+      return;
+    }
+    if (initialStepRef.current !== stepKey) {
+      initialStepRef.current = stepKey;
+      headingRef.current?.focus({ preventScroll: false });
+    }
+  }, [stepKey]);
+
   return (
     <div className="grid min-h-screen grid-cols-1 bg-[#FFFDF9] lg:grid-cols-12">
       {/* Left Branded Editorial Panel (Desktop) */}
@@ -172,11 +198,68 @@ export function AuthShell({
         </div>
 
         <div className="mx-auto my-auto w-full max-w-[440px] py-2 sm:py-6">
-          <div className="rounded-3xl border border-[#EFE3D7] bg-white p-6 shadow-[0_14px_40px_rgba(24,24,27,0.06)] sm:p-8">
+          <div
+            key={stepKey || title}
+            className="mfc-auth-step rounded-3xl border border-[#EFE3D7] bg-white p-6 shadow-[0_14px_40px_rgba(24,24,27,0.06)] sm:p-8"
+          >
+            {steps && steps.length > 0 && (
+              <nav aria-label="Account progress" className="mb-5">
+                <ol className="flex items-center gap-2">
+                  {steps.map((step, idx) => (
+                    <React.Fragment key={step.label}>
+                      <li
+                        aria-current={step.state === "current" ? "step" : undefined}
+                        className="flex min-w-0 items-center gap-1.5"
+                      >
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition-colors ${
+                            step.state === "done"
+                              ? "bg-[#15803d] text-white"
+                              : step.state === "current"
+                                ? "bg-saffron text-white"
+                                : "bg-[#EFE3D7] text-grey"
+                          }`}
+                        >
+                          {step.state === "done" ? (
+                            <Check className="h-3 w-3" aria-hidden="true" />
+                          ) : (
+                            idx + 1
+                          )}
+                        </span>
+                        <span
+                          className={`truncate text-[11px] font-semibold ${
+                            step.state === "current"
+                              ? "text-charcoal"
+                              : step.state === "done"
+                                ? "text-[#15803d]"
+                                : "text-grey"
+                          }`}
+                        >
+                          {step.label}
+                        </span>
+                      </li>
+                      {idx < steps.length - 1 && (
+                        <span
+                          aria-hidden="true"
+                          className={`h-px flex-1 ${
+                            step.state === "done" ? "bg-[#15803d]/45" : "bg-[#E6D5C5]"
+                          }`}
+                        />
+                      )}
+                    </React.Fragment>
+                  ))}
+                </ol>
+              </nav>
+            )}
+
             <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-saffron">
               {eyebrow}
             </p>
-            <h1 className="mt-2 font-serif text-[30px] font-bold leading-tight tracking-tight text-charcoal sm:text-[34px]">
+            <h1
+              ref={headingRef}
+              tabIndex={-1}
+              className="mt-2 font-serif text-[30px] font-bold leading-tight tracking-tight text-charcoal outline-none sm:text-[34px]"
+            >
               {title}
             </h1>
             <p className="mt-1.5 text-sm leading-relaxed text-grey">

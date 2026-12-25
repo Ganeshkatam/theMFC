@@ -35,4 +35,9 @@ test("buildAuthHref and buildQrCheckoutHref encode QR return context cleanly", (
   );
   assert.equal(buildAuthHref("/register", "https://evil.com"), "/register");
   assert.equal(buildAuthHref("/verify-email", "/checkout"), "/verify-email?next=%2Fcheckout");
+  assert.equal(buildAuthHref("/reset-password", "/orders"), "/reset-password?next=%2Forders");
+  assert.equal(
+    buildAuthHref("/login", "/orders", { reason: "session-expired" }),
+    "/login?next=%2Forders&reason=session-expired"
+  );
 });

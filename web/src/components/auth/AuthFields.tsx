@@ -163,7 +163,7 @@ export function AuthAlert({
       id={id}
       role={tone === "error" ? "alert" : "status"}
       aria-live={tone === "error" ? "assertive" : "polite"}
-      className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-xs leading-relaxed ${styles}`}
+      className={`mfc-auth-alert flex items-start gap-2.5 rounded-xl border p-3.5 text-xs leading-relaxed ${styles}`}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       <div className="min-w-0 flex-1">

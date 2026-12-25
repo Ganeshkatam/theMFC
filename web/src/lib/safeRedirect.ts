@@ -21,13 +21,25 @@ export function sanitizeNextPath(raw: string | null | undefined): string | null 
   }
 }
 
+export type AuthRoutePath =
+  | "/login"
+  | "/register"
+  | "/verify-email"
+  | "/reset-password";
+
 export function buildAuthHref(
-  route: "/login" | "/register" | "/verify-email",
-  nextPath?: string | null
+  route: AuthRoutePath,
+  nextPath?: string | null,
+  options?: { reason?: "session-expired" }
 ): string {
+  const params = new URLSearchParams();
   const safe = sanitizeNextPath(nextPath);
-  if (!safe) return route;
-  return `${route}?next=${encodeURIComponent(safe)}`;
+  if (safe) params.set("next", safe);
+  if (route === "/login" && options?.reason === "session-expired") {
+    params.set("reason", "session-expired");
+  }
+  const qs = params.toString();
+  return qs ? `${route}?${qs}` : route;
 }
 
 export function buildQrCheckoutHref(branchId: string, tableCode: string): string {

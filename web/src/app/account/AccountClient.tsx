@@ -253,7 +253,7 @@ export function AccountClient() {
     next: boolean
   ) => {
     if (!csrfToken) {
-      router.replace(buildAuthHref("/login", "/account"));
+      router.replace(buildAuthHref("/login", "/account", { reason: "session-expired" }));
       return;
     }
     setPrefsBusy(true);
@@ -289,7 +289,7 @@ export function AccountClient() {
 
   const handleToggleBrowserPush = async () => {
     if (!csrfToken) {
-      router.replace(buildAuthHref("/login", "/account"));
+      router.replace(buildAuthHref("/login", "/account", { reason: "session-expired" }));
       return;
     }
     setPushBusy(true);
@@ -341,7 +341,7 @@ export function AccountClient() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!csrfToken) {
-      router.replace(buildAuthHref("/login", "/account"));
+      router.replace(buildAuthHref("/login", "/account", { reason: "session-expired" }));
       return;
     }
     setProfileBusy(true);

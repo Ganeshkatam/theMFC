@@ -135,7 +135,7 @@ export function OrdersClient() {
     try {
       const res = await authedFetch("/customer/orders?limit=100");
       if (res.status === 401) {
-        router.replace(buildAuthHref("/login", "/orders"));
+        router.replace(buildAuthHref("/login", "/orders", { reason: "session-expired" }));
         return;
       }
       if (!res.ok) {

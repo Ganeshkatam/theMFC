@@ -401,7 +401,7 @@ export function CheckoutClient({
         dineInActive && initialBranchId && initialTable
           ? buildQrCheckoutHref(initialBranchId, initialTable)
           : "/checkout";
-      router.replace(buildAuthHref("/login", returnHref));
+      router.replace(buildAuthHref("/login", returnHref, { reason: "session-expired" }));
       return;
     }
     if (fulfillment === "dine_in") {

@@ -146,6 +146,44 @@ dialog::backdrop {
   display: none;
 }
 
+/* Subtle, compositor-only auth workflow transitions (respects reduced motion) */
+.mfc-auth-step {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mfc-auth-step {
+    animation: mfc-auth-step-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .mfc-auth-alert {
+    animation: mfc-auth-fade-in 200ms ease-out both;
+  }
+}
+
+@keyframes mfc-auth-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mfc-auth-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @supports (animation-timeline: scroll()) {
   .mfc-drawer {
     timeline-scope: --mfc-drawer-fade;

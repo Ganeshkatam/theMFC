@@ -5274,7 +5274,7 @@ const server = http.createServer(async (req, res) => {
         ? await reissueEmailVerificationToken(email)
         : null;
       if (issued) {
-        await sendCustomerAuthEmail({
+        const emailDispatch = await sendCustomerAuthEmail({
           type: AUTH_EMAIL_TYPES.EMAIL_VERIFICATION,
           name: issued.name,
           to: issued.email,
@@ -5282,6 +5282,15 @@ const server = http.createServer(async (req, res) => {
           expiresAt: issued.expiresAt,
           requestId: req._requestId,
         });
+        if (!emailDispatch.ok || emailDispatch.skipped) {
+          return sendJson(req, res, 503, {
+            ok: false,
+            emailSent: false,
+            code: "EMAIL_DELIVERY_FAILED",
+            error:
+              "We couldn't send the verification email right now. Please try again in a moment.",
+          });
+        }
       }
       // Generic response prevents account enumeration
       return sendJson(req, res, 200, {
@@ -5497,7 +5506,7 @@ const server = http.createServer(async (req, res) => {
         ? await createPasswordResetToken(email)
         : null;
       if (issued) {
-        await sendCustomerAuthEmail({
+        const emailDispatch = await sendCustomerAuthEmail({
           type: AUTH_EMAIL_TYPES.PASSWORD_RESET,
           name: issued.name,
           to: issued.email,
@@ -5505,12 +5514,21 @@ const server = http.createServer(async (req, res) => {
           expiresAt: issued.expiresAt,
           requestId: req._requestId,
         });
+        if (!emailDispatch.ok || emailDispatch.skipped) {
+          return sendJson(req, res, 503, {
+            ok: false,
+            emailSent: false,
+            code: "EMAIL_DELIVERY_FAILED",
+            error:
+              "We couldn't send the password reset email right now. Please try again in a moment.",
+          });
+        }
       }
       // Always return generic success to prevent account enumeration
       return sendJson(req, res, 200, {
         ok: true,
         message:
-          "If an account exists for this email, a password reset link has been sent.",
+          "If an account exists, a password reset link will be sent.",
         ...(!IS_HOSTED && issued ? { resetToken: issued.resetToken } : {}),
       });
     }

@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { getPublicApiBase } from "@/lib/env";
+import { AUTH_MESSAGES } from "@/lib/authMessages";
 import {
   flushPendingCustomerPushCleanups,
   unregisterCustomerWebPush,
@@ -139,7 +140,25 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
           code?: string;
         };
         if (!res.ok) {
-          return { ok: false, error: data.error || "Sign in failed.", code: data.code };
+          if (res.status === 401) {
+            return {
+              ok: false,
+              error: AUTH_MESSAGES.invalidCredentials,
+              code: data.code,
+            };
+          }
+          if (data.code === "EMAIL_NOT_VERIFIED") {
+            return {
+              ok: false,
+              error: AUTH_MESSAGES.unverifiedEmail,
+              code: data.code,
+            };
+          }
+          return {
+            ok: false,
+            error: data.error || AUTH_MESSAGES.invalidCredentials,
+            code: data.code,
+          };
         }
         setCustomer(data.customer ?? null);
         if (data.csrfToken) {
@@ -159,7 +178,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
         }
         return { ok: true };
       } catch {
-        return { ok: false, error: "Couldn't connect right now. Please try again." };
+        return { ok: false, error: AUTH_MESSAGES.networkFailure };
       }
     },
     [persistCsrf]
@@ -181,7 +200,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       }
       return { ok: true, verificationEmailSent: data.verificationEmailSent };
     } catch {
-      return { ok: false, error: "Couldn't connect right now. Please try again." };
+      return { ok: false, error: AUTH_MESSAGES.networkFailure };
     }
   }, []);
 
@@ -206,7 +225,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
         setCustomer(data.customer);
         return { ok: true };
       } catch {
-        return { ok: false, error: "Couldn't connect right now. Please try again." };
+        return { ok: false, error: AUTH_MESSAGES.networkFailure };
       }
     },
     [csrfToken]
