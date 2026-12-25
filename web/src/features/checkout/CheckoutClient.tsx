@@ -14,6 +14,12 @@ import { AddressMapPicker } from "./AddressMapPicker";
 import { getPublicApiBase } from "@/lib/env";
 import { canPlaceDineInOrder, type DineInTableResolution } from "@/lib/dineIn";
 import { getCartLineKey } from "@/lib/cartLineCore";
+import {
+  BEFORE_UPDATE_EVENT,
+  CHECKOUT_DRAFT_KEY,
+  parseCheckoutDraft,
+  serializeCheckoutDraft,
+} from "@/lib/deploymentUpdateCore";
 import type { OrderQuote } from "@/lib/api/schemas";
 import type { Branch } from "@/lib/types";
 
@@ -102,6 +108,70 @@ export function CheckoutClient({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
+  const draftHydratedRef = useRef(false);
+
+  // Restore non-sensitive checkout form draft across smooth updates/reloads
+  useEffect(() => {
+    if (draftHydratedRef.current) return;
+    draftHydratedRef.current = true;
+    try {
+      const draft = parseCheckoutDraft(window.sessionStorage.getItem(CHECKOUT_DRAFT_KEY));
+      if (!draft) return;
+      if (draft.customerName) setCustomerName((prev) => prev || draft.customerName);
+      if (draft.customerPhone) setCustomerPhone((prev) => prev || draft.customerPhone);
+      if (draft.deliveryAddress) setDeliveryAddress((prev) => prev || draft.deliveryAddress);
+      if (draft.instructions) setInstructions((prev) => prev || draft.instructions);
+      if (draft.couponInput) setCouponInput((prev) => prev || draft.couponInput);
+      if (draft.appliedCouponCode) {
+        setAppliedCouponCode((prev) => prev || draft.appliedCouponCode);
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, []);
+
+  // Persist non-sensitive draft changes & flush synchronously right before an update reload
+  useEffect(() => {
+    const flushDraft = () => {
+      if (!draftHydratedRef.current) return;
+      const hasAnyValue = Boolean(
+        customerName ||
+          customerPhone ||
+          deliveryAddress ||
+          instructions ||
+          couponInput ||
+          appliedCouponCode
+      );
+      if (!hasAnyValue) return;
+      try {
+        window.sessionStorage.setItem(
+          CHECKOUT_DRAFT_KEY,
+          serializeCheckoutDraft({
+            customerName,
+            customerPhone,
+            deliveryAddress,
+            instructions,
+            couponInput,
+            appliedCouponCode,
+          })
+        );
+      } catch {
+        // Ignore storage restrictions
+      }
+    };
+    flushDraft();
+    window.addEventListener(BEFORE_UPDATE_EVENT, flushDraft);
+    return () => {
+      window.removeEventListener(BEFORE_UPDATE_EVENT, flushDraft);
+    };
+  }, [
+    customerName,
+    customerPhone,
+    deliveryAddress,
+    instructions,
+    couponInput,
+    appliedCouponCode,
+  ]);
 
   const hasSavedDeliveryAddress = Boolean(
     activeLocation?.verified &&
@@ -415,6 +485,11 @@ export function CheckoutClient({
       }
 
       idempotencyRef.current = null;
+      try {
+        window.sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
+      } catch {
+        // Ignore storage restrictions
+      }
       clearCart();
       router.push(`/orders/${payload.order.id}`);
     } catch {
