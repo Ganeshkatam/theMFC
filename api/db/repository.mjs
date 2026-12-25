@@ -34,7 +34,6 @@ const DEFAULT_CATEGORY_IMAGES = {
   noodles: "/images/categories/noodles.webp",
   "fried-rice": "/images/categories/fried-rice.webp",
   burgers: "/images/categories/burgers.webp",
-  beverages: "/images/categories/beverages.webp",
 };
 
 export function getDefaultCategoryImage(categoryId) {

@@ -251,7 +251,6 @@ export async function runMigrationsAndSeed() {
         noodles: "/images/categories/noodles.webp",
         "fried-rice": "/images/categories/fried-rice.webp",
         burgers: "/images/categories/burgers.webp",
-        beverages: "/images/categories/beverages.webp",
       };
 
       for (const m of seed.menu || []) {
