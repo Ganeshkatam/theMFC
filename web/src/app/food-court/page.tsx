@@ -5,7 +5,7 @@ import { MenuExplorer } from "@/components/MenuExplorer";
 export const metadata: Metadata = {
   title: "Restaurant Menu",
   description:
-    "Family dining at Manikanta Food Court — Biryani buckets, North Indian curries, Tandoori, Indo-Chinese, fried chicken, burgers, and beverages.",
+    "Family dining at Manikanta Food Court — Biryani buckets, North Indian curries, Tandoori, Indo-Chinese, fried chicken, and burgers.",
 };
 
 export default async function FoodCourtPage() {
@@ -21,7 +21,7 @@ export default async function FoodCourtPage() {
           MFC Food Court
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-grey">
-          Biryani (single &amp; family buckets), Tandoori &amp; Mughlai, North Indian curries, Indo-Chinese, chaat, and beverages.
+          Biryani (single &amp; family buckets), Tandoori &amp; Mughlai, North Indian curries, Indo-Chinese, fried chicken, and burgers.
         </p>
       </header>
 

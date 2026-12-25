@@ -4,7 +4,7 @@ import { Camera } from "lucide-react";
 const GALLERY_ITEMS = [
   {
     src: "/images/hero-spread.webp",
-    alt: "MFC restaurant table spread with biryani, butter chicken, tandoori kababs, burger, and mint-lime drink",
+    alt: "MFC restaurant table spread with biryani, butter chicken, tandoori kababs, and burger",
     span: "md:col-span-2 md:row-span-2",
   },
   {

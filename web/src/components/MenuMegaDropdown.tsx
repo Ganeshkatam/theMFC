@@ -4,7 +4,6 @@ import React from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  Coffee,
   Flame,
   Sandwich,
   Soup,
@@ -102,16 +101,6 @@ export function buildMegaColumns(
         ...pickTopItems(safeItems, ["fried-chicken", "burgers"], 3),
       ].slice(0, 5),
     },
-    {
-      key: "drinks",
-      title: "Beverages",
-      viewAllHref: "/menu/beverages",
-      Icon: Coffee,
-      links: [
-        ...pickCategoryLinks(safeCategories, ["beverages"]),
-        ...pickTopItems(safeItems, ["beverages"], 4),
-      ].slice(0, 5),
-    },
   ];
 
   return cols.filter((c) => c.links.length > 0);
@@ -159,7 +148,7 @@ export function MenuMegaDropdown({
                 Our Menu
               </p>
               <p className="mt-2 max-w-[180px] text-xs leading-relaxed text-[#F7DFC7]">
-                Biryanis, Curries, Grill, Noodles, Burgers &amp; Drinks
+                Biryanis, Curries, Grill, Noodles &amp; Burgers
               </p>
             </div>
 
@@ -173,7 +162,7 @@ export function MenuMegaDropdown({
             </Link>
           </div>
 
-          <div className="col-span-12 grid grid-cols-6 divide-x divide-[#EFE3D7] lg:col-span-9">
+          <div className="col-span-12 grid grid-cols-5 divide-x divide-[#EFE3D7] lg:col-span-9">
             {columns.map((col) => {
               const Icon = col.Icon;
               return (

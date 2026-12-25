@@ -30,9 +30,9 @@ const SAMPLE_MENU = [
   { id: "cr-1", name: "Paneer Butter Masala", category: "curries", floor: "first", dietary: "veg", rate: 240, unit: "per plate", rateSource: "in-store-confirmed", available: true, featured: false },
 ];
 
-test("V1 restaurant allowlist accepts only the 10 approved categories and excludes all 7 deferred categories", () => {
-  assert.equal(V1_RESTAURANT_CATEGORY_IDS.length, 10);
-  assert.equal(DEFERRED_V1_CATEGORY_IDS.length, 7);
+test("V1 restaurant allowlist accepts only the 9 approved categories and excludes all 8 deferred categories", () => {
+  assert.equal(V1_RESTAURANT_CATEGORY_IDS.length, 9);
+  assert.equal(DEFERRED_V1_CATEGORY_IDS.length, 8);
   for (const id of V1_RESTAURANT_CATEGORY_IDS) {
     assert.equal(isV1RestaurantCategory(id), true, `Expected ${id} to be allowed`);
   }
@@ -107,7 +107,7 @@ test("deferred storefront routes are removed and homepage/nav/cart omit deferred
   assert.equal(homeSrc.includes("FinalCtaSection"), true);
 
   const megaSrc = await fs.readFile(path.join(WEB_ROOT, "src/components/MenuMegaDropdown.tsx"), "utf-8");
-  for (const forbidden of ['title: "Sweets"', 'title: "Namkeen"', 'title: "Bakery"', 'title: "Cakes & Pastries"', "/menu/sweets", "/menu/bakery", "/menu/cakes", "/menu/namkeen"]) {
+  for (const forbidden of ['title: "Sweets"', 'title: "Namkeen"', 'title: "Bakery"', 'title: "Cakes & Pastries"', 'title: "Beverages"', "/menu/sweets", "/menu/bakery", "/menu/cakes", "/menu/namkeen", "/menu/beverages"]) {
     assert.equal(megaSrc.includes(forbidden), false, `MenuMegaDropdown still contains ${forbidden}`);
   }
 
@@ -124,15 +124,16 @@ test("deferred storefront routes are removed and homepage/nav/cart omit deferred
   assert.equal(footerSrc.includes("/catering"), false);
   assert.equal(footerSrc.includes("/bakery"), false);
   assert.equal(footerSrc.includes("Custom Cakes"), false);
+  assert.equal(/\bdrinks?\b|\bbeverages?\b|\bsweets?\b/i.test(footerSrc), false);
 
   const cartDrawerSrc = await fs.readFile(path.join(WEB_ROOT, "src/components/CartDrawer.tsx"), "utf-8");
   assert.equal(cartDrawerSrc.includes("Custom Cake Request"), false);
-  assert.equal(cartDrawerSrc.includes("sweets"), false);
+  assert.equal(/\bdrinks?\b|\bbeverages?\b|\bsweets?\b/i.test(cartDrawerSrc), false);
 
   const cartPageSrc = await fs.readFile(path.join(WEB_ROOT, "src/features/cart/CartPageClient.tsx"), "utf-8");
   assert.equal(cartPageSrc.includes("Custom Cake Request"), false);
-  assert.equal(cartPageSrc.includes("sweets"), false);
+  assert.equal(/\bdrinks?\b|\bbeverages?\b|\bsweets?\b/i.test(cartPageSrc), false);
 
-  assert.equal(filterV1RestaurantCategories(ALL_17_CATEGORIES).length, 10);
+  assert.equal(filterV1RestaurantCategories(ALL_17_CATEGORIES).length, 9);
   assert.equal(filterV1RestaurantMenu(SAMPLE_MENU).length, 2);
 });

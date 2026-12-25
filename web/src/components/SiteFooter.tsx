@@ -100,7 +100,7 @@ export function SiteFooter({
                 MFC
               </p>
               <p className="mt-1 text-xs font-semibold tracking-wide text-[#FFE9D0]">
-                Biryanis · Curries · Grill · Drinks
+                Biryanis · Curries · Grill · Burgers
               </p>
             </div>
 

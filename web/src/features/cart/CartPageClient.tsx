@@ -118,7 +118,7 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
     return (
       <EmptyState
         title="Your cart is empty"
-        description="Explore our biryanis, curries, starters, noodles, burgers, and drinks to start your order."
+        description="Explore our biryanis, curries, starters, noodles, and burgers to start your order."
         actionLabel="Explore Menu"
         actionHref="/menu"
       />

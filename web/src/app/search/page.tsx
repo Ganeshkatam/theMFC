@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/feedback/EmptyState";
 
 export const metadata: Metadata = {
   title: "Search Menu",
-  description: "Search biryanis, curries, kababs, starters, noodles, burgers, and drinks at MFC.",
+  description: "Search biryanis, curries, kababs, starters, noodles, and burgers at MFC.",
 };
 
 export default async function SearchPage({

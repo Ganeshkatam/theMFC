@@ -183,7 +183,7 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                     Your cart is empty
                   </p>
                   <p className="mt-1.5 max-w-xs text-sm text-[#6B5A50]">
-                    Add biryanis, curries, starters, noodles, burgers, or drinks from our menu to get started.
+                    Add biryanis, curries, starters, noodles, or burgers from our menu to get started.
                   </p>
                   <Link
                     href="/menu"

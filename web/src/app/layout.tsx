@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     template: "%s | Manikanta Food Court (MFC)",
   },
   description:
-    "Freshly prepared biryanis, curries, tandoori grills, Indo-Chinese favourites, burgers, and chilled drinks in Thagarapuvalasa and Sangivalasa.",
+    "Freshly prepared biryanis, curries, tandoori grills, Indo-Chinese favourites, and burgers in Thagarapuvalasa and Sangivalasa.",
   keywords: [
     "Manikanta Food Court",
     "MFC restaurant",
@@ -82,7 +82,7 @@ export default async function RootLayout({
     name: store.brand.name,
     legalName: store.brand.legalName,
     foundingDate: "1996-12-02",
-    servesCuisine: ["Biryani", "North Indian", "Indo-Chinese", "Tandoori", "Burgers", "Beverages"],
+    servesCuisine: ["Biryani", "North Indian", "Indo-Chinese", "Tandoori", "Burgers"],
     address: {
       "@type": "PostalAddress",
       streetAddress: "Door No. 1-49-163, Bheemili–Thagarapuvalasa Rd, Adarsa Nagar / Sri Nagar",
