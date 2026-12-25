@@ -17,6 +17,7 @@ export const DOMAIN_TTL_SECONDS = {
   businessHours: Number(process.env.CACHE_TTL_BUSINESS_HOURS || 300), // 5m
   searchSuggestions: Number(process.env.CACHE_TTL_SEARCH_SUGGESTIONS || 120), // 2m
   store: Number(process.env.CACHE_TTL_STORE || 300), // 5m
+  gallery: Number(process.env.CACHE_TTL_GALLERY || 300), // 5m
 };
 
 function clampTtl(ttlSeconds) {
@@ -499,6 +500,12 @@ export function createCacheService({
     ]);
   }
 
+  async function invalidateGallery() {
+    return invalidateKeys([
+      { domain: "gallery", identifier: "all" },
+    ]);
+  }
+
   function getStats() {
     const cfg = getConfig();
     const total = stats.hits + stats.misses;
@@ -541,6 +548,7 @@ export function createCacheService({
     invalidateCategory,
     invalidateBranch,
     invalidateHomepage,
+    invalidateGallery,
     drainFailedInvalidations,
     getStats,
   };

@@ -1,78 +1,257 @@
-import React from "react";
-import { Camera } from "lucide-react";
+"use client";
 
-const GALLERY_ITEMS = [
-  {
-    src: "/images/hero-spread.webp",
-    alt: "MFC restaurant table spread with biryani, butter chicken, tandoori kababs, and burger",
-    span: "md:col-span-2 md:row-span-2",
-  },
-  {
-    src: "/images/categories/biryani.webp",
-    alt: "Aromatic Hyderabadi chicken dum biryani",
-    span: "",
-  },
-  {
-    src: "/images/categories/kababs.webp",
-    alt: "Charcoal-grilled tandoori chicken kababs",
-    span: "",
-  },
-  {
-    src: "/images/experience-dining.webp",
-    alt: "Warm family dining interior at Manikanta Food Court",
-    span: "md:col-span-2",
-  },
-  {
-    src: "/images/categories/curries.webp",
-    alt: "Rich Indian masala curry served warm",
-    span: "",
-  },
-  {
-    src: "/images/categories/noodles.webp",
-    alt: "Wok-tossed Indo-Chinese noodles",
-    span: "",
-  },
-];
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { AlertCircle, ArrowRight, Camera } from "lucide-react";
+import type { GalleryImage } from "@/lib/types";
+import {
+  buildGalleryHomepageSlots,
+  normalizeGalleryImages,
+  type NormalizedGalleryImage,
+} from "@/lib/galleryCore";
+import { GalleryLightbox } from "@/components/gallery/GalleryLightbox";
 
-export function FoodGallerySection() {
+interface FoodGallerySectionProps {
+  images: GalleryImage[];
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+}
+
+function SlantedGalleryTile({
+  image,
+  sizes,
+  aspectClass,
+  onOpen,
+  slanted = true,
+}: {
+  image: NormalizedGalleryImage;
+  sizes: string;
+  aspectClass: string;
+  onOpen: () => void;
+  slanted?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`Open photo: ${image.altText}`}
+      className={`group relative block w-full cursor-pointer overflow-hidden rounded-[18px] bg-[#3E4044] text-left shadow-[0_8px_24px_rgba(24,24,27,0.08)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron ${aspectClass} ${
+        slanted ? "lg:-skew-x-[6deg]" : ""
+      }`}
+    >
+      <span
+        className={`relative block h-full w-full ${
+          slanted ? "lg:scale-x-[1.18] lg:skew-x-[6deg]" : ""
+        }`}
+      >
+        <Image
+          src={image.imageUrl}
+          alt={image.altText}
+          fill
+          loading="lazy"
+          sizes={sizes}
+          className="object-cover object-center transition-transform duration-500 group-hover:scale-105"
+        />
+      </span>
+    </button>
+  );
+}
+
+function GallerySkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading gallery photos"
+      className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-12"
+    >
+      <div className="flex flex-col gap-3.5 lg:col-span-7">
+        <div className="aspect-[16/10] animate-pulse rounded-[18px] bg-[#EFE3D7]" />
+        <div className="aspect-[16/9] animate-pulse rounded-[18px] bg-[#EFE3D7]" />
+      </div>
+      <div className="flex flex-col gap-3.5 lg:col-span-5">
+        <div className="aspect-[16/10] animate-pulse rounded-[18px] bg-[#EFE3D7]" />
+        <div className="aspect-[16/10] animate-pulse rounded-[18px] bg-[#EFE3D7]" />
+        <div className="aspect-[16/10] animate-pulse rounded-[18px] bg-[#EFE3D7]" />
+      </div>
+    </div>
+  );
+}
+
+export function FoodGallerySection({
+  images: rawImages,
+  loading = false,
+  error = null,
+  onRetry,
+}: FoodGallerySectionProps) {
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+
+  const normalized = useMemo(() => normalizeGalleryImages(rawImages), [rawImages]);
+  const { primary, secondary } = useMemo(
+    () => buildGalleryHomepageSlots(normalized),
+    [normalized]
+  );
+
+  // Flattened ordered list shown on the homepage so lightbox indices match
+  const visibleImages = useMemo(() => [...primary, ...secondary], [primary, secondary]);
+
+  const openById = (id: string) => {
+    const idx = visibleImages.findIndex((img) => img.id === id);
+    if (idx >= 0) setActiveIndex(idx);
+  };
+
   return (
     <section
       id="gallery"
-      aria-label="Food Gallery and Restaurant Atmosphere"
-      className="bg-[#FFFDF9] py-14 sm:py-16 lg:py-20"
+      aria-label="Food Gallery — Inside MFC"
+      className="relative overflow-x-clip bg-[#FFF9F3] py-14 sm:py-16 lg:py-20"
     >
-      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-        <div className="mx-auto max-w-2xl text-center">
-          <div className="inline-flex items-center gap-2">
-            <Camera className="h-4 w-4 text-[#D95B16]" aria-hidden="true" />
-            <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#D95B16] sm:text-xs">
-              From Our Kitchen
-            </span>
-          </div>
-          <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight text-[#2A1810] sm:text-4xl">
-            Food Gallery
-          </h2>
-          <p className="mt-2 text-sm text-[#4B3A32] sm:text-[15px]">
-            A glimpse at our freshly prepared dishes and welcoming dining space.
-          </p>
-        </div>
+      {/* Subtle top-left & bottom-right corner accents from approved mockup */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -left-16 -top-16 h-28 w-28 rounded-full bg-saffron/90 sm:h-32 sm:w-32 lg:-left-12 lg:-top-12 lg:h-36 lg:w-36"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-20 -right-16 h-44 w-56 rounded-tl-[120px] bg-saffron/90 sm:h-52 sm:w-64"
+      />
 
-        <div className="mt-8 grid auto-rows-[200px] grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4 md:auto-rows-[190px]">
-          {GALLERY_ITEMS.map((item) => (
-            <figure
-              key={item.src}
-              className={`group relative overflow-hidden rounded-2xl border border-[#EFE3D7] bg-[#F6ECE2] ${item.span}`}
-            >
-              <img
-                src={item.src}
-                alt={item.alt}
-                loading="lazy"
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-              />
-            </figure>
-          ))}
+      <div className="relative z-10 mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
+        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+          {/* Left editorial panel */}
+          <div className="lg:col-span-4 xl:col-span-3">
+            <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-charcoal">
+              Food Gallery
+            </p>
+            <span
+              aria-hidden="true"
+              className="mt-2.5 block h-[3px] w-10 rounded-full bg-saffron"
+            />
+
+            <h2 className="mt-5 font-serif text-[44px] font-bold leading-[1.03] tracking-tight text-[#3A1F0F] sm:text-[54px] lg:text-[58px]">
+              <span className="block text-charcoal">Inside</span>
+              <span className="block text-[#7A3510]">MFC</span>
+            </h2>
+
+            <p className="mt-4 max-w-[260px] text-[15px] leading-relaxed text-grey">
+              Real food. Real place.
+              <br />
+              The MFC experience in pictures.
+            </p>
+
+            <div className="mt-7">
+              <Link
+                href="/gallery"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-saffron bg-transparent px-5 py-2.5 text-sm font-bold text-saffron transition-colors hover:bg-saffron hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+              >
+                <span>View Gallery</span>
+                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+
+          {/* Right asymmetric photography area */}
+          <div className="lg:col-span-8 xl:col-span-9">
+            {loading ? (
+              <GallerySkeleton />
+            ) : error ? (
+              <div
+                role="alert"
+                className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl border border-border-warm bg-white/80 px-6 py-10 text-center"
+              >
+                <AlertCircle className="h-6 w-6 text-error" aria-hidden="true" />
+                <p className="mt-2 text-sm font-semibold text-charcoal">{error}</p>
+                {onRetry && (
+                  <button
+                    type="button"
+                    onClick={onRetry}
+                    className="mt-4 inline-flex min-h-[40px] items-center rounded-lg bg-saffron px-4 py-2 text-xs font-bold text-white hover:bg-saffron-deep"
+                  >
+                    Try Again
+                  </button>
+                )}
+              </div>
+            ) : visibleImages.length === 0 ? (
+              <div className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#DFCBB8] bg-white/60 px-6 py-10 text-center">
+                <Camera className="h-7 w-7 text-saffron/70" aria-hidden="true" />
+                <p className="mt-3 font-serif text-xl font-semibold text-charcoal">
+                  Gallery coming soon
+                </p>
+                <p className="mt-1 max-w-sm text-sm text-grey">
+                  We publish only verified MFC photographs. Fresh pictures of our dishes and dining space will appear here once approved.
+                </p>
+              </div>
+            ) : visibleImages.length === 1 ? (
+              <div className="mx-auto max-w-3xl lg:px-4">
+                <SlantedGalleryTile
+                  image={primary[0]}
+                  aspectClass="aspect-[16/10]"
+                  sizes="(max-width: 1024px) 100vw, 66vw"
+                  onOpen={() => openById(primary[0].id)}
+                />
+              </div>
+            ) : visibleImages.length === 2 ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:px-4">
+                {primary.map((img) => (
+                  <SlantedGalleryTile
+                    key={img.id}
+                    image={img}
+                    aspectClass="aspect-[4/3]"
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                    onOpen={() => openById(img.id)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-12 lg:px-5">
+                {/* Left large column (2 primary images) */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:col-span-7 md:flex md:flex-col">
+                  {primary.map((img, i) => (
+                    <SlantedGalleryTile
+                      key={img.id}
+                      image={img}
+                      aspectClass={i === 0 ? "aspect-[16/10]" : "aspect-[16/9]"}
+                      sizes="(max-width: 768px) 100vw, (max-width: 1280px) 42vw, 520px"
+                      onOpen={() => openById(img.id)}
+                    />
+                  ))}
+                </div>
+
+                {/* Right supporting column (1 to 3 secondary images, zero blank cards) */}
+                <div
+                  className={`grid grid-cols-1 gap-4 md:col-span-5 md:flex md:flex-col md:justify-between ${
+                    secondary.length >= 2 ? "sm:grid-cols-2" : ""
+                  }`}
+                >
+                  {secondary.map((img) => (
+                    <SlantedGalleryTile
+                      key={img.id}
+                      image={img}
+                      aspectClass={
+                        secondary.length === 1
+                          ? "aspect-[4/3] md:flex-1"
+                          : secondary.length === 2
+                            ? "aspect-[16/10] md:flex-1"
+                            : "aspect-[16/9]"
+                      }
+                      sizes="(max-width: 768px) 100vw, (max-width: 1280px) 30vw, 380px"
+                      onOpen={() => openById(img.id)}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
+
+      <GalleryLightbox
+        images={visibleImages}
+        activeIndex={activeIndex}
+        onChangeIndex={setActiveIndex}
+        onClose={() => setActiveIndex(null)}
+      />
     </section>
   );
 }

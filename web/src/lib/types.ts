@@ -173,6 +173,18 @@ export interface FloorShowcase {
   };
 }
 
+export type GalleryCategoryGroup = "food" | "dining" | "kitchen" | "general";
+
+export interface GalleryImage {
+  id: string;
+  imageUrl: string;
+  altText: string;
+  caption?: string | null;
+  categoryGroup: GalleryCategoryGroup;
+  sortOrder: number;
+  updatedAt?: string | null;
+}
+
 export interface StoreData {
   brand: BrandInfo;
   floorShowcase: FloorShowcase;

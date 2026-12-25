@@ -38,6 +38,7 @@
     "delivery_stops",
     "dine_in_sessions",
     "dining_tables",
+    "gallery_images",
     "kitchen_ticket_items",
     "kitchen_tickets",
     "menu_item_variants",

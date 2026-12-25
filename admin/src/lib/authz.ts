@@ -33,6 +33,7 @@ export function resolveAdminAccess(user: AuthUser): AdminAccessProfile {
         "/branch-pricing",
         "/catalog",
         "/offers",
+        "/gallery",
         "/branches",
         "/staff",
         "/audit",

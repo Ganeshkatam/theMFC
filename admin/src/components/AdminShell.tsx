@@ -33,6 +33,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/branch-pricing", label: "Pricing" },
   { href: "/catalog", label: "Products" },
   { href: "/offers", label: "Offers" },
+  { href: "/gallery", label: "Gallery" },
   { href: "/branches", label: "Branches" },
   { href: "/staff", label: "Staff" },
   { href: "/audit", label: "Audit" },

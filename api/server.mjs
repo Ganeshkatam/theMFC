@@ -166,6 +166,20 @@ import {
   sanitizeOfferForPublic,
 } from "./lib/offersEngine.mjs";
 import {
+  createGalleryImage,
+  deleteGalleryImage,
+  getGalleryImageById,
+  listAdminGalleryImages,
+  listPublicGalleryImages,
+  reorderGalleryImages,
+  updateGalleryImage,
+} from "./db/galleryRepository.mjs";
+import {
+  validateCreateGalleryPayload,
+  validateReorderGalleryPayload,
+  validateUpdateGalleryPayload,
+} from "./lib/galleryPolicy.mjs";
+import {
   filterV1RestaurantCategories,
   filterV1RestaurantMenu,
 } from "./lib/v1RestaurantScope.mjs";
@@ -1156,6 +1170,27 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, data, {
         "Cache-Control": "public, max-age=0, s-maxage=30, stale-while-revalidate=60",
       });
+    }
+
+    // --- Public Food Gallery (verified MFC-owned photographs only) ---
+    if (req.method === "GET" && pathname === "/gallery") {
+      const rawLimit = Number(url.searchParams.get("limit"));
+      const limit = Number.isFinite(rawLimit) && rawLimit > 0
+        ? Math.max(1, Math.min(60, Math.floor(rawLimit)))
+        : 60;
+      const images = await publicCache.getOrSet(
+        "gallery",
+        "all",
+        () => listPublicGalleryImages({ limit: 60 }),
+        { hotKey: true }
+      );
+      return sendJson(
+        req,
+        res,
+        200,
+        { images: Array.isArray(images) ? images.slice(0, limit) : [] },
+        { "Cache-Control": "public, max-age=0, s-maxage=30, stale-while-revalidate=60" }
+      );
     }
 
     // --- Public Offers & Promotions ---
@@ -2756,6 +2791,116 @@ const server = http.createServer(async (req, res) => {
       });
 
       return sendJson(req, res, 201, { url: publicUrl });
+    }
+
+    // --- Admin Food Gallery Management (owner-only, verified MFC media) ---
+    if (req.method === "GET" && pathname === "/admin/gallery") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to manage gallery." });
+      }
+      const images = await listAdminGalleryImages();
+      return sendJson(req, res, 200, { images });
+    }
+
+    if (req.method === "POST" && pathname === "/admin/gallery") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to add gallery photos." });
+      }
+      const body = await readBody(req);
+      const parsed = validateCreateGalleryPayload(body);
+      if (!parsed.ok) {
+        return sendJson(req, res, 400, { code: "INVALID_GALLERY_IMAGE", error: parsed.error });
+      }
+      const image = await createGalleryImage(parsed.value, auth.user);
+      await publicCache.invalidateGallery();
+      await appendAuditLog({
+        actor: auth.user,
+        action: "GALLERY_IMAGE_CREATED",
+        targetId: image.id,
+        details: `${image.categoryGroup} (order ${image.sortOrder}, active=${image.isActive})`,
+      });
+      return sendJson(req, res, 201, { image });
+    }
+
+    if (req.method === "POST" && pathname === "/admin/gallery/reorder") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to reorder gallery." });
+      }
+      const body = await readBody(req);
+      const parsed = validateReorderGalleryPayload(body);
+      if (!parsed.ok) {
+        return sendJson(req, res, 400, { code: "INVALID_GALLERY_ORDER", error: parsed.error });
+      }
+      const result = await reorderGalleryImages(parsed.orderedIds, auth.user);
+      if (!result.ok) {
+        return sendJson(req, res, result.status || 400, { error: result.error });
+      }
+      await publicCache.invalidateGallery();
+      await appendAuditLog({
+        actor: auth.user,
+        action: "GALLERY_REORDERED",
+        targetId: "gallery",
+        details: `${parsed.orderedIds.length} images reordered`,
+      });
+      return sendJson(req, res, 200, { images: result.images });
+    }
+
+    const adminGalleryIdMatch = pathname.match(/^\/admin\/gallery\/([^/]+)$/);
+    if (adminGalleryIdMatch && req.method === "PATCH") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to update gallery photos." });
+      }
+      const id = decodeURIComponent(adminGalleryIdMatch[1]);
+      const existing = await getGalleryImageById(id);
+      if (!existing) {
+        return sendJson(req, res, 404, { code: "GALLERY_IMAGE_NOT_FOUND", error: "Gallery photo not found." });
+      }
+      const body = await readBody(req);
+      const parsed = validateUpdateGalleryPayload(body);
+      if (!parsed.ok) {
+        return sendJson(req, res, 400, { code: "INVALID_GALLERY_IMAGE", error: parsed.error });
+      }
+      const image = await updateGalleryImage(id, parsed.value, auth.user);
+      if (!image) {
+        return sendJson(req, res, 404, { code: "GALLERY_IMAGE_NOT_FOUND", error: "Gallery photo not found." });
+      }
+      await publicCache.invalidateGallery();
+      await appendAuditLog({
+        actor: auth.user,
+        action: "GALLERY_IMAGE_UPDATED",
+        targetId: image.id,
+        details: `active=${image.isActive}, order=${image.sortOrder}, group=${image.categoryGroup}`,
+      });
+      return sendJson(req, res, 200, { image });
+    }
+
+    if (adminGalleryIdMatch && req.method === "DELETE") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to remove gallery photos." });
+      }
+      const id = decodeURIComponent(adminGalleryIdMatch[1]);
+      const deleted = await deleteGalleryImage(id);
+      if (!deleted) {
+        return sendJson(req, res, 404, { code: "GALLERY_IMAGE_NOT_FOUND", error: "Gallery photo not found." });
+      }
+      await publicCache.invalidateGallery();
+      await appendAuditLog({
+        actor: auth.user,
+        action: "GALLERY_IMAGE_DELETED",
+        targetId: deleted.id,
+        details: `removed gallery reference (${deleted.storageObjectPath || deleted.imageUrl})`,
+      });
+      return sendJson(req, res, 200, { ok: true, id: deleted.id });
     }
 
     // Enforce branch membership permissions strictly for V1 operational staff on legacy routes.

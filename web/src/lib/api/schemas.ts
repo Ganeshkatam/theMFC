@@ -194,6 +194,27 @@ export const StoreDataSchema = z.object({
   updatedAt: z.string(),
 });
 
+export const GalleryCategoryGroupSchema = z.enum([
+  "food",
+  "dining",
+  "kitchen",
+  "general",
+]);
+
+export const GalleryImageSchema = z.object({
+  id: z.string(),
+  imageUrl: z.string(),
+  altText: z.string(),
+  caption: z.string().nullable().optional(),
+  categoryGroup: GalleryCategoryGroupSchema.default("general"),
+  sortOrder: z.number().default(0),
+  updatedAt: z.string().nullable().optional(),
+});
+
+export const GalleryResponseSchema = z.object({
+  images: z.array(GalleryImageSchema),
+});
+
 export const OrderLineSchema = z.object({
   productId: z.string(),
   name: z.string(),

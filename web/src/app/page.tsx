@@ -1,5 +1,5 @@
 import React from "react";
-import { readStore } from "@/lib/store";
+import { readGallerySafe, readStore } from "@/lib/store";
 import { getPublicApiBase } from "@/lib/env";
 import { HeroSection } from "@/components/home/HeroSection";
 import { RestaurantCategoriesSection } from "@/components/home/RestaurantCategoriesSection";
@@ -28,9 +28,10 @@ async function fetchPublicReviews(): Promise<PublicReviewsPayload | null> {
 }
 
 export default async function HomePage() {
-  const [store, reviewsData] = await Promise.all([
+  const [store, reviewsData, galleryResult] = await Promise.all([
     readStore(),
     fetchPublicReviews(),
+    readGallerySafe(5),
   ]);
   const flagship = store.branches[0];
 
@@ -47,7 +48,10 @@ export default async function HomePage() {
       {/* 4. Chef's Recommendations & Meal Combos */}
       <ChefCombosSection items={store.menu} categories={store.categories} />
       {/* 5. Food Gallery */}
-      <FoodGallerySection />
+      <FoodGallerySection
+        images={galleryResult.images}
+        error={galleryResult.ok ? null : galleryResult.error}
+      />
       {/* 6. Why Choose MFC & Dining Experience */}
       <FoodExperienceSection />
       {/* 7. Our Heritage */}
