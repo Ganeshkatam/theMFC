@@ -109,6 +109,6 @@ test("AUTH-MESSAGES: Exact feedback messages, honest email delivery, and recover
   assert.ok(register.includes("verificationEmailSent === true"));
   assert.ok(forgot.includes("No password has been changed yet."));
   assert.ok(reset.includes("data.emailSent") || !reset.includes("forgot-password"));
-  assert.ok(reset.includes("all other devices signed in"));
+  assert.ok(reset.includes("signed out from other devices"));
   assert.ok(ctx.includes("return { ok, error };"));
 });

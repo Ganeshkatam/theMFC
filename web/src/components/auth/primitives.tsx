@@ -11,6 +11,7 @@ import {
   EyeOff,
   Info,
   Loader2,
+  Lock,
 } from "lucide-react";
 
 /**
@@ -112,6 +113,8 @@ export function AuthTextField({
   tone = "warm",
   disabled = false,
   labelRight,
+  leftIcon,
+  valid = false,
 }: {
   id: string;
   name: string;
@@ -134,6 +137,8 @@ export function AuthTextField({
   tone?: "warm" | "clean";
   disabled?: boolean;
   labelRight?: React.ReactNode;
+  leftIcon?: React.ReactNode;
+  valid?: boolean;
 }) {
   const isEmail = type === "email";
   const resolvedErrorId = errorId || `${id}-error`;
@@ -143,44 +148,66 @@ export function AuthTextField({
       .filter(Boolean)
       .join(" ") || undefined;
 
-  const surfaceClass =
-    tone === "clean"
+  const surfaceClass = valid
+    ? "bg-white border-[#4D8B0E] focus:border-[#4D8B0E] focus:ring-[#4D8B0E]/15"
+    : tone === "clean"
       ? "bg-white border-[#D9D5CE] focus:border-charcoal focus:ring-charcoal/10"
-      : "bg-[#FFFDF9] border-[#E6D5C5] focus:border-saffron focus:bg-white focus:ring-saffron/15";
+      : "bg-[#FFFDF9] border-[#B8AEA4] focus:border-saffron focus:bg-white focus:ring-saffron/15";
 
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <label htmlFor={id} className="text-xs font-bold text-charcoal">
           {label}
+          {required && <span className="ml-0.5 text-saffron">*</span>}
         </label>
         {labelRight}
       </div>
-      <input
-        ref={inputRef}
-        id={id}
-        name={name}
-        type={type}
-        required={required}
-        minLength={minLength}
-        maxLength={maxLength}
-        disabled={disabled}
-        autoComplete={autoComplete}
-        autoCorrect={isEmail ? "off" : undefined}
-        autoCapitalize={isEmail ? "none" : undefined}
-        spellCheck={isEmail ? false : undefined}
-        placeholder={placeholder}
-        value={value}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={ariaDescribedBy}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={onBlur}
-        className={`min-h-[48px] w-full rounded-xl border px-3.5 text-base sm:text-sm text-charcoal outline-none transition placeholder:text-grey/70 focus:ring-2 disabled:opacity-60 ${
-          error
-            ? "border-[#dc2626] bg-[#FFFBFB] focus:border-[#dc2626] focus:ring-[#dc2626]/15"
-            : surfaceClass
-        }`}
-      />
+      <div className="relative">
+        {leftIcon && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#4A433C]"
+          >
+            {leftIcon}
+          </span>
+        )}
+        <input
+          ref={inputRef}
+          id={id}
+          name={name}
+          type={type}
+          required={required}
+          minLength={minLength}
+          maxLength={maxLength}
+          disabled={disabled}
+          autoComplete={autoComplete}
+          autoCorrect={isEmail ? "off" : undefined}
+          autoCapitalize={isEmail ? "none" : undefined}
+          spellCheck={isEmail ? false : undefined}
+          placeholder={placeholder}
+          value={value}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={ariaDescribedBy}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={onBlur}
+          className={`min-h-[48px] w-full rounded-xl border text-base sm:text-sm text-charcoal outline-none transition placeholder:text-[#7A7067] focus:ring-2 disabled:opacity-60 ${
+            leftIcon ? "pl-11" : "pl-3.5"
+          } ${valid ? "pr-10" : "pr-3.5"} ${
+            error
+              ? "border-[#dc2626] bg-[#FFFBFB] focus:border-[#dc2626] focus:ring-[#dc2626]/15"
+              : surfaceClass
+          }`}
+        />
+        {valid && !error && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[#4D8B0E]"
+          >
+            <Check className="h-4 w-4" strokeWidth={2.5} />
+          </span>
+        )}
+      </div>
       {hint && !error && (
         <p id={resolvedHintId} className="mt-1.5 text-xs text-grey">
           {hint}
@@ -209,6 +236,7 @@ export function PasswordField({
   labelRight,
   tone = "warm",
   disabled = false,
+  showLockIcon = true,
 }: {
   id: string;
   name?: string;
@@ -227,6 +255,7 @@ export function PasswordField({
   labelRight?: React.ReactNode;
   tone?: "warm" | "clean";
   disabled?: boolean;
+  showLockIcon?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
   const resolvedErrorId = errorId || `${id}-error`;
@@ -237,18 +266,27 @@ export function PasswordField({
   const surfaceClass =
     tone === "clean"
       ? "bg-white border-[#D9D5CE] focus:border-charcoal focus:ring-charcoal/10"
-      : "bg-[#FFFDF9] border-[#E6D5C5] focus:border-saffron focus:bg-white focus:ring-saffron/15";
+      : "bg-[#FFFDF9] border-[#B8AEA4] focus:border-saffron focus:bg-white focus:ring-saffron/15";
 
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <label htmlFor={id} className="text-xs font-bold text-charcoal">
           {label}
+          {required && <span className="ml-0.5 text-saffron">*</span>}
         </label>
         {labelRight}
       </div>
 
       <div className="relative">
+        {showLockIcon && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#4A433C]"
+          >
+            <Lock className="h-[18px] w-[18px]" strokeWidth={1.8} />
+          </span>
+        )}
         <input
           id={id}
           name={name}
@@ -264,7 +302,9 @@ export function PasswordField({
           aria-describedby={ariaDescribedBy}
           onChange={(e) => onChange(e.target.value)}
           onBlur={onBlur}
-          className={`min-h-[48px] w-full rounded-xl border px-3.5 pr-12 text-base sm:text-sm text-charcoal outline-none transition placeholder:text-grey/70 focus:ring-2 disabled:opacity-60 ${
+          className={`min-h-[48px] w-full rounded-xl border pr-12 text-base sm:text-sm text-charcoal outline-none transition placeholder:text-[#7A7067] focus:ring-2 disabled:opacity-60 ${
+            showLockIcon ? "pl-11" : "pl-3.5"
+          } ${
             error
               ? "border-[#dc2626] bg-[#FFFBFB] focus:border-[#dc2626] focus:ring-[#dc2626]/15"
               : surfaceClass
@@ -411,11 +451,11 @@ export function AuthButton({
 }) {
   const styles =
     variant === "primary"
-      ? "bg-saffron text-white shadow-[0_6px_18px_rgba(234,88,12,0.22)] hover:bg-saffron-deep"
+      ? "bg-[linear-gradient(90deg,#D95E18_0%,#B83B0B_100%)] text-white shadow-[0_8px_22px_rgba(184,59,11,0.28)] hover:brightness-105"
       : variant === "dark"
         ? "bg-[#18181b] text-white shadow-xs hover:bg-[#2a2a30]"
         : variant === "outline"
-          ? "border border-[#DFD2C4] bg-white text-charcoal hover:border-saffron hover:text-saffron"
+          ? "border border-[#D5C3B1] bg-white text-charcoal hover:border-saffron hover:text-saffron"
           : "bg-transparent text-grey hover:bg-black/5 hover:text-charcoal";
 
   return (
@@ -423,7 +463,7 @@ export function AuthButton({
       type={type}
       disabled={disabled || loading}
       onClick={onClick}
-      className={`inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron disabled:cursor-not-allowed disabled:opacity-60 ${styles} ${className}`}
+      className={`inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-6 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron disabled:cursor-not-allowed disabled:opacity-60 ${styles} ${className}`}
     >
       {loading && <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />}
       <span className="inline-flex items-center justify-center gap-2">

@@ -5,24 +5,32 @@ import Link from "next/link";
 import Image from "next/image";
 import {
   ArrowLeft,
-  ArrowRight,
+  Calendar,
   Check,
-  Clock3,
-  MailCheck,
-  MailWarning,
-  MapPin,
+  ConciergeBell,
+  Gift,
+  Mail,
+  Pencil,
   RefreshCw,
-  UtensilsCrossed,
+  ShieldCheck,
+  User,
+  UserPlus,
+  ArrowRight,
+  MousePointerClick,
 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
+import {
+  BuildingSketch,
+  EnvelopeArtwork,
+  MfcWordmark,
+  OrangeBottomWave,
+} from "@/components/auth/AuthArtwork";
 import {
   AuthButton,
   AuthStatusMessage,
   AuthTextField,
   AuthTransitionContainer,
-  MfcBrandMark,
   PasswordField,
-  PasswordRequirements,
   evaluatePasswordRules,
   useCooldown,
 } from "@/components/auth/primitives";
@@ -31,9 +39,21 @@ import { getPublicApiBase } from "@/lib/env";
 import { buildAuthHref, sanitizeNextPath } from "@/lib/safeRedirect";
 
 const PERKS = [
-  { Icon: UtensilsCrossed, text: "Faster checkout for delivery, pickup, and dine-in" },
-  { Icon: Clock3, text: "Live order updates from our kitchen to you" },
-  { Icon: MapPin, text: "Saved home & work addresses across both branches" },
+  {
+    Icon: ConciergeBell,
+    title: "Order Online",
+    body: "Delivery, Pickup or Dine-In",
+  },
+  {
+    Icon: Calendar,
+    title: "Reserve a Table",
+    body: "Plan your visit with ease",
+  },
+  {
+    Icon: Gift,
+    title: "Exclusive Offers",
+    body: "Member-only deals and combos",
+  },
 ] as const;
 
 export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
@@ -75,15 +95,19 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
     }
   }, [registeredEmail]);
 
+  const nameValid = name.trim().length >= 2;
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const passwordRules = evaluatePasswordRules(password);
+  const hasLower = /[a-z]/.test(password);
+  const hasUpper = /[A-Z]/.test(password);
+  const hasDigit = /\d/.test(password);
+
   const nameError =
-    touched.name && name.trim().length < 2
+    touched.name && !nameValid
       ? "Please enter your full name (at least 2 characters)."
       : null;
   const emailError =
-    touched.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
-      ? "Please enter a valid email address."
-      : null;
-  const passwordRules = evaluatePasswordRules(password);
+    touched.email && !emailValid ? "Please enter a valid email address." : null;
   const passwordError =
     touched.password && !passwordRules.lengthOk ? AUTH_MESSAGES.passwordLength : null;
   const confirmError =
@@ -98,10 +122,9 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
     setFormError("");
     setIsDuplicate(false);
 
-    if (name.trim().length < 2) return;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return;
-    if (!passwordRules.lengthOk) return;
-    if (confirmPassword !== password) return;
+    if (!nameValid || !emailValid || !passwordRules.lengthOk || confirmPassword !== password) {
+      return;
+    }
 
     inFlightRef.current = true;
     setSubmitting(true);
@@ -114,11 +137,12 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
         return;
       }
       savePendingVerifyEmail(clean);
-      setEmailSent(res.verificationEmailSent === true);
+      const sent = res.verificationEmailSent === true;
+      setEmailSent(sent);
       setRegisteredEmail(clean);
       setPassword("");
       setConfirmPassword("");
-      cooldown.start(res.verificationEmailSent === true ? 30 : 0);
+      cooldown.start(sent ? 30 : 0);
     } catch {
       setFormError(AUTH_MESSAGES.networkFailure);
     } finally {
@@ -166,105 +190,102 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
     }
   };
 
-  const stepIndex = registeredEmail ? 1 : 0;
-
-  return (
-    <div
-      data-auth-composition="register-two-band-studio"
-      className="flex min-h-screen flex-col bg-[#FBF7F1]"
-    >
-      {/* Distinct Top Editorial Header Bar */}
-      <header className="border-b border-[#EAE0D4] bg-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <MfcBrandMark tone="light" compact />
-
-          {/* Desktop step tracker */}
-          <nav aria-label="Registration steps" className="hidden md:block">
-            <ol className="flex items-center gap-3 text-xs font-semibold">
-              {["Account Details", "Verify Email", "Sign In"].map((label, idx) => {
-                const done = idx < stepIndex;
-                const current = idx === stepIndex;
-                return (
-                  <React.Fragment key={label}>
-                    <li
-                      aria-current={current ? "step" : undefined}
-                      className={`flex items-center gap-2 ${
-                        current ? "text-charcoal" : done ? "text-[#15803d]" : "text-grey"
-                      }`}
-                    >
-                      <span
-                        className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${
-                          done
-                            ? "bg-[#15803d] text-white"
-                            : current
-                              ? "bg-saffron text-white"
-                              : "bg-[#EFE7DC] text-grey"
-                        }`}
-                      >
-                        {done ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : idx + 1}
-                      </span>
-                      <span>{label}</span>
-                    </li>
-                    {idx < 2 && <span aria-hidden="true" className="h-px w-8 bg-[#E4D9CB]" />}
-                  </React.Fragment>
-                );
-              })}
-            </ol>
-          </nav>
-
-          <Link
-            href={buildAuthHref("/login", safeNext)}
-            className="text-xs font-bold text-saffron hover:underline"
+  if (registeredEmail) {
+    /* Post-registration Verification Pending handoff matching Mockup #3 (Desktop) & #9 (Mobile) */
+    return (
+      <div
+        data-auth-composition="register-two-band-studio"
+        className="flex min-h-screen flex-col justify-between bg-[#FFF8F0]"
+      >
+        {/* Top bar */}
+        <header className="relative flex items-center justify-center px-5 pt-7 sm:pt-9">
+          <button
+            type="button"
+            onClick={() => {
+              focusEmailRef.current = true;
+              setRegisteredEmail(null);
+              setResendNotice(null);
+              setFormError("");
+            }}
+            aria-label="Back to Create Account"
+            className="absolute left-4 top-7 flex h-10 w-10 items-center justify-center rounded-full text-charcoal transition hover:bg-black/5 lg:hidden"
           >
-            Sign in instead
-          </Link>
-        </div>
-      </header>
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <MfcWordmark tone="light" centered compact />
+        </header>
 
-      {/* Main Two-Column Asymmetric Magazine Canvas */}
-      <main className="mx-auto flex w-full max-w-6xl flex-1 items-center px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
-        <AuthTransitionContainer
-          stepKey={registeredEmail ? "pending" : "form"}
-          className="w-full"
-        >
-          {registeredEmail ? (
-            /* Dedicated Verification-Pending Handoff View */
-            <div className="grid grid-cols-1 items-center gap-8 rounded-3xl border border-[#EAE0D4] bg-white p-6 shadow-[0_18px_48px_rgba(24,24,27,0.06)] sm:p-10 lg:grid-cols-12">
-              <div className="lg:col-span-7 space-y-5">
-                <span
-                  className={`inline-flex h-14 w-14 items-center justify-center rounded-2xl ${
-                    emailSent
-                      ? "bg-[#EDF8F1] text-[#15803d]"
-                      : "bg-[#FFF5E8] text-saffron"
-                  }`}
-                >
-                  {emailSent ? (
-                    <MailCheck className="h-7 w-7" aria-hidden="true" />
-                  ) : (
-                    <MailWarning className="h-7 w-7" aria-hidden="true" />
-                  )}
+        <main className="mx-auto flex w-full max-w-5xl flex-1 items-center px-5 py-6 sm:px-8">
+          <AuthTransitionContainer stepKey="pending" className="w-full">
+            <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10">
+              {/* Envelope Artwork */}
+              <div className="lg:col-span-5">
+                <EnvelopeArtwork className="w-44 sm:w-56 lg:w-72" />
+              </div>
+
+              {/* Right Verification Details */}
+              <div className="space-y-5 text-center lg:col-span-7 lg:text-left">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F1D5B8] bg-[#FFF1E1] px-3.5 py-1 text-xs font-semibold text-[#C2410C]">
+                  <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                  Email Verification
                 </span>
 
                 <div>
-                  <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-saffron">
-                    Step 2 of 3 · Verify Email
-                  </p>
-                  <h1 className="mt-2 font-serif text-3xl font-bold leading-tight text-charcoal outline-none sm:text-4xl">
-                    {emailSent ? "Check your inbox" : "Almost there"}
+                  <h1 className="font-serif text-[34px] font-bold leading-[1.08] tracking-tight text-[#241309] outline-none sm:text-[44px]">
+                    Verify Your
+                    <span className="block text-saffron">Email Address</span>
                   </h1>
-                  <p className="mt-2 text-sm leading-relaxed text-grey">
+                  <p className="mt-2.5 text-sm leading-relaxed text-[#4E433A]">
                     {emailSent
                       ? AUTH_MESSAGES.registrationSuccess
                       : AUTH_MESSAGES.registrationEmailNotSent}
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-[#EAE0D4] bg-[#FBF7F1] p-4">
-                  <p className="text-xs font-semibold text-grey">Destination email</p>
-                  <p className="mt-0.5 break-all text-base font-bold text-charcoal">
-                    {registeredEmail}
-                  </p>
+                {/* Destination Email Box */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EFE0D0] bg-white px-4 py-3.5 text-left shadow-xs">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF2E4] text-saffron">
+                      <Mail className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-medium text-grey">
+                        Verification link sent to
+                      </p>
+                      <p className="break-all text-sm font-bold text-[#241309]">
+                        {registeredEmail}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF0D9] px-3 py-1 text-[11px] font-bold text-[#B45309]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-saffron" aria-hidden="true" />
+                    {emailSent ? "Pending Verification" : "Needs Resend"}
+                  </span>
                 </div>
+
+                {/* 3-Step Visual Progress */}
+                <ol className="hidden items-center justify-between gap-2 pt-1 sm:flex">
+                  <li className="flex flex-col items-center gap-1.5 text-center">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-saffron text-white shadow-xs">
+                      <Mail className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className="text-xs font-bold text-[#C2410C]">Link Sent</span>
+                  </li>
+                  <span aria-hidden="true" className="h-px flex-1 border-t border-dashed border-[#D9C4AF]" />
+                  <li className="flex flex-col items-center gap-1.5 text-center">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-full border border-[#DFD2C4] bg-white text-grey">
+                      <MousePointerClick className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className="text-xs font-semibold text-[#5C4E43]">Verify Email</span>
+                  </li>
+                  <span aria-hidden="true" className="h-px flex-1 border-t border-dashed border-[#D9C4AF]" />
+                  <li className="flex flex-col items-center gap-1.5 text-center">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-full border border-[#DFD2C4] bg-white text-grey">
+                      <Check className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className="text-xs font-semibold text-[#5C4E43]">Account Active</span>
+                  </li>
+                </ol>
 
                 {resendNotice && (
                   <AuthStatusMessage tone={resendNotice.tone}>
@@ -276,236 +297,340 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                   <AuthButton
                     onClick={() => void handleResend()}
                     loading={resending}
-                    loadingLabel="Sending email…"
+                    loadingLabel="Sending link…"
                     disabled={cooldown.isCoolingDown}
-                    variant="outline"
-                    className="sm:w-auto sm:flex-1"
+                    className="sm:flex-1"
                   >
                     <RefreshCw className="h-4 w-4" aria-hidden="true" />
                     {cooldown.isCoolingDown
-                      ? `Resend in ${cooldown.remaining}s`
-                      : "Resend verification email"}
+                      ? `Resend Verification Link (${cooldown.remaining}s)`
+                      : "Resend Verification Link"}
                   </AuthButton>
 
+                  <AuthButton
+                    variant="outline"
+                    onClick={() => {
+                      focusEmailRef.current = true;
+                      setRegisteredEmail(null);
+                      setResendNotice(null);
+                      setFormError("");
+                    }}
+                    className="sm:w-auto"
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                    Change email address
+                  </AuthButton>
+                </div>
+
+                <div className="flex items-center gap-3 pt-1">
+                  <span aria-hidden="true" className="h-px flex-1 bg-[#E5D6C6]" />
+                  <span className="text-xs font-medium text-grey">or</span>
+                  <span aria-hidden="true" className="h-px flex-1 bg-[#E5D6C6]" />
+                </div>
+
+                <div className="text-center">
                   <Link
                     href={buildAuthHref("/login", safeNext)}
-                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-saffron px-6 text-sm font-bold text-white shadow-[0_6px_18px_rgba(234,88,12,0.22)] transition hover:bg-saffron-deep sm:flex-1"
+                    className="inline-flex items-center gap-1.5 text-sm font-bold text-[#C2410C] hover:underline"
                   >
-                    Continue to Sign In
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    Back to Sign In
                   </Link>
                 </div>
+              </div>
+            </div>
+          </AuthTransitionContainer>
+        </main>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    focusEmailRef.current = true;
-                    setRegisteredEmail(null);
-                    setResendNotice(null);
-                    setFormError("");
-                  }}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-grey transition hover:text-saffron"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  Change email address
-                </button>
+        <div>
+          <BuildingSketch className="px-4 pb-1" opacityClass="opacity-45" />
+          <OrangeBottomWave />
+        </div>
+      </div>
+    );
+  }
+
+  const checklist = [
+    { met: passwordRules.lengthOk, label: "At least 8 characters" },
+    { met: hasLower, label: "One lowercase letter (a–z)" },
+    { met: hasUpper, label: "One uppercase letter (A–Z)" },
+    { met: hasDigit, label: "One number (0–9)" },
+  ];
+
+  return (
+    <div
+      data-auth-composition="register-two-band-studio"
+      className="flex min-h-screen flex-col justify-between bg-[#FFF8F0]"
+    >
+      {/* Top Editorial Header */}
+      <header className="relative mx-auto flex w-full max-w-6xl items-center justify-between px-5 pt-6 sm:px-8 sm:pt-8">
+        <div className="flex items-center gap-3">
+          <Link
+            href={buildAuthHref("/login", safeNext)}
+            aria-label="Back to Sign In"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-charcoal transition hover:bg-black/5 lg:hidden"
+          >
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+          </Link>
+          <MfcWordmark tone="light" compact />
+        </div>
+
+        <div className="hidden items-center gap-3 sm:flex">
+          <span className="text-xs font-medium text-[#4E433A]">
+            Already have an account?
+          </span>
+          <Link
+            href={buildAuthHref("/login", safeNext)}
+            className="inline-flex min-h-[38px] items-center rounded-full border border-[#D49F75] bg-white px-5 text-xs font-bold text-[#C2410C] transition hover:bg-saffron hover:text-white"
+          >
+            Sign In
+          </Link>
+        </div>
+      </header>
+
+      {/* Main Two-Column Asymmetric Layout */}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-6 sm:px-8 lg:py-8">
+        <AuthTransitionContainer stepKey="form">
+          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
+            {/* Left Welcome & Perks + Full Uncropped Biryani */}
+            <div className="hidden flex-col justify-between lg:col-span-5 lg:flex">
+              <div>
+                <div className="flex items-center gap-3">
+                  <span aria-hidden="true" className="h-[2px] w-7 bg-saffron" />
+                  <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-saffron">
+                    Create Your Account
+                  </p>
+                </div>
+
+                <h2 className="mt-4 font-serif text-[46px] font-bold leading-[1.05] tracking-tight text-[#241309] xl:text-[52px]">
+                  Join the
+                  <span className="block">MFC Family</span>
+                </h2>
+
+                <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-[#4A3E35]">
+                  Create your account to order your favourite meals, make table reservations, track orders and unlock exclusive offers.
+                </p>
+
+                <ul className="mt-7 space-y-4">
+                  {PERKS.map(({ Icon, title, body }) => (
+                    <li key={title} className="flex items-center gap-3.5">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FCE6CE] text-[#C2410C]">
+                        <Icon className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
+                      </span>
+                      <div>
+                        <p className="text-sm font-bold text-[#241309]">{title}</p>
+                        <p className="text-xs text-[#5C4E43]">{body}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               </div>
 
-              <div className="lg:col-span-5">
-                <div className="rounded-2xl bg-[#1F140E] p-6 text-white">
-                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#FDBA74]">
-                    Quick Tips
+              {/* Full uncropped Biryani handi (NOT cut off!) */}
+              <div className="mt-8 flex items-end justify-start gap-4">
+                <Image
+                  src="/images/biryani.webp"
+                  alt="Manikanta Food Court signature biryani handi"
+                  width={230}
+                  height={230}
+                  priority
+                  className="h-auto w-48 object-contain mix-blend-multiply drop-shadow-[0_14px_24px_rgba(68,32,12,0.14)] xl:w-56"
+                />
+              </div>
+            </div>
+
+            {/* Right Elevated Form Card (Open on mobile) */}
+            <section className="lg:col-span-7 lg:rounded-[28px] lg:border lg:border-[#EFE1D2] lg:bg-[#FFFCF8] lg:p-9 lg:shadow-[0_18px_48px_rgba(36,19,9,0.08)]">
+              <div className="flex items-center gap-3.5">
+                <span className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#F97316_0%,#C2410C_100%)] text-white shadow-xs lg:flex">
+                  <UserPlus className="h-6 w-6" aria-hidden="true" />
+                </span>
+                <div>
+                  <h1 className="font-serif text-[32px] font-bold leading-tight text-[#241309] outline-none sm:text-[34px] lg:text-[30px]">
+                    <span className="lg:hidden">Create Account</span>
+                    <span className="hidden lg:inline">Create Your MFC Account</span>
+                  </h1>
+                  <p className="mt-0.5 text-sm text-[#574E45]">
+                    <span className="lg:hidden">
+                      Join MFC to order, reserve a table and enjoy exclusive offers.
+                    </span>
+                    <span className="hidden lg:inline">It takes less than a minute</span>
                   </p>
-                  <ul className="mt-4 space-y-3 text-sm leading-relaxed text-white/85">
-                    <li className="flex items-start gap-2.5">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#F97316]" />
-                      <span>Look for an email from Manikanta Food Court.</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#F97316]" />
-                      <span>Check spam or promotions if it hasn&apos;t arrived yet.</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#F97316]" />
-                      <span>Each link works once and expires for your safety.</span>
-                    </li>
+                  <span
+                    aria-hidden="true"
+                    className="mt-3 block h-[3px] w-12 rounded-full bg-saffron lg:hidden"
+                  />
+                </div>
+              </div>
+
+              <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+                <AuthTextField
+                  id={nameId}
+                  name="name"
+                  label="Full Name"
+                  autoComplete="name"
+                  placeholder="Full name"
+                  value={name}
+                  minLength={2}
+                  maxLength={120}
+                  valid={nameValid}
+                  leftIcon={<User className="h-[18px] w-[18px]" strokeWidth={1.8} />}
+                  error={nameError}
+                  onChange={(val) => {
+                    setName(val);
+                    if (formError) setFormError("");
+                  }}
+                  onBlur={() => setTouched((t) => ({ ...t, name: true }))}
+                />
+
+                <AuthTextField
+                  inputRef={emailInputRef}
+                  id={emailId}
+                  name="email"
+                  label="Email Address"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="Email address"
+                  value={email}
+                  valid={emailValid}
+                  leftIcon={<Mail className="h-[18px] w-[18px]" strokeWidth={1.8} />}
+                  error={emailError}
+                  onChange={(val) => {
+                    setEmail(val);
+                    if (formError) {
+                      setFormError("");
+                      setIsDuplicate(false);
+                    }
+                  }}
+                  onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+                />
+
+                <PasswordField
+                  id={passwordId}
+                  name="password"
+                  label="Password"
+                  value={password}
+                  autoComplete="new-password"
+                  placeholder="Password"
+                  error={passwordError}
+                  describedBy={reqsId}
+                  onChange={(val) => {
+                    setPassword(val);
+                    if (formError) setFormError("");
+                  }}
+                  onBlur={() => setTouched((t) => ({ ...t, password: true }))}
+                />
+
+                <PasswordField
+                  id={confirmId}
+                  name="confirmPassword"
+                  label="Confirm Password"
+                  value={confirmPassword}
+                  autoComplete="new-password"
+                  placeholder="Confirm password"
+                  error={confirmError}
+                  onChange={(val) => {
+                    setConfirmPassword(val);
+                    if (formError) setFormError("");
+                  }}
+                  onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
+                />
+
+                {/* Warm Peach Password Requirements Box */}
+                <div
+                  id={reqsId}
+                  className="rounded-2xl border border-[#F3DFCA] bg-[#FFF0DF] p-4"
+                >
+                  <div className="mb-2.5 flex items-center gap-2 text-xs font-bold text-[#241309]">
+                    <ShieldCheck className="h-4 w-4 text-saffron" aria-hidden="true" />
+                    <span>Password must have:</span>
+                  </div>
+                  <ul className="grid grid-cols-1 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-2">
+                    {checklist.map((item) => (
+                      <li
+                        key={item.label}
+                        className={`flex items-center gap-2 ${
+                          item.met ? "font-semibold text-[#3C700A]" : "text-[#574E45]"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+                            item.met
+                              ? "bg-[#4D8B0E]/15 text-[#4D8B0E]"
+                              : "border border-[#C9B7A5]"
+                          }`}
+                        >
+                          {item.met && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
+                        </span>
+                        <span>{item.label}</span>
+                      </li>
+                    ))}
                   </ul>
                 </div>
-              </div>
-            </div>
-          ) : (
-            /* Spacious Account-Creation Two-Column Grid */
-            <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-12">
-              <div className="lg:col-span-7">
-                <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-saffron">
-                  Join Manikanta Food Court
+
+                {formError && (
+                  <AuthStatusMessage tone="error">
+                    <p>{formError}</p>
+                    {isDuplicate && (
+                      <div className="mt-2 flex flex-wrap gap-3 font-semibold">
+                        <Link
+                          href={buildAuthHref("/login", safeNext)}
+                          className="underline hover:text-charcoal"
+                        >
+                          Go to Sign In
+                        </Link>
+                        <Link
+                          href={buildAuthHref("/reset-password", safeNext)}
+                          className="underline hover:text-charcoal"
+                        >
+                          Reset password
+                        </Link>
+                      </div>
+                    )}
+                  </AuthStatusMessage>
+                )}
+
+                <AuthButton
+                  type="submit"
+                  loading={submitting}
+                  loadingLabel="Creating account…"
+                >
+                  <span>Create Account</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </AuthButton>
+
+                <p className="pt-1 text-center text-sm text-[#3D2E25]">
+                  Already have an account?{" "}
+                  <Link
+                    href={buildAuthHref("/login", safeNext)}
+                    className="font-bold text-[#C2410C] hover:underline"
+                  >
+                    Sign In
+                  </Link>
                 </p>
-                <h1 className="mt-2 font-serif text-[32px] font-bold leading-[1.1] tracking-tight text-charcoal outline-none sm:text-[42px]">
-                  Create your account
-                </h1>
-                <p className="mt-2 max-w-xl text-sm leading-relaxed text-grey">
-                  A few quick details and you&apos;ll be ready to order favourites, follow deliveries live, and reserve tables anytime.
-                </p>
 
-                <form onSubmit={handleSubmit} className="mt-7 space-y-5" noValidate>
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                    <AuthTextField
-                      id={nameId}
-                      name="name"
-                      label="Full Name"
-                      autoComplete="name"
-                      placeholder="Your full name"
-                      value={name}
-                      minLength={2}
-                      maxLength={120}
-                      error={nameError}
-                      onChange={(val) => {
-                        setName(val);
-                        if (formError) setFormError("");
-                      }}
-                      onBlur={() => setTouched((t) => ({ ...t, name: true }))}
-                    />
-
-                    <AuthTextField
-                      inputRef={emailInputRef}
-                      id={emailId}
-                      name="email"
-                      label="Email Address"
-                      type="email"
-                      autoComplete="email"
-                      placeholder="you@example.com"
-                      value={email}
-                      error={emailError}
-                      onChange={(val) => {
-                        setEmail(val);
-                        if (formError) {
-                          setFormError("");
-                          setIsDuplicate(false);
-                        }
-                      }}
-                      onBlur={() => setTouched((t) => ({ ...t, email: true }))}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                    <PasswordField
-                      id={passwordId}
-                      name="password"
-                      label="Password"
-                      value={password}
-                      autoComplete="new-password"
-                      placeholder="Create a password"
-                      error={passwordError}
-                      describedBy={reqsId}
-                      onChange={(val) => {
-                        setPassword(val);
-                        if (formError) setFormError("");
-                      }}
-                      onBlur={() => setTouched((t) => ({ ...t, password: true }))}
-                    />
-
-                    <PasswordField
-                      id={confirmId}
-                      name="confirmPassword"
-                      label="Confirm Password"
-                      value={confirmPassword}
-                      autoComplete="new-password"
-                      placeholder="Re-enter password"
-                      error={confirmError}
-                      onChange={(val) => {
-                        setConfirmPassword(val);
-                        if (formError) setFormError("");
-                      }}
-                      onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
-                    />
-                  </div>
-
-                  <div className="rounded-2xl border border-[#EAE0D4] bg-white p-4">
-                    <p className="mb-2.5 text-xs font-bold text-charcoal">
-                      Password requirements
+                {/* Desktop Next Step Note */}
+                <div className="hidden items-start gap-3 rounded-2xl border border-[#F2DFCA] bg-[#FFF4E8] p-3.5 lg:flex">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-saffron shadow-xs">
+                    <Mail className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-bold text-[#241309]">
+                      Next Step: Verify Your Email
                     </p>
-                    <PasswordRequirements id={reqsId} password={password} variant="compact" />
-                  </div>
-
-                  {formError && (
-                    <AuthStatusMessage tone="error">
-                      <p>{formError}</p>
-                      {isDuplicate && (
-                        <div className="mt-2 flex flex-wrap gap-3 font-semibold">
-                          <Link
-                            href={buildAuthHref("/login", safeNext)}
-                            className="underline hover:text-charcoal"
-                          >
-                            Go to Sign In
-                          </Link>
-                          <Link
-                            href={buildAuthHref("/reset-password", safeNext)}
-                            className="underline hover:text-charcoal"
-                          >
-                            Reset password
-                          </Link>
-                        </div>
-                      )}
-                    </AuthStatusMessage>
-                  )}
-
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                    <AuthButton
-                      type="submit"
-                      loading={submitting}
-                      loadingLabel="Creating account…"
-                      className="sm:w-auto sm:min-w-[220px]"
-                    >
-                      <span>Create Account</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </AuthButton>
-                    <p className="text-xs text-grey">
-                      Already registered?{" "}
-                      <Link
-                        href={buildAuthHref("/login", safeNext)}
-                        className="font-bold text-saffron hover:underline"
-                      >
-                        Sign in
-                      </Link>
+                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#5C4E43]">
+                      After creating your account, we&apos;ll send a verification link to your email address. Please verify it to start ordering from MFC.
                     </p>
-                  </div>
-                </form>
-              </div>
-
-              {/* Right Warm Restaurant Photography Card */}
-              <aside className="lg:col-span-5">
-                <div className="overflow-hidden rounded-3xl border border-[#EAE0D4] bg-white shadow-[0_14px_38px_rgba(24,24,27,0.06)]">
-                  <div className="relative aspect-[16/10] w-full lg:aspect-[4/3]">
-                    <Image
-                      src="/images/experience-dining.webp"
-                      alt="Warm dining room at Manikanta Food Court"
-                      fill
-                      priority
-                      sizes="(max-width: 1024px) 100vw, 420px"
-                      className="object-cover"
-                    />
-                  </div>
-                  <div className="p-5 sm:p-6">
-                    <p className="font-serif text-xl font-bold text-charcoal">
-                      Every meal, made easier
-                    </p>
-                    <ul className="mt-4 space-y-3">
-                      {PERKS.map(({ Icon, text }) => (
-                        <li key={text} className="flex items-center gap-3 text-xs font-medium text-[#4A433C]">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FFF1E4] text-saffron">
-                            <Icon className="h-4 w-4" aria-hidden="true" />
-                          </span>
-                          <span>{text}</span>
-                        </li>
-                      ))}
-                    </ul>
                   </div>
                 </div>
-              </aside>
-            </div>
-          )}
+              </form>
+            </section>
+          </div>
         </AuthTransitionContainer>
       </main>
+
+      <OrangeBottomWave />
     </div>
   );
 }

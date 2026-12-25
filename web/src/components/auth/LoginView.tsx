@@ -7,19 +7,21 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
-  BellRing,
-  CalendarCheck2,
+  Mail,
   MailWarning,
   RefreshCw,
-  ShieldCheck,
 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
+import {
+  BuildingSketch,
+  MfcWordmark,
+  OrangeBottomWave,
+} from "@/components/auth/AuthArtwork";
 import {
   AuthButton,
   AuthStatusMessage,
   AuthTextField,
   AuthTransitionContainer,
-  MfcBrandMark,
   PasswordField,
   useCooldown,
 } from "@/components/auth/primitives";
@@ -30,24 +32,6 @@ import {
 } from "@/lib/authMessages";
 import { getPublicApiBase } from "@/lib/env";
 import { buildAuthHref, sanitizeNextPath } from "@/lib/safeRedirect";
-
-const HIGHLIGHTS = [
-  {
-    Icon: BellRing,
-    title: "Live order updates",
-    body: "Follow your meal from the kitchen straight to your door or table.",
-  },
-  {
-    Icon: CalendarCheck2,
-    title: "Easy table reservations",
-    body: "Book a table ahead for family dinners at either MFC branch.",
-  },
-  {
-    Icon: ShieldCheck,
-    title: "Saved details & peace of mind",
-    body: "Keep your addresses, past orders, and rewards safely in one place.",
-  },
-] as const;
 
 export function LoginView({
   nextPath = "",
@@ -150,98 +134,103 @@ export function LoginView({
   return (
     <div
       data-auth-composition="login-editorial-split"
-      className="grid min-h-screen grid-cols-1 bg-[#FFF9F2] lg:grid-cols-12"
+      className="relative grid min-h-screen grid-cols-1 bg-[#FFF7ED] lg:grid-cols-12"
     >
-      {/* Left Branded Editorial Photography Column (Desktop) */}
-      <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#1A0D06] p-10 text-white lg:col-span-5 lg:flex xl:p-14">
+      {/* Desktop Dark Left Editorial Column with Curved Orange S-Wave Divider */}
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#120A06] p-10 pr-24 text-white lg:col-span-6 lg:flex xl:p-14 xl:pr-28">
         <Image
           src="/images/hero-bg.webp"
           alt=""
           fill
           priority
-          sizes="(max-width: 1024px) 0vw, 42vw"
+          sizes="(max-width: 1024px) 0vw, 50vw"
           aria-hidden="true"
-          className="object-cover object-center opacity-55"
+          className="object-cover object-center opacity-35"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(165deg,rgba(26,13,6,0.92)_0%,rgba(26,13,6,0.72)_45%,rgba(124,45,18,0.68)_100%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_35%_75%,rgba(234,88,12,0.22)_0%,rgba(18,10,6,0.92)_68%)]"
         />
 
+        {/* Brand Lockup */}
         <div className="relative z-10">
-          <MfcBrandMark tone="dark" />
+          <MfcWordmark tone="dark" />
         </div>
 
-        <div className="relative z-10 my-auto py-8">
-          <span aria-hidden="true" className="block h-[2.5px] w-12 rounded-full bg-[#F97316]" />
-          <h2 className="mt-5 font-serif text-3xl font-bold leading-[1.12] text-white xl:text-[38px]">
-            Fresh flavours, right where you left off.
+        {/* Welcome Heading + Full Uncropped Biryani Spread */}
+        <div className="relative z-10 my-auto py-6">
+          <p className="text-[11px] font-bold uppercase tracking-[0.26em] text-[#F5E6D3]/85">
+            Welcome Back
+          </p>
+          <h2 className="mt-3 font-serif text-[40px] font-bold leading-[1.08] tracking-tight text-white xl:text-[48px]">
+            Sign In to Your
+            <span className="block text-[#F97316]">MFC Account</span>
           </h2>
-          <p className="mt-3 max-w-md text-sm leading-relaxed text-white/82">
-            Sign in to order freshly prepared biryanis, curries, tandoori grills, and Indo-Chinese favourites from Manikanta Food Court.
+          <p className="mt-4 max-w-md text-[15px] leading-relaxed text-[#F5E6D3]/85">
+            Order your favourite dishes, track orders, manage reservations and enjoy exclusive offers.
           </p>
 
-          <div className="relative mt-7 aspect-[16/9] w-full max-w-md overflow-hidden rounded-2xl border border-white/15 bg-black/25 p-2 backdrop-blur-xs">
+          {/* Full uncropped dish showcase */}
+          <div className="relative mt-7 aspect-[16/10] w-full max-w-md">
             <Image
               src="/images/hero-spread.webp"
               alt="Freshly prepared Manikanta Food Court biryani, curry, naan, and tandoori dishes"
               fill
               priority
-              sizes="(max-width: 1024px) 0vw, 380px"
-              className="object-contain p-2 drop-shadow-[0_14px_26px_rgba(0,0,0,0.45)]"
+              sizes="(max-width: 1024px) 0vw, 448px"
+              className="object-contain object-left drop-shadow-[0_18px_36px_rgba(0,0,0,0.55)]"
             />
           </div>
-
-          <ul className="mt-7 space-y-3.5">
-            {HIGHLIGHTS.map(({ Icon, title, body }) => (
-              <li key={title} className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F97316]/20 text-[#FDBA74]">
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <div>
-                  <p className="text-xs font-bold text-white">{title}</p>
-                  <p className="text-xs leading-relaxed text-white/75">{body}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
         </div>
 
         <p className="relative z-10 text-xs text-white/60">
-          Serving Thagarapuvalasa &amp; Sangivalasa · Fresh every day
+          Thagarapuvalasa &amp; Sangivalasa · Freshly prepared every day
         </p>
+
+        {/* Curved Orange S-Wave Divider */}
+        <svg
+          viewBox="0 0 120 800"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 z-20 h-full w-24 xl:w-28"
+        >
+          <path
+            d="M120,0 L76,0 C12,180 12,340 48,490 C78,615 50,720 10,800 L120,800 Z"
+            fill="#FFF7ED"
+          />
+          <path
+            d="M76,0 C12,180 12,340 48,490 C78,615 50,720 10,800"
+            fill="none"
+            stroke="#EA580C"
+            strokeWidth="12"
+          />
+        </svg>
       </aside>
 
-      {/* Mobile Compact Brand Banner */}
-      <div className="relative flex items-center justify-between overflow-hidden bg-[#1A0D06] px-4 py-4 text-white lg:hidden">
-        <MfcBrandMark tone="dark" compact />
-        <Link
-          href="/"
-          className="inline-flex min-h-[38px] items-center gap-1 rounded-full border border-white/25 bg-white/10 px-3.5 text-xs font-semibold text-white transition hover:bg-white/20"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Home
-        </Link>
-      </div>
-
-      {/* Right Open Editorial Form Region (NO nested card box) */}
-      <main className="flex flex-col justify-between px-5 py-8 sm:px-10 sm:py-12 lg:col-span-7 lg:px-14 xl:px-20">
-        <div className="hidden items-center justify-between lg:flex">
-          <span className="text-xs font-semibold text-grey">Returning Customer</span>
+      {/* Right Open Warm Cream Form Region */}
+      <main className="relative flex min-h-screen flex-col justify-between lg:col-span-6 lg:min-h-0">
+        {/* Desktop subtle return link */}
+        <div className="hidden items-center justify-end px-10 pt-8 lg:flex">
           <Link
             href="/"
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#E6D5C5] bg-white px-4 text-xs font-semibold text-charcoal transition hover:border-saffron hover:text-saffron"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#DEC9B5] bg-white/80 px-4 text-xs font-semibold text-charcoal transition hover:border-saffron hover:text-saffron"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Back to Home
           </Link>
         </div>
 
-        <div className="mx-auto my-auto w-full max-w-[440px] py-4 sm:py-8">
+        {/* Mobile Centered Brand Lockup */}
+        <div className="flex flex-col items-center px-5 pt-10 lg:hidden">
+          <MfcWordmark tone="light" centered compact />
+        </div>
+
+        {/* Form Body */}
+        <div className="mx-auto my-auto w-full max-w-[430px] px-5 py-8 sm:px-6 lg:py-4">
           <AuthTransitionContainer stepKey={viewState}>
             {viewState === "unverified" && unverifiedEmail ? (
-              <div className="space-y-6">
-                <div className="flex items-start gap-4 border-l-4 border-saffron pl-4">
+              <div className="space-y-5">
+                <div className="flex items-start gap-3.5 border-l-4 border-saffron pl-4">
                   <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-saffron/15 text-saffron">
                     <MailWarning className="h-6 w-6" aria-hidden="true" />
                   </span>
@@ -249,22 +238,19 @@ export function LoginView({
                     <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-saffron">
                       Verification Required
                     </p>
-                    <h1 className="mt-1 font-serif text-3xl font-bold leading-tight text-charcoal outline-none">
+                    <h1 className="mt-1 font-serif text-3xl font-bold leading-tight text-[#241309] outline-none">
                       Verify your email
                     </h1>
-                    <p className="mt-1.5 text-sm leading-relaxed text-grey">
+                    <p className="mt-1.5 text-sm leading-relaxed text-[#574E45]">
                       {AUTH_MESSAGES.unverifiedEmail}
                     </p>
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-[#F3D7B3] bg-[#FFF5E8] p-4">
+                <div className="rounded-2xl border border-[#F2D5B3] bg-[#FFF2E2] p-4">
                   <p className="text-xs font-semibold text-[#6E4C2D]">Account email</p>
-                  <p className="mt-0.5 break-all text-sm font-bold text-charcoal">
+                  <p className="mt-0.5 break-all text-sm font-bold text-[#241309]">
                     {unverifiedEmail}
-                  </p>
-                  <p className="mt-2 text-xs leading-relaxed text-[#6E4C2D]">
-                    Request a fresh verification link, open it from your inbox, and come right back to sign in.
                   </p>
                 </div>
 
@@ -298,29 +284,24 @@ export function LoginView({
                     Back to Sign In
                   </AuthButton>
                 </div>
-
-                <p className="text-center text-xs text-grey">
-                  Need to enter a different email?{" "}
-                  <Link
-                    href={buildAuthHref("/verify-email", safeNext)}
-                    className="font-semibold text-saffron hover:underline"
-                  >
-                    Open verification page
-                  </Link>
-                </p>
               </div>
             ) : (
-              <div className="space-y-6">
+              <div className="space-y-5">
                 <div>
-                  <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-saffron">
-                    Welcome Back
-                  </p>
-                  <h1 className="mt-2 font-serif text-[34px] font-bold leading-[1.1] tracking-tight text-charcoal outline-none sm:text-[40px]">
+                  <h1 className="font-serif text-[36px] font-bold leading-[1.08] tracking-tight text-[#241309] outline-none sm:text-[42px]">
                     Sign In
                   </h1>
-                  <p className="mt-2 text-sm leading-relaxed text-grey">
-                    Enter your account details to continue to your orders, saved addresses, and table bookings.
+                  <p className="mt-1.5 text-sm leading-relaxed text-[#4E433A]">
+                    Welcome back to MFC.
+                    <span className="hidden sm:inline">
+                      {" "}
+                      Continue to order, reserve and enjoy.
+                    </span>
                   </p>
+                  <span
+                    aria-hidden="true"
+                    className="mt-3 block h-[3px] w-12 rounded-full bg-saffron lg:hidden"
+                  />
                 </div>
 
                 {reason === "session-expired" && (
@@ -333,15 +314,17 @@ export function LoginView({
                   <AuthStatusMessage tone="info">{returnHint}</AuthStatusMessage>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-5">
+                <form onSubmit={handleSubmit} className="space-y-4">
                   <AuthTextField
                     id={emailId}
                     name="email"
-                    label="Email Address"
+                    label="Email address"
                     type="email"
                     autoComplete="email"
-                    placeholder="you@example.com"
+                    placeholder="Email address"
                     value={email}
+                    required
+                    leftIcon={<Mail className="h-[18px] w-[18px]" strokeWidth={1.8} />}
                     describedBy={error ? errorId : undefined}
                     onChange={(val) => {
                       setEmail(val);
@@ -354,21 +337,22 @@ export function LoginView({
                     label="Password"
                     value={password}
                     autoComplete="current-password"
-                    placeholder="Enter your password"
+                    placeholder="Password"
                     describedBy={error ? errorId : undefined}
                     onChange={(val) => {
                       setPassword(val);
                       if (error) setError("");
                     }}
-                    labelRight={
-                      <Link
-                        href={buildAuthHref("/reset-password", safeNext)}
-                        className="text-xs font-semibold text-saffron hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
-                      >
-                        Forgot password?
-                      </Link>
-                    }
                   />
+
+                  <div className="flex items-center justify-end">
+                    <Link
+                      href={buildAuthHref("/reset-password", safeNext)}
+                      className="text-xs font-bold text-[#C2410C] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                    >
+                      Forgot password?
+                    </Link>
+                  </div>
 
                   {error && (
                     <AuthStatusMessage id={errorId} tone="error">
@@ -381,36 +365,37 @@ export function LoginView({
                     loading={submitting}
                     loadingLabel="Signing in…"
                   >
-                    <span>Sign In</span>
+                    <span>Sign In to MFC</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </AuthButton>
                 </form>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EAE0D5] pt-5 text-xs text-grey">
-                  <span>
-                    New to MFC?{" "}
-                    <Link
-                      href={buildAuthHref("/register", safeNext)}
-                      className="font-bold text-saffron hover:underline"
-                    >
-                      Create an account
-                    </Link>
-                  </span>
-                  <Link
-                    href={buildAuthHref("/verify-email", safeNext)}
-                    className="font-semibold text-charcoal hover:text-saffron hover:underline"
-                  >
-                    Verify email
-                  </Link>
+                {/* Horizontal "or" divider */}
+                <div className="flex items-center gap-3 pt-1">
+                  <span aria-hidden="true" className="h-px flex-1 bg-[#E5D6C6]" />
+                  <span className="text-xs font-medium text-grey">or</span>
+                  <span aria-hidden="true" className="h-px flex-1 bg-[#E5D6C6]" />
                 </div>
+
+                <p className="text-center text-sm text-[#2E2118]">
+                  New to MFC?{" "}
+                  <Link
+                    href={buildAuthHref("/register", safeNext)}
+                    className="font-bold text-[#C2410C] underline underline-offset-4 hover:text-saffron"
+                  >
+                    Create an account
+                  </Link>
+                </p>
               </div>
             )}
           </AuthTransitionContainer>
         </div>
 
-        <p className="mt-6 text-xs text-grey lg:text-left text-center">
-          Thagarapuvalasa &amp; Sangivalasa · Freshly prepared every day
-        </p>
+        {/* Full uncropped sketch + mobile wave */}
+        <div className="mt-auto">
+          <BuildingSketch className="px-4 pb-1" opacityClass="opacity-50" />
+          <OrangeBottomWave className="lg:hidden" />
+        </div>
       </main>
     </div>
   );
