@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshCw, X } from "lucide-react";
 import { getPublicApiBase } from "@/lib/env";
 import { isSecureOriginOrLocal, WEB_CACHE_TTLS } from "@/lib/cacheConfig";
 import {
@@ -201,35 +200,69 @@ export function DeploymentNotifier() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed left-1/2 top-3 z-[60] flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-saffron/40 bg-charcoal px-4 py-3 text-cream shadow-xl sm:top-4"
+      className="fixed left-1/2 top-3 z-[60] w-[calc(100%-1.5rem)] max-w-4xl -translate-x-1/2 rounded-2xl border border-saffron bg-[#FFF6EC] px-4 py-3.5 text-charcoal shadow-[0_12px_32px_rgba(24,24,27,0.12)] sm:top-4 sm:px-6 sm:py-4"
     >
-      <div className="min-w-0">
-        <p className="text-xs font-bold text-turmeric-soft">
-          {isRequired ? "Update required" : "New update available"}
-        </p>
-        <p className="mt-0.5 text-[11px] leading-snug text-cream/85">
-          Your cart and checkout details stay saved.
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <button
-          type="button"
-          onClick={handleUpdateNow}
-          className="inline-flex items-center gap-1 rounded-full bg-saffron px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-saffron-deep"
-        >
-          <RefreshCw className="h-3 w-3" aria-hidden="true" />
-          Update
-        </button>
-        {!isRequired && (
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
+        <div className="flex items-center gap-3.5 sm:gap-5">
+          {/* Rounded-square orange MFC mark */}
+          <div
+            aria-hidden="true"
+            className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-saffron text-white shadow-xs sm:h-14 sm:w-14"
+          >
+            <svg
+              viewBox="0 0 24 10"
+              fill="none"
+              className="mb-0.5 h-2.5 w-6 text-white"
+            >
+              <path
+                d="M7 9C5.5 7 8.5 4.5 7 1.5M12 9C10.5 7 13.5 4.5 12 1.5M17 9C15.5 7 18.5 4.5 17 1.5"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span className="text-[13px] font-extrabold leading-none tracking-tight sm:text-[15px]">
+              MFC
+            </span>
+          </div>
+
+          <span
+            aria-hidden="true"
+            className="hidden h-11 w-px shrink-0 bg-charcoal/20 sm:block"
+          />
+
+          <div className="min-w-0">
+            <p className="text-[15px] font-bold leading-snug tracking-tight text-charcoal sm:text-[19px]">
+              {isRequired
+                ? "A required update for MFC is available."
+                : "A new version of MFC is available."}
+            </p>
+            <p className="mt-0.5 text-xs leading-snug text-grey sm:text-[14px]">
+              {isRequired
+                ? "Please update now to continue using the latest features and improvements."
+                : "Update now to get the latest features and improvements."}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center justify-end gap-2.5 sm:gap-3">
           <button
             type="button"
-            onClick={() => setDismissed(true)}
-            aria-label="Update later"
-            className="rounded-full p-1.5 text-cream/75 transition hover:bg-white/10 hover:text-cream"
+            onClick={handleUpdateNow}
+            className="inline-flex min-h-[40px] flex-1 items-center justify-center rounded-xl bg-saffron px-5 py-2 text-sm font-bold text-white shadow-xs transition hover:bg-saffron-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:flex-none sm:px-6"
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            Update Now
           </button>
-        )}
+          {!isRequired && (
+            <button
+              type="button"
+              onClick={() => setDismissed(true)}
+              className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-charcoal/80 bg-white px-5 py-2 text-sm font-bold text-charcoal transition hover:bg-[#FAF1E4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal sm:px-6"
+            >
+              Later
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
