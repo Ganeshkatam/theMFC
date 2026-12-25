@@ -27,8 +27,7 @@ const NAV_LINKS = [
   { href: "/offers", label: "Offers" },
   { href: "/orders", label: "Orders" },
   { href: "/reservations", label: "Reservations" },
-  { href: "/#our-story", label: "Our Story" },
-  { href: "/branches", label: "Locations" },
+  { href: "/branches", label: "Branches" },
   { href: "/#contact", label: "Contact" },
 ];
 

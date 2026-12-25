@@ -12,7 +12,6 @@ import {
   Package,
   Phone,
   Search,
-  Sparkles,
   TicketPercent,
   User,
   UtensilsCrossed,
@@ -39,8 +38,7 @@ const DRAWER_LINKS = [
   { href: "/orders", label: "Your Orders", Icon: Package },
   { href: "/gallery", label: "Gallery", Icon: Images },
   { href: "/reservations", label: "Reservations", Icon: CalendarDays },
-  { href: "/#our-story", label: "Our Story", Icon: Sparkles },
-  { href: "/branches", label: "Locations", Icon: MapPin },
+  { href: "/branches", label: "Branches", Icon: MapPin },
   { href: "/#contact", label: "Contact", Icon: Phone },
 ] as const;
 
