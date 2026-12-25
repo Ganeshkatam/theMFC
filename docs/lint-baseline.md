@@ -26,7 +26,7 @@ This document records the current lint status across all frontend applications s
 *(plus 2 additional `react-hooks/set-state-in-effect` occurrences captured in full CI run output)*
 
 ## Remediation Plan to Make Lint Mandatory
-1. **Phase 1 (`web/`):** Refactor the 12 `react-hooks/set-state-in-effect` sites (lazy state initializers / async callbacks / derived state), then remove `continue-on-error: true` from `web-build`.
-2. **Phase 2 (`admin/`):** Install `eslint` + `eslint-config-next` in `admin/`, fix any errors, and add a blocking lint step to `admin-build`.
-3. **Phase 3 (`rider/`):** Add `eslint` + `eslint-config-next` in `rider/`, verify clean, and add a blocking lint step to `rider-build`.
-4. **Phase 4 (warnings):** Progressively evaluate `@next/next/no-img-element` warnings (using `next/image` where remote domains permit) and unused variable warnings.
+1. **Customer Web (`web/`):** Refactor the 12 `react-hooks/set-state-in-effect` sites (lazy state initializers / async callbacks / derived state), then remove `continue-on-error: true` from `web-build`.
+2. **Admin Dashboard (`admin/`):** Install `eslint` + `eslint-config-next` in `admin/`, fix any errors, and add a blocking lint step to `admin-build`.
+3. **Rider App (`rider/`):** Add `eslint` + `eslint-config-next` in `rider/`, verify clean, and add a blocking lint step to `rider-build`.
+4. **Warnings cleanup:** Progressively evaluate `@next/next/no-img-element` warnings (using `next/image` where remote domains permit) and unused variable warnings.

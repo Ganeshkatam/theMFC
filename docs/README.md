@@ -67,4 +67,4 @@ This directory contains the product requirements, operational policies and techn
 - [End-to-end acceptance scenarios](quality/END_TO_END_ACCEPTANCE_SCENARIOS_V1.md)
 - [Security acceptance checklist](quality/SECURITY_ACCEPTANCE_CHECKLIST_V1.md)
 - [Performance and load test plan](quality/PERFORMANCE_AND_LOAD_TEST_PLAN_V1.md)
-- [Implementation phases and deliverables](roadmap/IMPLEMENTATION_PHASES_AND_DELIVERABLES_V1.md)
+- [Implementation deliverables](roadmap/IMPLEMENTATION_PHASES_AND_DELIVERABLES_V1.md)

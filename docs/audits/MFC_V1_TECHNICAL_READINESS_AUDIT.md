@@ -320,14 +320,14 @@ Missing or unverified test coverage includes:
 
 ## 9. Recommended implementation sequence
 
-### Phase 0 — Resolve product policies and architecture gates
+### Resolve product policies and architecture gates
 - Confirm authentication identifier and verification/recovery channels.
 - Confirm payment handling for dine-in, pickup and delivery.
 - Resolve cancellation, refund and delivery exception rules.
 - Confirm branch operating data and delivery serviceability policy.
 - Finalize the target customer, order, staff and rider identity model.
 
-### Phase 1 — Database and identity foundation
+### Database and identity foundation
 - Design forward-only migrations and data preservation strategy.
 - Implement customer identity and MFC-managed authentication.
 - Add authenticated customer order ownership and order history.
@@ -335,7 +335,7 @@ Missing or unverified test coverage includes:
 - Add role/permission model without breaking existing staff access.
 - Harden cookies, CORS, CSRF, TLS and distributed rate limiting.
 
-### Phase 2 — Commerce and order consistency
+### Commerce and order consistency
 - Implement explicit branch capabilities and eligibility.
 - Remove explicit-branch eligibility bypass.
 - Add branch pricing overrides.
@@ -343,13 +343,13 @@ Missing or unverified test coverage includes:
 - Migrate to the approved order state machine.
 - Implement transactional order events and customer-scoped idempotency.
 
-### Phase 3 — Operations
+### Operations
 - Implement branch kitchen queue and acceptance workflow.
 - Implement rider identity, availability and manual delivery assignment.
 - Implement handover and delivery exception handling.
 - Add notification outbox and provider adapter after channel approval.
 
-### Phase 4 — Verification and release
+### Verification and release
 - Run migrations against a sanitized production-like database snapshot.
 - Run unit, integration, concurrency, authorization and migration tests.
 - Run storefront, Admin Dashboard and Rider App production builds.

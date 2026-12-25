@@ -206,20 +206,20 @@ Statuses: `Fully Implemented`, `Partially Implemented`, `Missing`, `Broken`, `Un
 
 ## 8. Prioritized Implementation Roadmap
 
-### Phase 1 — P0 Integration & Contract Fixes (Unblock Core Flows)
+### P0 Integration & Contract Fixes (Unblock Core Flows)
 1. **Fix `GET /orders/:id/tracking`** (`B19-001`): remove `requireCustomerCsrf` from the safe, read-only GET handler (preserve customer ownership, valid guest order-token, and branch-scoped staff auth; do NOT add CSRF headers to GET client requests) and add regression test.
 2. **Fix Admin Kitchen Item Display** (`B19-002`): update `kitchen/page.tsx` to read `it.name` and `it.note` (plus add elapsed timer & button lock).
 3. **Fix Admin Branch Pricing Contract** (`B19-003`): update `branch-pricing/page.tsx` to read `rate`, `available`, and `branchOverride?.overrideRate`; add variant-level override editing.
 4. **Fix Rider Deliveries API & History** (`B19-004`): join `orders` in `listRiderDeliveries()` to return `customerName`, `customerPhone`, `deliveryAddress`, `knownSubtotal`, `instructions`, and line items; support `?includeHistory=true` or return recent `DELIVERED` rows for the History tab.
 5. **Wire Dine-In QR Flow** (`B19-005`): add safe table-lookup endpoint + attach `fulfillment: "dine_in"` & `dineInSessionId` in `CheckoutClient.tsx` when table session is active.
 
-### Phase 2 — P1 Auth, Operational Data & Storefront Alignment
+### P1 Auth, Operational Data & Storefront Alignment
 6. **V1 Staff Role Login & Landing Routing** (`B19-006`): include active `branch_memberships` in `/auth/login` & `/auth/me`; route `kitchen_staff` → `/kitchen`, `order_handover_staff` → `/pickup`, `branch_manager` → `/orders` instead of owner analytics `/`.
 7. **Enrich Admin Pickup & Delivery Queues** (`B19-007`): join `orders` & `riders` in `listPickupReadyQueue()` and `listBranchDeliveries()`.
 8. **Branch-Aware Storefront Reads** (`B19-008`): support optional `?branchId=` on `/store` & `/menu` returning effective rates/availability.
 9. **Fix Customer CSRF Cross-Tab Persistence** (`B19-009`): re-issue/derive CSRF token on `GET /customer/auth/me` or store safely for same-origin tabs.
 
-### Phase 3 — P2 Completeness, Hygiene & Release Readiness
+### P2 Completeness, Hygiene & Release Readiness
 10. **Standardize Env Vars & Config** (`B19-010`, `B19-018`): align Rider to `NEXT_PUBLIC_MFC_API_URL` (with fallback), remove `MFC_MANAGER_PIN`, add `rider/vercel.json` / `render.yaml`, enrich `/health` with outbox lag/DLQ & FCM readiness.
 11. **Customer Account & Checkout Polish** (`B19-011`, `B19-012`): resend-verification button, edit name / change password API+UI, mobile drawer account link, explicit COD selector in checkout.
 12. **Admin & Rider UX Polish + Dead Code Cleanup** (`B19-013`–`B19-016`): delete `AdminWorkspace.tsx`, fix `DashboardView.tsx` legacy wording, add `OrdersView` polling, printable table QR codes + session bill view, V1 audit/DLQ UI tabs, rider double-tap locks / Call Branch / failed-delivery flow, Android release `signingConfig`, and cross-tab `navigator.locks` for web push cleanup.
