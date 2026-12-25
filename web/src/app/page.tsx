@@ -41,24 +41,28 @@ export default async function HomePage() {
       <HeroSection brand={store.brand} flagship={flagship} />
       {/* 2. Quick Ordering & Restaurant Categories (no branch selector) */}
       <RestaurantCategoriesSection categories={store.categories} />
-      {/* Active Promotions Banner (renders only when live DB banner offers exist) */}
-      <ActiveOffersBanner offers={store.offers} />
       {/* 3. Popular This Week */}
       <MenuLedgerSection categories={store.categories} items={store.menu} />
-      {/* 4. Chef's Recommendations & Meal Combos */}
+      {/* 4. Offers & Promotions (between Popular This Week & Chef's Recommendations) */}
+      <ActiveOffersBanner
+        offers={store.offers}
+        menuItems={store.menu}
+        categories={store.categories}
+      />
+      {/* 5. Chef's Recommendations & Meal Combos */}
       <ChefCombosSection items={store.menu} categories={store.categories} />
-      {/* 5. Food Gallery */}
+      {/* 6. Food Gallery */}
       <FoodGallerySection
         images={galleryResult.images}
         error={galleryResult.ok ? null : galleryResult.error}
       />
-      {/* 6. Why Choose MFC & Dining Experience */}
+      {/* 7. Why Choose MFC & Dining Experience */}
       <FoodExperienceSection />
-      {/* 7. Our Heritage */}
+      {/* 8. Our Heritage */}
       <HeritageSection brand={store.brand} />
-      {/* 8. Customer Testimonials (Real Verified Reviews) & Our Branches */}
+      {/* 9. Customer Testimonials (Real Verified Reviews) & Our Branches */}
       <BranchesSwitcherSection branches={store.branches} reviewsData={reviewsData} />
-      {/* 9. Final Ordering CTA */}
+      {/* 10. Final Ordering CTA */}
       <FinalCtaSection brand={store.brand} flagship={flagship} />
     </>
   );

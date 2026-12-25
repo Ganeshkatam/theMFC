@@ -9,7 +9,6 @@ import {
   Crown,
   Drumstick,
   Flame,
-  LayoutGrid,
   Sandwich,
   Soup,
   Utensils,
@@ -274,28 +273,6 @@ export function RestaurantCategoriesSection({
                 {others.map((category) => (
                   <SmallCategoryCard key={category.id} category={category} />
                 ))}
-
-                <Link
-                  href="/menu"
-                  className="group flex h-[136px] snap-start flex-col items-center justify-center rounded-2xl border-[1.5px] border-dashed border-saffron/45 bg-[#FFF8F1] p-3 text-center transition duration-200 hover:-translate-y-0.5 hover:border-saffron hover:bg-[#FDF0E3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:h-[164px] sm:p-5 md:h-[172px]"
-                >
-                  <LayoutGrid
-                    className="h-6 w-6 text-saffron sm:h-7 sm:w-7"
-                    strokeWidth={1.7}
-                    aria-hidden="true"
-                  />
-                  <span className="mt-2 font-serif text-[17px] font-bold leading-tight text-charcoal sm:mt-2.5 sm:text-[21px]">
-                    View Full
-                    <br />
-                    Menu
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className="mt-2 inline-flex h-7 w-7 items-center justify-center rounded-full border border-saffron/65 text-saffron transition-colors group-hover:bg-saffron group-hover:text-white sm:mt-3 sm:h-8 sm:w-8"
-                  >
-                    <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  </span>
-                </Link>
               </div>
             </div>
           </div>
