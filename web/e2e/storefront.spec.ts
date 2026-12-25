@@ -38,13 +38,12 @@ test.describe("MFC Customer Web — Phase 5 Release Certification", () => {
     await expect(page.locator("header")).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
-    // Pick Your Mood bento renders spotlight + top 6 DB-ordered categories + View Full Menu,
-    // with remaining categories in a horizontal scroll strip
+    // Pick Your Mood bento renders spotlight + scrollable 2-row grid of DB-ordered categories
     const categoriesSection = page.locator("#categories");
     await expect(categoriesSection).toBeVisible();
     await expect(categoriesSection.getByRole("link", { name: /Biryani/i }).first()).toBeVisible();
+    await expect(categoriesSection.getByRole("region", { name: /Scrollable menu categories/i })).toBeVisible();
     await expect(categoriesSection.getByRole("link", { name: /View Full\s*Menu/i })).toBeVisible();
-    await expect(categoriesSection.getByRole("region", { name: /More menu categories/i })).toBeVisible();
     await expect(categoriesSection.getByRole("link", { name: /Burgers/i }).first()).toBeVisible();
 
     // Deferred V1 categories must never appear in primary nav
