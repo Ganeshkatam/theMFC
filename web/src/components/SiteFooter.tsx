@@ -39,7 +39,7 @@ export function SiteFooter({
   return (
     <footer
       id="contact"
-      className="relative scroll-mt-[74px] overflow-hidden bg-[radial-gradient(circle_at_50%_15%,#D9480F_0%,#C83D09_60%,#A62E04_100%)] pb-20 text-[#FFF5EB] lg:pb-0"
+      className="relative scroll-mt-[74px] overflow-hidden bg-[radial-gradient(circle_at_50%_15%,#D9480F_0%,#C83D09_60%,#A62E04_100%)] pb-28 text-[#FFF5EB] lg:pb-0"
     >
       {/* Top Warm-Gold Scalloped Edge & Corner Mandala Flourishes */}
       <div

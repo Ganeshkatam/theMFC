@@ -84,3 +84,91 @@ dialog::backdrop {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Native scroll-snap mobile navigation side drawer (Modern Web Guidance) */
+.mfc-drawer {
+  --drawer-width: min(21rem, 84dvw, calc(100dvw - 24px));
+  --drawer-backdrop: 0;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+
+.mfc-drawer::backdrop {
+  background: #18181b;
+  opacity: calc(var(--drawer-backdrop) * 0.56);
+}
+
+.mfc-drawer-scroller {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--drawer-width) 100%;
+  overflow-x: scroll;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+}
+
+.mfc-drawer-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mfc-drawer-scroller {
+    scroll-behavior: smooth;
+  }
+}
+
+.mfc-drawer-scroller::after {
+  content: "";
+  scroll-snap-align: end;
+  scroll-initial-target: nearest;
+}
+
+.mfc-drawer-sheet {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100svh;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scroll-snap-align: start;
+  scrollbar-width: none;
+}
+
+.mfc-drawer-sheet::-webkit-scrollbar {
+  display: none;
+}
+
+@supports (animation-timeline: scroll()) {
+  .mfc-drawer {
+    timeline-scope: --mfc-drawer-fade;
+    animation: mfc-drawer-backdrop-fade linear both;
+    animation-timeline: --mfc-drawer-fade;
+  }
+
+  .mfc-drawer-scroller {
+    scroll-timeline: --mfc-drawer-fade x;
+  }
+
+  @property --drawer-backdrop {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
+  }
+
+  @keyframes mfc-drawer-backdrop-fade {
+    0% {
+      --drawer-backdrop: 1;
+    }
+    100% {
+      --drawer-backdrop: 0;
+    }
+  }
+}

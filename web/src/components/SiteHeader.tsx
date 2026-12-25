@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   ChevronDown,
   Menu,
+  Search,
   ShoppingBag,
   User,
   X,
@@ -14,6 +15,7 @@ import { useCart } from "./CartContext";
 import { usePatchedMenuItems } from "./CataloguePatchContext";
 import { useCustomerAuth } from "./CustomerAuthContext";
 import { MenuMegaDropdown } from "./MenuMegaDropdown";
+import { MobileNavDrawer } from "./MobileNavDrawer";
 import {
   filterV1RestaurantCategories,
 } from "@/lib/v1Scope";
@@ -30,7 +32,7 @@ const NAV_LINKS = [
 
 export function SiteHeader({
   brand: _brand,
-  branches: _branches,
+  branches = [],
   categories = [],
   menuItems: rawMenuItems = [],
 }: {
@@ -48,9 +50,9 @@ export function SiteHeader({
   const [scrolled, setScrolled] = useState(false);
   const [activeHash, setActiveHash] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [mobileMenuExpanded, setMobileMenuExpanded] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
+  const hamburgerRef = useRef<HTMLButtonElement>(null);
   const menuCloseTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -68,7 +70,6 @@ export function SiteHeader({
   useEffect(() => {
     setMenuOpen(false);
     setMobileOpen(false);
-    setMobileMenuExpanded(false);
     setActiveHash(window.location.hash || "");
   }, [pathname]);
 
@@ -333,8 +334,22 @@ export function SiteHeader({
           })}
         </nav>
 
-        {/* Right: Account, Cart Indicator, Order Now & Mobile Toggle */}
-        <div className="flex shrink-0 items-center gap-2.5 sm:gap-3.5">
+        {/* Right: Search, Account, Cart Indicator, Order Now & Mobile Toggle */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+          {/* Search Menu Link */}
+          <Link
+            href="/search"
+            aria-label="Search menu"
+            title="Search menu"
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F] ${
+              isElevated
+                ? "text-[#2D160B] hover:bg-[#FDF2E9] hover:text-[#D9480F]"
+                : "text-white hover:bg-white/15"
+            }`}
+          >
+            <Search className="h-[19px] w-[19px]" aria-hidden="true" />
+          </Link>
+
           {/* Customer Account Link */}
           <Link
             href={customer ? "/account" : "/login"}
@@ -378,15 +393,17 @@ export function SiteHeader({
 
           {/* Mobile Hamburger Toggle */}
           <button
+            ref={hamburgerRef}
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-full border transition-colors lg:hidden ${
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors lg:hidden ${
               isElevated
                 ? "border-[#E6D5C5] text-[#2D160B] hover:bg-[#FDF2E9]"
                 : "border-white/35 text-white hover:bg-white/15"
             }`}
             aria-label={mobileOpen ? "Close menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
+            aria-controls="mfc-mobile-drawer"
           >
             {mobileOpen ? (
               <X className="h-5 w-5" aria-hidden="true" />
@@ -412,89 +429,17 @@ export function SiteHeader({
         </div>
       )}
 
-      {/* Mobile Navigation Drawer */}
-      {mobileOpen && (
-        <div className="border-t border-[#E9DFD6] bg-[#FDF9F5] px-4 py-4 shadow-lg lg:hidden">
-          <ul className="flex flex-col gap-1">
-            {NAV_LINKS.map((item) => {
-              const active = isLinkActive(item.href);
-
-              if (item.href === "/menu") {
-                return (
-                  <li key={item.label}>
-                    <button
-                      type="button"
-                      onClick={() => setMobileMenuExpanded((v) => !v)}
-                      aria-expanded={mobileMenuExpanded}
-                      className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
-                        active
-                          ? "bg-saffron text-white"
-                          : "text-charcoal hover:bg-[#EFE6DD]"
-                      }`}
-                    >
-                      <span>Menu</span>
-                      <ChevronDown
-                        className={`h-4 w-4 transition-transform ${
-                          mobileMenuExpanded ? "rotate-180" : ""
-                        }`}
-                        aria-hidden="true"
-                      />
-                    </button>
-
-                    {mobileMenuExpanded && (
-                      <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl border border-[#EFE3D7] bg-white p-2.5">
-                        {safeCategories.map((cat) => (
-                          <Link
-                            key={cat.id}
-                            href={`/menu/${cat.id}`}
-                            onClick={() => setMobileOpen(false)}
-                            className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#4B3A32] hover:bg-[#FDF7F0] hover:text-saffron"
-                          >
-                            {cat.label}
-                          </Link>
-                        ))}
-                        <Link
-                          href="/menu"
-                          onClick={() => setMobileOpen(false)}
-                          className="col-span-2 mt-1 rounded-lg bg-[#FDEEE2] px-2.5 py-2 text-center text-xs font-bold text-saffron"
-                        >
-                          Explore Full Menu →
-                        </Link>
-                      </div>
-                    )}
-                  </li>
-                );
-              }
-
-              return (
-                <li key={item.label}>
-                  <Link
-                    href={item.href}
-                    onClick={(e) => handleNavClick(e, item.href)}
-                    className={`block rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
-                      active
-                        ? "bg-saffron text-white"
-                        : "text-charcoal hover:bg-[#EFE6DD]"
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-
-          <div className="mt-4 border-t border-[#E9DFD6] pt-4">
-            <Link
-              href="/menu"
-              onClick={() => setMobileOpen(false)}
-              className="flex h-10 w-full items-center justify-center rounded-xl bg-saffron text-sm font-bold text-white transition hover:bg-saffron-deep"
-            >
-              Order Now
-            </Link>
-          </div>
-        </div>
-      )}
+      {/* Mobile Native Swipeable Navigation Side Drawer */}
+      <MobileNavDrawer
+        open={mobileOpen}
+        onOpenChange={setMobileOpen}
+        triggerRef={hamburgerRef}
+        categories={safeCategories}
+        flagship={branches[0]}
+        customer={customer}
+        isLinkActive={isLinkActive}
+        onNavClick={handleNavClick}
+      />
     </header>
   );
 }
