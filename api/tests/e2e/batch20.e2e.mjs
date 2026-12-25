@@ -217,8 +217,25 @@ try {
   assert.ok(branchA && branchB && variantItem && variantItem.variants.length > 0);
   const chosenVariant = variantItem.variants[0];
 
+  // --- ACC-001: Seed authenticated customer upfront ---
+  const custId = `cust_b20_${RUN_ID}`;
+  const custEmail = `cust_b20_${RUN_ID}@mfc.test`;
+  await appPool.query(
+    `INSERT INTO customers (id, name, email, password_hash, email_verified, active)
+     VALUES ($1, 'Pref Cust', $2, $3, TRUE, TRUE)`,
+    [custId, custEmail, hashPw(PASS)]
+  );
+  const cLogin = await req("POST", "/customer/auth/login", {
+    body: { email: custEmail, password: PASS },
+  });
+  assert.equal(cLogin.status, 200, cLogin.text);
+  const cookie = cLogin.headers.get("set-cookie").split(";")[0];
+  const csrf = cLogin.json.csrfToken;
+  const custHdr20 = { Cookie: cookie, "X-CSRF-Token": csrf };
+
   // --- DB-GAP-001: Payment validation, ignoring client paymentStatus, & DB defaults ---
   const badMethod = await req("POST", "/orders", {
+    headers: custHdr20,
     body: {
       fulfillment: "delivery",
       branchId: branchA,
@@ -233,6 +250,7 @@ try {
   assert.equal(badMethod.json.code, "INVALID_PAYMENT_METHOD");
 
   const compatFail = await req("POST", "/orders", {
+    headers: custHdr20,
     body: {
       fulfillment: "pickup",
       branchId: branchA,
@@ -247,6 +265,7 @@ try {
 
   // Client tries to spoof paymentStatus = 'paid' -> MUST be ignored and saved as 'unpaid'
   const spoofOrd = await req("POST", "/orders", {
+    headers: custHdr20,
     body: {
       fulfillment: "pickup",
       branchId: branchA,
@@ -353,18 +372,6 @@ try {
      VALUES ('ORDER_ACCEPTED', 'push', 'Accepted', 'Your order {{orderId}} was accepted.', TRUE)
      ON CONFLICT (template_key, channel) DO NOTHING`
   );
-  const custId = `cust_b20_${RUN_ID}`;
-  const custEmail = `cust_b20_${RUN_ID}@mfc.test`;
-  await appPool.query(
-    `INSERT INTO customers (id, name, email, password_hash, email_verified, active)
-     VALUES ($1, 'Pref Cust', $2, $3, TRUE, TRUE)`,
-    [custId, custEmail, hashPw(PASS)]
-  );
-  const cLogin = await req("POST", "/customer/auth/login", {
-    body: { email: custEmail, password: PASS },
-  });
-  const cookie = cLogin.headers.get("set-cookie").split(";")[0];
-  const csrf = cLogin.json.csrfToken;
 
   const prefUpdate = await req("PATCH", "/customer/notification-preferences", {
     headers: { Cookie: cookie, "X-CSRF-Token": csrf },

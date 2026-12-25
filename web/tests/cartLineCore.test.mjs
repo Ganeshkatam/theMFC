@@ -38,21 +38,21 @@ test("cart line operations track individual quantities, unique products, and tot
   // Add A once -> 1 line, 1 unit
   let entries = addCartEntry([], PROD_A, 1);
   let counts = computeCartCounts(entries);
-  assert.equal(counts.uniqueProducts, 1);
+  assert.equal(counts.uniqueProductCount, 1);
   assert.equal(counts.totalQuantity, 1);
   assert.equal(counts.knownSubtotal, 250);
 
   // Add A again -> 1 line, 2 units
   entries = addCartEntry(entries, PROD_A, 1);
   counts = computeCartCounts(entries);
-  assert.equal(counts.uniqueProducts, 1);
+  assert.equal(counts.uniqueProductCount, 1);
   assert.equal(counts.totalQuantity, 2);
   assert.equal(counts.knownSubtotal, 500);
 
   // Add B once -> 2 lines, 3 total units
   entries = addCartEntry(entries, PROD_B, 1);
   counts = computeCartCounts(entries);
-  assert.equal(counts.uniqueProducts, 2);
+  assert.equal(counts.uniqueProductCount, 2);
   assert.equal(counts.totalQuantity, 3);
   assert.equal(counts.knownSubtotal, 700);
 
@@ -81,7 +81,8 @@ test("same product with different pack multipliers stays independent on add, upd
   assert.notEqual(getCartLineKey(PROD_A.id, 1), getCartLineKey(PROD_A.id, 0.5));
 
   const counts = computeCartCounts(entries);
-  assert.equal(counts.uniqueProducts, 2);
+  assert.equal(counts.uniqueProductCount, 1, "Different pack multipliers must NOT inflate uniqueProductCount");
+  assert.equal(counts.lineCount, 2);
   assert.equal(counts.totalQuantity, 3);
 
   // Updating 0.5x pack must NOT touch 1x pack
@@ -110,6 +111,7 @@ test("serialized cart state preserves exact entries and pack multipliers across 
   assert.equal(restored.entries.length, 3);
   assert.equal(restored.fulfillmentMode, "pickup");
   const counts = computeCartCounts(restored.entries);
-  assert.equal(counts.uniqueProducts, 3);
+  assert.equal(counts.uniqueProductCount, 2, "2 distinct product IDs across 3 cart lines");
+  assert.equal(counts.lineCount, 3);
   assert.equal(counts.totalQuantity, 6);
 });

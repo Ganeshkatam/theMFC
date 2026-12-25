@@ -34,7 +34,8 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
   const {
     entries,
     groups,
-    totalCount,
+    uniqueProductCount,
+    totalQuantity,
     knownSubtotal,
     hasUnlistedRates,
     isOpen,
@@ -96,7 +97,7 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                   id="cart-drawer-title"
                   className="font-serif text-2xl font-bold tracking-tight text-[#2A1810]"
                 >
-                  Your Cart ({totalCount})
+                  Your Cart ({uniqueProductCount})
                 </h2>
               </div>
               <button
@@ -268,7 +269,10 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                                 <p className="mt-0.5 text-sm font-bold text-[#C84E10] tabular-nums">
                                   {item.rate !== null
                                     ? `₹${item.rate}`
-                                    : formatMenuItemRate(item)}
+                                    : formatMenuItemRate(item)}{" "}
+                                  <span className="text-[11px] font-semibold text-[#7A685E]">
+                                    · {quantity} qty
+                                  </span>
                                 </p>
                               </div>
 
@@ -320,8 +324,22 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                 <div className="space-y-2 text-sm">
                   <div className="flex items-center justify-between">
                     <span className="text-[#4B3A32]">
-                      Subtotal ({totalCount} {totalCount === 1 ? "item" : "items"})
+                      Unique products
                     </span>
+                    <span className="font-bold text-[#2A1810] tabular-nums">
+                      {uniqueProductCount}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#4B3A32]">
+                      Total quantity
+                    </span>
+                    <span className="font-bold text-[#2A1810] tabular-nums">
+                      {totalQuantity}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-[#EFE3D7] pt-2">
+                    <span className="text-[#4B3A32]">Subtotal</span>
                     <span className="font-bold text-[#2A1810] tabular-nums">
                       {knownSubtotal > 0 ? `₹${knownSubtotal}` : "On call"}
                     </span>

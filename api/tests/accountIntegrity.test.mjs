@@ -43,6 +43,19 @@ test("ACC-006: server.mjs derives customer identity before idempotency replay an
     serverSrc.includes('req.method === "PATCH" && pathname === "/customer/auth/me"'),
     "PATCH /customer/auth/me profile endpoint must exist"
   );
+  assert.ok(
+    block.includes('code: "CUSTOMER_AUTH_REQUIRED"'),
+    "POST /orders must reject unauthenticated requests with 401 CUSTOMER_AUTH_REQUIRED"
+  );
+  assert.ok(authIdx < block.indexOf("const body = await readBody(req);"), "Customer auth check must run immediately on POST /orders");
+});
+
+test("ACC-001: createOrder rejects missing customerId as defense-in-depth", async () => {
+  const { createOrder } = await import("../db/repository.mjs");
+  await assert.rejects(
+    () => createOrder({ id: "ord_test" }, { customerId: null }),
+    (err) => err?.code === "CUSTOMER_AUTH_REQUIRED" && err?.httpStatus === 401
+  );
 });
 
 test("ACC-004 & Migration 023: order history includes offer/pack fields and DB enforces single default address + customer idempotency index", async () => {

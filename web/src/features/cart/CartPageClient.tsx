@@ -34,7 +34,8 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
   const {
     entries,
     groups,
-    totalCount,
+    uniqueProductCount,
+    totalQuantity,
     knownSubtotal,
     hasUnlistedRates,
     updateQty,
@@ -288,7 +289,10 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
                           <p className="mt-1 text-sm font-bold text-[#2A1810] tabular-nums">
                             {item.rate !== null
                               ? `₹${item.rate}`
-                              : formatMenuItemRate(item)}
+                              : formatMenuItemRate(item)}{" "}
+                            <span className="text-xs font-semibold text-[#7A685E]">
+                              · {quantity} qty
+                            </span>
                           </p>
                         </div>
                       </div>
@@ -391,11 +395,15 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
           )}
 
           <div className="flex items-center justify-between">
-            <span className="text-[#4B3A32]">
-              Items ({totalCount})
-            </span>
+            <span className="text-[#4B3A32]">Unique products</span>
             <span className="font-bold text-[#2A1810] tabular-nums">
-              {knownSubtotal > 0 ? `₹${knownSubtotal}` : "On call"}
+              {uniqueProductCount}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-[#4B3A32]">Total quantity</span>
+            <span className="font-bold text-[#2A1810] tabular-nums">
+              {totalQuantity}
             </span>
           </div>
 

@@ -7,8 +7,10 @@ export interface CartLineEntry {
 }
 
 export interface CartCounts {
+  /** Number of distinct product IDs (different pack multipliers do NOT inflate this). */
+  uniqueProductCount: number;
   /** Number of distinct cart lines (unique product + packMultiplier combinations). */
-  uniqueProducts: number;
+  lineCount: number;
   /** Sum of quantities across all cart lines. */
   totalQuantity: number;
   knownSubtotal: number;
@@ -92,11 +94,13 @@ export function updateCartEntryQty(
 }
 
 export function computeCartCounts(entries: CartLineEntry[]): CartCounts {
+  const uniqueProductIds = new Set<string>();
   let totalQuantity = 0;
   let knownSubtotal = 0;
   let hasUnlistedRates = false;
 
   for (const entry of entries) {
+    uniqueProductIds.add(entry.item.id);
     totalQuantity += entry.quantity;
     if (entry.item.rate !== null && entry.item.rate !== undefined) {
       knownSubtotal += entry.item.rate * entry.quantity;
@@ -106,7 +110,8 @@ export function computeCartCounts(entries: CartLineEntry[]): CartCounts {
   }
 
   return {
-    uniqueProducts: entries.length,
+    uniqueProductCount: uniqueProductIds.size,
+    lineCount: entries.length,
     totalQuantity,
     knownSubtotal,
     hasUnlistedRates,

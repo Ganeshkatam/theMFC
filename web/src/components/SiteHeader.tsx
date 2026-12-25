@@ -38,7 +38,7 @@ export function SiteHeader({
   menuItems?: MenuItem[];
 }) {
   const pathname = usePathname();
-  const { totalCount, openCart } = useCart();
+  const { uniqueProductCount, openCart } = useCart();
   const { customer } = useCustomerAuth();
 
   const isHome = pathname === "/";
@@ -350,8 +350,8 @@ export function SiteHeader({
           <button
             type="button"
             onClick={openCart}
-            aria-label={`Open shopping bag (${totalCount} item${
-              totalCount === 1 ? "" : "s"
+            aria-label={`Open shopping bag (${uniqueProductCount} unique product${
+              uniqueProductCount === 1 ? "" : "s"
             })`}
             className={`relative inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F] ${
               isElevated
@@ -361,7 +361,7 @@ export function SiteHeader({
           >
             <ShoppingBag className="h-5 w-5" aria-hidden="true" />
             <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#D9480F] px-1 text-[10px] font-bold leading-none text-white">
-              {totalCount}
+              {uniqueProductCount}
             </span>
           </button>
 

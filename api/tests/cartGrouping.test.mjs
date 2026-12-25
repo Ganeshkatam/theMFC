@@ -39,22 +39,22 @@ test("groups keep independent subtotals, counts, and unlisted-rate flags", () =>
   const general = groups.find((g) => g.groupId === "grp-general");
 
   assert.equal(express.knownSubtotal, 80);
-  assert.equal(express.totalCount, 2);
+  assert.equal(express.uniqueProductCount, 2);
   assert.equal(express.totalQuantity, 3);
   assert.equal(express.hasUnlistedRates, true);
 
   assert.equal(kitchen.knownSubtotal, 478);
-  assert.equal(kitchen.totalCount, 1);
+  assert.equal(kitchen.uniqueProductCount, 1);
   assert.equal(kitchen.totalQuantity, 2);
   assert.equal(kitchen.hasUnlistedRates, false);
 
   assert.equal(general.knownSubtotal, 500);
-  assert.equal(general.totalCount, 1);
+  assert.equal(general.uniqueProductCount, 1);
   assert.equal(general.totalQuantity, 1);
 
   const combined = computeCombinedGroupsSummary(groups);
   assert.equal(combined.groupCount, 3);
-  assert.equal(combined.totalItems, 4);
+  assert.equal(combined.uniqueProductCount, 4);
   assert.equal(combined.totalQuantity, 6);
   assert.equal(combined.knownSubtotal, 1058);
   assert.equal(combined.hasUnlistedRates, true);

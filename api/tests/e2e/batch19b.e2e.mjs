@@ -164,8 +164,27 @@ try {
     body: { available: true },
   });
 
+  // Seed authenticated customer upfront (required for ALL new orders under ACC-001)
+  const custEmail = `cust_19b_${RUN_ID}@mfc.test`;
+  const custId = `cust_${RUN_ID}`;
+  await pool.query(
+    `INSERT INTO customers (id, name, email, password_hash, email_verified, active)
+     VALUES ($1, 'Customer 19B', $2, $3, TRUE, TRUE)`,
+    [custId, custEmail, hashPw(PASS)]
+  );
+  const cLogin = await req("POST", "/customer/auth/login", {
+    body: { email: custEmail, password: PASS },
+  });
+  assert.equal(cLogin.status, 200, cLogin.text);
+  const custCookie = extractCookie(cLogin.headers.get("set-cookie"), "mfc_customer_session");
+  assert.ok(custCookie);
+  const initialCsrf = cLogin.json.csrfToken;
+  assert.ok(initialCsrf);
+  const custAuth19b = { Cookie: custCookie, "X-CSRF-Token": initialCsrf };
+
   // Delivery order -> accept -> assign rider
   const dOrd = await req("POST", "/orders", {
+    headers: custAuth19b,
     body: {
       fulfillment: "delivery",
       branchId: branchA,
@@ -206,6 +225,7 @@ try {
 
   // Pickup order -> accept -> kitchen READY -> check pickup queue
   const pOrd = await req("POST", "/orders", {
+    headers: custAuth19b,
     body: {
       fulfillment: "pickup",
       branchId: branchA,
@@ -294,22 +314,6 @@ try {
   }
 
   // --- B19-009: Customer CSRF refresh + strict Origin enforcement + B19-001 regression check ---
-  const custEmail = `cust_19b_${RUN_ID}@mfc.test`;
-  const custId = `cust_${RUN_ID}`;
-  await pool.query(
-    `INSERT INTO customers (id, name, email, password_hash, email_verified, active)
-     VALUES ($1, 'Customer 19B', $2, $3, TRUE, TRUE)`,
-    [custId, custEmail, hashPw(PASS)]
-  );
-  const cLogin = await req("POST", "/customer/auth/login", {
-    body: { email: custEmail, password: PASS },
-  });
-  assert.equal(cLogin.status, 200, cLogin.text);
-  const custCookie = extractCookie(cLogin.headers.get("set-cookie"), "mfc_customer_session");
-  assert.ok(custCookie);
-  const initialCsrf = cLogin.json.csrfToken;
-  assert.ok(initialCsrf);
-
   // Untrusted / missing origin MUST be rejected (403)
   assert.equal(
     (await req("POST", "/customer/auth/refresh-csrf", { headers: { Cookie: custCookie } })).status,

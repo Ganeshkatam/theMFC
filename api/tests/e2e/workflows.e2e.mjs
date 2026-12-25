@@ -256,6 +256,19 @@ try {
   const custBCookie = custBLogin.headers.get("set-cookie").split(";")[0];
   const custBAuth = { Cookie: custBCookie, "X-CSRF-Token": custBLogin.json.csrfToken };
 
+  // ACC-001: Unauthenticated POST /orders MUST return 401 CUSTOMER_AUTH_REQUIRED
+  const unauthOrd = await req("POST", "/orders", {
+    body: {
+      branchId,
+      fulfillment: "pickup",
+      customerName: "Guest Attempt",
+      customerPhone: "9876543210",
+      items: [{ productId: firstItem.id, quantity: 1 }],
+    },
+  });
+  assert.equal(unauthOrd.status, 401);
+  assert.equal(unauthOrd.json.code, "CUSTOMER_AUTH_REQUIRED");
+
   // 4. Workflow A1 (DEF-019): DETERMINISTIC pickup handover (MUST fail if handover doesn't complete)
   const pkpOrder = await req("POST", "/orders", {
     headers: { ...custAuth, "Idempotency-Key": "e2e-pkp-det-1" },
@@ -270,6 +283,21 @@ try {
   assert.equal(pkpOrder.status, 201);
   assert.equal(pkpOrder.json.order.status, "SUBMITTED");
   assert.equal(pkpOrder.json.order.lines[0].unitRate, 450, "Branch override price must apply");
+
+  // ACC-006: Customer B reusing Customer A's Idempotency-Key -> 409 without leaking order data
+  const crossAcctReplay = await req("POST", "/orders", {
+    headers: { ...custBAuth, "Idempotency-Key": "e2e-pkp-det-1" },
+    body: {
+      branchId,
+      fulfillment: "pickup",
+      customerName: "Customer A",
+      customerPhone: "9876543210",
+      items: [{ productId: firstItem.id, quantity: 1 }],
+    },
+  });
+  assert.equal(crossAcctReplay.status, 409);
+  assert.equal(crossAcctReplay.json.code, "IDEMPOTENCY_KEY_CONFLICT");
+  assert.equal("order" in crossAcctReplay.json, false);
 
   // DEF-007: same Idempotency-Key with different packMultiplier -> 409
   const fpConflict = await req("POST", "/orders", {

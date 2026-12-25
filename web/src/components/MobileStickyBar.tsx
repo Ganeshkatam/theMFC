@@ -6,7 +6,7 @@ import { MapPin, Phone, ShoppingBag, UtensilsCrossed } from "lucide-react";
 import { useCart } from "./CartContext";
 
 export function MobileStickyBar({ primaryPhone }: { primaryPhone: string }) {
-  const { totalCount, openCart } = useCart();
+  const { uniqueProductCount, openCart } = useCart();
   const telHref = `tel:${primaryPhone.replace(/\s+/g, "")}`;
 
   return (
@@ -29,7 +29,7 @@ export function MobileStickyBar({ primaryPhone }: { primaryPhone: string }) {
           className="relative flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[11px] font-medium text-ivory/90 hover:bg-ivory/10"
         >
           <ShoppingBag className="h-4 w-4 text-turmeric-soft" />
-          <span>Cart ({totalCount})</span>
+          <span>Cart ({uniqueProductCount})</span>
         </button>
 
         <a

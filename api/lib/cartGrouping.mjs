@@ -47,7 +47,7 @@ export function groupCartEntries(entries = [], fulfillmentMode = "delivery") {
         deliveryFeeLabel:
           fulfillmentMode === "delivery" ? "Confirmed by kitchen" : "Free",
         entries: [],
-        totalCount: 0,
+        uniqueProductCount: 0,
         totalQuantity: 0,
         knownSubtotal: 0,
         hasUnlistedRates: false,
@@ -55,7 +55,7 @@ export function groupCartEntries(entries = [], fulfillmentMode = "delivery") {
     }
     const group = byKey.get(key);
     group.entries.push(entry);
-    group.totalCount = group.entries.length;
+    group.uniqueProductCount = new Set(group.entries.map((e) => e.item.id)).size;
     group.totalQuantity += entry.quantity;
     if (entry.item.rate !== null && entry.item.rate !== undefined) {
       group.knownSubtotal += entry.item.rate * entry.quantity;
@@ -74,14 +74,23 @@ export function wouldCreateNewGroup(entries = [], newItem) {
 }
 
 export function computeCombinedGroupsSummary(groups = []) {
-  return groups.reduce(
-    (acc, g) => ({
-      groupCount: acc.groupCount + 1,
-      totalItems: acc.totalItems + g.totalCount,
-      totalQuantity: acc.totalQuantity + (g.totalQuantity ?? 0),
-      knownSubtotal: acc.knownSubtotal + g.knownSubtotal,
-      hasUnlistedRates: acc.hasUnlistedRates || g.hasUnlistedRates,
-    }),
-    { groupCount: 0, totalItems: 0, totalQuantity: 0, knownSubtotal: 0, hasUnlistedRates: false }
-  );
+  const uniqueIds = new Set();
+  let totalQuantity = 0;
+  let knownSubtotal = 0;
+  let hasUnlistedRates = false;
+  for (const g of groups) {
+    for (const e of g.entries || []) {
+      uniqueIds.add(e.item.id);
+    }
+    totalQuantity += g.totalQuantity ?? 0;
+    knownSubtotal += g.knownSubtotal ?? 0;
+    hasUnlistedRates = hasUnlistedRates || Boolean(g.hasUnlistedRates);
+  }
+  return {
+    groupCount: groups.length,
+    uniqueProductCount: uniqueIds.size,
+    totalQuantity,
+    knownSubtotal,
+    hasUnlistedRates,
+  };
 }

@@ -39,7 +39,7 @@ export function CheckoutClient({
   initialTable?: string;
 }) {
   const router = useRouter();
-  const { customer, authedFetch } = useCustomerAuth();
+  const { customer, loading: authLoading, authedFetch } = useCustomerAuth();
   const {
     entries,
     selectedBranchId,
@@ -307,6 +307,10 @@ export function CheckoutClient({
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
+    if (!customer) {
+      setErrorMsg("Please sign in with your customer account to place an order.");
+      return;
+    }
     if (fulfillment === "dine_in") {
       if (tableLookupLoading) {
         setErrorMsg("Still verifying your table session. Please wait a moment.");
@@ -423,12 +427,32 @@ export function CheckoutClient({
     <form onSubmit={handlePlaceOrder} className="grid gap-8 lg:grid-cols-12">
       <div className="mfc-card-shadow space-y-6 rounded-[16px] border border-border-warm bg-surface p-6 sm:p-8 lg:col-span-7">
         {/* Fulfillment */}
-        {!customer && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-border-warm bg-parchment/70 px-4 py-3 text-xs text-charcoal">
-            <span>Sign in to save this order to your account and receive email &amp; push updates.</span>
-            <Link href="/login" className="font-semibold text-maroon underline">
-              Sign In
-            </Link>
+        {/* Account Required Gate (no guest checkout in MFC V1) */}
+        {!authLoading && !customer && (
+          <div
+            role="alert"
+            className="rounded-[12px] border border-maroon/35 bg-[#FDF3E7] px-4 py-4 text-sm text-charcoal"
+          >
+            <p className="font-bold text-charcoal">
+              Sign in required to place your order
+            </p>
+            <p className="mt-1 text-xs text-grey">
+              All MFC orders (delivery, pickup, and dine-in QR) require a customer account for tracking, offers, and notifications.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link
+                href="/login"
+                className="inline-flex min-h-[38px] items-center justify-center rounded-[10px] bg-maroon px-4 py-1.5 text-xs font-bold text-cream hover:bg-maroon-deep"
+              >
+                Sign In
+              </Link>
+              <Link
+                href="/register"
+                className="inline-flex min-h-[38px] items-center justify-center rounded-[10px] border border-border-warm bg-white px-4 py-1.5 text-xs font-bold text-charcoal hover:border-maroon"
+              >
+                Create Account
+              </Link>
+            </div>
           </div>
         )}
         {initialTable && (
@@ -787,6 +811,8 @@ export function CheckoutClient({
           size="Medium"
           disabled={
             submitting ||
+            authLoading ||
+            !customer ||
             deliveryCodDisabled ||
             hasUnavailableItems ||
             (fulfillment === "dine_in" &&
@@ -794,7 +820,11 @@ export function CheckoutClient({
           }
           className="w-full"
         >
-          {submitting ? "Preparing your order…" : "Place Order"}
+          {submitting
+            ? "Preparing your order…"
+            : !authLoading && !customer
+              ? "Sign In Required to Order"
+              : "Place Order"}
         </Button>
 
         <a

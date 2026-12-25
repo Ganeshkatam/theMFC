@@ -438,6 +438,12 @@ export async function createOrder(
     branchMetaById: callerBranchMeta = null,
   } = {}
 ) {
+  if (!customerId || typeof customerId !== "string" || !customerId.trim()) {
+    const err = new Error("Authenticated customer account is required to place an order.");
+    err.code = "CUSTOMER_AUTH_REQUIRED";
+    err.httpStatus = 401;
+    throw err;
+  }
   const pool = getPool();
   const client = await pool.connect();
   try {

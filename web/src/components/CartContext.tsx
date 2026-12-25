@@ -39,7 +39,7 @@ export type FulfillmentMode = "delivery" | "pickup";
 interface CartContextValue {
   entries: CartEntry[];
   groups: CartFulfillmentGroup[];
-  totalCount: number;
+  uniqueProductCount: number;
   totalQuantity: number;
   knownSubtotal: number;
   hasUnlistedRates: boolean;
@@ -229,7 +229,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const stats = useMemo(() => {
     const c = computeCartCounts(entries);
     return {
-      totalCount: c.uniqueProducts,
+      uniqueProductCount: c.uniqueProductCount,
       totalQuantity: c.totalQuantity,
       knownSubtotal: c.knownSubtotal,
       hasUnlistedRates: c.hasUnlistedRates,
@@ -275,7 +275,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       value={{
         entries,
         groups,
-        totalCount: stats.totalCount,
+        uniqueProductCount: stats.uniqueProductCount,
         totalQuantity: stats.totalQuantity,
         knownSubtotal: stats.knownSubtotal,
         hasUnlistedRates: stats.hasUnlistedRates,
@@ -390,10 +390,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             <span className="min-w-0">
               <span className="block truncate font-bold">Added {toastItem}</span>
               <span className="block text-[11px] text-[#E6D5C7]">
-                {stats.totalCount} {stats.totalCount === 1 ? "item" : "items"} in cart
-                {stats.totalQuantity !== stats.totalCount
-                  ? ` · ${stats.totalQuantity} qty`
-                  : ""}
+                {stats.uniqueProductCount}{" "}
+                {stats.uniqueProductCount === 1 ? "product" : "products"} ·{" "}
+                {stats.totalQuantity} qty
               </span>
             </span>
           </span>

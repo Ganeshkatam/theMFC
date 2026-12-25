@@ -1551,6 +1551,16 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "POST" && pathname === "/orders") {
+      // ACC-001: Every new order (delivery, pickup, QR dine-in) requires an authenticated customer account.
+      const customerSession = await readCustomerAuth(req);
+      if (!customerSession?.customer?.id) {
+        return sendJson(req, res, 401, {
+          code: "CUSTOMER_AUTH_REQUIRED",
+          error: "Please sign in with your customer account to place an order.",
+        });
+      }
+      const authenticatedCustomerId = customerSession.customer.id;
+
       const body = await readBody(req);
       const customerName = String(body.customerName || "").trim();
       const customerPhone = String(body.customerPhone || "").replace(/\s+/g, "");
@@ -1700,11 +1710,6 @@ const server = http.createServer(async (req, res) => {
           });
         }
       }
-
-      // Bind customer identity strictly from authenticated customer session cookie
-      // BEFORE idempotency replay lookup (ACC-006).
-      const customerSession = await readCustomerAuth(req);
-      const authenticatedCustomerId = customerSession?.customer?.id ?? null;
 
       const rawIdempotencyKey =
         req.headers["idempotency-key"] ?? body.idempotencyKey;

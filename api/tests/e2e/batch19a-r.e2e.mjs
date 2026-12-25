@@ -164,15 +164,36 @@ try {
   assert.equal("customerId" in lookupRes.json, false);
 
   // --- R001: Active + available table with OPEN session succeeds (quote + order) ---
+  // ACC-001: Seed authenticated customer; unauthenticated POST /orders MUST return 401 CUSTOMER_AUTH_REQUIRED
+  const custEmail = `cust_19ar_${RUN_ID}@mfc.test`;
+  await pool.query(
+    `INSERT INTO customers (id, name, email, password_hash, email_verified, active)
+     VALUES ($1, 'Customer 19AR', $2, $3, TRUE, TRUE)`,
+    [`cust_19ar_${RUN_ID}`, custEmail, hashPw(PASS)]
+  );
+  const cLogin = await req("POST", "/customer/auth/login", {
+    body: { email: custEmail, password: PASS },
+  });
+  assert.equal(cLogin.status, 200, cLogin.text);
+  const custAuth = {
+    Cookie: cLogin.headers.get("set-cookie").split(";")[0],
+    "X-CSRF-Token": cLogin.json.csrfToken,
+  };
+
   const orderBody = (branchId, tableId, dineInSessionId) => ({
     fulfillment: "dine_in",
     branchId,
     tableId,
     dineInSessionId,
-    customerName: "DineIn Guest",
+    customerName: "DineIn Customer",
     customerPhone: "9876543210",
     items: [{ productId: menuItem.id, quantity: 1 }],
   });
+
+  // Unauthenticated dine-in order submission MUST be rejected (QR alone never bypasses auth)
+  const unauthOrder = await req("POST", "/orders", { body: orderBody(branchA, tA1.id, sA1.id) });
+  assert.equal(unauthOrder.status, 401);
+  assert.equal(unauthOrder.json.code, "CUSTOMER_AUTH_REQUIRED");
 
   const okQuote = await req("POST", "/orders/quote", {
     body: {
@@ -186,17 +207,17 @@ try {
   assert.equal(okQuote.status, 200, `Quote failed: ${okQuote.text}`);
   assert.equal(okQuote.json.fulfillment, "dine_in");
 
-  const okOrder = await req("POST", "/orders", { body: orderBody(branchA, tA1.id, sA1.id) });
+  const okOrder = await req("POST", "/orders", { headers: custAuth, body: orderBody(branchA, tA1.id, sA1.id) });
   assert.equal(okOrder.status, 201, `Valid dine-in order failed: ${okOrder.text}`);
   assert.equal(okOrder.json.order.dineInSessionId, sA1.id);
 
   // --- R001: Session associated with another table is rejected (409 TABLE_SESSION_MISMATCH) ---
-  const wrongTableOrder = await req("POST", "/orders", { body: orderBody(branchA, tA2.id, sA1.id) });
+  const wrongTableOrder = await req("POST", "/orders", { headers: custAuth, body: orderBody(branchA, tA2.id, sA1.id) });
   assert.equal(wrongTableOrder.status, 409);
   assert.equal(wrongTableOrder.json.code, "TABLE_SESSION_MISMATCH");
 
   // --- R001: Session from another branch is rejected (403 SESSION_BRANCH_MISMATCH) ---
-  const wrongBranchOrder = await req("POST", "/orders", { body: orderBody(branchB, tA1.id, sA1.id) });
+  const wrongBranchOrder = await req("POST", "/orders", { headers: custAuth, body: orderBody(branchB, tA1.id, sA1.id) });
   assert.equal(wrongBranchOrder.status, 403);
   assert.equal(wrongBranchOrder.json.code, "SESSION_BRANCH_MISMATCH");
 
@@ -216,7 +237,7 @@ try {
   });
   assert.equal(unavailQuote.status, 409);
   assert.equal(unavailQuote.json.code, "TABLE_UNAVAILABLE");
-  const unavailOrder = await req("POST", "/orders", { body: orderBody(branchA, tA1.id, sA1.id) });
+  const unavailOrder = await req("POST", "/orders", { headers: custAuth, body: orderBody(branchA, tA1.id, sA1.id) });
   assert.equal(unavailOrder.status, 409);
   assert.equal(unavailOrder.json.code, "TABLE_UNAVAILABLE");
 
@@ -225,7 +246,7 @@ try {
     headers: ownerAuth,
     body: { active: false, available: true },
   });
-  const inactiveOrder = await req("POST", "/orders", { body: orderBody(branchA, tA1.id, sA1.id) });
+  const inactiveOrder = await req("POST", "/orders", { headers: custAuth, body: orderBody(branchA, tA1.id, sA1.id) });
   assert.equal(inactiveOrder.status, 409);
   assert.equal(inactiveOrder.json.code, "TABLE_INACTIVE");
 
@@ -238,7 +259,7 @@ try {
     headers: ownerAuth,
     body: {},
   });
-  const closedOrder = await req("POST", "/orders", { body: orderBody(branchA, tA1.id, sA1.id) });
+  const closedOrder = await req("POST", "/orders", { headers: custAuth, body: orderBody(branchA, tA1.id, sA1.id) });
   assert.equal(closedOrder.status, 409);
   assert.equal(closedOrder.json.code, "SESSION_CLOSED");
 
@@ -246,7 +267,7 @@ try {
   const tRace = await makeTable(branchA, `RC_${RUN_ID}`);
   const sRace = await openSession(branchA, tRace.id);
   const [raceOrder, raceClose] = await Promise.all([
-    req("POST", "/orders", { body: orderBody(branchA, tRace.id, sRace.id) }),
+    req("POST", "/orders", { headers: custAuth, body: orderBody(branchA, tRace.id, sRace.id) }),
     req("POST", `/admin/v1/branches/${branchA}/dine-in-sessions/${sRace.id}/close`, {
       headers: ownerAuth,
       body: {},
@@ -298,6 +319,7 @@ try {
   // Place & accept 2 delivery orders assigned to Rider 1
   const createAcceptedDelivery = async (label) => {
     const oRes = await req("POST", "/orders", {
+      headers: custAuth,
       body: {
         fulfillment: "delivery",
         branchId: branchA,
