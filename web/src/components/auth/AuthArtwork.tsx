@@ -134,9 +134,21 @@ export function BuildingSketch({
   );
 }
 
-/** Slot awaiting user-supplied verification envelope asset */
+/** Real user-supplied 3D MFC envelope on stone pedestal (full uncropped RGBA WebP) */
 export function EnvelopeArtwork({ className = "" }: { className?: string }) {
-  return <div aria-hidden="true" className={className} />;
+  return (
+    <div className={`mx-auto flex justify-center ${className}`}>
+      <Image
+        src="/images/auth/verify-envelope.webp"
+        alt="Orange MFC envelope with an email symbol on a stone pedestal"
+        width={900}
+        height={895}
+        priority
+        sizes="(max-width: 1023px) 240px, 420px"
+        className="h-auto w-full object-contain"
+      />
+    </div>
+  );
 }
 
 /** Slot awaiting user-supplied security shield asset */

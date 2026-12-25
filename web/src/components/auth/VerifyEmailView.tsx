@@ -2,12 +2,14 @@
 
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   ArrowLeft,
   ArrowRight,
   Check,
   Clock,
   CloudOff,
+  Info,
   Mail,
   MailX,
   MousePointerClick,
@@ -202,13 +204,29 @@ export function VerifyEmailView({
     }
   };
 
+  const isPendingStyle = status === "missing" || status === "expired" || status === "invalid";
+  const showDesktopDecor = isPendingStyle;
+
   return (
     <div
       data-auth-composition="verify-status-stage"
-      className="flex min-h-screen flex-col justify-between bg-[#FCF6EA]"
+      className="relative flex min-h-screen flex-col justify-between overflow-x-clip bg-[#FCF6EA]"
     >
+      {/* Desktop Warm Cream Background (leaves, brass lantern, arch, MFC sketch, orange waves) */}
+      {showDesktopDecor && (
+        <Image
+          src="/images/auth/verify-desktop-bg.webp"
+          alt=""
+          fill
+          priority
+          sizes="(max-width: 1023px) 0vw, 100vw"
+          aria-hidden="true"
+          className="pointer-events-none hidden select-none object-cover object-bottom lg:block"
+        />
+      )}
+
       {/* Centered MFC Brand Header */}
-      <header className="relative flex items-center justify-center px-5 pt-7 sm:pt-9">
+      <header className="relative z-10 flex items-center justify-center px-5 pt-7 sm:pt-9">
         <Link
           href={buildAuthHref("/login", safeNext)}
           aria-label="Back to Sign In"
@@ -216,10 +234,10 @@ export function VerifyEmailView({
         >
           <ArrowLeft className="h-5 w-5" aria-hidden="true" />
         </Link>
-        <MfcWordmark tone="light" centered compact />
+        <MfcWordmark tone="light" centered compact showSwoosh />
       </header>
 
-      <main className="mx-auto flex w-full max-w-5xl flex-1 items-center px-5 py-6 sm:px-8">
+      <main className="relative z-10 mx-auto flex w-full max-w-[1060px] flex-1 items-center px-5 py-6 sm:px-8 lg:pb-36 xl:pb-32">
         <AuthTransitionContainer stepKey={`verify-${status}`} className="w-full">
           {/* STATE 1: Verifying */}
           {status === "verifying" && (
@@ -235,7 +253,7 @@ export function VerifyEmailView({
             </div>
           )}
 
-          {/* STATE 2: Email Verified! (Matches Mockup #13 cleanly across mobile & desktop) */}
+          {/* STATE 2: Email Verified! */}
           {status === "verified" && (
             <div className="mx-auto max-w-lg text-center">
               <ScallopedCheckBadge className="w-36 sm:w-44" />
@@ -288,16 +306,16 @@ export function VerifyEmailView({
             </div>
           )}
 
-          {/* STATES 4, 5, 6: Missing / Expired / Invalid (Matches Desktop #3 & Mobile #9) */}
-          {(status === "missing" || status === "expired" || status === "invalid") && (
-            <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10">
+          {/* STATES 4, 5, 6: Missing / Expired / Invalid (Matches Desktop & Mobile References) */}
+          {isPendingStyle && (
+            <div className="mx-auto grid max-w-[980px] grid-cols-1 items-center gap-5 lg:grid-cols-12 lg:gap-10">
               <div className="lg:col-span-5">
-                <EnvelopeArtwork className="w-52 sm:w-64 lg:w-80" />
+                <EnvelopeArtwork className="w-48 sm:w-56 lg:w-full lg:max-w-[380px]" />
               </div>
 
-              <div className="space-y-5 text-center lg:col-span-7 lg:text-left">
+              <div className="space-y-4 text-center lg:col-span-7 lg:space-y-5 lg:text-left">
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold ${
+                  className={`hidden items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold lg:inline-flex ${
                     status === "expired"
                       ? "border-[#F3D7B3] bg-[#FFF2DF] text-[#B45309]"
                       : status === "invalid"
@@ -320,7 +338,7 @@ export function VerifyEmailView({
                 </span>
 
                 <div>
-                  <h1 className="font-serif text-[34px] font-bold leading-[1.08] tracking-tight text-[#241309] outline-none sm:text-[44px]">
+                  <h1 className="font-serif text-[32px] font-bold leading-[1.08] tracking-tight text-[#241309] outline-none sm:text-[38px] lg:text-[48px]">
                     {status === "expired" ? (
                       <>
                         Link <span className="text-saffron">Expired</span>
@@ -331,26 +349,60 @@ export function VerifyEmailView({
                       </>
                     ) : (
                       <>
-                        Verify Your <span className="block text-saffron">Email Address</span>
+                        <span className="lg:hidden">Verify Your Email</span>
+                        <span className="hidden lg:inline">
+                          Verify Your <span className="block text-saffron">Email Address</span>
+                        </span>
                       </>
                     )}
                   </h1>
-                  <p className="mt-2.5 text-sm leading-relaxed text-[#4E433A]">
+
+                  {/* Mobile subtitle showing saved email clearly when present */}
+                  <p className="mx-auto mt-2 max-w-[300px] text-[15px] leading-snug text-[#4E433A] lg:hidden">
+                    {savedEmail && status === "missing" ? (
+                      <>
+                        We&apos;ve sent a verification link to
+                        <span className="mt-0.5 block break-all font-bold text-[#241309]">
+                          {savedEmail}
+                        </span>
+                      </>
+                    ) : status === "missing" ? (
+                      "Enter your email address and we'll send you a fresh verification link."
+                    ) : (
+                      message
+                    )}
+                  </p>
+
+                  {/* Desktop subtitle */}
+                  <p className="mt-3 hidden max-w-[490px] text-[15px] leading-relaxed text-[#4E433A] lg:block">
                     {status === "missing"
-                      ? "Enter your email address and we'll send you a fresh verification link."
+                      ? "We've sent a verification link to your email address. Please check your inbox and click the link to activate your MFC account."
                       : message}
                   </p>
                 </div>
 
+                {/* Mobile warm peach info callout with left info icon & divider */}
+                {status === "missing" && (
+                  <div className="mx-auto flex max-w-[360px] items-center gap-4 rounded-2xl border border-[#F3DFCA] bg-[#FFF0DF] px-4 py-3.5 text-left lg:hidden">
+                    <span className="flex shrink-0 items-center self-stretch border-r border-[#E6D4C2] pr-4 text-[#D94F04]">
+                      <Info className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+                    </span>
+                    <p className="text-[13.5px] leading-snug text-[#241309]">
+                      Check your inbox and click the link to verify your account.
+                    </p>
+                  </div>
+                )}
+
+                {/* Desktop destination email card */}
                 {savedEmail && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EFE0D0] bg-white px-4 py-3 text-left shadow-xs">
+                  <div className="hidden flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EFE0D0] bg-white/95 px-4 py-3.5 text-left shadow-xs lg:flex">
                     <div className="flex min-w-0 items-center gap-3">
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF2E4] text-saffron">
                         <Mail className="h-5 w-5" aria-hidden="true" />
                       </span>
                       <div className="min-w-0">
                         <p className="text-[11px] font-medium text-grey">
-                          Destination email
+                          Verification link sent to
                         </p>
                         <p className="break-all text-sm font-bold text-[#241309]">
                           {savedEmail}
@@ -359,13 +411,17 @@ export function VerifyEmailView({
                     </div>
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF0D9] px-3 py-1 text-[11px] font-bold text-[#B45309]">
                       <span className="h-1.5 w-1.5 rounded-full bg-saffron" aria-hidden="true" />
-                      Pending Verification
+                      {status === "expired"
+                        ? "Link Expired"
+                        : status === "invalid"
+                          ? "Needs New Link"
+                          : "Pending Verification"}
                     </span>
                   </div>
                 )}
 
-                {/* 3-Step Visual Tracker */}
-                <ol className="hidden items-center justify-between gap-2 pt-1 sm:flex">
+                {/* Desktop 3-Step Visual Tracker */}
+                <ol className="hidden items-center justify-between gap-2 pt-1 lg:flex">
                   <li className="flex flex-col items-center gap-1.5 text-center">
                     <span className="flex h-11 w-11 items-center justify-center rounded-full bg-saffron text-white shadow-xs">
                       <Mail className="h-5 w-5" aria-hidden="true" />
@@ -388,21 +444,27 @@ export function VerifyEmailView({
                   </li>
                 </ol>
 
-                <form onSubmit={handleResend} className="space-y-3 text-left">
-                  <AuthTextField
-                    id={emailId}
-                    name="email"
-                    label="Email Address"
-                    type="email"
-                    autoComplete="email"
-                    placeholder="you@example.com"
-                    value={email}
-                    leftIcon={<Mail className="h-[18px] w-[18px]" strokeWidth={1.8} />}
-                    onChange={(val) => {
-                      setEmail(val);
-                      if (resendNotice) setResendNotice(null);
-                    }}
-                  />
+                <form
+                  onSubmit={handleResend}
+                  className="mx-auto max-w-[360px] space-y-3 text-left lg:mx-0 lg:max-w-none"
+                >
+                  {/* Show email field when no saved email is known or on expired/invalid recovery */}
+                  {(!savedEmail || status !== "missing") && (
+                    <AuthTextField
+                      id={emailId}
+                      name="email"
+                      label="Email Address"
+                      type="email"
+                      autoComplete="email"
+                      placeholder="you@example.com"
+                      value={email}
+                      leftIcon={<Mail className="h-[18px] w-[18px]" strokeWidth={1.8} />}
+                      onChange={(val) => {
+                        setEmail(val);
+                        if (resendNotice) setResendNotice(null);
+                      }}
+                    />
+                  )}
 
                   {resendNotice && (
                     <AuthStatusMessage tone={resendNotice.tone}>
@@ -410,23 +472,44 @@ export function VerifyEmailView({
                     </AuthStatusMessage>
                   )}
 
-                  <div className="flex flex-col gap-3 sm:flex-row">
-                    <AuthButton
+                  <div className="flex flex-col gap-3 lg:flex-row">
+                    {/* Mobile outlined orange pill button matching reference */}
+                    <button
                       type="submit"
-                      loading={resending}
-                      loadingLabel="Sending link…"
-                      disabled={cooldown.isCoolingDown}
-                      className="sm:flex-1"
+                      disabled={resending || cooldown.isCoolingDown}
+                      className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-[#C2410C] bg-[#FFFCF8] px-6 text-[15px] font-bold text-[#C2410C] transition hover:bg-[#FFF0DF] disabled:cursor-not-allowed disabled:opacity-70 lg:hidden"
                     >
-                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                      {cooldown.isCoolingDown
-                        ? `Resend Verification Link (${cooldown.remaining}s)`
-                        : "Resend Verification Link"}
-                    </AuthButton>
+                      <RefreshCw
+                        className={`h-4 w-4 ${resending ? "animate-spin" : ""}`}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {resending
+                          ? "Sending…"
+                          : cooldown.isCoolingDown
+                            ? `Resend Link (${cooldown.remaining}s)`
+                            : "Resend Link"}
+                      </span>
+                    </button>
+
+                    {/* Desktop filled orange pill button matching reference */}
+                    <div className="hidden lg:flex lg:flex-1">
+                      <AuthButton
+                        type="submit"
+                        loading={resending}
+                        loadingLabel="Sending link…"
+                        disabled={cooldown.isCoolingDown}
+                      >
+                        <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                        {cooldown.isCoolingDown
+                          ? `Resend Verification Link (${cooldown.remaining}s)`
+                          : "Resend Verification Link"}
+                      </AuthButton>
+                    </div>
 
                     <Link
                       href={buildAuthHref("/register", safeNext)}
-                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-[#D5C3B1] bg-white px-6 text-sm font-bold text-[#241309] transition hover:border-saffron hover:text-saffron"
+                      className="hidden min-h-[48px] items-center justify-center gap-2 rounded-full border border-[#8E7C6B] bg-white px-6 text-sm font-bold text-[#241309] transition hover:border-saffron hover:text-saffron lg:inline-flex"
                     >
                       <Pencil className="h-4 w-4" aria-hidden="true" />
                       Change Email
@@ -434,18 +517,18 @@ export function VerifyEmailView({
                   </div>
                 </form>
 
-                <div className="flex items-center gap-3 pt-1">
+                <div className="hidden items-center gap-3 pt-1 lg:flex">
                   <span aria-hidden="true" className="h-px flex-1 bg-[#E5D6C6]" />
                   <span className="text-xs font-medium text-grey">or</span>
                   <span aria-hidden="true" className="h-px flex-1 bg-[#E5D6C6]" />
                 </div>
 
-                <div className="text-center">
+                <div className="pt-1 text-center">
                   <Link
                     href={buildAuthHref("/login", safeNext)}
-                    className="inline-flex items-center gap-1.5 text-sm font-bold text-[#C2410C] hover:underline"
+                    className="inline-flex items-center gap-1.5 text-[15px] font-bold text-[#C2410C] hover:underline lg:text-sm"
                   >
-                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    <ArrowLeft className="hidden h-4 w-4 lg:inline" aria-hidden="true" />
                     Back to Sign In
                   </Link>
                 </div>
@@ -455,10 +538,50 @@ export function VerifyEmailView({
         </AuthTransitionContainer>
       </main>
 
-      <div>
-        <BuildingSketch className="px-4 pb-1" opacityClass="opacity-45" />
-        <OrangeBottomWave />
-      </div>
+      {/* Desktop Full Uncropped Food Assets (positioned cleanly inside viewport — no negative offsets!) */}
+      {showDesktopDecor && (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-3 left-5 z-10 hidden w-[165px] select-none lg:block xl:left-8 xl:w-[215px]"
+          >
+            <Image
+              src="/images/auth/verify-biryani.webp"
+              alt=""
+              width={450}
+              height={301}
+              priority
+              sizes="(max-width: 1023px) 0vw, 215px"
+              className="h-auto w-full object-contain drop-shadow-[0_12px_20px_rgba(68,32,12,0.18)]"
+            />
+          </div>
+
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-3 right-5 z-10 hidden w-[165px] select-none lg:block xl:right-8 xl:w-[215px]"
+          >
+            <Image
+              src="/images/auth/verify-kebabs.webp"
+              alt=""
+              width={450}
+              height={244}
+              priority
+              sizes="(max-width: 1023px) 0vw, 215px"
+              className="h-auto w-full object-contain drop-shadow-[0_12px_20px_rgba(68,32,12,0.18)]"
+            />
+          </div>
+        </>
+      )}
+
+      {/* Non-pending states keep the sketch + wave footer; pending mobile keeps clean orange bottom wave */}
+      {showDesktopDecor ? (
+        <OrangeBottomWave className="lg:hidden" />
+      ) : (
+        <div>
+          <BuildingSketch className="px-4 pb-1" opacityClass="opacity-45" />
+          <OrangeBottomWave />
+        </div>
+      )}
     </div>
   );
 }
