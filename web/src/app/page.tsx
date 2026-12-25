@@ -7,7 +7,7 @@ import { ActiveOffersBanner } from "@/components/home/ActiveOffersBanner";
 import { MenuLedgerSection } from "@/components/home/MenuLedgerSection";
 import { ChefCombosSection } from "@/components/home/ChefCombosSection";
 import { FoodGallerySection } from "@/components/home/FoodGallerySection";
-import { FoodExperienceSection } from "@/components/home/FoodExperienceSection";
+import { WhyMfcSection } from "@/components/home/WhyMfcSection";
 import { HeritageSection } from "@/components/home/HeritageSection";
 import {
   BranchesSwitcherSection,
@@ -57,7 +57,7 @@ export default async function HomePage() {
         error={galleryResult.ok ? null : galleryResult.error}
       />
       {/* 7. Why Choose MFC & Dining Experience */}
-      <FoodExperienceSection />
+      <WhyMfcSection />
       {/* 8. Our Heritage */}
       <HeritageSection brand={store.brand} />
       {/* 9. Customer Testimonials (Real Verified Reviews) & Our Branches */}

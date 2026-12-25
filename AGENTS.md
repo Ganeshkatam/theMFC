@@ -52,3 +52,9 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Use content-aware breakpoints rather than blindly applying one breakpoint to every component.
 - Preserve distinct visual identities across all homepage sections.
 - **Acceptance criterion:** The mobile homepage must feel deliberately designed for mobile, not like a desktop website that has been vertically collapsed.
+
+## Image Asset Standards
+
+- Never implement cropped edge images on the website (such as positioning a photo partially off-screen with negative offsets to imitate a cutout peek).
+- Always use clean, extracted full assets where the complete subject is visible on a transparent or matching background.
+- If the required extracted full asset does not already exist in the repository, ask the user which image they want or request the extracted file instead of improvising with cropped or substitute imagery.
