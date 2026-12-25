@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, ChefHat, MapPin, Users, Utensils } from "lucide-react";
+import { ArrowRight, ChefHat, MapPin, TicketPercent, Users, Utensils } from "lucide-react";
 import type { Branch, BrandInfo } from "@/lib/types";
 
 interface HeroSectionProps {
@@ -107,6 +107,14 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
             >
               <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Find a Branch</span>
+            </Link>
+
+            <Link
+              href="/offers"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-full border-[1.5px] border-[#F5B06C]/60 bg-[#D9480F]/20 px-5 py-3 text-sm font-bold text-[#FFE4C7] backdrop-blur-xs transition-colors hover:bg-[#D9480F]/35 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5B06C] sm:px-6 sm:py-3.5 sm:text-[15px]"
+            >
+              <TicketPercent className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Offers</span>
             </Link>
           </div>
 

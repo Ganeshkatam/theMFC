@@ -24,6 +24,8 @@ import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
 const NAV_LINKS = [
   { href: "/", label: "Home" },
   { href: "/menu", label: "Menu" },
+  { href: "/offers", label: "Offers" },
+  { href: "/orders", label: "Orders" },
   { href: "/reservations", label: "Reservations" },
   { href: "/#our-story", label: "Our Story" },
   { href: "/branches", label: "Locations" },
@@ -182,7 +184,7 @@ export function SiteHeader({
           : "border-b border-transparent bg-transparent shadow-none"
       }`}
     >
-      <div className="mx-auto flex h-[78px] w-full items-center justify-between gap-4 px-5 sm:px-8 lg:px-12 xl:px-16">
+      <div className="mx-auto flex h-[78px] w-full items-center justify-between gap-3 px-5 sm:px-8 lg:px-6 xl:gap-4 xl:px-16">
         {/* Left: Brand Identity (Orange chef-hat MFC lockup + vertical divider + Restaurant text) */}
         <Link
           href="/"
@@ -263,7 +265,7 @@ export function SiteHeader({
         {/* Center: Primary Navigation */}
         <nav
           aria-label="Primary navigation"
-          className="hidden items-center gap-6 lg:flex xl:gap-8"
+          className="hidden items-center gap-3 lg:flex xl:gap-6"
         >
           {NAV_LINKS.map((item) => {
             const active = isLinkActive(item.href);
@@ -289,7 +291,7 @@ export function SiteHeader({
                     href="/menu"
                     onClick={() => setMenuOpen(false)}
                     aria-current={active ? "page" : undefined}
-                    className="whitespace-nowrap text-[14px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D9480F]"
+                    className="whitespace-nowrap text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D9480F] xl:text-[14px]"
                   >
                     Menu
                   </Link>
@@ -318,7 +320,7 @@ export function SiteHeader({
                 href={item.href}
                 onClick={(e) => handleNavClick(e, item.href)}
                 aria-current={active ? "page" : undefined}
-                className={`relative whitespace-nowrap py-1 text-[14px] font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D9480F] ${
+                className={`relative whitespace-nowrap py-1 text-[13px] font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D9480F] xl:text-[14px] ${
                   active
                     ? isElevated
                       ? "text-[#D9480F] after:absolute after:inset-x-0 after:-bottom-1 after:h-[2px] after:rounded-full after:bg-[#D9480F]"

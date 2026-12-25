@@ -96,16 +96,20 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       if (data.customer && !readStoredCsrf()) {
         // Recover missing CSRF token cleanly via Origin-checked rotation endpoint
         // and share it to all open same-origin tabs via localStorage.
-        const csrfRes = await fetch(`${getPublicApiBase()}/customer/auth/refresh-csrf`, {
-          method: "POST",
-          credentials: "include",
-          cache: "no-store",
-        });
-        if (csrfRes.ok) {
-          const csrfData = (await csrfRes.json().catch(() => ({}))) as {
-            csrfToken?: string;
-          };
-          if (csrfData.csrfToken) persistCsrf(csrfData.csrfToken);
+        try {
+          const csrfRes = await fetch(`${getPublicApiBase()}/customer/auth/refresh-csrf`, {
+            method: "POST",
+            credentials: "include",
+            cache: "no-store",
+          });
+          if (csrfRes.ok) {
+            const csrfData = (await csrfRes.json().catch(() => ({}))) as {
+              csrfToken?: string;
+            };
+            if (csrfData.csrfToken) persistCsrf(csrfData.csrfToken);
+          }
+        } catch {
+          // Keep authenticated read access even if CSRF rotation temporarily fails.
         }
       }
     } catch {
