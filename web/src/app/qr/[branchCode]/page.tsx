@@ -5,7 +5,6 @@ import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { getBranchBySlug } from "@/features/branches/queries";
 import { getCatalogData } from "@/features/catalog/queries";
 import { resolveQrDineInContext } from "@/lib/qrServer";
-import { buildAuthHref } from "@/lib/safeRedirect";
 import { MenuExplorer } from "@/components/MenuExplorer";
 
 export async function generateMetadata({
@@ -80,12 +79,6 @@ export default async function BranchQrPage({
               className="inline-flex min-h-[40px] items-center rounded-[10px] bg-saffron px-4 py-2 text-xs font-semibold text-cream hover:bg-saffron-deep"
             >
               Checkout for Table {qrState.table.tableCode}
-            </Link>
-            <Link
-              href={buildAuthHref("/login", qrState.checkoutHref)}
-              className="inline-flex min-h-[40px] items-center rounded-[10px] border border-border-warm bg-white px-4 py-2 text-xs font-semibold text-charcoal hover:border-saffron"
-            >
-              Sign In to Order
             </Link>
           </div>
         )}

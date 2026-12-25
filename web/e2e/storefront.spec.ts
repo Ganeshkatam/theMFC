@@ -86,12 +86,12 @@ test.describe("MFC Customer Web — Phase 5 Release Certification", () => {
     await expect(page.locator("main").getByText("404").first()).toBeVisible();
   });
 
-  test("Unauthenticated checkout prompts sign-in and /qr validates branch scope", async ({
+  test("Unauthenticated checkout redirects to sign-in with return URL and /qr validates branch scope", async ({
     page,
   }) => {
     await page.goto("/checkout", { waitUntil: "domcontentloaded" });
+    await page.waitForURL(/\/login\?next=%2Fcheckout/);
     await assertNoHorizontalOverflow(page);
-    await expect(page.getByRole("link", { name: /Sign In/i }).first()).toBeVisible();
 
     // Valid V1 branch QR entry preserves table & branch context
     await page.goto(`/qr?branch=${E2E_QR_BRANCH}&table=${E2E_QR_TABLE}`, {

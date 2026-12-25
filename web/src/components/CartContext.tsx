@@ -10,7 +10,8 @@ import React, {
   useState,
 } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, LogIn, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, CheckCircle2, X } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { groupCartEntries, type CartFulfillmentGroup } from "@/lib/cartGroups";
 import { computeCartCounts } from "@/lib/cartLineCore";
@@ -114,6 +115,7 @@ function findCartLine(
 }
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const { customer, loading: authLoading, authedFetch } = useCustomerAuth();
   const [entries, setEntries] = useState<CartEntry[]>([]);
   const [cartVersion, setCartVersion] = useState(0);
@@ -131,7 +133,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [fulfillmentMode, setFulfillmentMode] = useState<FulfillmentMode>("delivery");
   const [toast, setToast] = useState<
     | { kind: "added"; label: string }
-    | { kind: "auth"; message: string }
     | { kind: "error"; message: string }
     | null
   >(null);
@@ -147,11 +148,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     entriesRef.current = entries;
   }, [entries]);
 
+  const redirectToLogin = useCallback(() => {
+    const returnPath =
+      typeof window !== "undefined"
+        ? `${window.location.pathname}${window.location.search}${window.location.hash}`
+        : "/";
+    router.push(buildAuthHref("/login", returnPath));
+  }, [router]);
+
   const showToast = useCallback(
     (
       next:
         | { kind: "added"; label: string }
-        | { kind: "auth"; message: string }
         | { kind: "error"; message: string },
       durationMs = 3600
     ) => {
@@ -226,10 +234,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       };
       if (res.status === 401 || data.code === "CUSTOMER_AUTH_REQUIRED") {
         resetCartState();
-        showToast({
-          kind: "auth",
-          message: "Please sign in to save items to your cart.",
-        });
+        redirectToLogin();
         return;
       }
       if (res.status === 409 && data.code === "CART_VERSION_CONFLICT") {
@@ -245,7 +250,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       showToast({ kind: "error", message: msg });
       await refreshCart();
     },
-    [refreshCart, resetCartState, showToast]
+    [redirectToLogin, refreshCart, resetCartState, showToast]
   );
 
   const addItem = useCallback(
@@ -256,10 +261,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       variantId: number | null = null
     ): boolean => {
       if (!customer) {
-        showToast({
-          kind: "auth",
-          message: "Sign in to add items to your cart.",
-        });
+        redirectToLogin();
         return false;
       }
 
@@ -509,8 +511,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           <span className="flex min-w-0 items-center gap-2.5">
             {toast.kind === "added" ? (
               <CheckCircle2 className="h-5 w-5 shrink-0 text-[#F5A66B]" />
-            ) : toast.kind === "auth" ? (
-              <LogIn className="h-5 w-5 shrink-0 text-[#F5A66B]" />
             ) : (
               <AlertTriangle className="h-5 w-5 shrink-0 text-[#FCA5A5]" />
             )}
@@ -552,22 +552,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
                   Cart
                 </Link>
               </>
-            )}
-            {toast.kind === "auth" && (
-              <Link
-                href={
-                  typeof window !== "undefined"
-                    ? buildAuthHref(
-                        "/login",
-                        `${window.location.pathname}${window.location.search}`
-                      )
-                    : "/login"
-                }
-                onClick={() => setToast(null)}
-                className="rounded-lg bg-[#C84E10] px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-[#A93F0A]"
-              >
-                Sign In
-              </Link>
             )}
             <button
               type="button"

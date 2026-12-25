@@ -3,7 +3,6 @@ import Link from "next/link";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { readStore } from "@/lib/store";
 import { resolveQrDineInContext } from "@/lib/qrServer";
-import { buildAuthHref } from "@/lib/safeRedirect";
 import { MenuExplorer } from "@/components/MenuExplorer";
 
 export const metadata: Metadata = {
@@ -48,7 +47,7 @@ export default async function QrTablePage({
         </h1>
         <p className="mt-1 text-xs text-cocoa">
           {qrState.status === "valid"
-            ? "Your table session is active. Sign in, add dishes to your cart, and check out for table service."
+            ? "Your table session is active. Add dishes to your cart and check out for table service."
             : "Scan your table QR code to link your dine-in session, or browse our restaurant menu below."}
         </p>
 
@@ -72,12 +71,6 @@ export default async function QrTablePage({
               className="inline-flex min-h-[40px] items-center rounded-[10px] bg-saffron px-4 py-2 text-xs font-semibold text-cream hover:bg-saffron-deep"
             >
               Checkout for Table {qrState.table.tableCode}
-            </Link>
-            <Link
-              href={buildAuthHref("/login", qrState.checkoutHref)}
-              className="inline-flex min-h-[40px] items-center rounded-[10px] border border-border-warm bg-white px-4 py-2 text-xs font-semibold text-charcoal hover:border-saffron"
-            >
-              Sign In to Order
             </Link>
           </div>
         )}

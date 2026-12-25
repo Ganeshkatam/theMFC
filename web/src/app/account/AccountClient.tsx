@@ -2,8 +2,10 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Bell, LogOut, MapPin, Package, Shield, Trash2 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
+import { buildAuthHref } from "@/lib/safeRedirect";
 import {
   flushPendingCustomerPushCleanups,
   getSavedCustomerPushToken,
@@ -76,6 +78,7 @@ interface CustomerSession {
 }
 
 export function AccountClient() {
+  const router = useRouter();
   const { customer, loading, csrfToken, updateProfile, logout, authedFetch } = useCustomerAuth();
   const [tab, setTab] = useState<AccountTab>("orders");
   const [editingProfile, setEditingProfile] = useState(false);
@@ -190,37 +193,16 @@ export function AccountClient() {
     };
   }, [customer, csrfToken, authedFetch, loadData]);
 
-  if (loading) {
+  useEffect(() => {
+    if (!loading && !customer) {
+      router.replace(buildAuthHref("/login", "/account"));
+    }
+  }, [loading, customer, router]);
+
+  if (loading || !customer) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-14 text-sm text-grey">
-        Loading your account…
-      </div>
-    );
-  }
-
-  if (!customer) {
-    return (
-      <div className="mx-auto max-w-md px-4 py-16">
-        <div className="mfc-card-shadow rounded-[16px] border border-border-warm bg-surface p-8 text-center">
-          <h1 className="font-serif text-3xl font-bold text-charcoal">My Account</h1>
-          <p className="mt-2 text-sm text-grey">
-            Sign in to view your order history, saved addresses, and notifications.
-          </p>
-          <div className="mt-6 flex flex-col gap-3">
-            <Link
-              href="/login"
-              className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-saffron px-5 py-2.5 text-sm font-semibold text-cream hover:bg-saffron-deep"
-            >
-              Sign In
-            </Link>
-            <Link
-              href="/register"
-              className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] border border-border-warm bg-white px-5 py-2.5 text-sm font-semibold text-charcoal hover:bg-parchment"
-            >
-              Create Account
-            </Link>
-          </div>
-        </div>
+        {loading ? "Loading your account…" : "Redirecting to sign in…"}
       </div>
     );
   }
@@ -271,7 +253,7 @@ export function AccountClient() {
     next: boolean
   ) => {
     if (!csrfToken) {
-      setNotice("Please sign in again to update notification preferences.");
+      router.replace(buildAuthHref("/login", "/account"));
       return;
     }
     setPrefsBusy(true);
@@ -307,7 +289,7 @@ export function AccountClient() {
 
   const handleToggleBrowserPush = async () => {
     if (!csrfToken) {
-      setNotice("Please sign in again to update browser push alerts.");
+      router.replace(buildAuthHref("/login", "/account"));
       return;
     }
     setPushBusy(true);
@@ -359,7 +341,7 @@ export function AccountClient() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!csrfToken) {
-      setNotice("Please sign in again to update your profile.");
+      router.replace(buildAuthHref("/login", "/account"));
       return;
     }
     setProfileBusy(true);

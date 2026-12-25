@@ -35,7 +35,7 @@ export function CustomerAuthForm({
           setError(res.error || "Sign in failed.");
           return;
         }
-        router.push(safeNext || "/account");
+        router.replace(safeNext || "/account");
       } else {
         const res = await register(name, email, password);
         if (!res.ok) {

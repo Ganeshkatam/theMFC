@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Calendar, CheckCircle2, Clock, Users } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { getPublicApiBase } from "@/lib/env";
@@ -58,6 +58,7 @@ function statusPillClass(status: string): string {
 }
 
 export function ReservationsClient({ branches }: { branches: Branch[] }) {
+  const router = useRouter();
   const { customer, loading: authLoading, authedFetch } = useCustomerAuth();
   const [branchId, setBranchId] = useState(branches[0]?.id || "");
   const [startLocal, setStartLocal] = useState(defaultStartLocal);
@@ -144,7 +145,7 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
     setSubmitError("");
     setCreatedRef(null);
     if (!customer) {
-      setSubmitError("Please sign in to submit your reservation.");
+      router.push(buildAuthHref("/login", "/reservations"));
       return;
     }
     const startIso = toIsoFromLocal(startLocal);
@@ -203,34 +204,13 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
     <div className="grid gap-8 lg:grid-cols-12">
       <form
         onSubmit={handleSubmit}
-        className="space-y-5 rounded-2xl border border-border-warm bg-[#FFF9F3] p-6 shadow-xs sm:p-8 lg:col-span-7"
+        className={`space-y-5 rounded-2xl border border-border-warm bg-[#FFF9F3] p-6 shadow-xs sm:p-8 ${
+          customer ? "lg:col-span-7" : "mx-auto w-full max-w-2xl lg:col-span-12"
+        }`}
       >
         <h2 className="font-serif text-2xl font-bold text-[#2D160B]">
           Request a Reservation
         </h2>
-
-        {!authLoading && !customer && (
-          <div className="rounded-xl border border-saffron/35 bg-white p-4 text-xs text-[#2D160B]">
-            <p className="font-bold">Sign in required to confirm a booking</p>
-            <p className="mt-1 text-grey">
-              You can check table availability below, then sign in to submit your reservation request.
-            </p>
-            <div className="mt-3 flex gap-2">
-              <Link
-                href={buildAuthHref("/login", "/reservations")}
-                className="rounded-full bg-saffron px-4 py-1.5 font-bold text-white hover:bg-saffron-deep"
-              >
-                Sign In
-              </Link>
-              <Link
-                href={buildAuthHref("/register", "/reservations")}
-                className="rounded-full border border-border-warm bg-white px-4 py-1.5 font-bold text-[#2D160B]"
-              >
-                Create Account
-              </Link>
-            </div>
-          </div>
-        )}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
@@ -401,27 +381,24 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
 
         <button
           type="submit"
-          disabled={submitting || !customer}
+          disabled={submitting}
           className="inline-flex min-h-[46px] w-full items-center justify-center rounded-full bg-saffron px-6 text-sm font-bold text-white transition hover:bg-saffron-deep disabled:cursor-not-allowed disabled:opacity-50"
         >
           {submitting ? "Submitting…" : "Submit Reservation Request"}
         </button>
       </form>
 
-      <section className="space-y-4 lg:col-span-5">
-        <h2 className="font-serif text-2xl font-bold text-[#2D160B]">
-          Your Reservations
-        </h2>
+      {customer && (
+        <section className="space-y-4 lg:col-span-5">
+          <h2 className="font-serif text-2xl font-bold text-[#2D160B]">
+            Your Reservations
+          </h2>
 
-        {!customer ? (
-          <p className="rounded-2xl border border-border-warm bg-white p-6 text-sm text-grey">
-            Sign in to view and manage your table reservations.
-          </p>
-        ) : listLoading ? (
-          <p className="rounded-2xl border border-border-warm bg-white p-6 text-sm text-grey">
-            Loading reservations…
-          </p>
-        ) : reservations.length === 0 ? (
+          {listLoading ? (
+            <p className="rounded-2xl border border-border-warm bg-white p-6 text-sm text-grey">
+              Loading reservations…
+            </p>
+          ) : reservations.length === 0 ? (
           <p className="rounded-2xl border border-border-warm bg-white p-6 text-sm text-grey">
             No reservations yet.
           </p>
@@ -476,6 +453,7 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }
