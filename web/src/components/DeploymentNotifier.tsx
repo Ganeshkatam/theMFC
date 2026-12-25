@@ -201,10 +201,10 @@ export function DeploymentNotifier() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 left-1/2 z-[60] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-gold/40 bg-saffron px-4 py-3 text-cream shadow-xl sm:bottom-5"
+      className="fixed left-1/2 top-3 z-[60] flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-saffron/40 bg-charcoal px-4 py-3 text-cream shadow-xl sm:top-4"
     >
       <div className="min-w-0">
-        <p className="text-xs font-bold text-gold">
+        <p className="text-xs font-bold text-turmeric-soft">
           {isRequired ? "Update required" : "New update available"}
         </p>
         <p className="mt-0.5 text-[11px] leading-snug text-cream/85">
@@ -215,7 +215,7 @@ export function DeploymentNotifier() {
         <button
           type="button"
           onClick={handleUpdateNow}
-          className="inline-flex items-center gap-1 rounded-full bg-gold px-3 py-1.5 text-[11px] font-bold text-saffron-deep transition hover:bg-gold/90"
+          className="inline-flex items-center gap-1 rounded-full bg-saffron px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-saffron-deep"
         >
           <RefreshCw className="h-3 w-3" aria-hidden="true" />
           Update

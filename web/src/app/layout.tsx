@@ -55,7 +55,7 @@ export default async function RootLayout({
       >
         <body className="flex min-h-full items-center justify-center bg-cream p-6 text-charcoal">
           <main className="mfc-card-shadow max-w-md rounded-[16px] border border-border-warm bg-surface p-8 text-center">
-            <span className="inline-flex h-12 w-12 items-center justify-center rounded-[10px] bg-saffron font-serif text-lg font-bold text-gold">
+            <span className="inline-flex h-12 w-12 items-center justify-center rounded-[10px] bg-saffron font-serif text-lg font-bold text-white">
               MFC
             </span>
             <h1 className="mt-4 font-serif text-2xl font-bold text-charcoal">
