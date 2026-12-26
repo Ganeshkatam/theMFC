@@ -78,6 +78,12 @@ export interface MenuItem {
 export interface MenuCategory {
   id: string;
   label: string;
+  floor?: "ground" | "first";
+  subtitle?: string;
+  sortOrder?: number;
+  imageUrl?: string;
+  isSpotlight?: boolean;
+  itemCount?: number;
 }
 
 export interface Branch {

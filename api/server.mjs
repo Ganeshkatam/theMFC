@@ -1,5 +1,12 @@
 import http from "node:http";
 import crypto from "node:crypto";
+import {
+  createCategory,
+  deleteCategory,
+  listAdminCategories,
+  reorderCategories,
+  updateCategory,
+} from "./db/categoryRepository.mjs";
 import { getPool } from "./db/client.mjs";
 import {
   deleteSupabaseStorageObjectIfUnreferenced,
@@ -3051,6 +3058,166 @@ const server = http.createServer(async (req, res) => {
         details: `${result.previousStatus} -> ${parsed.status}`,
       });
       return sendJson(req, res, 200, { review: result.review });
+    }
+
+    // --- Admin Menu Category Management (owner-only) ---
+    if (req.method === "GET" && pathname === "/admin/categories") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to manage categories." });
+      }
+      const categories = await listAdminCategories();
+      return sendJson(req, res, 200, { categories });
+    }
+
+    if (req.method === "POST" && pathname === "/admin/categories") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to create categories." });
+      }
+      const body = await readBody(req);
+      const result = await createCategory(body);
+      if (!result.ok) {
+        return sendJson(req, res, result.status || 400, {
+          ...(result.code ? { code: result.code } : {}),
+          error: result.error,
+        });
+      }
+      await Promise.all([
+        publicCache.invalidateCategory(result.category.id),
+        publicCache.invalidateHomepage(),
+      ]);
+      await appendAuditLog({
+        actor: auth.user,
+        action: "CATEGORY_CREATED",
+        targetId: result.category.id,
+        details: `${result.category.label} (floor=${result.category.floor}, spotlight=${result.category.isSpotlight})`,
+      });
+      return sendJson(req, res, 201, {
+        category: result.category,
+        updatedAt: result.updatedAt,
+      });
+    }
+
+    if (req.method === "POST" && pathname === "/admin/categories/reorder") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to reorder categories." });
+      }
+      const body = await readBody(req);
+      const result = await reorderCategories(body.orderedIds);
+      if (!result.ok) {
+        return sendJson(req, res, result.status || 400, { error: result.error });
+      }
+      await Promise.all([
+        publicCache.invalidateHomepage(),
+        publicCache.del("store", "default"),
+      ]);
+      await appendAuditLog({
+        actor: auth.user,
+        action: "CATEGORIES_REORDERED",
+        targetId: "categories",
+        details: `count=${result.categories.length}`,
+      });
+      return sendJson(req, res, 200, {
+        categories: result.categories,
+        updatedAt: result.updatedAt,
+      });
+    }
+
+    const adminCatMatch = pathname.match(/^\/admin\/categories\/([^/]+)$/);
+    if (adminCatMatch && req.method === "PATCH") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to update categories." });
+      }
+      const categoryId = decodeURIComponent(adminCatMatch[1]);
+      const body = await readBody(req);
+      const result = await updateCategory(categoryId, body);
+      if (!result.ok) {
+        return sendJson(req, res, result.status || 400, { error: result.error });
+      }
+      if (
+        result.previousImageUrl &&
+        result.previousImageUrl !== result.category.imageUrl
+      ) {
+        const cleanup = await deleteSupabaseStorageObjectIfUnreferenced({
+          pool: getPool(),
+          imageUrl: result.previousImageUrl,
+        });
+        if (cleanup.deleted) {
+          await appendAuditLog({
+            actor: auth.user,
+            action: "MEDIA_OBJECT_DELETED",
+            targetId: cleanup.objectPath,
+            details: `replaced on category ${categoryId}`,
+          });
+        } else if (cleanup.reason === "storage-error") {
+          console.warn("[media] Failed to delete replaced category image:", cleanup);
+        }
+      }
+      await Promise.all([
+        publicCache.invalidateCategory(result.category.id),
+        publicCache.invalidateHomepage(),
+      ]);
+      await appendAuditLog({
+        actor: auth.user,
+        action: "CATEGORY_UPDATED",
+        targetId: result.category.id,
+        details: `${result.category.label} (floor=${result.category.floor}, spotlight=${result.category.isSpotlight})`,
+      });
+      return sendJson(req, res, 200, {
+        category: result.category,
+        updatedAt: result.updatedAt,
+      });
+    }
+
+    if (adminCatMatch && req.method === "DELETE") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to delete categories." });
+      }
+      const categoryId = decodeURIComponent(adminCatMatch[1]);
+      const result = await deleteCategory(categoryId);
+      if (!result.ok) {
+        return sendJson(req, res, result.status || 400, {
+          ...(result.code ? { code: result.code } : {}),
+          error: result.error,
+        });
+      }
+      if (result.deleted.imageUrl) {
+        const cleanup = await deleteSupabaseStorageObjectIfUnreferenced({
+          pool: getPool(),
+          imageUrl: result.deleted.imageUrl,
+        });
+        if (cleanup.deleted) {
+          await appendAuditLog({
+            actor: auth.user,
+            action: "MEDIA_OBJECT_DELETED",
+            targetId: cleanup.objectPath,
+            details: `deleted with category ${categoryId}`,
+          });
+        }
+      }
+      await Promise.all([
+        publicCache.invalidateCategory(categoryId),
+        publicCache.invalidateHomepage(),
+      ]);
+      await appendAuditLog({
+        actor: auth.user,
+        action: "CATEGORY_DELETED",
+        targetId: categoryId,
+        details: result.deleted.label,
+      });
+      return sendJson(req, res, 200, {
+        deleted: result.deleted,
+        updatedAt: result.updatedAt,
+      });
     }
 
     // --- Admin Food Gallery Management (owner-only, verified MFC media) ---
