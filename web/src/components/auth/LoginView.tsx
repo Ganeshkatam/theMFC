@@ -295,7 +295,7 @@ export function LoginView({
                   <AuthStatusMessage tone="info">{returnHint}</AuthStatusMessage>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
                   {/* Email Input (clean reference styling + accessible sr-only label) */}
                   <div>
                     <label htmlFor={emailId} className="sr-only">
@@ -313,7 +313,7 @@ export function LoginView({
                         name="email"
                         type="email"
                         required
-                        autoComplete="email"
+                        autoComplete="off"
                         autoCorrect="off"
                         autoCapitalize="none"
                         spellCheck={false}
@@ -353,7 +353,7 @@ export function LoginView({
                         required
                         minLength={8}
                         maxLength={128}
-                        autoComplete="current-password"
+                        autoComplete="new-password"
                         placeholder="Password"
                         value={password}
                         aria-invalid={error ? true : undefined}
