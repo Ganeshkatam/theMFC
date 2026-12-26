@@ -124,10 +124,10 @@ export function NewPasswordView({
   return (
     <div
       data-auth-composition="new-password-security-console"
-      className="relative flex min-h-screen flex-col justify-between overflow-x-clip bg-[#FCF6EA]"
+      className="relative flex min-h-screen flex-col justify-between overflow-x-clip bg-[#FCF6EA] lg:h-dvh lg:overflow-hidden"
     >
       {/* Simple Centered Header */}
-      <header className="relative z-10 mx-auto flex w-full max-w-[1280px] items-center justify-center px-5 pt-7 sm:px-8 sm:pt-8">
+      <header className="relative z-10 mx-auto flex w-full max-w-[1280px] shrink-0 items-center justify-center px-5 pt-7 sm:px-8 sm:pt-6 lg:pt-5">
         {!isUpdated && (
           <Link
             href={buildAuthHref("/login", safeNext)}
@@ -142,8 +142,8 @@ export function NewPasswordView({
 
       {/* Main Content */}
       <main
-        className={`relative z-10 mx-auto my-auto flex w-full flex-1 items-center px-6 py-8 sm:px-4 ${
-          isUpdated ? "max-w-[680px] md:pb-16" : "max-w-[460px]"
+        className={`relative z-10 mx-auto my-auto flex w-full flex-1 items-center px-6 py-6 sm:px-4 lg:min-h-0 lg:py-3 ${
+          isUpdated ? "max-w-[680px] md:pb-6" : "max-w-[460px]"
         }`}
       >
         <AuthTransitionContainer
@@ -226,7 +226,7 @@ export function NewPasswordView({
           )}
 
           {(stage === "form" || stage === "submitting") && (
-            <section className="sm:rounded-[26px] sm:border sm:border-[#EFE1D2] sm:bg-[#FFFCF8] sm:px-9 sm:py-9 sm:shadow-[0_18px_46px_rgba(36,19,9,0.08)]">
+            <section className="sm:rounded-[26px] sm:border sm:border-[#EFE1D2] sm:bg-[#FFFCF8] sm:px-9 sm:py-7 sm:shadow-[0_18px_46px_rgba(36,19,9,0.08)]">
               {/* Soft peach padlock emblem */}
               <div
                 aria-hidden="true"

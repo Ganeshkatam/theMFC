@@ -4,7 +4,11 @@ import React, { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { PageSkeleton } from "./PageSkeleton";
 
-export function RouteTransitionLoader() {
+export function RouteTransitionLoader({
+  variant = "storefront",
+}: {
+  variant?: "storefront" | "auth";
+} = {}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [navigating, setNavigating] = useState(false);
@@ -100,5 +104,10 @@ export function RouteTransitionLoader() {
 
   if (!navigating) return null;
 
-  return <PageSkeleton />;
+  return (
+    <PageSkeleton
+      variant={variant}
+      label={variant === "auth" ? "Loading your account screen..." : "Preparing your experience..."}
+    />
+  );
 }

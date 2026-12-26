@@ -213,7 +213,7 @@ export function VerifyEmailView({
   return (
     <div
       data-auth-composition="verify-status-stage"
-      className="relative flex min-h-screen flex-col justify-between overflow-x-clip bg-[#FCF6EA]"
+      className="relative flex min-h-screen flex-col justify-between overflow-x-clip bg-[#FCF6EA] lg:h-dvh lg:overflow-hidden"
     >
       {/* Desktop Warm Cream Background (leaves, brass lantern, arch, MFC sketch, orange waves) */}
       {showDesktopDecor && (
@@ -229,7 +229,7 @@ export function VerifyEmailView({
       )}
 
       {/* Centered MFC Brand Header */}
-      <header className="relative z-10 flex items-center justify-center px-5 pt-7 sm:pt-9">
+      <header className="relative z-10 flex shrink-0 items-center justify-center px-5 pt-7 sm:pt-8 lg:pt-4">
         {status !== "verified" && (
           <Link
             href={buildAuthHref("/login", safeNext)}
@@ -242,7 +242,7 @@ export function VerifyEmailView({
         <MfcWordmark tone="light" centered compact showSwoosh />
       </header>
 
-      <main className="relative z-10 mx-auto flex w-full max-w-[1060px] flex-1 items-center px-5 py-6 sm:px-8 lg:pb-36 xl:pb-32">
+      <main className="relative z-10 mx-auto flex w-full max-w-[1060px] flex-1 items-center px-5 py-6 sm:px-8 lg:min-h-0 lg:py-2 lg:pb-28 xl:pb-32">
         <AuthTransitionContainer stepKey={`verify-${status}`} className="w-full">
           {/* STATE 1: Verifying */}
           {status === "verifying" && (
@@ -315,10 +315,10 @@ export function VerifyEmailView({
           {isPendingStyle && (
             <div className="mx-auto grid max-w-[980px] grid-cols-1 items-center gap-5 lg:grid-cols-12 lg:gap-10">
               <div className="lg:col-span-5">
-                <EnvelopeArtwork className="w-48 sm:w-56 lg:w-full lg:max-w-[380px]" />
+                <EnvelopeArtwork className="w-48 sm:w-56 lg:w-full lg:max-w-[330px]" />
               </div>
 
-              <div className="space-y-4 text-center lg:col-span-7 lg:space-y-5 lg:text-left">
+              <div className="space-y-4 text-center lg:col-span-7 lg:space-y-3 lg:text-left">
                 <span
                   className={`hidden items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold lg:inline-flex ${
                     status === "expired"
@@ -379,7 +379,7 @@ export function VerifyEmailView({
                   </p>
 
                   {/* Desktop subtitle */}
-                  <p className="mt-3 hidden max-w-[490px] text-[15px] leading-relaxed text-[#4E433A] lg:block">
+                  <p className="mt-2 hidden max-w-[490px] text-[14.5px] leading-relaxed text-[#4E433A] lg:block">
                     {status === "missing"
                       ? "We've sent a verification link to your email address. Please check your inbox and click the link to activate your MFC account."
                       : message}
@@ -522,13 +522,13 @@ export function VerifyEmailView({
                   </div>
                 </form>
 
-                <div className="hidden items-center gap-3 pt-1 lg:flex">
+                <div className="hidden items-center gap-3 lg:flex">
                   <span aria-hidden="true" className="h-px flex-1 bg-[#E5D6C6]" />
                   <span className="text-xs font-medium text-grey">or</span>
                   <span aria-hidden="true" className="h-px flex-1 bg-[#E5D6C6]" />
                 </div>
 
-                <div className="pt-1 text-center">
+                <div className="text-center">
                   <Link
                     href={buildAuthHref("/login", safeNext)}
                     className="inline-flex items-center gap-1.5 text-[15px] font-bold text-[#C2410C] hover:underline lg:text-sm"

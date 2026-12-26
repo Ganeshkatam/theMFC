@@ -83,7 +83,7 @@ export function LoginView({
   return (
     <div
       data-auth-composition="login-editorial-split"
-      className="relative flex min-h-screen w-full overflow-x-clip bg-[#FCF6EA]"
+      className="relative flex min-h-screen w-full overflow-x-clip bg-[#FCF6EA] lg:h-dvh lg:overflow-hidden"
     >
       {/* Desktop Left Dark Background Panel with User's Exact Curved Orange S-Wave */}
       <div className="relative hidden shrink-0 lg:flex lg:w-[50%] xl:w-[49%]">
@@ -97,35 +97,35 @@ export function LoginView({
           className="pointer-events-none select-none object-fill"
         />
 
-        <div className="relative z-10 flex min-h-screen w-full flex-col justify-between px-10 pb-6 pt-9 pr-20 xl:px-14 xl:pb-8 xl:pt-11 xl:pr-28">
+        <div className="relative z-10 flex min-h-screen w-full flex-col justify-between px-10 pb-6 pt-9 pr-20 lg:h-full lg:min-h-0 lg:px-10 lg:pb-5 lg:pt-7 lg:pr-20 xl:px-14 xl:pb-6 xl:pt-9 xl:pr-28">
           {/* Brand Lockup */}
-          <div>
+          <div className="shrink-0">
             <MfcWordmark tone="dark" showSwoosh={false} />
           </div>
 
           {/* Headline + Copy */}
-          <div className="my-auto pt-4">
+          <div className="my-auto pt-3 lg:min-h-0">
             <p className="text-[11px] font-bold uppercase tracking-[0.26em] text-[#F4E7D7]/90">
               Welcome Back
             </p>
-            <h2 className="mt-3 font-serif text-[42px] font-bold leading-[1.08] tracking-tight text-white xl:text-[50px]">
+            <h2 className="mt-2.5 font-serif text-[40px] font-bold leading-[1.06] tracking-tight text-white xl:text-[48px]">
               Sign In to Your
               <span className="block text-[#F97316]">MFC Account</span>
             </h2>
-            <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-[#EFE3D4]/88">
+            <p className="mt-3 max-w-sm text-[14.5px] leading-relaxed text-[#EFE3D4]/88 xl:mt-4 xl:text-[15px]">
               Order your favourite dishes, track orders, manage reservations and enjoy exclusive offers.
             </p>
 
             {/* User's Exact Full Uncropped Copper Biryani Handi resting on the dark surface */}
-            <div className="mt-6 max-w-[460px] xl:mt-8 xl:max-w-[500px]">
+            <div className="mt-4 max-w-[400px] lg:max-h-[40dvh] xl:mt-6 xl:max-w-[480px]">
               <Image
                 src="/images/auth/signin-biryani.webp"
                 alt="Hyderabadi chicken dum biryani in a copper handi on a burgundy napkin with raita and curry"
                 width={600}
                 height={338}
                 priority
-                sizes="(max-width: 1023px) 0vw, 500px"
-                className="h-auto w-full object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.58)]"
+                sizes="(max-width: 1023px) 0vw, 480px"
+                className="h-auto max-h-[38dvh] w-full object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.58)]"
               />
             </div>
           </div>
@@ -137,9 +137,9 @@ export function LoginView({
       </div>
 
       {/* Right Warm Cream Sign In Form Region (Full width on Mobile) */}
-      <main className="relative flex min-h-screen flex-1 flex-col justify-between bg-[#FCF6EA]">
+      <main className="relative flex min-h-screen flex-1 flex-col justify-between bg-[#FCF6EA] lg:h-full lg:min-h-0">
         {/* Desktop subtle return link */}
-        <div className="hidden items-center justify-end px-8 pt-7 lg:flex xl:px-12">
+        <div className="hidden shrink-0 items-center justify-end px-8 pt-5 lg:flex xl:px-12 xl:pt-6">
           <Link
             href="/"
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#DEC9B5] bg-white/85 px-4 text-xs font-semibold text-[#241309] transition hover:border-saffron hover:text-saffron"
@@ -155,9 +155,9 @@ export function LoginView({
         </div>
 
         {/* Form Body */}
-        <div className="mx-auto my-auto w-full max-w-[440px] px-6 py-7 sm:px-8 lg:py-4">
+        <div className="mx-auto my-auto w-full max-w-[440px] px-6 py-7 sm:px-8 lg:py-2">
           <AuthTransitionContainer stepKey="credentials">
-              <div className="space-y-5">
+              <div className="space-y-4 xl:space-y-5">
                 <div>
                   <h1 className="font-serif text-[38px] font-bold leading-[1.06] tracking-tight text-[#241309] outline-none sm:text-[44px]">
                     Sign In
@@ -321,10 +321,10 @@ export function LoginView({
         </div>
 
         {/* User's Exact Full Uncropped MFC Building Sketch + Mobile/Tablet Orange Wave */}
-        <div className="mt-auto">
+        <div className="mt-auto shrink-0">
           <BuildingSketch
-            className="px-4 -mb-1 pb-0 lg:mb-0 lg:pb-2"
-            opacityClass="opacity-95 lg:max-w-[540px]"
+            className="px-4 -mb-1 pb-0 lg:mb-0 lg:pb-1.5"
+            opacityClass="opacity-95 lg:max-h-[16dvh] lg:w-auto lg:max-w-[460px] xl:max-w-[520px]"
           />
           <OrangeBottomWave className="lg:hidden" />
         </div>

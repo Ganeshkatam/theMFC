@@ -202,7 +202,7 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
     return (
       <div
         data-auth-composition="register-two-band-studio"
-        className="flex min-h-screen flex-col justify-between bg-[#FCF6EA]"
+        className="flex min-h-screen flex-col justify-between bg-[#FCF6EA] lg:h-dvh lg:overflow-hidden"
       >
         <header className="relative flex items-center justify-center px-5 pt-7 sm:pt-9">
           <button
@@ -369,7 +369,7 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
       />
 
       {/* Top Editorial Header */}
-      <header className="relative z-10 mx-auto flex w-full max-w-[1280px] items-center justify-between px-5 pt-4 sm:px-8 sm:pt-5 lg:px-12">
+      <header className="relative z-10 mx-auto flex w-full max-w-[1280px] shrink-0 items-center justify-between px-5 pt-4 sm:px-8 sm:pt-4 lg:px-12 lg:pt-3.5">
         {/* Mobile/Tablet: Back arrow on left + centered MFC lockup */}
         <Link
           href={buildAuthHref("/login", safeNext)}
@@ -397,9 +397,9 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
       </header>
 
       {/* Main Content */}
-      <main className="relative z-10 mx-auto flex w-full max-w-[1280px] flex-1 items-center px-6 py-4 sm:px-8 lg:px-12 lg:py-3">
+      <main className="relative z-10 mx-auto flex w-full max-w-[1280px] flex-1 items-center px-6 py-4 sm:px-8 lg:min-h-0 lg:px-12 lg:py-2">
         <AuthTransitionContainer stepKey="form" className="w-full">
-          <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10">
+          <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-8">
             {/* Desktop Left Column: Join the MFC Family + Perks + Full Uncropped Biryani */}
             <div className="hidden flex-col justify-between lg:col-span-6 lg:flex">
               <div>
@@ -410,24 +410,24 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                   </p>
                 </div>
 
-                <h2 className="mt-2.5 font-serif text-[44px] font-bold leading-[1.03] tracking-tight text-[#241309] xl:text-[52px]">
+                <h2 className="mt-2 font-serif text-[38px] font-bold leading-[1.03] tracking-tight text-[#241309] xl:text-[48px]">
                   Join the
                   <span className="block">MFC Family</span>
                 </h2>
 
-                <p className="mt-2.5 max-w-md text-[14.5px] leading-relaxed text-[#3D2E25]">
+                <p className="mt-2 max-w-md text-[13.5px] leading-relaxed text-[#3D2E25] xl:text-[14.5px]">
                   Create your account to order your favourite meals, make table reservations, track orders and unlock exclusive offers.
                 </p>
 
-                <ul className="mt-4 space-y-2.5">
+                <ul className="mt-3 space-y-2 xl:mt-4 xl:space-y-2.5">
                   {PERKS.map(({ Icon, title, body }) => (
                     <li key={title} className="flex items-center gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FCE5C8]/90 text-[#C2410C]">
-                        <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} aria-hidden="true" />
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FCE5C8]/90 text-[#C2410C] xl:h-10 xl:w-10">
+                        <Icon className="h-[17px] w-[17px]" strokeWidth={1.8} aria-hidden="true" />
                       </span>
                       <div>
-                        <p className="text-[14px] font-bold text-[#241309]">{title}</p>
-                        <p className="text-[11.5px] text-[#4E433A]">{body}</p>
+                        <p className="text-[13.5px] font-bold text-[#241309]">{title}</p>
+                        <p className="text-[11px] text-[#4E433A]">{body}</p>
                       </div>
                     </li>
                   ))}
@@ -435,21 +435,21 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
               </div>
 
               {/* User's Exact Full Uncropped Copper Biryani Handi shifted gently left (inside viewport padding) */}
-              <div className="mt-4 max-w-[340px] lg:-ml-6 xl:-ml-8 xl:max-w-[385px]">
+              <div className="mt-3 max-w-[290px] lg:-ml-4 xl:-ml-6 xl:mt-4 xl:max-w-[355px]">
                 <Image
                   src="/images/auth/signup-biryani.webp"
                   alt="Hyderabadi chicken dum biryani in a copper handi with red onion rings, lemon, and fresh mint"
                   width={500}
                   height={333}
                   priority
-                  sizes="(max-width: 1023px) 0vw, 385px"
-                  className="h-auto w-full object-contain drop-shadow-[0_14px_24px_rgba(68,32,12,0.22)]"
+                  sizes="(max-width: 1023px) 0vw, 355px"
+                  className="h-auto max-h-[27dvh] w-full object-contain drop-shadow-[0_14px_24px_rgba(68,32,12,0.22)]"
                 />
               </div>
             </div>
 
             {/* Right Elevated Form Card (Desktop) / Open Cream Column (Mobile & Tablet) */}
-            <section className="mx-auto w-full max-w-[460px] lg:col-span-6 lg:max-w-[520px] lg:rounded-[26px] lg:border lg:border-[#EFE1D2] lg:bg-[#FFFCF8]/96 lg:px-7 lg:py-6 lg:shadow-[0_20px_54px_rgba(36,19,9,0.10)] xl:px-8 xl:py-7">
+            <section className="mx-auto w-full max-w-[460px] lg:col-span-6 lg:max-w-[520px] lg:rounded-[26px] lg:border lg:border-[#EFE1D2] lg:bg-[#FFFCF8]/96 lg:px-7 lg:py-4 lg:shadow-[0_20px_54px_rgba(36,19,9,0.10)] xl:px-8 xl:py-6">
               <div className="flex items-center gap-3">
                 <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#F97316_0%,#C2410C_100%)] text-white shadow-xs lg:flex">
                   <UserPlus className="h-5 w-5" aria-hidden="true" />

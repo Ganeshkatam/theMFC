@@ -18,6 +18,7 @@ import { MobileStickyBar } from "./MobileStickyBar";
 import { PageSkeleton } from "./feedback/PageSkeleton";
 import { RouteTransitionLoader } from "./feedback/RouteTransitionLoader";
 import { ToastProvider } from "./feedback/ToastProvider";
+import { AuthRouteShell } from "./auth/AuthRouteShell";
 import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
 
 const AUTH_ROUTES = ["/login", "/register", "/verify-email", "/reset-password"] as const;
@@ -86,8 +87,13 @@ export function AppShell({
       <MotionConfig reducedMotion="user">
         <ToastProvider positionClassName="bottom-6 left-4 right-4 sm:bottom-6 sm:left-auto sm:right-6 sm:w-full sm:max-w-sm">
         <CustomerAuthProvider>
-          <div className="flex min-h-screen flex-col">
-            <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
+          <div className="flex min-h-screen flex-col bg-[#FCF6EA] lg:h-dvh lg:overflow-hidden">
+            <Suspense fallback={null}>
+              <RouteTransitionLoader variant="auth" />
+            </Suspense>
+            <Suspense fallback={<PageSkeleton variant="auth" label="Loading your account screen..." />}>
+              <AuthRouteShell>{children}</AuthRouteShell>
+            </Suspense>
           </div>
         </CustomerAuthProvider>
         </ToastProvider>

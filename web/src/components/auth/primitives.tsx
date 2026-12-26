@@ -523,18 +523,30 @@ export function AuthLoadingIndicator({
   subtitle?: string;
   showProgressBar?: boolean;
 }) {
+  const prefersReduced = useReducedMotion();
   return (
     <div
       role="status"
       aria-live="polite"
       className="flex flex-col items-center py-6 text-center"
     >
-      <Loader2 className="h-9 w-9 animate-spin text-saffron" aria-hidden="true" />
+      <div className="relative flex h-14 w-14 items-center justify-center rounded-full bg-[#FFF0E0]">
+        <Loader2 className="h-8 w-8 animate-spin text-saffron motion-reduce:animate-none" aria-hidden="true" />
+      </div>
       <p className="mt-4 text-base font-bold text-charcoal">{title}</p>
       {subtitle && <p className="mt-1 text-sm text-grey">{subtitle}</p>}
       {showProgressBar && (
         <div className="mt-5 h-1.5 w-full max-w-[240px] overflow-hidden rounded-full bg-[#EAE3DA]">
-          <div className="h-full w-2/3 animate-pulse rounded-full bg-saffron" />
+          <motion.div
+            initial={prefersReduced ? { x: "0%" } : { x: "-100%" }}
+            animate={prefersReduced ? { x: "0%" } : { x: "180%" }}
+            transition={
+              prefersReduced
+                ? { duration: 0 }
+                : { duration: 1.25, repeat: Infinity, ease: "easeInOut" }
+            }
+            className="h-full w-1/2 rounded-full bg-[linear-gradient(90deg,#F97316_0%,#C2410C_100%)]"
+          />
         </div>
       )}
     </div>
@@ -574,12 +586,12 @@ export function AuthTransitionContainer({
     <motion.div
       ref={containerRef}
       key={stepKey}
-      initial={prefersReduced ? false : { opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
+      initial={prefersReduced ? false : { opacity: 0, y: 12, scale: 0.992 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={
         prefersReduced
           ? { duration: 0 }
-          : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+          : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
       }
       className={className}
     >

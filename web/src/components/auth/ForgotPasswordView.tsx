@@ -66,7 +66,7 @@ export function ForgotPasswordView({ nextPath = "" }: { nextPath?: string }) {
   return (
     <div
       data-auth-composition="forgot-minimal-recovery"
-      className="relative flex min-h-screen flex-col justify-between overflow-x-clip bg-[#FCF6EA]"
+      className="relative flex min-h-screen flex-col justify-between overflow-x-clip bg-[#FCF6EA] lg:h-dvh lg:overflow-hidden"
     >
       {/* Desktop Warm Cream Background (leaves, stone pedestal, MFC building sketch) */}
       <Image
@@ -80,7 +80,7 @@ export function ForgotPasswordView({ nextPath = "" }: { nextPath?: string }) {
       />
 
       {/* Top Bar */}
-      <header className="relative z-10 mx-auto flex w-full max-w-[1280px] items-center justify-center px-5 pt-7 sm:px-8 lg:justify-start lg:px-12 lg:pt-8">
+      <header className="relative z-10 mx-auto flex w-full max-w-[1280px] shrink-0 items-center justify-center px-5 pt-7 sm:px-8 lg:justify-start lg:px-12 lg:pt-6">
         <Link
           href={buildAuthHref("/login", safeNext)}
           aria-label="Back to Sign In"
@@ -92,25 +92,25 @@ export function ForgotPasswordView({ nextPath = "" }: { nextPath?: string }) {
       </header>
 
       {/* Main Content */}
-      <main className="relative z-10 mx-auto flex w-full max-w-[1280px] flex-1 items-center px-6 py-6 sm:px-8 lg:px-12 lg:pb-3 lg:pt-6">
+      <main className="relative z-10 mx-auto flex w-full max-w-[1280px] flex-1 items-center px-6 py-6 sm:px-8 lg:min-h-0 lg:px-12 lg:py-3">
         <div className="grid w-full grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
           {/* Desktop Left Heading + Full Uncropped Existing Biryani Handi */}
-          <div className="hidden lg:col-span-5 lg:flex lg:min-h-[620px] lg:flex-col lg:justify-between">
-            <div className="pt-12 xl:pt-16">
-              <h2 className="font-serif text-[48px] font-bold leading-[1.05] tracking-tight text-[#241309] xl:text-[54px]">
+          <div className="hidden lg:col-span-5 lg:flex lg:flex-col lg:justify-center lg:gap-6">
+            <div>
+              <h2 className="font-serif text-[42px] font-bold leading-[1.05] tracking-tight text-[#241309] xl:text-[52px]">
                 Forgot Your
                 <span className="block text-saffron">Password?</span>
               </h2>
-              <p className="mt-4 max-w-sm text-[15.5px] leading-relaxed text-[#3D2E25]">
+              <p className="mt-3 max-w-sm text-[14.5px] leading-relaxed text-[#3D2E25] xl:text-[15.5px]">
                 No worries. Enter your registered email address and we&apos;ll send you a link to reset your password.
               </p>
               <span
                 aria-hidden="true"
-                className="mt-5 block h-[3.5px] w-14 rounded-full bg-saffron"
+                className="mt-4 block h-[3.5px] w-14 rounded-full bg-saffron"
               />
             </div>
 
-            <div className="mt-auto max-w-[330px] pt-8 xl:max-w-[375px]">
+            <div className="max-w-[290px] xl:max-w-[355px]">
               <BiryaniCreamArtwork className="w-full" />
             </div>
           </div>
@@ -118,7 +118,7 @@ export function ForgotPasswordView({ nextPath = "" }: { nextPath?: string }) {
           {/* Right Elevated Card (Open on mobile matching reference) */}
           <div className="mx-auto w-full max-w-[440px] lg:col-span-7 lg:max-w-[580px] lg:justify-self-center">
             <AuthTransitionContainer stepKey={status === "confirmed" ? "confirmed" : "request"}>
-              <section className="lg:rounded-[28px] lg:border lg:border-[#EFE1D2] lg:bg-[#FFFCF8]/96 lg:px-10 lg:py-10 lg:shadow-[0_20px_54px_rgba(36,19,9,0.09)]">
+              <section className="lg:rounded-[28px] lg:border lg:border-[#EFE1D2] lg:bg-[#FFFCF8]/96 lg:px-10 lg:py-8 lg:shadow-[0_20px_54px_rgba(36,19,9,0.09)]">
                 {/* Mobile padlock emblem matching reference */}
                 <div
                   aria-hidden="true"

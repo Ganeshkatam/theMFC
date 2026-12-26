@@ -1,13 +1,29 @@
 import React from "react";
 
-export function PageSkeleton() {
+export function PageSkeleton({
+  variant = "storefront",
+  label = "Preparing your experience...",
+}: {
+  variant?: "storefront" | "auth";
+  label?: string;
+} = {}) {
+  const bgClass = variant === "auth" ? "bg-[#FCF6EA]" : "bg-white";
   return (
     <div
       role="status"
       aria-live="polite"
       aria-label="Loading page"
-      className="fixed inset-0 z-[100] flex w-full flex-col items-center justify-center overflow-hidden bg-white px-6 py-16 text-charcoal"
+      className={`fixed inset-0 z-[100] flex w-full flex-col items-center justify-center overflow-hidden ${bgClass} px-6 py-16 text-charcoal transition-opacity duration-200 motion-reduce:transition-none`}
     >
+      {/* Top animated progress bar */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[3px] overflow-hidden bg-orange-100"
+      >
+        <div
+          className="h-full w-2/5 rounded-full bg-saffron motion-safe:animate-pulse motion-reduce:w-full"
+        />
+      </div>
       {/* Subtle bottom orange wave backdrop */}
       <svg
         aria-hidden="true"
@@ -124,14 +140,23 @@ export function PageSkeleton() {
         </div>
 
         <p className="mt-6 text-base font-semibold text-charcoal">
-          Preparing your experience...
+          {label}
         </p>
 
-        {/* Three Dots */}
+        {/* Animated Three Dots */}
         <div className="mt-3 flex items-center gap-2" aria-hidden="true">
-          <span className="h-2 w-2 rounded-full bg-saffron" />
-          <span className="h-2 w-2 rounded-full bg-orange-300" />
-          <span className="h-2 w-2 rounded-full bg-orange-100" />
+          <span
+            className="h-2 w-2 rounded-full bg-saffron motion-safe:animate-bounce"
+            style={{ animationDelay: "0ms" }}
+          />
+          <span
+            className="h-2 w-2 rounded-full bg-orange-400 motion-safe:animate-bounce"
+            style={{ animationDelay: "150ms" }}
+          />
+          <span
+            className="h-2 w-2 rounded-full bg-orange-200 motion-safe:animate-bounce"
+            style={{ animationDelay: "300ms" }}
+          />
         </div>
       </div>
     </div>
