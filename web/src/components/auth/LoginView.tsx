@@ -11,8 +11,6 @@ import {
   EyeOff,
   Lock,
   Mail,
-  MailWarning,
-  RefreshCw,
 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import {
@@ -24,14 +22,12 @@ import {
   AuthButton,
   AuthStatusMessage,
   AuthTransitionContainer,
-  useCooldown,
 } from "@/components/auth/primitives";
 import {
   AUTH_MESSAGES,
   describeReturnDestination,
   savePendingVerifyEmail,
 } from "@/lib/authMessages";
-import { getPublicApiBase } from "@/lib/env";
 import { buildAuthHref, sanitizeNextPath } from "@/lib/safeRedirect";
 
 export function LoginView({
@@ -50,27 +46,18 @@ export function LoginView({
   const passwordId = useId();
   const errorId = useId();
   const inFlightRef = useRef(false);
-  const resendInFlightRef = useRef(false);
-  const cooldown = useCooldown(0);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
-  const [resending, setResending] = useState(false);
-  const [resendNotice, setResendNotice] = useState<{
-    tone: "success" | "error";
-    text: string;
-  } | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     setError("");
-    setResendNotice(null);
     setSubmitting(true);
     try {
       const res = await login(email, password);
@@ -78,7 +65,7 @@ export function LoginView({
         if (res.code === "EMAIL_NOT_VERIFIED") {
           const clean = email.trim().toLowerCase();
           savePendingVerifyEmail(clean);
-          setUnverifiedEmail(clean);
+          router.push(buildAuthHref("/verify-email", safeNext));
           return;
         }
         setError(res.error || AUTH_MESSAGES.invalidCredentials);
@@ -92,46 +79,6 @@ export function LoginView({
       setSubmitting(false);
     }
   };
-
-  const handleResend = async () => {
-    if (!unverifiedEmail || resendInFlightRef.current || cooldown.isCoolingDown) return;
-    resendInFlightRef.current = true;
-    setResending(true);
-    setResendNotice(null);
-    try {
-      const res = await fetch(`${getPublicApiBase()}/customer/auth/resend-verification`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: unverifiedEmail }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        emailSent?: boolean;
-      };
-      if (res.ok && data.emailSent !== false) {
-        cooldown.start(30);
-        setResendNotice({
-          tone: "success",
-          text: AUTH_MESSAGES.verificationEmailSent,
-        });
-      } else {
-        setResendNotice({
-          tone: "error",
-          text: data.error || AUTH_MESSAGES.verificationEmailFailed,
-        });
-      }
-    } catch {
-      setResendNotice({
-        tone: "error",
-        text: AUTH_MESSAGES.networkFailure,
-      });
-    } finally {
-      resendInFlightRef.current = false;
-      setResending(false);
-    }
-  };
-
-  const viewState = unverifiedEmail ? "unverified" : "credentials";
 
   return (
     <div
@@ -209,65 +156,7 @@ export function LoginView({
 
         {/* Form Body */}
         <div className="mx-auto my-auto w-full max-w-[440px] px-6 py-7 sm:px-8 lg:py-4">
-          <AuthTransitionContainer stepKey={viewState}>
-            {viewState === "unverified" && unverifiedEmail ? (
-              <div className="space-y-5">
-                <div className="flex items-start gap-3.5 border-l-4 border-saffron pl-4">
-                  <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-saffron/15 text-saffron">
-                    <MailWarning className="h-6 w-6" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-saffron">
-                      Verification Required
-                    </p>
-                    <h1 className="mt-1 font-serif text-3xl font-bold leading-tight text-[#241309] outline-none">
-                      Verify your email
-                    </h1>
-                    <p className="mt-1.5 text-sm leading-relaxed text-[#574E45]">
-                      {AUTH_MESSAGES.unverifiedEmail}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-[#F2D5B3] bg-[#FFF2E2] p-4">
-                  <p className="text-xs font-semibold text-[#6E4C2D]">Account email</p>
-                  <p className="mt-0.5 break-all text-sm font-bold text-[#241309]">
-                    {unverifiedEmail}
-                  </p>
-                </div>
-
-                {resendNotice && (
-                  <AuthStatusMessage tone={resendNotice.tone}>
-                    {resendNotice.text}
-                  </AuthStatusMessage>
-                )}
-
-                <div className="space-y-3">
-                  <AuthButton
-                    onClick={() => void handleResend()}
-                    loading={resending}
-                    loadingLabel="Sending link…"
-                    disabled={cooldown.isCoolingDown}
-                  >
-                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                    {cooldown.isCoolingDown
-                      ? `Resend available in ${cooldown.remaining}s`
-                      : "Send a New Verification Link"}
-                  </AuthButton>
-
-                  <AuthButton
-                    variant="outline"
-                    onClick={() => {
-                      setUnverifiedEmail(null);
-                      setResendNotice(null);
-                      setError("");
-                    }}
-                  >
-                    Back to Sign In
-                  </AuthButton>
-                </div>
-              </div>
-            ) : (
+          <AuthTransitionContainer stepKey="credentials">
               <div className="space-y-5">
                 <div>
                   <h1 className="font-serif text-[38px] font-bold leading-[1.06] tracking-tight text-[#241309] outline-none sm:text-[44px]">
@@ -428,7 +317,6 @@ export function LoginView({
                   </Link>
                 </p>
               </div>
-            )}
           </AuthTransitionContainer>
         </div>
 
