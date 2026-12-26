@@ -1,11 +1,17 @@
 import { createResendEmailProvider } from "./resendProvider.mjs";
-import { getEmailIdentity, getEmailIdentityCredentials } from "./emailIdentities.mjs";
+import { createZeptoMailEmailProvider, resolveZeptoMailApiUrl } from "./zeptomailProvider.mjs";
+import {
+  getEmailIdentity,
+  getEmailIdentityCredentials,
+  getEmailProviderKind,
+  getZeptoMailCredentials,
+} from "./emailIdentities.mjs";
 
 /**
  * Independently replaceable notification providers (Batch 7 + Batch 8 Remediation).
  *
  * V1 Decision:
- *   - Email: Resend REST API adapter (no hardcoded credentials).
+ *   - Email: Zoho ZeptoMail REST API v1.1 (primary) or Resend REST API (legacy fallback).
  *   - SMS: Explicitly excluded from V1 (always skipped safely).
  *   - In-App: Persisted directly in PostgreSQL `notification_deliveries`.
  */
@@ -94,8 +100,17 @@ export function createInAppProvider() {
 
 export function createDefaultEmailProvider() {
   const orders = getEmailIdentity("orders");
-  const { apiKey } = getEmailIdentityCredentials("orders");
-  return createResendEmailProvider({ apiKey, from: orders.formatted });
+  if (getEmailProviderKind() === "resend") {
+    const { apiKey } = getEmailIdentityCredentials("orders");
+    return createResendEmailProvider({ apiKey, from: orders.formatted });
+  }
+  const { apiKey, apiUrl, region, bounceAddress } = getZeptoMailCredentials("orders");
+  return createZeptoMailEmailProvider({
+    apiKey,
+    from: orders.formatted,
+    apiUrl: resolveZeptoMailApiUrl({ apiUrl, region }),
+    bounceAddress,
+  });
 }
 
 export function createDefaultSmsProvider() {

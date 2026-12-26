@@ -18,6 +18,7 @@ const DEFAULT_IDENTITIES = Object.freeze({
     defaultAddress: "noreply@mfc.grkone.in",
     envKeys: ["MFC_EMAIL_NOTIFICATIONS"],
     apiKeyEnv: "RESEND_API_KEY_NOTIFICATIONS",
+    zeptoApiKeyEnv: "ZEPTOMAIL_API_KEY_NOTIFICATIONS",
     webhookSecretEnv: "RESEND_WEBHOOK_SECRET_NOTIFICATIONS",
     allowReply: false,
   }),
@@ -27,6 +28,7 @@ const DEFAULT_IDENTITIES = Object.freeze({
     defaultAddress: "orders@mfc.grkone.in",
     envKeys: ["MFC_EMAIL_ORDERS"],
     apiKeyEnv: "RESEND_API_KEY_ORDERS",
+    zeptoApiKeyEnv: "ZEPTOMAIL_API_KEY_ORDERS",
     webhookSecretEnv: "RESEND_WEBHOOK_SECRET_ORDERS",
     allowReply: true,
   }),
@@ -36,6 +38,7 @@ const DEFAULT_IDENTITIES = Object.freeze({
     defaultAddress: "support@mfc.grkone.in",
     envKeys: ["MFC_EMAIL_SUPPORT"],
     apiKeyEnv: "RESEND_API_KEY_SUPPORT",
+    zeptoApiKeyEnv: "ZEPTOMAIL_API_KEY_SUPPORT",
     webhookSecretEnv: "RESEND_WEBHOOK_SECRET_SUPPORT",
     allowReply: true,
   }),
@@ -45,6 +48,7 @@ const DEFAULT_IDENTITIES = Object.freeze({
     defaultAddress: "accounts@mfc.grkone.in",
     envKeys: ["MFC_EMAIL_ACCOUNTS"],
     apiKeyEnv: "RESEND_API_KEY_ACCOUNTS",
+    zeptoApiKeyEnv: "ZEPTOMAIL_API_KEY_ACCOUNTS",
     webhookSecretEnv: "RESEND_WEBHOOK_SECRET_ACCOUNTS",
     allowReply: true,
   }),
@@ -122,4 +126,55 @@ export function listConfiguredWebhookSecrets(env = process.env) {
 
 export function listPublicEmailIdentities(env = process.env) {
   return Object.keys(DEFAULT_IDENTITIES).map((key) => getEmailIdentity(key, env));
+}
+
+/**
+ * Selects the active transactional email provider.
+ *   - Explicit `EMAIL_PROVIDER=zeptomail` or `EMAIL_PROVIDER=resend` always wins.
+ *   - Auto-selects `"zeptomail"` when any `ZEPTOMAIL_API_KEY*` / `ZEPTOMAIL_TOKEN` is configured.
+ *   - Falls back to `"resend"` only if Resend credentials are present and ZeptoMail is absent.
+ *   - Defaults to `"zeptomail"` when unconfigured.
+ */
+export function getEmailProviderKind(env = process.env) {
+  const explicit = String(env.EMAIL_PROVIDER || "").trim().toLowerCase();
+  if (explicit === "zeptomail" || explicit === "resend") {
+    return explicit;
+  }
+
+  const hasZepto =
+    Boolean(String(env.ZEPTOMAIL_API_KEY || "").trim()) ||
+    Boolean(String(env.ZEPTOMAIL_TOKEN || "").trim()) ||
+    Object.values(DEFAULT_IDENTITIES).some((def) =>
+      Boolean(String(env[def.zeptoApiKeyEnv] || "").trim())
+    );
+  if (hasZepto) return "zeptomail";
+
+  const hasResend =
+    Boolean(String(env.RESEND_API_KEY || "").trim()) ||
+    Object.values(DEFAULT_IDENTITIES).some((def) =>
+      Boolean(String(env[def.apiKeyEnv] || "").trim())
+    );
+  if (hasResend) return "resend";
+
+  return "zeptomail";
+}
+
+/**
+ * Resolves ZeptoMail Send Mail Token, API URL, and optional bounce address for an identity.
+ * Supports either a single shared Mail Agent token (`ZEPTOMAIL_API_KEY` / `ZEPTOMAIL_TOKEN`)
+ * or independent per-identity tokens (`ZEPTOMAIL_API_KEY_<IDENTITY>`).
+ */
+export function getZeptoMailCredentials(key, env = process.env) {
+  const def = DEFAULT_IDENTITIES[key];
+  if (!def) {
+    throw new Error(`Unknown MFC email identity '${key}'.`);
+  }
+  const apiKey =
+    String(env[def.zeptoApiKeyEnv] || "").trim() ||
+    String(env.ZEPTOMAIL_API_KEY || "").trim() ||
+    String(env.ZEPTOMAIL_TOKEN || "").trim();
+  const apiUrl = String(env.ZEPTOMAIL_API_URL || "").trim();
+  const region = String(env.ZEPTOMAIL_REGION || "").trim();
+  const bounceAddress = String(env.ZEPTOMAIL_BOUNCE_ADDRESS || "").trim();
+  return { apiKey, apiUrl, region, bounceAddress };
 }

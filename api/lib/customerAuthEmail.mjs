@@ -1,6 +1,12 @@
 import crypto from "node:crypto";
 import { createResendEmailProvider } from "./resendProvider.mjs";
-import { getEmailIdentity, getEmailIdentityCredentials } from "./emailIdentities.mjs";
+import { createZeptoMailEmailProvider, resolveZeptoMailApiUrl } from "./zeptomailProvider.mjs";
+import {
+  getEmailIdentity,
+  getEmailIdentityCredentials,
+  getEmailProviderKind,
+  getZeptoMailCredentials,
+} from "./emailIdentities.mjs";
 import { renderNotificationEmail } from "./emailTemplates.mjs";
 
 export const AUTH_EMAIL_TYPES = Object.freeze({
@@ -10,8 +16,17 @@ export const AUTH_EMAIL_TYPES = Object.freeze({
 
 function createDefaultAuthEmailProvider() {
   const notifications = getEmailIdentity("notifications");
-  const { apiKey } = getEmailIdentityCredentials("notifications");
-  return createResendEmailProvider({ apiKey, from: notifications.formatted });
+  if (getEmailProviderKind() === "resend") {
+    const { apiKey } = getEmailIdentityCredentials("notifications");
+    return createResendEmailProvider({ apiKey, from: notifications.formatted });
+  }
+  const { apiKey, apiUrl, region, bounceAddress } = getZeptoMailCredentials("notifications");
+  return createZeptoMailEmailProvider({
+    apiKey,
+    from: notifications.formatted,
+    apiUrl: resolveZeptoMailApiUrl({ apiUrl, region }),
+    bounceAddress,
+  });
 }
 
 export function getStorefrontBaseUrl() {
@@ -40,7 +55,8 @@ function hashForIdempotency(value) {
 }
 
 /**
- * Dispatches transactional customer auth emails directly through the email provider (Resend)
+ * Dispatches transactional customer auth emails directly through the email provider
+ * (ZeptoMail primary, Resend legacy fallback)
  * WITHOUT writing plaintext tokens into `outbox_events` or logs.
  */
 export function buildCustomerAuthEmail({
