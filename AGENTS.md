@@ -21,7 +21,8 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - When a completed task leaves **more than 5 changed files** in the working tree (`git status --short` count > 5), create a local commit automatically after relevant verification passes.
 - When **5 or fewer files** are changed, leave changes uncommitted unless the user explicitly asks to commit.
 - Explicit user instructions in the current turn (e.g., "do not commit" or "commit") always override this threshold.
-- Stage only files belonging to the task (avoid sweeping unrelated pre-existing edits into the commit).
+- When committing, include all verified changes made in the working tree during the session — do not leave earlier verified agent edits uncommitted.
+- After committing, run `git status --short` to confirm the working tree is clean. Only leave a file uncommitted if it contains secrets (`.env*`), temporary scratch output, unverified/failing code, or manual edits the user asked to keep separate — and ask the user explicitly when unsure.
 - Never push or deploy automatically; only commit locally unless explicitly requested.
 
 ## Skill Usage
