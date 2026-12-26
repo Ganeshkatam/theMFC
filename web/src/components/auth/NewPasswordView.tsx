@@ -21,12 +21,12 @@ import {
 import {
   AuthButton,
   AuthLoadingIndicator,
-  AuthStatusMessage,
   AuthTransitionContainer,
   InlineFieldError,
   evaluatePasswordRules,
   evaluatePasswordStrength,
 } from "@/components/auth/primitives";
+import { useToast } from "@/components/feedback/ToastProvider";
 import { AUTH_MESSAGES } from "@/lib/authMessages";
 import { getPublicApiBase } from "@/lib/env";
 import { buildAuthHref, sanitizeNextPath } from "@/lib/safeRedirect";
@@ -53,6 +53,7 @@ export function NewPasswordView({
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState("");
   const [touched, setTouched] = useState<{ password?: boolean; confirm?: boolean }>({});
+  const toast = useToast();
 
   useEffect(() => {
     const clean = token.trim();
@@ -82,10 +83,12 @@ export function NewPasswordView({
 
     if (!rules.lengthOk) {
       setError(AUTH_MESSAGES.passwordLength);
+      toast.error(AUTH_MESSAGES.passwordLength);
       return;
     }
     if (newPassword !== confirmPassword) {
       setError(AUTH_MESSAGES.passwordMismatch);
+      toast.error(AUTH_MESSAGES.passwordMismatch);
       return;
     }
 
@@ -109,11 +112,14 @@ export function NewPasswordView({
         setStage("expired");
         return;
       }
+      const msg = data.error || "Unable to update your password right now.";
       setStage("form");
-      setError(data.error || "Unable to update your password right now.");
+      setError(msg);
+      toast.error(msg);
     } catch {
       setStage("form");
       setError(AUTH_MESSAGES.networkFailure);
+      toast.error(AUTH_MESSAGES.networkFailure);
     } finally {
       inFlightRef.current = false;
     }
@@ -380,12 +386,6 @@ export function NewPasswordView({
                   </div>
                   <InlineFieldError id={`${confirmPasswordId}-error`} message={mismatchError} />
                 </div>
-
-                {error && (
-                  <AuthStatusMessage id={errorId} tone="error">
-                    {error}
-                  </AuthStatusMessage>
-                )}
 
                 <AuthButton
                   type="submit"

@@ -2,14 +2,13 @@
 
 import React, { useId, useRef, useState } from "react";
 import {
-  AlertCircle,
-  CheckCircle2,
   ImageOff,
   Loader2,
   Trash2,
   UploadCloud,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { useToast } from "@/components/ui/ToastProvider";
 
 const ALLOWED_MIME_TYPES = ["image/webp", "image/png", "image/jpeg"] as const;
 const DEFAULT_MAX_SIZE_BYTES = 5 * 1024 * 1024;
@@ -83,11 +82,12 @@ export function MediaUpload({
     });
   };
 
+  const toast = useToast();
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [activeFileName, setActiveFileName] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [, setNotice] = useState<string | null>(null);
   const [previewBroken, setPreviewBroken] = useState(false);
   const [lastPreviewUrl, setLastPreviewUrl] = useState(value);
 
@@ -100,6 +100,7 @@ export function MediaUpload({
   const reportError = (msg: string) => {
     setLocalError(msg);
     setNotice(null);
+    toast.error(msg);
     onError?.(msg);
   };
 
@@ -160,7 +161,9 @@ export function MediaUpload({
 
       setPreviewBroken(false);
       onChange(data.url);
-      setNotice(`Uploaded ${file.name} (${formatBytes(file.size)})`);
+      const okMsg = `Uploaded ${file.name} (${formatBytes(file.size)})`;
+      setNotice(okMsg);
+      toast.success(okMsg);
       onUploaded?.({
         url: data.url,
         filename: file.name,
@@ -216,6 +219,7 @@ export function MediaUpload({
     const files = Array.from(e.dataTransfer.files || []);
     if (files.length === 0) return;
     if (files.length > 1) {
+      toast.warning("Only one image can be attached here — uploading the first file.");
       setNotice("Only one image can be attached here — uploading the first file.");
     }
     void uploadFile(files[0]);
@@ -376,27 +380,6 @@ export function MediaUpload({
         </div>
       )}
 
-      {/* Accessible status & error feedback */}
-      {localError && (
-        <p
-          id={errorId}
-          role="alert"
-          className="flex items-start gap-1.5 text-xs font-medium text-error"
-        >
-          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{localError}</span>
-        </p>
-      )}
-      {!localError && notice && (
-        <p
-          role="status"
-          aria-live="polite"
-          className="flex items-center gap-1.5 text-xs font-medium text-emerald-700"
-        >
-          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{notice}</span>
-        </p>
-      )}
     </div>
   );
 }

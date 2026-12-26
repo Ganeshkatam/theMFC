@@ -48,8 +48,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     setSelectedBranchId,
     searchQuery,
     setSearchQuery,
-    statusMsg,
-    setStatusMsg,
     logout,
   } = useAdmin();
 
@@ -290,19 +288,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
-        {statusMsg && (
-          <div className="mb-5 flex items-center justify-between rounded-2xl border border-border bg-card px-4 py-2.5 text-xs font-medium text-ink shadow-xs">
-            <span>{statusMsg}</span>
-            <button
-              type="button"
-              onClick={() => setStatusMsg("")}
-              aria-label="Dismiss message"
-              className="text-muted hover:text-ink"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
         {children}
       </main>
     </div>

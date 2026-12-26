@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import { AdminGate } from "@/components/AdminGate";
 import { DeploymentNotifier } from "@/components/DeploymentNotifier";
+import { ToastProvider } from "@/components/ui/ToastProvider";
 import "./globals.css";
 
 const inter = Inter({
@@ -24,8 +25,10 @@ export default function AdminRootLayout({
   return (
     <html lang="en" className={`${inter.variable} h-full`}>
       <body className="min-h-full bg-page text-ink">
-        <AdminGate>{children}</AdminGate>
-        <DeploymentNotifier />
+        <ToastProvider>
+          <AdminGate>{children}</AdminGate>
+          <DeploymentNotifier />
+        </ToastProvider>
       </body>
     </html>
   );

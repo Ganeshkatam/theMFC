@@ -2,8 +2,9 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Calendar, CheckCircle2, Clock, Users } from "lucide-react";
+import { Calendar, Clock, Users } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
+import { useToast } from "@/components/feedback/ToastProvider";
 import { getPublicApiBase } from "@/lib/env";
 import { buildAuthHref } from "@/lib/safeRedirect";
 import type { Branch } from "@/lib/types";
@@ -59,6 +60,7 @@ function statusPillClass(status: string): string {
 
 export function ReservationsClient({ branches }: { branches: Branch[] }) {
   const router = useRouter();
+  const toast = useToast();
   const { customer, loading: authLoading, authedFetch } = useCustomerAuth();
   const [branchId, setBranchId] = useState(branches[0]?.id || "");
   const [startLocal, setStartLocal] = useState(defaultStartLocal);
@@ -72,8 +74,8 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
   const [availabilityError, setAvailabilityError] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState("");
-  const [createdRef, setCreatedRef] = useState<string | null>(null);
+  const [, setSubmitError] = useState("");
+  const [, setCreatedRef] = useState<string | null>(null);
 
   const [reservations, setReservations] = useState<ReservationRecord[]>([]);
   const [listLoading, setListLoading] = useState(false);
@@ -150,7 +152,9 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
     }
     const startIso = toIsoFromLocal(startLocal);
     if (!startIso) {
-      setSubmitError("Please enter a valid date and time.");
+      const msg = "Please enter a valid date and time.";
+      setSubmitError(msg);
+      toast.error(msg);
       return;
     }
     setSubmitting(true);
@@ -172,16 +176,24 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
         error?: string;
       };
       if (!res.ok || !data.reservation) {
-        setSubmitError(data.error || "Could not create reservation.");
+        const msg = data.error || "Could not create reservation.";
+        setSubmitError(msg);
+        toast.error(msg);
         return;
       }
       setCreatedRef(data.reservation.referenceCode);
+      toast.success(
+        `Reservation requested! Reference: ${data.reservation.referenceCode}. Staff will confirm shortly.`,
+        { durationMs: 0 }
+      );
       setNotes("");
       setSelectedTableId("");
       setAvailableTables(null);
       await loadReservations();
     } catch {
-      setSubmitError("Couldn't send your request right now. Please try again.");
+      const msg = "Couldn't send your request right now. Please try again.";
+      setSubmitError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -360,24 +372,6 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
             className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-[#2D160B] outline-none focus:border-saffron"
           />
         </div>
-
-        {submitError && (
-          <p role="alert" className="rounded-xl border border-[#F3C8CD] bg-[#FCECED] p-3 text-xs text-[#991B1B]">
-            {submitError}
-          </p>
-        )}
-
-        {createdRef && (
-          <div role="status" className="flex items-start gap-2.5 rounded-xl border border-[#C9E7D4] bg-[#EAF6EE] p-4 text-xs text-[#14663b]">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <div>
-              <p className="font-bold">Reservation request submitted</p>
-              <p className="mt-0.5">
-                Reference: <span className="font-mono font-bold">{createdRef}</span>. Staff will confirm and assign your table shortly.
-              </p>
-            </div>
-          </div>
-        )}
 
         <button
           type="submit"

@@ -29,12 +29,12 @@ import {
 } from "@/components/auth/AuthArtwork";
 import {
   AuthButton,
-  AuthStatusMessage,
   AuthTransitionContainer,
   InlineFieldError,
   evaluatePasswordRules,
   useCooldown,
 } from "@/components/auth/primitives";
+import { useToast } from "@/components/feedback/ToastProvider";
 import { AUTH_MESSAGES, savePendingVerifyEmail } from "@/lib/authMessages";
 import { getPublicApiBase } from "@/lib/env";
 import { buildAuthHref, sanitizeNextPath } from "@/lib/safeRedirect";
@@ -80,6 +80,7 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+  const toast = useToast();
   const [isDuplicate, setIsDuplicate] = useState(false);
 
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
@@ -131,8 +132,28 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
       const clean = email.trim().toLowerCase();
       const res = await register(name.trim(), clean, password);
       if (!res.ok) {
-        setIsDuplicate(res.status === 409);
-        setFormError(res.error || "Unable to create your account right now.");
+        const duplicate = res.status === 409;
+        const msg = res.error || "Unable to create your account right now.";
+        setIsDuplicate(duplicate);
+        setFormError(msg);
+        toast.show({
+          tone: "error",
+          message: msg,
+          actions: duplicate
+            ? [
+                {
+                  label: "Sign In",
+                  href: buildAuthHref("/login", safeNext),
+                  variant: "primary",
+                },
+                {
+                  label: "Reset Password",
+                  href: buildAuthHref("/reset-password", safeNext),
+                  variant: "link",
+                },
+              ]
+            : undefined,
+        });
         return;
       }
       savePendingVerifyEmail(clean);
@@ -142,8 +163,14 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
       setPassword("");
       setConfirmPassword("");
       cooldown.start(sent ? 30 : 0);
+      if (sent) {
+        toast.success(AUTH_MESSAGES.verificationEmailSent);
+      } else {
+        toast.warning(AUTH_MESSAGES.verificationEmailFailed);
+      }
     } catch {
       setFormError(AUTH_MESSAGES.networkFailure);
+      toast.error(AUTH_MESSAGES.networkFailure);
     } finally {
       inFlightRef.current = false;
       setSubmitting(false);
@@ -172,17 +199,21 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
           tone: "success",
           text: AUTH_MESSAGES.verificationEmailSent,
         });
+        toast.success(AUTH_MESSAGES.verificationEmailSent);
       } else {
+        const msg = data.error || AUTH_MESSAGES.verificationEmailFailed;
         setResendNotice({
           tone: "error",
-          text: data.error || AUTH_MESSAGES.verificationEmailFailed,
+          text: msg,
         });
+        toast.error(msg);
       }
     } catch {
       setResendNotice({
         tone: "error",
         text: AUTH_MESSAGES.networkFailure,
       });
+      toast.error(AUTH_MESSAGES.networkFailure);
     } finally {
       resendInFlightRef.current = false;
       setResending(false);
@@ -280,12 +311,6 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                     <span className="text-xs font-semibold text-[#5C4E43]">Account Active</span>
                   </li>
                 </ol>
-
-                {resendNotice && (
-                  <AuthStatusMessage tone={resendNotice.tone}>
-                    {resendNotice.text}
-                  </AuthStatusMessage>
-                )}
 
                 <div className="flex flex-col gap-3 sm:flex-row">
                   <AuthButton
@@ -678,28 +703,6 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                   </div>
                   <InlineFieldError id={`${confirmId}-error`} message={confirmError} />
                 </div>
-
-                {formError && (
-                  <AuthStatusMessage tone="error">
-                    <p>{formError}</p>
-                    {isDuplicate && (
-                      <div className="mt-2 flex flex-wrap gap-3 font-semibold">
-                        <Link
-                          href={buildAuthHref("/login", safeNext)}
-                          className="underline hover:text-charcoal"
-                        >
-                          Go to Sign In
-                        </Link>
-                        <Link
-                          href={buildAuthHref("/reset-password", safeNext)}
-                          className="underline hover:text-charcoal"
-                        >
-                          Reset password
-                        </Link>
-                      </div>
-                    )}
-                  </AuthStatusMessage>
-                )}
 
                 <AuthButton
                   type="submit"

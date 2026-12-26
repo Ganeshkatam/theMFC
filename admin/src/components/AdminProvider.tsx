@@ -12,6 +12,7 @@ import {
   setStoredToken,
 } from "@/lib/api";
 import { resolveAdminAccess } from "@/lib/authz";
+import { inferToastTone, useToast } from "@/components/ui/ToastProvider";
 
 interface AdminContextValue {
   user: AuthUser;
@@ -62,7 +63,16 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusMsg, setStatusMsg] = useState("");
+  const toast = useToast();
+  const [statusMsg, setStatusMsgRaw] = useState("");
+  const setStatusMsg = useCallback(
+    (msg: string) => {
+      setStatusMsgRaw(msg);
+      if (!msg) return;
+      toast.show({ message: msg, tone: inferToastTone(msg) });
+    },
+    [toast]
+  );
 
   const refreshBranches = useCallback(async () => {
     try {

@@ -26,11 +26,11 @@ import {
 import {
   AuthButton,
   AuthLoadingIndicator,
-  AuthStatusMessage,
   AuthTextField,
   AuthTransitionContainer,
   useCooldown,
 } from "@/components/auth/primitives";
+import { useToast } from "@/components/feedback/ToastProvider";
 import {
   AUTH_MESSAGES,
   clearPendingVerifyEmail,
@@ -107,6 +107,7 @@ export function VerifyEmailView({
   nextPath?: string;
 }) {
   const safeNext = sanitizeNextPath(nextPath);
+  const toast = useToast();
   const emailId = useId();
   const startedTokenRef = useRef<string | null>(null);
   const resendInFlightRef = useRef(false);
@@ -187,17 +188,21 @@ export function VerifyEmailView({
           tone: "success",
           text: AUTH_MESSAGES.verificationEmailSent,
         });
+        toast.success(AUTH_MESSAGES.verificationEmailSent);
       } else {
+        const msg = data.error || AUTH_MESSAGES.verificationEmailFailed;
         setResendNotice({
           tone: "error",
-          text: data.error || AUTH_MESSAGES.verificationEmailFailed,
+          text: msg,
         });
+        toast.error(msg);
       }
     } catch {
       setResendNotice({
         tone: "error",
         text: AUTH_MESSAGES.networkFailure,
       });
+      toast.error(AUTH_MESSAGES.networkFailure);
     } finally {
       resendInFlightRef.current = false;
       setResending(false);
@@ -466,12 +471,6 @@ export function VerifyEmailView({
                         if (resendNotice) setResendNotice(null);
                       }}
                     />
-                  )}
-
-                  {resendNotice && (
-                    <AuthStatusMessage tone={resendNotice.tone}>
-                      {resendNotice.text}
-                    </AuthStatusMessage>
                   )}
 
                   <div className="flex flex-col gap-3 lg:flex-row">

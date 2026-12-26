@@ -17,6 +17,7 @@ import { StoreSyncPoller } from "./StoreSyncPoller";
 import { MobileStickyBar } from "./MobileStickyBar";
 import { PageSkeleton } from "./feedback/PageSkeleton";
 import { RouteTransitionLoader } from "./feedback/RouteTransitionLoader";
+import { ToastProvider } from "./feedback/ToastProvider";
 import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
 
 const AUTH_ROUTES = ["/login", "/register", "/verify-email", "/reset-password"] as const;
@@ -49,6 +50,7 @@ export function AppShell({
   if (isAdminSurface) {
     return (
       <MotionConfig reducedMotion="user">
+        <ToastProvider positionClassName="bottom-6 left-4 right-4 sm:bottom-6 sm:left-auto sm:right-6 sm:w-full sm:max-w-sm">
         <CartProvider>
           <div className="flex min-h-screen flex-col bg-cream">
             <header className="border-b border-gold/25 bg-saffron text-cream">
@@ -74,6 +76,7 @@ export function AppShell({
             <main className="flex-1">{children}</main>
           </div>
         </CartProvider>
+        </ToastProvider>
       </MotionConfig>
     );
   }
@@ -81,11 +84,13 @@ export function AppShell({
   if (isAuthRoute) {
     return (
       <MotionConfig reducedMotion="user">
+        <ToastProvider positionClassName="bottom-6 left-4 right-4 sm:bottom-6 sm:left-auto sm:right-6 sm:w-full sm:max-w-sm">
         <CustomerAuthProvider>
           <div className="flex min-h-screen flex-col">
             <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
           </div>
         </CustomerAuthProvider>
+        </ToastProvider>
       </MotionConfig>
     );
   }
@@ -94,6 +99,7 @@ export function AppShell({
     <QueryProvider>
       <CataloguePatchProvider>
       <MotionConfig reducedMotion="user">
+        <ToastProvider>
         <CustomerAuthProvider>
         <LocationProvider>
           <CartProvider>
@@ -121,6 +127,7 @@ export function AppShell({
           </CartProvider>
         </LocationProvider>
         </CustomerAuthProvider>
+        </ToastProvider>
       </MotionConfig>
       </CataloguePatchProvider>
     </QueryProvider>

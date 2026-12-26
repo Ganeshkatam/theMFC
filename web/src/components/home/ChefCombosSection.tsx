@@ -351,7 +351,7 @@ export function ChefCombosSection({
   onRetry,
 }: ChefCombosSectionProps) {
   const items = usePatchedMenuItems(rawItems);
-  const { entries, addItem, updateQty, cartError } = useCart();
+  const { entries, addItem, updateQty } = useCart();
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
   const comboTrackRef = useRef<HTMLDivElement>(null);
   const [comboSlide, setComboSlide] = useState(0);
@@ -437,17 +437,6 @@ export function ChefCombosSection({
             Handpicked favourites by our chefs, and value combos for a complete meal.
           </p>
         </div>
-
-        {/* Cart mutation error surface */}
-        {cartError && (
-          <div
-            role="alert"
-            className="mx-auto mt-5 flex max-w-xl items-center gap-2 rounded-xl border border-error/30 bg-red-50 px-4 py-2.5 text-xs font-medium text-error"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{cartError}</span>
-          </div>
-        )}
 
         {/* Loading / Error / Content */}
         {loading ? (

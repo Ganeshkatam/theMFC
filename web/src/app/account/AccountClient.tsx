@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bell, LogOut, MapPin, Package, Shield, Trash2 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
+import { inferToastTone, useToast } from "@/components/feedback/ToastProvider";
 import { buildAuthHref } from "@/lib/safeRedirect";
 import {
   flushPendingCustomerPushCleanups,
@@ -94,7 +95,14 @@ export function AccountClient() {
   });
   const [prefsBusy, setPrefsBusy] = useState(false);
   const [sessions, setSessions] = useState<CustomerSession[]>([]);
-  const [notice, setNotice] = useState("");
+  const toast = useToast();
+  const setNotice = useCallback(
+    (msg: string) => {
+      if (!msg) return;
+      toast.show({ message: msg, tone: inferToastTone(msg) });
+    },
+    [toast]
+  );
   const [busy, setBusy] = useState(false);
   const [devicePushRegistered, setDevicePushRegistered] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
@@ -438,12 +446,6 @@ export function AccountClient() {
             sign in again
           </Link>{" "}
           to make changes to your account.
-        </p>
-      )}
-
-      {notice && (
-        <p className="mt-4 rounded-[10px] border border-border-warm bg-white p-3 text-xs font-medium text-charcoal">
-          {notice}
         </p>
       )}
 

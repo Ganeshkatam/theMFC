@@ -9,10 +9,9 @@ import React, {
   useRef,
   useState,
 } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, X } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
+import { useToast } from "@/components/feedback/ToastProvider";
 import { groupCartEntries, type CartFulfillmentGroup } from "@/lib/cartGroups";
 import { computeCartCounts } from "@/lib/cartLineCore";
 import { buildAuthHref } from "@/lib/safeRedirect";
@@ -117,6 +116,7 @@ function findCartLine(
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { customer, loading: authLoading, authedFetch } = useCustomerAuth();
+  const toast = useToast();
   const [entries, setEntries] = useState<CartEntry[]>([]);
   const [cartVersion, setCartVersion] = useState(0);
   const [cartLoading, setCartLoading] = useState(false);
@@ -131,12 +131,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedBranchId, setSelectedBranchId] = useState("thagarapuvalasa");
   const [fulfillmentMode, setFulfillmentMode] = useState<FulfillmentMode>("delivery");
-  const [toast, setToast] = useState<
-    | { kind: "added"; label: string }
-    | { kind: "error"; message: string }
-    | null
-  >(null);
-  const toastTimerRef = useRef<number | null>(null);
   const cartVersionRef = useRef(0);
   const entriesRef = useRef<CartEntry[]>([]);
 
@@ -163,11 +157,30 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         | { kind: "error"; message: string },
       durationMs = 3600
     ) => {
-      setToast(next);
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = window.setTimeout(() => setToast(null), durationMs);
+      if (next.kind === "added") {
+        toast.show({
+          tone: "success",
+          title: `Added ${next.label}`,
+          message: "Saved to your bag.",
+          durationMs,
+          actions: [
+            {
+              label: "View Bag",
+              variant: "primary",
+              onClick: () => setIsOpen(true),
+            },
+            {
+              label: "Cart",
+              href: "/cart",
+              variant: "link",
+            },
+          ],
+        });
+      } else {
+        toast.error(next.message);
+      }
     },
-    []
+    [toast]
   );
 
   const applyServerCart = useCallback((payload: ServerCartPayload) => {
@@ -502,68 +515,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-      {toast && !isOpen && (
-        <div
-          role={toast.kind === "error" ? "alert" : "status"}
-          aria-live="polite"
-          className="fixed bottom-20 left-1/2 z-[80] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-[#F5A66B]/40 bg-[#2A1810] px-4 py-3.5 text-sm text-[#FFFBF7] shadow-[0_18px_42px_rgba(42,24,16,0.38)] sm:bottom-6 sm:left-auto sm:right-6 sm:translate-x-0"
-        >
-          <span className="flex min-w-0 items-center gap-2.5">
-            {toast.kind === "added" ? (
-              <CheckCircle2 className="h-5 w-5 shrink-0 text-[#F5A66B]" />
-            ) : (
-              <AlertTriangle className="h-5 w-5 shrink-0 text-[#FCA5A5]" />
-            )}
-            <span className="min-w-0">
-              {toast.kind === "added" ? (
-                <>
-                  <span className="block truncate font-bold">Added {toast.label}</span>
-                  <span className="block text-[11px] text-[#E6D5C7]">
-                    {stats.uniqueProductCount}{" "}
-                    {stats.uniqueProductCount === 1 ? "product" : "products"} ·{" "}
-                    {stats.totalQuantity} qty
-                  </span>
-                </>
-              ) : (
-                <span className="block text-xs font-semibold leading-snug">
-                  {toast.message}
-                </span>
-              )}
-            </span>
-          </span>
-          <div className="flex shrink-0 items-center gap-2">
-            {toast.kind === "added" && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setToast(null);
-                    setIsOpen(true);
-                  }}
-                  className="rounded-lg bg-[#C84E10] px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-[#A93F0A]"
-                >
-                  View Bag
-                </button>
-                <Link
-                  href="/cart"
-                  onClick={() => setToast(null)}
-                  className="text-[11px] font-bold uppercase tracking-wide text-[#F5A66B] hover:underline"
-                >
-                  Cart
-                </Link>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              aria-label="Dismiss notification"
-              className="rounded-full p-0.5 text-[#E6D5C7] hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      )}
     </CartContext.Provider>
   );
 }

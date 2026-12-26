@@ -24,10 +24,12 @@ import {
   initRiderPushNotifications,
   unregisterRiderPushToken,
 } from "@/lib/pushNotifications";
+import { inferToastTone, useToast } from "@/components/ToastProvider";
 
 type RiderTab = "active" | "history" | "profile";
 
 export default function RiderMobileApp() {
+  const toast = useToast();
   const [rider, setRider] = useState<RiderProfile | null>(null);
   const [branches, setBranches] = useState<string[]>([]);
   const [deliveries, setDeliveries] = useState<RiderDelivery[]>([]);
@@ -36,7 +38,13 @@ export default function RiderMobileApp() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [codes, setCodes] = useState<Record<string, string>>({});
-  const [notice, setNotice] = useState("");
+  const setNotice = useCallback(
+    (msg: string) => {
+      if (!msg) return;
+      toast.show({ message: msg, tone: inferToastTone(msg) });
+    },
+    [toast]
+  );
   const [busy, setBusy] = useState(false);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [online, setOnline] = useState(true);
@@ -294,11 +302,6 @@ export default function RiderMobileApp() {
               </div>
             )}
 
-            {notice && (
-              <p className="rounded-xl bg-[#FEE2E2] p-3 text-xs font-medium text-[#991B1B]">
-                {notice}
-              </p>
-            )}
             <button
               type="submit"
               disabled={busy}
@@ -357,19 +360,6 @@ export default function RiderMobileApp() {
           You are offline. Reconnect to sync deliveries or mark orders delivered.
         </div>
       )}
-
-      {notice && (
-          <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3.5 py-2.5 text-xs font-medium text-ink shadow-xs">
-            <span>{notice}</span>
-            <button
-              type="button"
-              onClick={() => setNotice("")}
-              className="text-muted underline"
-            >
-              OK
-            </button>
-          </div>
-        )}
 
         {tab === "active" && (
           <div className="space-y-3">

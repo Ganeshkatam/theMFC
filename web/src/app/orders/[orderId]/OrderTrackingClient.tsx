@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Star } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { inferToastTone, useToast } from "@/components/feedback/ToastProvider";
 import { getPublicApiBase } from "@/lib/env";
 import type { OrderRecord } from "@/lib/api/schemas";
 
@@ -59,12 +60,16 @@ export function OrderTrackingClient({
   initialOrder,
   initialRedacted,
 }: OrderTrackingClientProps) {
+  const toast = useToast();
   const [order, setOrder] = useState<OrderRecord>(initialOrder);
   const [redacted, setRedacted] = useState<boolean>(initialRedacted);
   const [tracking, setTracking] = useState<TrackingProjection | null>(null);
   const [orderToken, setOrderToken] = useState("");
   const [verifyCode, setVerifyCode] = useState("");
-  const [codeMsg, setCodeMsg] = useState("");
+  const setCodeMsg = (msg: string) => {
+    if (!msg) return;
+    toast.show({ message: msg, tone: inferToastTone(msg) });
+  };
   const [pollWarning, setPollWarning] = useState("");
   const [existingReview, setExistingReview] = useState<{
     id: string;
@@ -77,7 +82,10 @@ export function OrderTrackingClient({
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
   const [reviewBusy, setReviewBusy] = useState(false);
-  const [reviewMsg, setReviewMsg] = useState("");
+  const setReviewMsg = (msg: string) => {
+    if (!msg) return;
+    toast.show({ message: msg, tone: inferToastTone(msg) });
+  };
 
   useEffect(() => {
     let token = "";
@@ -384,7 +392,6 @@ export function OrderTrackingClient({
                 {verifyCode}
               </p>
             )}
-            {codeMsg && <p className="mt-1 text-xs text-grey">{codeMsg}</p>}
           </div>
         )}
 
@@ -483,7 +490,6 @@ export function OrderTrackingClient({
                 {existingReview.comment && (
                   <p className="mt-2 text-sm text-charcoal">&ldquo;{existingReview.comment}&rdquo;</p>
                 )}
-                {reviewMsg && <p className="mt-2 text-xs text-emerald-700">{reviewMsg}</p>}
               </div>
             ) : (
               <form onSubmit={(e) => void submitReview(e)} className="mt-3 space-y-3">
@@ -524,7 +530,6 @@ export function OrderTrackingClient({
                   >
                     {reviewBusy ? "Submitting..." : "Submit Review"}
                   </button>
-                  {reviewMsg && <p className="text-xs text-[#991B1B]">{reviewMsg}</p>}
                 </div>
               </form>
             )}

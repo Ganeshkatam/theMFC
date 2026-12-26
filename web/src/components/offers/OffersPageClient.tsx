@@ -20,6 +20,7 @@ import {
   Users,
 } from "lucide-react";
 import { getPublicApiBase } from "@/lib/env";
+import { useToast } from "@/components/feedback/ToastProvider";
 import {
   filterActiveEligibleOffers,
   filterOffersByDiscovery,
@@ -123,6 +124,7 @@ export function OffersPageClient({
   categories: CategoryLabel[];
   menuItems: OfferMediaCandidate[];
 }) {
+  const toast = useToast();
   const [rawOffers, setRawOffers] = useState<PublicOffer[]>(
     initialResult.ok ? initialResult.offers : []
   );
@@ -225,12 +227,14 @@ export function OffersPageClient({
       }
       await navigator.clipboard.writeText(code);
       setCopiedId(offer.id);
+      toast.success(`Coupon ${code} copied — apply it in cart or checkout.`);
       window.setTimeout(() => {
         setCopiedId((cur) => (cur === offer.id ? null : cur));
       }, 2200);
     } catch {
       setCopiedId(null);
       setCopyErrorId(offer.id);
+      toast.error(`Couldn't copy ${code}. Please select and copy it manually.`);
     }
   };
 
@@ -515,11 +519,6 @@ export function OffersPageClient({
                               ? `Unable to copy ${offer.couponCode}. Please select the code manually.`
                               : ""}
                         </span>
-                        {copyFailed && (
-                          <p className="mt-1 text-xs font-medium text-rose-700">
-                            Couldn&apos;t access clipboard — please copy the code manually.
-                          </p>
-                        )}
                       </div>
                     )}
 
