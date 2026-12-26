@@ -6,7 +6,7 @@ import { isSecureOriginOrLocal, WEB_CACHE_TTLS } from "@/lib/cacheConfig";
 import {
   BEFORE_UPDATE_EVENT,
   canReloadForChunkError,
-  evaluateDeploymentUpdate,
+  checkDeploymentVersions,
   SCROLL_RESTORE_KEY,
   type UpdateStatus,
 } from "@/lib/deploymentUpdateCore";
@@ -77,34 +77,12 @@ export function DeploymentNotifier() {
       lastCheckedRef.current = now;
 
       try {
-        const [appRes, apiRes] = await Promise.all([
-          fetch("/version", {
-            cache: "no-store",
-            signal: AbortSignal.timeout(WEB_CACHE_TTLS.apiRequestTimeoutMs),
-          }),
-          canCallApiVersion
-            ? fetch(`${apiBase}/version`, {
-                cache: "no-store",
-                headers: { "X-Client-Version": CLIENT_BUILD_ID },
-                signal: AbortSignal.timeout(WEB_CACHE_TTLS.apiRequestTimeoutMs),
-              })
-            : Promise.resolve(null),
-        ]);
-
-        const appData = appRes.ok
-          ? ((await appRes.json()) as { buildId?: string })
-          : null;
-        const apiData =
-          apiRes && apiRes.ok
-            ? ((await apiRes.json()) as { releaseId?: string })
-            : null;
-
-        const decision = evaluateDeploymentUpdate({
+        const decision = await checkDeploymentVersions({
           clientBuildId: CLIENT_BUILD_ID,
-          serverBuildId: appData?.buildId ?? null,
-          apiStatus: apiRes?.status ?? null,
-          apiReleaseId: apiData?.releaseId ?? null,
+          apiBase,
+          canCallApiVersion,
           initialApiReleaseId: initialApiReleaseRef.current,
+          timeoutMs: WEB_CACHE_TTLS.apiRequestTimeoutMs,
         });
 
         initialApiReleaseRef.current = decision.nextInitialApiReleaseId;
@@ -117,7 +95,7 @@ export function DeploymentNotifier() {
           if (escalated) setDismissed(false);
         }
       } catch {
-        // Ignore transient network failures
+        // Ignore unexpected runtime failures
       }
     };
 
@@ -132,10 +110,14 @@ export function DeploymentNotifier() {
         void checkDeployments();
       }
     };
+    const onFocus = () => {
+      void checkDeployments();
+    };
     const onOnline = () => {
       void checkDeployments(true);
     };
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
     window.addEventListener("online", onOnline);
 
     // Smooth full-page update on next internal link click (never interrupts /checkout)
@@ -178,6 +160,7 @@ export function DeploymentNotifier() {
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
       window.removeEventListener("online", onOnline);
       document.removeEventListener("click", onLinkClick, true);
       window.removeEventListener("error", onError);

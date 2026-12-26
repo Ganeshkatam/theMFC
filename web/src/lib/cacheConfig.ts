@@ -13,8 +13,8 @@ export interface WebCacheTtlConfig {
 export const WEB_CACHE_TTL_BOUNDS = {
   storeVersionPollMs: { min: 10_000, max: 300_000, fallback: 30_000 },
   storeVersionStaleMs: { min: 5_000, max: 120_000, fallback: 15_000 },
-  deploymentVersionPollMs: { min: 30_000, max: 900_000, fallback: 5 * 60_000 },
-  deploymentCheckThrottleMs: { min: 10_000, max: 300_000, fallback: 60_000 },
+  deploymentVersionPollMs: { min: 30_000, max: 900_000, fallback: 60_000 },
+  deploymentCheckThrottleMs: { min: 10_000, max: 300_000, fallback: 15_000 },
   queryStaleMs: { min: 10_000, max: 600_000, fallback: 60_000 },
   queryGcMs: { min: 60_000, max: 30 * 60_000, fallback: 10 * 60_000 },
   cataloguePatchTtlMs: { min: 30_000, max: 30 * 60_000, fallback: 5 * 60_000 },

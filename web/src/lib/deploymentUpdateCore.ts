@@ -147,6 +147,70 @@ export function parseCheckoutDraft(
   }
 }
 
+export async function checkDeploymentVersions(params: {
+  clientBuildId: string;
+  apiBase: string;
+  canCallApiVersion: boolean;
+  initialApiReleaseId: string | null;
+  timeoutMs: number;
+  fetchImpl?: typeof fetch;
+}): Promise<DeploymentCheckResult> {
+  const {
+    clientBuildId,
+    apiBase,
+    canCallApiVersion,
+    initialApiReleaseId,
+    timeoutMs,
+    fetchImpl = fetch,
+  } = params;
+
+  const [appSettled, apiSettled] = await Promise.allSettled([
+    fetchImpl("/version", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    }),
+    canCallApiVersion
+      ? fetchImpl(`${apiBase}/version`, {
+          cache: "no-store",
+          headers: { "X-Client-Version": clientBuildId },
+          signal: AbortSignal.timeout(timeoutMs),
+        })
+      : Promise.resolve(null),
+  ]);
+
+  let serverBuildId: string | null = null;
+  if (appSettled.status === "fulfilled" && appSettled.value.ok) {
+    try {
+      const appData = (await appSettled.value.json()) as { buildId?: string };
+      serverBuildId = appData?.buildId ?? null;
+    } catch {
+      serverBuildId = null;
+    }
+  }
+
+  let apiStatus: number | null = null;
+  let apiReleaseId: string | null = null;
+  if (apiSettled.status === "fulfilled" && apiSettled.value) {
+    apiStatus = apiSettled.value.status;
+    if (apiSettled.value.ok) {
+      try {
+        const apiData = (await apiSettled.value.json()) as { releaseId?: string };
+        apiReleaseId = apiData?.releaseId ?? null;
+      } catch {
+        apiReleaseId = null;
+      }
+    }
+  }
+
+  return evaluateDeploymentUpdate({
+    clientBuildId,
+    serverBuildId,
+    apiStatus,
+    apiReleaseId,
+    initialApiReleaseId,
+  });
+}
+
 export function canReloadForChunkError(
   lastReloadAtRaw: string | null,
   nowMs: number,

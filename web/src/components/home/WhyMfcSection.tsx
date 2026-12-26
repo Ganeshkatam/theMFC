@@ -48,6 +48,52 @@ export function WhyMfcSection() {
         className="pointer-events-none absolute -right-24 top-12 hidden h-64 w-64 rounded-full bg-[radial-gradient(circle,rgba(234,88,12,0.12)_0%,rgba(234,88,12,0)_72%)] lg:block"
       />
 
+      {/* Full Uncropped Food Assets (desktop xl+ only, completely inside section bounds — zero edge cropping) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-28 left-4 z-[5] hidden w-[170px] select-none xl:block 2xl:left-10 2xl:w-[215px]"
+      >
+        <Image
+          src="/images/auth/verify-biryani.webp"
+          alt=""
+          width={430}
+          height={288}
+          loading="lazy"
+          sizes="(max-width: 1279px) 0vw, 215px"
+          className="h-auto w-full object-contain drop-shadow-[0_12px_20px_rgba(68,32,12,0.18)]"
+        />
+      </div>
+
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute right-10 top-8 z-[5] hidden w-[96px] select-none xl:block 2xl:right-16 2xl:w-[116px]"
+      >
+        <Image
+          src="/images/why-mfc-sauce-bowl.webp"
+          alt=""
+          width={232}
+          height={202}
+          loading="lazy"
+          sizes="(max-width: 1279px) 0vw, 116px"
+          className="h-auto w-full object-contain drop-shadow-[0_10px_18px_rgba(68,32,12,0.16)]"
+        />
+      </div>
+
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-32 right-4 z-[5] hidden w-[175px] select-none xl:block 2xl:right-10 2xl:w-[220px]"
+      >
+        <Image
+          src="/images/auth/verify-kebabs.webp"
+          alt=""
+          width={440}
+          height={239}
+          loading="lazy"
+          sizes="(max-width: 1279px) 0vw, 220px"
+          className="h-auto w-full object-contain drop-shadow-[0_12px_20px_rgba(68,32,12,0.18)]"
+        />
+      </div>
+
       <div className="relative z-10 mx-auto max-w-[1120px] px-4 sm:px-8 lg:px-10">
         {/* Eyebrow */}
         <div className="flex items-center justify-center gap-3.5 sm:gap-4">
@@ -83,7 +129,7 @@ export function WhyMfcSection() {
         </p>
 
         {/* 4 Pillar Cards (2×2 on mobile/tablet, 4-across on desktop) */}
-        <div className="mx-auto mt-8 grid max-w-[920px] grid-cols-2 gap-3 sm:mt-10 sm:gap-4 lg:grid-cols-4 lg:gap-5">
+        <div className="mx-auto mt-8 grid max-w-[840px] grid-cols-2 gap-3 sm:mt-10 sm:gap-4 lg:grid-cols-4 lg:gap-4">
           {EXPERIENCE_CARDS.map(({ title, description, Icon, highlighted }) => (
             <article
               key={title}
@@ -124,17 +170,17 @@ export function WhyMfcSection() {
           ))}
         </div>
 
-        {/* Architectural Sketch Accent above Bottom Wave */}
-        <div className="relative mx-auto mt-6 flex max-w-[440px] justify-center sm:mt-8 sm:max-w-[500px] lg:mt-9">
+        {/* Existing MFC Storefront Sketch above Bottom Wave */}
+        <div className="relative mx-auto mt-6 flex max-w-[460px] justify-center sm:mt-8 sm:max-w-[520px] lg:mt-9">
           <Image
-            src="/images/categories-fort-sketch.webp"
+            src="/images/auth/mfc-storefront-sketch.webp"
             alt=""
-            width={500}
-            height={190}
+            width={600}
+            height={200}
             loading="lazy"
             aria-hidden="true"
-            sizes="(max-width: 640px) 80vw, 500px"
-            className="h-auto w-full max-w-[340px] object-contain opacity-50 mix-blend-multiply sm:max-w-[460px]"
+            sizes="(max-width: 640px) 84vw, 520px"
+            className="h-auto w-full max-w-[360px] object-contain opacity-90 sm:max-w-[480px]"
           />
         </div>
       </div>
