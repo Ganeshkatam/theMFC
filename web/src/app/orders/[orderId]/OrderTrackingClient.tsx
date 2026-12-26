@@ -66,10 +66,7 @@ export function OrderTrackingClient({
   const [tracking, setTracking] = useState<TrackingProjection | null>(null);
   const [orderToken, setOrderToken] = useState("");
   const [verifyCode, setVerifyCode] = useState("");
-  const setCodeMsg = (msg: string) => {
-    if (!msg) return;
-    toast.show({ message: msg, tone: inferToastTone(msg) });
-  };
+  const [codeMsg, setCodeMsg] = useState("");
   const [pollWarning, setPollWarning] = useState("");
   const [existingReview, setExistingReview] = useState<{
     id: string;
@@ -82,9 +79,15 @@ export function OrderTrackingClient({
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
   const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewMsg, setReviewMsgRaw] = useState("");
   const setReviewMsg = (msg: string) => {
-    if (!msg) return;
-    toast.show({ message: msg, tone: inferToastTone(msg) });
+    const tone = msg ? inferToastTone(msg) : "info";
+    if (tone === "success") {
+      setReviewMsgRaw("");
+      toast.success(msg);
+    } else {
+      setReviewMsgRaw(msg);
+    }
   };
 
   useEffect(() => {
@@ -392,6 +395,7 @@ export function OrderTrackingClient({
                 {verifyCode}
               </p>
             )}
+            {codeMsg && <p className="mt-1 text-xs text-grey">{codeMsg}</p>}
           </div>
         )}
 
@@ -530,6 +534,7 @@ export function OrderTrackingClient({
                   >
                     {reviewBusy ? "Submitting..." : "Submit Review"}
                   </button>
+                  {reviewMsg && <p role="alert" className="text-xs text-[#991B1B]">{reviewMsg}</p>}
                 </div>
               </form>
             )}

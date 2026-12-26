@@ -2,6 +2,7 @@
 
 import React, { useId, useRef, useState } from "react";
 import {
+  AlertCircle,
   ImageOff,
   Loader2,
   Trash2,
@@ -100,7 +101,6 @@ export function MediaUpload({
   const reportError = (msg: string) => {
     setLocalError(msg);
     setNotice(null);
-    toast.error(msg);
     onError?.(msg);
   };
 
@@ -380,6 +380,16 @@ export function MediaUpload({
         </div>
       )}
 
+      {localError && (
+        <p
+          id={errorId}
+          role="alert"
+          className="flex items-start gap-1.5 text-xs font-medium text-error"
+        >
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{localError}</span>
+        </p>
+      )}
     </div>
   );
 }

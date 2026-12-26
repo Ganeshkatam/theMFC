@@ -11,10 +11,10 @@ import {
 } from "@/components/auth/AuthArtwork";
 import {
   AuthButton,
+  AuthStatusMessage,
   AuthTransitionContainer,
   useCooldown,
 } from "@/components/auth/primitives";
-import { useToast } from "@/components/feedback/ToastProvider";
 import { AUTH_MESSAGES } from "@/lib/authMessages";
 import { getPublicApiBase } from "@/lib/env";
 import { buildAuthHref, sanitizeNextPath } from "@/lib/safeRedirect";
@@ -31,7 +31,6 @@ export function ForgotPasswordView({ nextPath = "" }: { nextPath?: string }) {
     "idle"
   );
   const [error, setError] = useState("");
-  const toast = useToast();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,15 +52,12 @@ export function ForgotPasswordView({ nextPath = "" }: { nextPath?: string }) {
         cooldown.start(30);
         setStatus("confirmed");
       } else {
-        const msg = data.error || AUTH_MESSAGES.resetEmailFailed;
         setStatus("error");
-        setError(msg);
-        toast.error(msg);
+        setError(data.error || AUTH_MESSAGES.resetEmailFailed);
       }
     } catch {
       setStatus("error");
       setError(AUTH_MESSAGES.networkFailure);
-      toast.error(AUTH_MESSAGES.networkFailure);
     } finally {
       inFlightRef.current = false;
     }
@@ -203,6 +199,12 @@ export function ForgotPasswordView({ nextPath = "" }: { nextPath?: string }) {
                       />
                     </div>
                   </div>
+
+                  {error && (
+                    <AuthStatusMessage id={errorId} tone="error">
+                      {error}
+                    </AuthStatusMessage>
+                  )}
 
                   <AuthButton
                     type="submit"

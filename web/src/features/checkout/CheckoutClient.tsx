@@ -9,7 +9,6 @@ import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { useLocation } from "@/components/LocationContext";
 import { AvailableCouponsPicker } from "@/components/offers/AvailableCouponsPicker";
 import { EmptyState } from "@/components/feedback/EmptyState";
-import { useToast } from "@/components/feedback/ToastProvider";
 import { Button } from "@/components/ui/Button";
 import { TextInput } from "@/components/ui/TextInput";
 import { AddressMapPicker } from "./AddressMapPicker";
@@ -48,7 +47,6 @@ export function CheckoutClient({
   initialTable?: string;
 }) {
   const router = useRouter();
-  const toast = useToast();
   const { customer, loading: authLoading, authedFetch } = useCustomerAuth();
   const {
     entries,
@@ -110,11 +108,7 @@ export function CheckoutClient({
   const quoteUnavailableItems = quote?.unavailableItems ?? [];
   const hasUnavailableItems = quoteUnavailableItems.length > 0;
   const [submitting, setSubmitting] = useState(false);
-  const [, setErrorMsgRaw] = useState("");
-  const setErrorMsg = (msg: string) => {
-    setErrorMsgRaw(msg);
-    if (msg) toast.error(msg);
-  };
+  const [errorMsg, setErrorMsg] = useState("");
   const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
   const draftHydratedRef = useRef(false);
 
@@ -763,6 +757,14 @@ export function CheckoutClient({
           )}
         </div>
 
+        {errorMsg && (
+          <p
+            role="alert"
+            className="rounded-[10px] border border-error/30 bg-error/10 px-4 py-3 text-sm font-medium text-error"
+          >
+            {errorMsg}
+          </p>
+        )}
       </div>
 
       {/* Server-Calculated Order Summary */}

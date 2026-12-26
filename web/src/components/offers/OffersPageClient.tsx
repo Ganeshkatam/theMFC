@@ -234,7 +234,6 @@ export function OffersPageClient({
     } catch {
       setCopiedId(null);
       setCopyErrorId(offer.id);
-      toast.error(`Couldn't copy ${code}. Please select and copy it manually.`);
     }
   };
 
@@ -519,6 +518,11 @@ export function OffersPageClient({
                               ? `Unable to copy ${offer.couponCode}. Please select the code manually.`
                               : ""}
                         </span>
+                        {copyFailed && (
+                          <p className="mt-1 text-xs font-medium text-rose-700">
+                            Couldn&apos;t access clipboard — please copy the code manually.
+                          </p>
+                        )}
                       </div>
                     )}
 

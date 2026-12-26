@@ -29,6 +29,7 @@ import {
 } from "@/components/auth/AuthArtwork";
 import {
   AuthButton,
+  AuthStatusMessage,
   AuthTransitionContainer,
   InlineFieldError,
   evaluatePasswordRules,
@@ -132,28 +133,8 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
       const clean = email.trim().toLowerCase();
       const res = await register(name.trim(), clean, password);
       if (!res.ok) {
-        const duplicate = res.status === 409;
-        const msg = res.error || "Unable to create your account right now.";
-        setIsDuplicate(duplicate);
-        setFormError(msg);
-        toast.show({
-          tone: "error",
-          message: msg,
-          actions: duplicate
-            ? [
-                {
-                  label: "Sign In",
-                  href: buildAuthHref("/login", safeNext),
-                  variant: "primary",
-                },
-                {
-                  label: "Reset Password",
-                  href: buildAuthHref("/reset-password", safeNext),
-                  variant: "link",
-                },
-              ]
-            : undefined,
-        });
+        setIsDuplicate(res.status === 409);
+        setFormError(res.error || "Unable to create your account right now.");
         return;
       }
       savePendingVerifyEmail(clean);
@@ -170,7 +151,6 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
       }
     } catch {
       setFormError(AUTH_MESSAGES.networkFailure);
-      toast.error(AUTH_MESSAGES.networkFailure);
     } finally {
       inFlightRef.current = false;
       setSubmitting(false);
@@ -201,19 +181,16 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
         });
         toast.success(AUTH_MESSAGES.verificationEmailSent);
       } else {
-        const msg = data.error || AUTH_MESSAGES.verificationEmailFailed;
         setResendNotice({
           tone: "error",
-          text: msg,
+          text: data.error || AUTH_MESSAGES.verificationEmailFailed,
         });
-        toast.error(msg);
       }
     } catch {
       setResendNotice({
         tone: "error",
         text: AUTH_MESSAGES.networkFailure,
       });
-      toast.error(AUTH_MESSAGES.networkFailure);
     } finally {
       resendInFlightRef.current = false;
       setResending(false);
@@ -311,6 +288,12 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                     <span className="text-xs font-semibold text-[#5C4E43]">Account Active</span>
                   </li>
                 </ol>
+
+                {resendNotice?.tone === "error" && (
+                  <AuthStatusMessage tone="error">
+                    {resendNotice.text}
+                  </AuthStatusMessage>
+                )}
 
                 <div className="flex flex-col gap-3 sm:flex-row">
                   <AuthButton
@@ -703,6 +686,28 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                   </div>
                   <InlineFieldError id={`${confirmId}-error`} message={confirmError} />
                 </div>
+
+                {formError && (
+                  <AuthStatusMessage tone="error">
+                    <p>{formError}</p>
+                    {isDuplicate && (
+                      <div className="mt-2 flex flex-wrap gap-3 font-semibold">
+                        <Link
+                          href={buildAuthHref("/login", safeNext)}
+                          className="underline hover:text-charcoal"
+                        >
+                          Go to Sign In
+                        </Link>
+                        <Link
+                          href={buildAuthHref("/reset-password", safeNext)}
+                          className="underline hover:text-charcoal"
+                        >
+                          Reset password
+                        </Link>
+                      </div>
+                    )}
+                  </AuthStatusMessage>
+                )}
 
                 <AuthButton
                   type="submit"

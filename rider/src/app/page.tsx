@@ -38,6 +38,7 @@ export default function RiderMobileApp() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [codes, setCodes] = useState<Record<string, string>>({});
+  const [loginError, setLoginError] = useState("");
   const setNotice = useCallback(
     (msg: string) => {
       if (!msg) return;
@@ -124,7 +125,7 @@ export default function RiderMobileApp() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setNotice("");
+    setLoginError("");
     setBusy(true);
     try {
       const res = await riderFetch<{ rider: RiderProfile; token?: string }>("/rider/auth/login", {
@@ -137,7 +138,7 @@ export default function RiderMobileApp() {
       setPassword("");
       await loadMe();
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Sign in failed.");
+      setLoginError(err instanceof Error ? err.message : "Sign in failed.");
     } finally {
       setBusy(false);
     }
@@ -302,6 +303,11 @@ export default function RiderMobileApp() {
               </div>
             )}
 
+            {loginError && (
+              <p role="alert" className="rounded-xl bg-[#FEE2E2] p-3 text-xs font-medium text-[#991B1B]">
+                {loginError}
+              </p>
+            )}
             <button
               type="submit"
               disabled={busy}

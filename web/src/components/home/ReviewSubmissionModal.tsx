@@ -2,9 +2,8 @@
 
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { Loader2, Pencil, Star, X } from "lucide-react";
+import { CheckCircle2, Loader2, Pencil, Star, X } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
-import { useToast } from "@/components/feedback/ToastProvider";
 import {
   getModerationLabel,
   isValidReviewDraft,
@@ -78,14 +77,13 @@ export function ReviewSubmissionModal({
   const [eligibleOrders, setEligibleOrders] = useState<EligibleReviewOrder[]>([]);
   const [ownReviews, setOwnReviews] = useState<CustomerOwnReview[]>([]);
 
-  const toast = useToast();
   const [selectedOrderId, setSelectedOrderId] = useState("");
   const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [, setFormError] = useState<string | null>(null);
-  const [, setConfirmation] = useState<{
+  const [formError, setFormError] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<{
     message: string;
     isPending: boolean;
   } | null>(null);
@@ -170,15 +168,12 @@ export function ReviewSubmissionModal({
 
     const valid = isValidReviewDraft({ rating, comment });
     if (!valid.ok) {
-      toast.error(valid.error);
       setFormError(valid.error);
       return;
     }
 
     if (!editingReviewId && !selectedOrderId) {
-      const msg = "Please select an eligible completed order to review.";
-      toast.error(msg);
-      setFormError(msg);
+      setFormError("Please select an eligible completed order to review.");
       return;
     }
 
@@ -205,9 +200,7 @@ export function ReviewSubmissionModal({
       };
 
       if (!res.ok) {
-        const msg = data.error || "Unable to save your review. Please try again.";
-        toast.error(msg);
-        setFormError(msg);
+        setFormError(data.error || "Unable to save your review. Please try again.");
         return;
       }
 
@@ -218,7 +211,6 @@ export function ReviewSubmissionModal({
           ? "Thank you! Your review has been submitted and will appear once approved."
           : "Thank you! Your review has been published.");
 
-      toast.success(message);
       setConfirmation({ message, isPending });
       setEditingReviewId(null);
       setRating(0);
@@ -228,9 +220,7 @@ export function ReviewSubmissionModal({
         onPublicRefreshNeeded();
       }
     } catch {
-      const msg = "Unable to connect right now. Please check your connection and retry.";
-      toast.error(msg);
-      setFormError(msg);
+      setFormError("Unable to connect right now. Please check your connection and retry.");
     } finally {
       inFlightRef.current = false;
       setSubmitting(false);
@@ -292,6 +282,16 @@ export function ReviewSubmissionModal({
               >
                 Retry
               </button>
+            </div>
+          )}
+
+          {!loading && !loadError && confirmation && (
+            <div
+              role="status"
+              className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm text-emerald-900"
+            >
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />
+              <p>{confirmation.message}</p>
             </div>
           )}
 
@@ -367,6 +367,12 @@ export function ReviewSubmissionModal({
                   className="mt-1.5 w-full resize-none rounded-xl border border-[#D4C2B0] bg-white px-3.5 py-2.5 text-sm text-[#241309] outline-none placeholder:text-[#8A796D] focus:border-[#D94F04] focus:ring-2 focus:ring-[#D94F04]/15"
                 />
               </div>
+
+              {formError && (
+                <p role="alert" className="text-sm font-medium text-rose-700">
+                  {formError}
+                </p>
+              )}
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button

@@ -23,7 +23,6 @@ import {
   AuthStatusMessage,
   AuthTransitionContainer,
 } from "@/components/auth/primitives";
-import { useToast } from "@/components/feedback/ToastProvider";
 import {
   AUTH_MESSAGES,
   describeReturnDestination,
@@ -39,7 +38,6 @@ export function LoginView({
   reason?: "session-expired";
 }) {
   const router = useRouter();
-  const toast = useToast();
   const { login } = useCustomerAuth();
   const safeNext = sanitizeNextPath(nextPath);
   const returnHint = describeReturnDestination(safeNext || "");
@@ -70,15 +68,12 @@ export function LoginView({
           router.push(buildAuthHref("/verify-email", safeNext));
           return;
         }
-        const msg = res.error || AUTH_MESSAGES.invalidCredentials;
-        setError(msg);
-        toast.error(msg);
+        setError(res.error || AUTH_MESSAGES.invalidCredentials);
         return;
       }
       router.replace(safeNext || "/account");
     } catch {
       setError(AUTH_MESSAGES.networkFailure);
-      toast.error(AUTH_MESSAGES.networkFailure);
     } finally {
       inFlightRef.current = false;
       setSubmitting(false);
@@ -286,6 +281,12 @@ export function LoginView({
                       Forgot password?
                     </Link>
                   </div>
+
+                  {error && (
+                    <AuthStatusMessage id={errorId} tone="error">
+                      {error}
+                    </AuthStatusMessage>
+                  )}
 
                   <AuthButton
                     type="submit"

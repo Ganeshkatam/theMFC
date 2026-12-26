@@ -26,6 +26,7 @@ import {
 import {
   AuthButton,
   AuthLoadingIndicator,
+  AuthStatusMessage,
   AuthTextField,
   AuthTransitionContainer,
   useCooldown,
@@ -190,19 +191,16 @@ export function VerifyEmailView({
         });
         toast.success(AUTH_MESSAGES.verificationEmailSent);
       } else {
-        const msg = data.error || AUTH_MESSAGES.verificationEmailFailed;
         setResendNotice({
           tone: "error",
-          text: msg,
+          text: data.error || AUTH_MESSAGES.verificationEmailFailed,
         });
-        toast.error(msg);
       }
     } catch {
       setResendNotice({
         tone: "error",
         text: AUTH_MESSAGES.networkFailure,
       });
-      toast.error(AUTH_MESSAGES.networkFailure);
     } finally {
       resendInFlightRef.current = false;
       setResending(false);
@@ -471,6 +469,12 @@ export function VerifyEmailView({
                         if (resendNotice) setResendNotice(null);
                       }}
                     />
+                  )}
+
+                  {resendNotice?.tone === "error" && (
+                    <AuthStatusMessage tone="error">
+                      {resendNotice.text}
+                    </AuthStatusMessage>
                   )}
 
                   <div className="flex flex-col gap-3 lg:flex-row">
