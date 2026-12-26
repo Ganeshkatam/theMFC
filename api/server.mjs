@@ -6,6 +6,7 @@ import {
   extractSupabaseMenuObjectPath,
 } from "./lib/mediaStorage.mjs";
 import { DOMAIN_TTL_SECONDS, publicCache } from "./lib/cache.mjs";
+import { authSessionCache } from "./lib/authSessionCache.mjs";
 import { closeRedis, initRedis } from "./lib/redisClient.mjs";
 import {
   customerLoginLimiter,
@@ -623,6 +624,7 @@ const server = http.createServer(async (req, res) => {
           pendingInvalidations: cacheStats.pendingInvalidations,
           avgRedisLatencyMs: cacheStats.avgRedisLatencyMs,
           domains: cacheStats.byDomain,
+          auth: authSessionCache.getStats(),
         },
       });
     }
@@ -796,6 +798,7 @@ const server = http.createServer(async (req, res) => {
       const tokenHash = sha256(rawToken);
       const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
       await createSession({ userId: user.id, tokenHash, expiresAt });
+      await staffLoginLimiter.reset(clientIp);
 
       const memberships = (await listUserMemberships(user.id))
         .filter((m) => m.status === "active")
@@ -4685,6 +4688,7 @@ const server = http.createServer(async (req, res) => {
         userAgent: req.headers["user-agent"] || "",
         ipAddress: ip,
       });
+      await riderLoginLimiter.reset(ip);
       const { passwordHash: _, ...safeRider } = rider;
       return sendJson(
         req,
@@ -5673,6 +5677,7 @@ const server = http.createServer(async (req, res) => {
         userAgent: req.headers["user-agent"] || "",
         ipAddress: ip,
       });
+      await customerLoginLimiter.reset(ip);
       const safeCustomer = {
         id: customer.id,
         name: customer.name,

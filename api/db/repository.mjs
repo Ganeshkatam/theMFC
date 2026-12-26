@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { getPool } from "./client.mjs";
 import { runMigrationsAndSeed } from "./migrate.mjs";
 import { publicCache, DOMAIN_TTL_SECONDS } from "../lib/cache.mjs";
+import { authSessionCache } from "../lib/authSessionCache.mjs";
 import {
   ALLOWED_ORDER_TRANSITIONS,
   evaluateOrderTransition,
@@ -1087,9 +1088,13 @@ export async function createSession({ userId, tokenHash, expiresAt }) {
 }
 
 export async function findActiveSessionUser(tokenHash) {
+  if (!tokenHash) return null;
+  const cached = await authSessionCache.getStaffSession(tokenHash);
+  if (cached) return cached;
+
   const pool = getPool();
   const { rows } = await pool.query(
-    `SELECT u.id, u.name, u.email, u.role, u.branch_id, u.active
+    `SELECT u.id, u.name, u.email, u.role, u.branch_id, u.active, s.expires_at
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = $1 AND s.expires_at > NOW() AND u.active = TRUE
@@ -1097,7 +1102,11 @@ export async function findActiveSessionUser(tokenHash) {
     [tokenHash]
   );
   if (!rows[0]) return null;
-  return {
+  const expiresAt =
+    rows[0].expires_at instanceof Date
+      ? rows[0].expires_at.toISOString()
+      : rows[0].expires_at;
+  const user = {
     id: rows[0].id,
     name: rows[0].name,
     email: rows[0].email,
@@ -1105,11 +1114,14 @@ export async function findActiveSessionUser(tokenHash) {
     branchId: rows[0].branch_id,
     active: Boolean(rows[0].active),
   };
+  await authSessionCache.setStaffSession(tokenHash, user.id, user, expiresAt);
+  return user;
 }
 
 export async function deleteSessionByHash(tokenHash) {
   const pool = getPool();
   await pool.query("DELETE FROM sessions WHERE token_hash = $1", [tokenHash]);
+  await authSessionCache.invalidateStaffSession(tokenHash);
 }
 
 export async function listStaff() {
@@ -1179,6 +1191,7 @@ export async function setStaffActive(staffId, active) {
   if (!active) {
     await pool.query("DELETE FROM sessions WHERE user_id = $1", [staffId]);
   }
+  await authSessionCache.invalidateAllStaffSessions(staffId);
   return mapUserRow(rows[0]);
 }
 
@@ -1188,6 +1201,9 @@ export async function updateUserProfile(userId, name) {
     "UPDATE users SET name = $2 WHERE id = $1 AND active = TRUE RETURNING *",
     [userId, name]
   );
+  if (rows[0]) {
+    await authSessionCache.invalidateAllStaffSessions(userId);
+  }
   return rows[0] ? mapUserRow(rows[0]) : null;
 }
 
@@ -1197,6 +1213,9 @@ export async function updateUserPassword(userId, passwordHash) {
     "UPDATE users SET password_hash = $2 WHERE id = $1 AND active = TRUE",
     [userId, passwordHash]
   );
+  if (rowCount > 0) {
+    await authSessionCache.invalidateAllStaffSessions(userId);
+  }
   return rowCount > 0;
 }
 
@@ -1206,6 +1225,7 @@ export async function deleteOtherUserSessions(userId, keepTokenHash) {
     "DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2",
     [userId, keepTokenHash]
   );
+  await authSessionCache.invalidateAllStaffSessions(userId);
 }
 
 export async function listUserSessions(userId, currentTokenHash) {

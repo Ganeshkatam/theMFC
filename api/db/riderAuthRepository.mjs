@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { getPool } from "./client.mjs";
+import { authSessionCache } from "../lib/authSessionCache.mjs";
 import { isValidRiderStatus } from "../lib/deliveryWorkflow.mjs";
 
 const RIDER_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -133,6 +134,9 @@ export async function updateRiderAccountStatus({ branchId, riderId, status }) {
     }
 
     await client.query("COMMIT");
+    if (sessionsRevoked) {
+      await authSessionCache.invalidateAllRiderSessions(riderId);
+    }
     return { rider: mapRiderRow(riderRes.rows[0]), membershipStatus: status, sessionsRevoked };
   } catch (err) {
     await client.query("ROLLBACK");
@@ -189,9 +193,12 @@ export async function createRiderSession({ riderId, userAgent = "", ipAddress = 
 export async function findActiveRiderSession(rawToken) {
   if (!rawToken) return null;
   const tokenHash = sha256(rawToken);
+  const cached = await authSessionCache.getRiderSession(tokenHash);
+  if (cached) return cached;
+
   const pool = getPool();
   const { rows } = await pool.query(
-    `SELECT s.id AS session_id, r.*
+    `SELECT s.id AS session_id, s.expires_at, r.*
      FROM rider_sessions s
      JOIN riders r ON r.id = s.rider_id
      WHERE s.token_hash = $1
@@ -208,20 +215,28 @@ export async function findActiveRiderSession(rawToken) {
     [rows[0].id]
   );
 
-  return {
+  const expiresAt =
+    rows[0].expires_at instanceof Date
+      ? rows[0].expires_at.toISOString()
+      : rows[0].expires_at;
+  const session = {
     sessionId: rows[0].session_id,
     rider: mapRiderRow(rows[0]),
     activeBranches: memRes.rows.map((m) => m.branch_id),
   };
+  await authSessionCache.setRiderSession(tokenHash, session.rider.id, session, expiresAt);
+  return session;
 }
 
 export async function revokeRiderSessionByToken(rawToken) {
   if (!rawToken) return;
   const pool = getPool();
+  const tokenHash = sha256(rawToken);
   await pool.query(
     `UPDATE rider_sessions SET revoked_at = NOW() WHERE token_hash = $1 AND revoked_at IS NULL`,
-    [sha256(rawToken)]
+    [tokenHash]
   );
+  await authSessionCache.invalidateRiderSession(tokenHash);
 }
 
 export async function setRiderAvailability(riderId, available) {
@@ -233,6 +248,9 @@ export async function setRiderAvailability(riderId, available) {
      RETURNING *`,
     [riderId, Boolean(available)]
   );
+  if (rows[0]) {
+    await authSessionCache.invalidateAllRiderSessions(riderId);
+  }
   return rows[0] ? mapRiderRow(rows[0]) : null;
 }
 

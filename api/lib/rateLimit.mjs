@@ -1,11 +1,35 @@
+import crypto from "node:crypto";
 import { getRedisClient, isRedisReady } from "./redisClient.mjs";
 
 const MAX_LOCAL_BUCKETS = 5_000;
 
 /**
+ * Atomic single-RTT Redis rate-limit Lua script:
+ *   1. INCR key
+ *   2. If newly created (count == 1) OR missing expiry (PTTL == -1), set PEXPIRE windowMs
+ *      so a crash can never leave a permanent lockout key behind.
+ *   3. Return { count, pttl } in a single round trip.
+ */
+const ATOMIC_CONSUME_LUA = `
+local current = redis.call("INCR", KEYS[1])
+local ttl = redis.call("PTTL", KEYS[1])
+if current == 1 or ttl < 0 then
+  redis.call("PEXPIRE", KEYS[1], ARGV[1])
+  ttl = tonumber(ARGV[1])
+end
+return { current, ttl }
+`;
+
+function hashRateLimitKey(rawKey) {
+  const safe = String(rawKey || "unknown").trim().slice(0, 128);
+  return crypto.createHash("sha256").update(safe).digest("hex").slice(0, 24);
+}
+
+/**
  * Concurrency-safe distributed rate limiter.
- * - Uses atomic Redis INCR + PEXPIRE when node-redis is ready.
- * - Falls back to a bounded in-memory Map when Redis is unavailable.
+ * - Uses atomic single-RTT Lua script (INCR + self-healing PEXPIRE + PTTL) when node-redis is ready.
+ * - Hashes keys with SHA-256 so raw IP addresses / emails are never stored in Redis.
+ * - Falls back cleanly to INCR/PEXPIRE/PTTL (for basic mocks) and bounded in-memory Map on outage.
  */
 export function createRateLimiter({
   windowMs = 15 * 60 * 1000,
@@ -51,22 +75,35 @@ export function createRateLimiter({
   }
 
   async function consume(rawKey) {
-    const safeKey = String(rawKey || "unknown").trim().slice(0, 128);
-    const redisKey = `${namespace}:${safeKey}`;
+    const hashedKey = hashRateLimitKey(rawKey);
+    const redisKey = `${namespace}:${hashedKey}`;
     const client = getClient();
 
     if (client && isReady()) {
       try {
-        const count = await client.incr(redisKey);
-        if (count === 1) {
-          await client.pExpire(redisKey, windowMs);
+        let count;
+        let ttlMs;
+        if (typeof client.eval === "function") {
+          const res = await client.eval(ATOMIC_CONSUME_LUA, {
+            keys: [redisKey],
+            arguments: [String(windowMs)],
+          });
+          count = Number(res?.[0] ?? 1);
+          ttlMs = Number(res?.[1] ?? windowMs);
+        } else {
+          count = await client.incr(redisKey);
+          ttlMs = count === 1 ? windowMs : await client.pTTL(redisKey);
+          if (count === 1 || ttlMs < 0) {
+            await client.pExpire(redisKey, windowMs);
+            ttlMs = windowMs;
+          }
         }
         const allowed = count <= maxAttempts;
-        let retryAfterSec = 0;
-        if (!allowed) {
-          const ttlMs = await client.pTTL(redisKey);
-          retryAfterSec = ttlMs > 0 ? Math.max(1, Math.ceil(ttlMs / 1000)) : Math.ceil(windowMs / 1000);
-        }
+        const retryAfterSec = allowed
+          ? 0
+          : ttlMs > 0
+            ? Math.max(1, Math.ceil(ttlMs / 1000))
+            : Math.ceil(windowMs / 1000);
         return {
           allowed,
           remaining: Math.max(0, maxAttempts - count),
@@ -78,16 +115,16 @@ export function createRateLimiter({
       }
     }
 
-    return checkLocal(safeKey);
+    return checkLocal(hashedKey);
   }
 
   async function reset(rawKey) {
-    const safeKey = String(rawKey || "unknown").trim().slice(0, 128);
-    localBuckets.delete(safeKey);
+    const hashedKey = hashRateLimitKey(rawKey);
+    localBuckets.delete(hashedKey);
     const client = getClient();
     if (client && isReady()) {
       try {
-        await client.del(`${namespace}:${safeKey}`);
+        await client.del(`${namespace}:${hashedKey}`);
       } catch {
         // Non-fatal
       }

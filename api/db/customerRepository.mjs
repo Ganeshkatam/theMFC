@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { getPool } from "./client.mjs";
+import { authSessionCache } from "../lib/authSessionCache.mjs";
 
 const CUSTOMER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const EMAIL_VERIFY_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -153,6 +154,9 @@ export async function consumeCustomerToken({ rawToken, purpose }) {
     }
 
     await client.query("COMMIT");
+    if (purpose === "email_verify") {
+      await authSessionCache.invalidateAllCustomerSessions(customerId);
+    }
     return { customerId };
   } catch (err) {
     await client.query("ROLLBACK");
@@ -296,6 +300,7 @@ export async function resetCustomerPassword({ rawToken, newPasswordHash }) {
     );
 
     await client.query("COMMIT");
+    await authSessionCache.invalidateAllCustomerSessions(customerId);
     return { customerId };
   } catch (err) {
     await client.query("ROLLBACK");
@@ -348,8 +353,11 @@ export async function createCustomerSession({
 
 export async function findActiveCustomerSession(rawToken) {
   if (!rawToken) return null;
-  const pool = getPool();
   const tokenHash = sha256(rawToken);
+  const cached = await authSessionCache.getCustomerSession(tokenHash);
+  if (cached) return cached;
+
+  const pool = getPool();
   const { rows } = await pool.query(
     `SELECT s.id AS session_id, s.csrf_token_hash, s.expires_at,
             c.*
@@ -364,12 +372,19 @@ export async function findActiveCustomerSession(rawToken) {
   );
   if (rows.length === 0) return null;
   const r = rows[0];
-  return {
+  const session = {
     sessionId: r.session_id,
     csrfTokenHash: r.csrf_token_hash,
     expiresAt: r.expires_at instanceof Date ? r.expires_at.toISOString() : r.expires_at,
     customer: mapCustomerRow(r),
   };
+  await authSessionCache.setCustomerSession(
+    tokenHash,
+    session.customer.id,
+    session,
+    session.expiresAt
+  );
+  return session;
 }
 
 export function verifyCsrfToken(providedToken, storedHash) {
@@ -388,15 +403,17 @@ export async function rotateCustomerCsrfToken(sessionId) {
   const pool = getPool();
   const rawCsrf = crypto.randomBytes(24).toString("base64url");
   const csrfTokenHash = sha256(rawCsrf);
-  const { rowCount } = await pool.query(
+  const { rows } = await pool.query(
     `UPDATE customer_sessions
      SET csrf_token_hash = $2
      WHERE id = $1
        AND revoked_at IS NULL
-       AND expires_at > NOW()`,
+       AND expires_at > NOW()
+     RETURNING customer_id, token_hash`,
     [sessionId, csrfTokenHash]
   );
-  if (rowCount !== 1) return null;
+  if (rows.length !== 1) return null;
+  await authSessionCache.invalidateCustomerSession(rows[0].token_hash);
   return rawCsrf;
 }
 
@@ -429,18 +446,23 @@ export async function revokeCustomerSessionById(customerId, sessionId) {
      WHERE id = $1 AND customer_id = $2 AND revoked_at IS NULL`,
     [sessionId, customerId]
   );
+  if (rowCount > 0) {
+    await authSessionCache.invalidateAllCustomerSessions(customerId);
+  }
   return rowCount > 0;
 }
 
 export async function revokeCustomerSessionByToken(rawToken) {
   if (!rawToken) return;
   const pool = getPool();
+  const tokenHash = sha256(rawToken);
   await pool.query(
     `UPDATE customer_sessions
      SET revoked_at = NOW()
      WHERE token_hash = $1 AND revoked_at IS NULL`,
-    [sha256(rawToken)]
+    [tokenHash]
   );
+  await authSessionCache.invalidateCustomerSession(tokenHash);
 }
 
 export async function revokeOtherCustomerSessions(customerId, keepSessionId) {
@@ -451,6 +473,9 @@ export async function revokeOtherCustomerSessions(customerId, keepSessionId) {
      WHERE customer_id = $1 AND id <> $2 AND revoked_at IS NULL`,
     [customerId, keepSessionId]
   );
+  if (rowCount > 0) {
+    await authSessionCache.invalidateAllCustomerSessions(customerId);
+  }
   return rowCount;
 }
 
@@ -485,6 +510,7 @@ export async function updateCustomerProfile(customerId, { name }) {
   if (rows.length === 0) {
     return { ok: false, status: 404, error: "Account not found." };
   }
+  await authSessionCache.invalidateAllCustomerSessions(customerId);
   return { ok: true, customer: mapCustomerRow(rows[0]) };
 }
 

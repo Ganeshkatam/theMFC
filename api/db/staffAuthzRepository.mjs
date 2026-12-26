@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { getPool } from "./client.mjs";
+import { authSessionCache } from "../lib/authSessionCache.mjs";
 import {
   isValidMembershipStatus,
   isValidOperationalRole,
@@ -366,6 +367,9 @@ export async function updateBranchMembership({
     });
 
     await client.query("COMMIT");
+    if (securityChanged) {
+      await authSessionCache.invalidateAllStaffSessions(targetUserId);
+    }
     return {
       membership: mapMembershipRow(rows[0]),
       sessionsInvalidated: securityChanged,

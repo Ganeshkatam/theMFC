@@ -14,7 +14,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 test("DEF-001: findActiveSessionUser returns active boolean so authorizeBranch succeeds", async () => {
   const repo = await fs.readFile(path.join(__dirname, "..", "db", "repository.mjs"), "utf-8");
   const start = repo.indexOf("export async function findActiveSessionUser");
-  const body = repo.slice(start, start + 600);
+  const body = repo.slice(start, start + 900);
   assert.ok(body.includes("u.active"), "Must select u.active");
   assert.ok(body.includes("active: Boolean(rows[0].active)"), "Must return active boolean");
 });
