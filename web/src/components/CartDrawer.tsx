@@ -12,6 +12,7 @@ import {
   Plus,
   ShoppingCart,
   Store,
+  TicketPercent,
   Trash2,
   Truck,
   X,
@@ -356,6 +357,18 @@ export function CartDrawer({ branches }: { branches: Branch[] }) {
                     </span>
                   </div>
                 </div>
+
+                <Link
+                  href="/cart#coupons"
+                  onClick={closeCart}
+                  className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-[#F0DCC9] bg-[#FFF5EC] px-3.5 py-2 text-xs font-semibold text-[#7A2A0A] transition hover:border-[#C84E10]/50"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <TicketPercent className="h-4 w-4 text-[#D95B16]" aria-hidden="true" />
+                    Have a coupon? View offers &amp; apply
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[#C84E10]" aria-hidden="true" />
+                </Link>
 
                 <div className="mt-3 flex items-baseline justify-between rounded-xl bg-[#FDEEE2] px-3.5 py-2.5">
                   <span className="text-sm font-bold text-[#2A1810]">

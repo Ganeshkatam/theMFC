@@ -48,49 +48,49 @@ export function WhyMfcSection() {
         className="pointer-events-none absolute -right-24 top-12 hidden h-64 w-64 rounded-full bg-[radial-gradient(circle,rgba(234,88,12,0.12)_0%,rgba(234,88,12,0)_72%)] lg:block"
       />
 
-      {/* Full Uncropped Food Assets (desktop xl+ only, completely inside section bounds — zero edge cropping) */}
+      {/* Reference-matched flanking food assets (xl+ only, clipped cleanly by section overflow-hidden — zero page overflow) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-28 left-4 z-[5] hidden w-[170px] select-none xl:block 2xl:left-10 2xl:w-[215px]"
+        className="pointer-events-none absolute -left-32 top-[22%] z-[5] hidden w-[320px] select-none xl:block min-[1400px]:-left-24 min-[1400px]:top-[18%] min-[1400px]:w-[365px] 2xl:-left-20 2xl:w-[395px]"
       >
         <Image
           src="/images/auth/verify-biryani.webp"
           alt=""
-          width={430}
-          height={288}
+          width={790}
+          height={528}
           loading="lazy"
-          sizes="(max-width: 1279px) 0vw, 215px"
-          className="h-auto w-full object-contain drop-shadow-[0_12px_20px_rgba(68,32,12,0.18)]"
+          sizes="(max-width: 1279px) 0vw, 395px"
+          className="h-auto w-full object-contain drop-shadow-[0_18px_28px_rgba(68,32,12,0.22)]"
         />
       </div>
 
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute right-10 top-8 z-[5] hidden w-[96px] select-none xl:block 2xl:right-16 2xl:w-[116px]"
+        className="pointer-events-none absolute right-10 top-5 z-[5] hidden w-[108px] select-none xl:block min-[1400px]:right-14 min-[1400px]:top-6 min-[1400px]:w-[128px]"
       >
         <Image
           src="/images/why-mfc-sauce-bowl.webp"
           alt=""
-          width={232}
-          height={202}
+          width={256}
+          height={223}
           loading="lazy"
-          sizes="(max-width: 1279px) 0vw, 116px"
-          className="h-auto w-full object-contain drop-shadow-[0_10px_18px_rgba(68,32,12,0.16)]"
+          sizes="(max-width: 1279px) 0vw, 128px"
+          className="h-auto w-full object-contain drop-shadow-[0_12px_20px_rgba(68,32,12,0.18)]"
         />
       </div>
 
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-32 right-4 z-[5] hidden w-[175px] select-none xl:block 2xl:right-10 2xl:w-[220px]"
+        className="pointer-events-none absolute -right-32 top-[22%] z-[5] hidden w-[325px] select-none xl:block min-[1400px]:-right-28 min-[1400px]:top-[19%] min-[1400px]:w-[375px] 2xl:-right-24 2xl:w-[405px]"
       >
         <Image
           src="/images/auth/verify-kebabs.webp"
           alt=""
-          width={440}
-          height={239}
+          width={810}
+          height={439}
           loading="lazy"
-          sizes="(max-width: 1279px) 0vw, 220px"
-          className="h-auto w-full object-contain drop-shadow-[0_12px_20px_rgba(68,32,12,0.18)]"
+          sizes="(max-width: 1279px) 0vw, 405px"
+          className="h-auto w-full object-contain drop-shadow-[0_18px_28px_rgba(68,32,12,0.22)]"
         />
       </div>
 

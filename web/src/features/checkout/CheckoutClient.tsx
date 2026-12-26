@@ -7,6 +7,7 @@ import { MapPin, MessageCircle } from "lucide-react";
 import { useCart } from "@/components/CartContext";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { useLocation } from "@/components/LocationContext";
+import { AvailableCouponsPicker } from "@/components/offers/AvailableCouponsPicker";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { TextInput } from "@/components/ui/TextInput";
@@ -843,6 +844,19 @@ export function CheckoutClient({
                   Applied: {quote.appliedOffer.title} ({quote.appliedOffer.badgeLabel})
                 </p>
               )}
+
+              <AvailableCouponsPicker
+                appliedCode={quote.appliedOffer ? appliedCouponCode : null}
+                busy={quoteLoading}
+                onApply={(code) => {
+                  setCouponInput(code);
+                  setAppliedCouponCode(code);
+                }}
+                onRemove={() => {
+                  setAppliedCouponCode("");
+                  setCouponInput("");
+                }}
+              />
             </div>
 
             <div className="space-y-1.5 border-t border-border-warm pt-4">

@@ -105,13 +105,23 @@ export default async function OffersPage() {
                         Auto-applied if eligible
                       </span>
                     )}
-                    <Link
-                      href={resolveOfferHref(offer)}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-saffron px-4 text-xs font-bold text-white hover:bg-saffron-deep"
-                    >
-                      Order Now
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {offer.couponCode && (
+                        <Link
+                          href={`/cart?coupon=${encodeURIComponent(offer.couponCode)}#coupons`}
+                          className="inline-flex min-h-[38px] items-center rounded-xl border border-saffron/70 bg-white px-3.5 text-xs font-bold text-saffron-deep transition hover:bg-[#FFF5EC]"
+                        >
+                          Apply in Cart
+                        </Link>
+                      )}
+                      <Link
+                        href={resolveOfferHref(offer)}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-saffron px-4 text-xs font-bold text-white hover:bg-saffron-deep"
+                      >
+                        Order Now
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    </div>
                   </div>
                 </article>
               );

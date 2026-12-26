@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useCart } from "@/components/CartContext";
 import { useLocation } from "@/components/LocationContext";
+import { AvailableCouponsPicker } from "@/components/offers/AvailableCouponsPicker";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { getMenuItemImage } from "@/lib/images";
 import { formatMenuItemRate } from "@/lib/format";
@@ -59,60 +60,82 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
     payableTotalInr: number;
   } | null>(null);
 
-  const handleValidateCoupon = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const code = couponInput.trim().toUpperCase();
-    if (!code) return;
-    setCouponChecking(true);
-    setCouponError("");
-    try {
-      const res = await fetch(`${getPublicApiBase()}/offers/validate`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          couponCode: code,
-          items: entries.map((en) => ({
-            productId: en.item.id,
-            quantity: en.quantity,
-            ...(en.packMultiplier !== undefined ? { packMultiplier: en.packMultiplier } : {}),
-          })),
-          location: activeLocation
-            ? {
-                pin: activeLocation.pin || undefined,
-                lat: activeLocation.lat ?? undefined,
-                lng: activeLocation.lng ?? undefined,
-                source: activeLocation.source || "user-address",
-              }
-            : undefined,
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        valid?: boolean;
-        applied?: boolean;
-        discountAmountInr?: number;
-        payableTotalInr?: number;
-        offer?: { title?: string; badgeLabel?: string; couponCode?: string | null };
-        error?: string;
-      };
-      if (!res.ok || !data.valid || !data.applied || !data.offer) {
-        setAppliedOffer(null);
-        setCouponError(data.error || "This coupon cannot be applied to your current cart.");
-        return;
+  const autoAppliedUrlCouponRef = useRef(false);
+
+  const handleValidateCoupon = useCallback(
+    async (e?: React.FormEvent, codeOverride?: string) => {
+      if (e) e.preventDefault();
+      const code = (codeOverride ?? couponInput).trim().toUpperCase();
+      if (!code) return;
+      if (codeOverride !== undefined) setCouponInput(code);
+      setCouponChecking(true);
+      setCouponError("");
+      try {
+        const res = await fetch(`${getPublicApiBase()}/offers/validate`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            couponCode: code,
+            items: entries.map((en) => ({
+              productId: en.item.id,
+              quantity: en.quantity,
+              ...(en.packMultiplier !== undefined ? { packMultiplier: en.packMultiplier } : {}),
+            })),
+            location: activeLocation
+              ? {
+                  pin: activeLocation.pin || undefined,
+                  lat: activeLocation.lat ?? undefined,
+                  lng: activeLocation.lng ?? undefined,
+                  source: activeLocation.source || "user-address",
+                }
+              : undefined,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          valid?: boolean;
+          applied?: boolean;
+          discountAmountInr?: number;
+          payableTotalInr?: number;
+          offer?: { title?: string; badgeLabel?: string; couponCode?: string | null };
+          error?: string;
+        };
+        if (!res.ok || !data.valid || !data.applied || !data.offer) {
+          setAppliedOffer(null);
+          setCouponError(data.error || "This coupon cannot be applied to your current cart.");
+          return;
+        }
+        setAppliedOffer({
+          code: data.offer.couponCode || code,
+          title: data.offer.title || code,
+          badgeLabel: data.offer.badgeLabel || "",
+          discountAmountInr: Number(data.discountAmountInr ?? 0),
+          payableTotalInr: Number(data.payableTotalInr ?? knownSubtotal),
+        });
+      } catch {
+        setCouponError("Unable to validate coupon right now. Please try again.");
+      } finally {
+        setCouponChecking(false);
       }
-      setAppliedOffer({
-        code: data.offer.couponCode || code,
-        title: data.offer.title || code,
-        badgeLabel: data.offer.badgeLabel || "",
-        discountAmountInr: Number(data.discountAmountInr ?? 0),
-        payableTotalInr: Number(data.payableTotalInr ?? knownSubtotal),
-      });
+    },
+    [couponInput, entries, activeLocation, knownSubtotal]
+  );
+
+  // Pre-fill & auto-validate coupon from /offers -> /cart?coupon=CODE
+  useEffect(() => {
+    if (autoAppliedUrlCouponRef.current || entries.length === 0) return;
+    try {
+      const code = new URLSearchParams(window.location.search).get("coupon");
+      const clean = (code || "").trim().toUpperCase();
+      if (clean) {
+        autoAppliedUrlCouponRef.current = true;
+        setCouponInput(clean);
+        void handleValidateCoupon(undefined, clean);
+      }
     } catch {
-      setCouponError("Unable to validate coupon right now. Please try again.");
-    } finally {
-      setCouponChecking(false);
+      // Ignore query parse failures
     }
-  };
+  }, [entries.length, handleValidateCoupon]);
 
   if (entries.length === 0) {
     return (
@@ -430,7 +453,11 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
         </div>
 
         {/* Coupon Validation Box (Authoritative Server Check) */}
-        <form onSubmit={(e) => void handleValidateCoupon(e)} className="mt-4 space-y-2 border-t border-[#EFE3D7] pt-4">
+        <form
+          id="coupons"
+          onSubmit={(e) => void handleValidateCoupon(e)}
+          className="mt-4 scroll-mt-24 space-y-2 border-t border-[#EFE3D7] pt-4"
+        >
           <label
             htmlFor="cart-coupon-input"
             className="block text-[11px] font-semibold uppercase tracking-wider text-[#7A685E]"
@@ -478,6 +505,17 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
               {appliedOffer.title} applied ({appliedOffer.badgeLabel}) · −₹{appliedOffer.discountAmountInr}
             </p>
           )}
+
+          <AvailableCouponsPicker
+            appliedCode={appliedOffer?.code}
+            busy={couponChecking}
+            onApply={(code) => void handleValidateCoupon(undefined, code)}
+            onRemove={() => {
+              setAppliedOffer(null);
+              setCouponInput("");
+              setCouponError("");
+            }}
+          />
         </form>
 
         <div className="mt-4 space-y-2 rounded-xl bg-[#FDEEE2] px-4 py-3">
