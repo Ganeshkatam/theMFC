@@ -30,6 +30,10 @@ Copy the example environment file in each app and fill in your values:
   - `CACHE_ENABLED` — Set `false` for instant cache-disabled rollback (default `true`)
   - `CACHE_NAMESPACE` — Redis key namespace (default `mfc`)
   - `CACHE_VERSION` — Redis key version for safe rotation without `FLUSHDB` (default `v1`)
+  - `EMAIL_PROVIDER` — Transactional email provider (`zeptomail` primary; `resend` legacy fallback)
+  - `ZEPTOMAIL_API_URL` — ZeptoMail REST API v1.1 endpoint (default `https://api.zeptomail.in/v1.1/email`)
+  - `ZEPTOMAIL_API_KEY_NOTIFICATIONS`, `ZEPTOMAIL_API_KEY_ORDERS`, `ZEPTOMAIL_API_KEY_SUPPORT`, `ZEPTOMAIL_API_KEY_ACCOUNTS` — Per-identity Send Mail Tokens (or single shared `ZEPTOMAIL_API_KEY`)
+  - `MFC_EMAIL_NOTIFICATIONS`, `MFC_EMAIL_ORDERS`, `MFC_EMAIL_SUPPORT`, `MFC_EMAIL_ACCOUNTS` — Verified `@mfc.grkone.in` sender addresses
 - **`web/.env.local`** (from [`web/.env.example`](web/.env.example)):
   - `MFC_API_URL` — Backend API URL for server requests
   - `NEXT_PUBLIC_MFC_API_URL` — Backend API URL for client requests

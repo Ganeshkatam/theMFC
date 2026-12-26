@@ -23,7 +23,7 @@ Unconfirmed decisions must not be treated as approved. This register supersedes 
 | D-17 | Customer identity | **DECIDED: Registered customer account required** | Customer must authenticate before order placement; guest checkout is excluded. Every order references the customer identity resolved by the backend. |
 | D-18 | Order acceptance policy | **DECIDED: Staff acceptance required** | Every submitted order enters pending review; authorized branch staff accepts or rejects before preparation. Applies to dine-in, pickup and delivery, including staff-assisted entry. |
 | D-19 | Cancellation/modification/refunds | OPEN | Eligibility, deadlines, authority, payment handling and messaging; cancellation transitions remain policy-controlled. |
-| D-20 | Customer notifications | OPEN | SMS/email/WhatsApp, consent and event list. |
+| D-20 | Customer notifications | **PARTIALLY DECIDED: ZeptoMail email + FCM push + in-app; SMS excluded** | Transactional email uses Zoho ZeptoMail REST API v1.1 (4 `@mfc.grkone.in` sender identities; Resend legacy fallback only). Push uses FCM HTTP v1. SMS is excluded in V1. WhatsApp, consent policy, and full event list remain open. |
 | D-21 | Offers & Promotions vs loyalty/gift cards | **DECIDED: Offers & Promotions in V1; loyalty/gift cards DEFERRED** | Database-backed percentage, fixed-amount, product/category/cart offers and coupons calculated server-side with atomic redemption (no stacking in V1). Loyalty and gift cards remain deferred. |
 | D-22 | Languages/accessibility | OPEN | Confirm English/Telugu and accessibility target. |
 | D-23 | Delivery address/serviceability | OPEN | Pincode, zone polygon, manual review or provider; enforce server-side. |

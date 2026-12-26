@@ -1,6 +1,6 @@
 # Current Implementation Baseline
 
-**Updated:** 2026-12-25 (branch `main`)  
+**Updated:** 2026-12-27 (branch `main`)  
 **Purpose:** Accurate snapshot of the current MFC Restaurant V1 repository architecture.
 
 ## 1. Repository structure
@@ -10,7 +10,7 @@
 - **Admin dashboard (`admin/`):** Next.js 16.5.1 staff-only operations app covering orders, kitchen KDS, pickup handover, deliveries/riders, dining tables & sessions, table reservations queue (`ReservationsQueueCard`), branch pricing overrides, catalogue & merchandising, offers, staff invitations and audit logs.
 - **Rider app (`rider/`):** Dedicated Next.js static export + Capacitor Android wrapper for MFC's own riders (availability toggle, assigned deliveries, verification-code handover, completion).
 - **Backend API (`api/`):** Node.js >= 20 ESM, `http.createServer`, `pg` (managed PostgreSQL), optional `redis` TLS caching.
-  - Core domains: customer auth/account, authenticated PostgreSQL cart, restaurant catalogue & offers, quote/order/idempotency, multi-branch internal allocation, kitchen queues, dine-in sessions, table reservations, own-rider delivery, transactional outbox & FCM/Resend adapters.
+  - Core domains: customer auth/account, authenticated PostgreSQL cart, restaurant catalogue & offers, quote/order/idempotency, multi-branch internal allocation, kitchen queues, dine-in sessions, table reservations, own-rider delivery, transactional outbox & FCM/ZeptoMail adapters (Resend retained only as legacy fallback).
 
 ## 2. Database schema & authoritative configuration (PostgreSQL)
 All tables enable Row Level Security (RLS) with least-privilege runtime role `mfc_app_role` (`NOBYPASSRLS`):
@@ -37,3 +37,13 @@ All tables enable Row Level Security (RLS) with least-privilege runtime role `mf
   - **Delivery (`delivery`):** server-side serviceability & COD radius validation; fulfilled by MFC's own riders via manual branch assignment once `READY`.
 - **Table reservations (`/reservations`):** separate booking capability (not a fulfilment mode); check-in atomically opens an `OPEN` dine-in session linked to the assigned table.
 - **Tracking (`/orders/[orderId]`):** polls only while non-terminal and stops on terminal statuses (`COMPLETED`, `REJECTED`, `CANCELLED`, `DELIVERED`, `HANDED_OVER`).
+
+## 5. Transactional email delivery
+- **Primary provider:** Zoho ZeptoMail REST API v1.1 (`api/lib/zeptomailProvider.mjs`), defaulting to the India endpoint (`https://api.zeptomail.in/v1.1/email`, overridable via `ZEPTOMAIL_API_URL` or `ZEPTOMAIL_REGION`).
+- **Four public business sender identities** (`api/lib/emailIdentities.mjs`), each supporting an independent token (`ZEPTOMAIL_API_KEY_<IDENTITY>`) or a shared fallback (`ZEPTOMAIL_API_KEY` / `ZEPTOMAIL_TOKEN`):
+  - `notifications` — `MFC Notifications <noreply@mfc.grkone.in>` (verification, password reset, security alerts)
+  - `orders` — `MFC Orders <orders@mfc.grkone.in>` (order updates, cancellations)
+  - `support` — `MFC Customer Support <support@mfc.grkone.in>` (customer assistance & reply-to)
+  - `accounts` — `MFC Accounts <accounts@mfc.grkone.in>` (billing, payments, refunds)
+- **Legacy fallback:** Resend (`api/lib/resendProvider.mjs` and `/webhooks/resend`) remains in the codebase only when `EMAIL_PROVIDER=resend` is explicitly set or when Resend credentials are present without ZeptoMail keys.
+- **Safety:** Tokens are normalized automatically if pasted with a `Zoho-enczapikey ` prefix, requests support strict `AbortSignal` timeouts, and secrets/raw auth tokens are never logged. Click tracking should stay disabled on ZeptoMail Mail Agents handling auth emails so verification/reset URLs are not rewritten.

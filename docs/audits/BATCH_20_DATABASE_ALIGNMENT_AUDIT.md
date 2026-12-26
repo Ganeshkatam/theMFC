@@ -93,7 +93,7 @@
 | Payments (V1) | Cash on Delivery (COD) validated for delivery radius; no online payment gateway yet | **Gap (`DB-GAP-001`)**: COD validated in API, **never persisted** |
 | Kitchen & Dine-In | Separate `QUEUED` → `IN_PREPARATION` → `READY`; unique ticket per accepted order; 1 `OPEN` session per table; branch-consistent table/session | **Aligned** (mig `015` pending prod; missing composite FKs on `kitchen_tickets` & `orders`) |
 | Pickup & Delivery | Separate 5-state delivery machine; hashed 6-digit single-use codes; immutable event history; manual rider assignment | **Aligned** (missing composite FKs on `deliveries`/`assignments`/`handovers`/`events`) |
-| Notifications | Resend (4 distinct email identities, owner inbox excluded), FCM push (web + Android), in-app; **SMS explicitly excluded from V1** | **Gap (`DB-GAP-005`)**: missing `push_enabled` pref & `'push'` template channel; `sms_enabled` deprecated |
+| Notifications | Zoho ZeptoMail REST API v1.1 (4 distinct email identities, owner inbox excluded; migrated from Resend on 2026-12-27), FCM push (web + Android), in-app; **SMS explicitly excluded from V1** | **Gap (`DB-GAP-005`)**: missing `push_enabled` pref & `'push'` template channel; `sms_enabled` deprecated |
 | Security & Runtime Role | Least-privilege `mfc_app_role` (`NOBYPASSRLS`, no DDL); `anon`/`authenticated` revoked; trusted-backend RLS (`USING (TRUE)`) | **Aligned** (`audit_logs` legacy table still mutable) |
 | Migrations | Additive, versioned, idempotent migrations; no destructive resets | **Gap (`DB-GAP-013`)**: no `schema_migrations` ledger table |
 

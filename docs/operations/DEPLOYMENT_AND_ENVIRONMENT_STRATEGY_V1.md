@@ -63,5 +63,16 @@ Use bounded connection pools, request timeouts and graceful shutdown. Stop accep
 - Configure alerts for API failure, database unavailability, elevated 5xx, queue/outbox backlog and repeated authentication abuse.
 - Document incident owner and escalation path before launch.
 
-## 9. Unresolved deployment choices
+## 9. Transactional email environment configuration (ZeptoMail)
+The backend API sends transactional emails via **Zoho ZeptoMail REST API v1.1** (`EMAIL_PROVIDER=zeptomail`, default endpoint `https://api.zeptomail.in/v1.1/email`). Mirror these server-only variables in `api/.env` and the API host (Render):
+- `EMAIL_PROVIDER=zeptomail`
+- `ZEPTOMAIL_API_URL=https://api.zeptomail.in/v1.1/email` (use `https://api.zeptomail.com/v1.1/email` for global `.com` accounts, or set `ZEPTOMAIL_REGION`)
+- Per-identity Send Mail Tokens (preferred): `ZEPTOMAIL_API_KEY_NOTIFICATIONS`, `ZEPTOMAIL_API_KEY_ORDERS`, `ZEPTOMAIL_API_KEY_SUPPORT`, `ZEPTOMAIL_API_KEY_ACCOUNTS`
+- Optional shared fallback token (only used when an identity-specific token is unset): `ZEPTOMAIL_API_KEY` (or `ZEPTOMAIL_TOKEN`)
+- Optional verified bounce address: `ZEPTOMAIL_BOUNCE_ADDRESS`
+- Public sender addresses: `MFC_EMAIL_NOTIFICATIONS`, `MFC_EMAIL_ORDERS`, `MFC_EMAIL_SUPPORT`, `MFC_EMAIL_ACCOUNTS`
+
+Remove obsolete `RESEND_API_KEY*` and `RESEND_WEBHOOK_SECRET*` variables from production once ZeptoMail tokens are live so nothing falls back to legacy Resend. Keep click tracking disabled on Mail Agents handling customer auth emails so verification and password-reset URLs are not rewritten.
+
+## 10. Unresolved deployment choices
 Hosting providers, regions, domain topology, CI/CD platform, secret manager, database connection mode/pooler, backup schedule, retention, restore testing frequency, RPO/RTO, availability target and operational ownership. This document does not assume any provider or numeric SLA.

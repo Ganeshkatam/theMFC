@@ -6,6 +6,8 @@
 **Audit Mode:** Read-only source & schema inspection (no implementation changes, no DB resets, no push/deploy, no real-device certification)  
 **V1 Scope Constraints Preserved:** Email + Password customer auth (no SMS/OTP in V1); 4 business email identities (`noreply@`, `orders@`, `support@`, `accounts@mfc.grkone.in`, excluding private owner inbox); `mfc_app_role` runtime isolation; canonical order lifecycle (`SUBMITTED` → `ACCEPTED` | `REJECTED`).
 
+> **Provider Update (2026-12-27):** Historical findings below reference Resend as of `2026-12-23`. Outgoing transactional email has since migrated to **Zoho ZeptoMail REST API v1.1** (`001d0e0`, `api/lib/zeptomailProvider.mjs`), and all 4 distinct sender identities (`noreply@`, `orders@`, `support@`, `accounts@mfc.grkone.in`) passed live local send verification against `https://api.zeptomail.in/v1.1/email`. Render environment variable cutover and deployment remain pending.
+
 ---
 
 ## 1. Executive Summary

@@ -44,7 +44,7 @@ The following is a repository/CI evidence summary, not a claim that every produc
 | Dine-in | QR/table/session schema and ordering integration | Implemented foundation; real table lifecycle and concurrency certification remain required |
 | Pickup and delivery | Pickup handover, rider identity, assignment and delivery progression | Implemented foundation; operational exception handling and field validation remain |
 | Customer tracking | Authenticated ownership and tracking paths | Implemented foundation; privacy and client integration require continued verification |
-| Email notifications | Resend adapter and outbox delivery path | Code present; live domain/provider delivery and webhook configuration remain environment gates |
+| Email notifications | Resend adapter and outbox delivery path *(migrated to Zoho ZeptoMail on 2026-12-27)* | Code present; all 4 ZeptoMail senders verified locally (`001d0e0`); Render env cutover & webhook configuration remain deployment gates |
 | FCM push | FCM HTTP v1 provider, web/rider token lifecycle, deduplication and push delivery records | Code present; real-device delivery, credentials, permissions and token lifecycle still require device certification |
 | Database privileges | Restricted `mfc_app_role`, privilege manifest and live CI checks | CI-certified on disposable PostgreSQL 17; production Supabase role cutover remains unverified |
 | Web/admin/rider builds | Three CI build jobs pass | Build-certified for this commit |

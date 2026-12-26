@@ -3,8 +3,15 @@
 ## Principle
 External providers are replaceable adapters. Domain logic must not depend on provider SDK types or raw provider status strings.
 
-## Candidate categories
-SMS/email/WhatsApp notifications, maps/geocoding, object storage, monitoring and—after a later release gate—online payments. No provider is approved here.
+## Approved V1 adapters
+- **Transactional email:** Zoho ZeptoMail REST API v1.1 (`api/lib/zeptomailProvider.mjs`, default India DC `https://api.zeptomail.in/v1.1/email`) with 4 distinct business sender identities (`api/lib/emailIdentities.mjs`). Token auth uses `Authorization: Zoho-enczapikey <token>` (normalizing duplicate prefixes), strict `AbortSignal` timeouts, and structured error extraction without logging secrets. Resend (`api/lib/resendProvider.mjs`) remains in the repo only as a legacy fallback.
+- **Push notifications:** Firebase Cloud Messaging (FCM) HTTP v1 (`api/lib/fcmProvider.mjs`).
+- **Object storage:** Supabase Storage (`api/lib/mediaStorage.mjs`).
+- **Cache & distributed rate limiting:** Upstash Redis over TLS (`api/lib/redisClient.mjs`, optional with PostgreSQL fallback).
+- **Explicitly excluded in V1:** SMS notifications.
+
+## Other candidate categories
+WhatsApp notifications, maps/geocoding enhancements, monitoring/error tracking, and—after a later release gate—online payments remain unapproved here.
 
 ## Adapter contract
 Define typed request/response models, timeout, retryability, idempotency behavior, error classification, health signal and secret requirements. Translate provider failures to stable internal errors.
