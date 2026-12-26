@@ -38,7 +38,7 @@ const DRAWER_LINKS = [
   { href: "/orders", label: "Your Orders", Icon: Package },
   { href: "/gallery", label: "Gallery", Icon: Images },
   { href: "/reservations", label: "Reservations", Icon: CalendarDays },
-  { href: "/#contact", label: "Contact", Icon: Phone },
+  { href: "/contact", label: "Contact", Icon: Phone },
 ] as const;
 
 export function MobileNavDrawer({

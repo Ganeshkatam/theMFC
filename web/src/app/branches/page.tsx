@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Clock, MapPin, Navigation, Phone } from "lucide-react";
+import { Clock, MapPin, Navigation, Phone, Store } from "lucide-react";
 import { BranchMap } from "@/components/BranchMap";
 import { readStore } from "@/lib/store";
 
@@ -23,7 +23,11 @@ export default async function BranchesPage() {
           Visit Manikanta Food Court
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-cocoa">
-          Two restaurant outlets serving Bheemunipatnam, Thagarapuvalasa, and Sangivalasa.
+          {branches.length > 0
+            ? `${branches.length} restaurant ${branches.length === 1 ? "outlet" : "outlets"}: ${branches
+                .map((b) => b.shortName || b.name)
+                .join(" and ")}.`
+            : "Branch locations, operating hours, and direct contact details."}
         </p>
       </header>
 
@@ -38,12 +42,21 @@ export default async function BranchesPage() {
             className="grid gap-6 rounded-2xl border border-espresso/15 bg-parchment/55 p-6 sm:p-8 lg:grid-cols-12"
           >
             <div className="overflow-hidden rounded-xl border border-espresso/10 bg-ivory lg:col-span-3">
-              <img
-                src={branch.imageUrl || "/images/hero-spread.webp"}
-                alt={branch.name}
-                loading="lazy"
-                className="h-48 w-full object-cover lg:h-full"
-              />
+              {branch.imageUrl ? (
+                <img
+                  src={branch.imageUrl}
+                  alt={branch.name}
+                  loading="lazy"
+                  className="h-48 w-full object-cover lg:h-full"
+                />
+              ) : (
+                <div className="flex h-48 w-full flex-col items-center justify-center gap-2 bg-[#F8EFE4] text-[#9A5B2C] lg:h-full">
+                  <Store className="h-9 w-9 opacity-75" strokeWidth={1.6} aria-hidden="true" />
+                  <span className="text-xs font-medium text-[#6E5643]">
+                    {branch.shortName || branch.name}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="space-y-3 lg:col-span-5">

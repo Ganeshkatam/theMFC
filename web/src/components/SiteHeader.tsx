@@ -28,7 +28,7 @@ const NAV_LINKS = [
   { href: "/offers", label: "Offers" },
   { href: "/orders", label: "Orders" },
   { href: "/reservations", label: "Reservations" },
-  { href: "/#contact", label: "Contact" },
+  { href: "/contact", label: "Contact" },
 ];
 
 export function SiteHeader({

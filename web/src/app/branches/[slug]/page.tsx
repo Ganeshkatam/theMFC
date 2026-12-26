@@ -48,13 +48,15 @@ export default async function BranchDetailPage({
       </Link>
 
       <div className="mfc-card-shadow mt-6 overflow-hidden rounded-[16px] border border-border-warm bg-surface">
-        <div className="aspect-[21/9] w-full overflow-hidden border-b border-border-warm bg-parchment">
-          <img
-            src={branch.imageUrl || "/images/hero-spread.webp"}
-            alt={branch.name}
-            className="h-full w-full object-cover"
-          />
-        </div>
+        {branch.imageUrl && (
+          <div className="aspect-[21/9] w-full overflow-hidden border-b border-border-warm bg-parchment">
+            <img
+              src={branch.imageUrl}
+              alt={branch.name}
+              className="h-full w-full object-cover"
+            />
+          </div>
+        )}
         <div className="p-6 sm:p-8">
         <div className="flex flex-wrap items-center gap-3">
           <span className="rounded-[4px] border border-gold/50 bg-parchment px-3 py-1 text-xs font-semibold text-saffron">

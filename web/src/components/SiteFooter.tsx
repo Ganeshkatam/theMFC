@@ -15,13 +15,18 @@ import type { Branch, BrandInfo } from "@/lib/types";
 const QUICK_LINKS = [
   { href: "/", label: "Home" },
   { href: "/menu", label: "Menu" },
-  { href: "/food-court", label: "Restaurant" },
+  { href: "/offers", label: "Offers" },
+  { href: "/orders", label: "Orders" },
+  { href: "/reservations", label: "Reservations" },
+  { href: "/our-legacy", label: "Our Legacy" },
+  { href: "/gallery", label: "Gallery" },
   { href: "/branches", label: "Our Branches" },
-  { href: "/#contact", label: "Contact Us" },
+  { href: "/account", label: "My Account" },
+  { href: "/contact", label: "Contact Us" },
 ] as const;
 
 const SERVICES = [
-  { href: "/food-court", label: "Dine-In", Icon: Utensils },
+  { href: "/reservations", label: "Dine-In", Icon: Utensils },
   { href: "/menu", label: "Takeaway", Icon: ShoppingBag },
   { href: "/menu", label: "Home Delivery", Icon: Bike },
 ] as const;
@@ -34,7 +39,8 @@ export function SiteFooter({
   branches: Branch[];
 }) {
   const flagship = branches[0];
-  const whatsappUrl = `https://wa.me/${flagship?.whatsappPhone || "918083444888"}`;
+  const whatsappDigits = (flagship?.whatsappPhone || flagship?.primaryPhone || "").replace(/\D/g, "");
+  const whatsappUrl = whatsappDigits ? `https://wa.me/${whatsappDigits}` : "";
 
   return (
     <footer
@@ -138,30 +144,32 @@ export function SiteFooter({
                   <polygon points="10,9 16,12 10,15" fill="currentColor" stroke="none" />
                 </svg>
               </a>
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Chat with MFC on WhatsApp"
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#F6C87E]/70 bg-white/10 text-[#FFE7BA] transition hover:bg-white/20"
-              >
-                <MessageCircle className="h-4 w-4" aria-hidden="true" />
-              </a>
+              {whatsappUrl && (
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Chat with MFC on WhatsApp"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#F6C87E]/70 bg-white/10 text-[#FFE7BA] transition hover:bg-white/20"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                </a>
+              )}
             </div>
           </div>
 
           {/* Column 2: Quick Links */}
-          <div className="lg:col-span-2 lg:border-r lg:border-[#F8D292]/25 lg:pr-6">
+          <div className="lg:col-span-3 lg:border-r lg:border-[#F8D292]/25 lg:pr-6">
             <h3 className="font-serif text-lg font-bold text-[#FFE7BA]">
               Quick Links
             </h3>
             <div className="mb-4 mt-1.5 h-[1px] w-20 bg-[#F8D292]/45" aria-hidden="true" />
-            <ul className="space-y-2 text-[13px] text-[#FFF5EB]/95">
+            <ul className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-[13px] text-[#FFF5EB]/95">
               {QUICK_LINKS.map((item) => (
                 <li key={item.label}>
                   <Link
                     href={item.href}
-                    className="transition-colors hover:text-[#FFE7BA] hover:underline"
+                    className="whitespace-nowrap transition-colors hover:text-[#FFE7BA] hover:underline"
                   >
                     {item.label}
                   </Link>
@@ -171,7 +179,7 @@ export function SiteFooter({
           </div>
 
           {/* Column 3: Our Services */}
-          <div className="lg:col-span-3 lg:border-r lg:border-[#F8D292]/25 lg:pr-6">
+          <div className="lg:col-span-2 lg:border-r lg:border-[#F8D292]/25 lg:pr-6">
             <h3 className="font-serif text-lg font-bold text-[#FFE7BA]">
               Our Services
             </h3>
@@ -202,16 +210,18 @@ export function SiteFooter({
             </h3>
             <div className="mb-4 mt-1.5 h-[1px] w-24 bg-[#F8D292]/45" aria-hidden="true" />
             <ul className="space-y-3 text-[13px] text-[#FFF5EB]/95">
-              <li className="flex items-start gap-2.5">
-                <MapPin
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[#FFE7BA]"
-                  aria-hidden="true"
-                />
-                <span>
-                  {flagship?.shortName || "Thagarapuvalasa"}, Bheemunipatnam, AP{" "}
-                  {flagship?.pin ? `· ${flagship.pin}` : ""}
-                </span>
-              </li>
+              {flagship && (
+                <li className="flex items-start gap-2.5">
+                  <MapPin
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[#FFE7BA]"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {flagship.shortName || flagship.name}
+                    {flagship.pin ? ` · ${flagship.pin}` : ""}
+                  </span>
+                </li>
+              )}
               {flagship && (
                 <li>
                   <a

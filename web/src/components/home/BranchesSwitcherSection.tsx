@@ -55,7 +55,7 @@ export function BranchesSwitcherSection({
             const hasDineIn = branch.floors.some((f) =>
               /restaurant|food court|dining/i.test(f)
             );
-            const photoSrc = branch.imageUrl || "/images/experience-dining.webp";
+            const photoSrc = branch.imageUrl?.trim() || "";
 
             return (
               <Link
@@ -64,12 +64,21 @@ export function BranchesSwitcherSection({
                 className="group flex w-[85%] max-w-[350px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-[#E6CEB4] bg-[#FFFBF5] shadow-[0_8px_24px_rgba(24,24,27,0.05)] transition duration-200 hover:-translate-y-0.5 hover:border-[#D95B16]/55 hover:shadow-[0_12px_30px_rgba(24,24,27,0.09)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron md:w-auto md:max-w-none"
               >
                 <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F2E4D5]">
-                  <img
-                    src={photoSrc}
-                    alt={`${branch.name} outlet`}
-                    loading="lazy"
-                    className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
-                  />
+                  {photoSrc ? (
+                    <img
+                      src={photoSrc}
+                      alt={`${branch.name} outlet`}
+                      loading="lazy"
+                      className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#F8EFE4] text-[#9A5B2C]">
+                      <Store className="h-10 w-10 opacity-75" strokeWidth={1.6} aria-hidden="true" />
+                      <span className="text-xs font-semibold text-[#6E5643]">
+                        {branch.shortName || branch.name}
+                      </span>
+                    </div>
+                  )}
                   {branch.liveStatus && (
                     <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#2A1810] shadow-xs">
                       <span
