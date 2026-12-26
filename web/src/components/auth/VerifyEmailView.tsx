@@ -227,13 +227,15 @@ export function VerifyEmailView({
 
       {/* Centered MFC Brand Header */}
       <header className="relative z-10 flex items-center justify-center px-5 pt-7 sm:pt-9">
-        <Link
-          href={buildAuthHref("/login", safeNext)}
-          aria-label="Back to Sign In"
-          className="absolute left-4 top-7 flex h-10 w-10 items-center justify-center rounded-full text-charcoal transition hover:bg-black/5 lg:hidden"
-        >
-          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-        </Link>
+        {status !== "verified" && (
+          <Link
+            href={buildAuthHref("/login", safeNext)}
+            aria-label="Back to Sign In"
+            className="absolute left-4 top-7 flex h-10 w-10 items-center justify-center rounded-full text-charcoal transition hover:bg-black/5 lg:hidden"
+          >
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+          </Link>
+        )}
         <MfcWordmark tone="light" centered compact showSwoosh />
       </header>
 
@@ -256,18 +258,18 @@ export function VerifyEmailView({
           {/* STATE 2: Email Verified! */}
           {status === "verified" && (
             <div className="mx-auto max-w-lg text-center">
-              <ScallopedCheckBadge className="w-36 sm:w-44" />
+              <ScallopedCheckBadge className="w-[196px] sm:w-[220px]" />
               <h1 className="mt-3 font-serif text-[36px] font-bold leading-tight text-[#241309] outline-none sm:text-[46px]">
                 Email Verified!
               </h1>
-              <p className="mx-auto mt-2.5 max-w-md text-[15px] leading-relaxed text-[#4E433A]">
+              <p className="mx-auto mt-2.5 max-w-[330px] text-[15.5px] leading-relaxed text-[#4E433A] sm:max-w-md">
                 {AUTH_MESSAGES.verificationSuccess} Your MFC account is now active.
               </p>
 
-              <div className="mx-auto mt-7 max-w-sm">
+              <div className="mx-auto mt-7 max-w-[340px]">
                 <Link
                   href={buildAuthHref("/login", safeNext)}
-                  className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(90deg,#D95E18_0%,#B83B0B_100%)] px-8 text-sm font-bold text-white shadow-[0_8px_22px_rgba(184,59,11,0.28)] transition hover:brightness-105"
+                  className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(90deg,#D95E18_0%,#B83B0B_100%)] px-8 text-[15px] font-bold text-white shadow-[0_8px_22px_rgba(184,59,11,0.28)] transition hover:brightness-105"
                 >
                   Continue to Sign In
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -578,7 +580,10 @@ export function VerifyEmailView({
         <OrangeBottomWave className="lg:hidden" />
       ) : (
         <div>
-          <BuildingSketch className="px-4 pb-1" opacityClass="opacity-45" />
+          <BuildingSketch
+            className="px-4 pb-1"
+            opacityClass={status === "verified" ? "opacity-80" : "opacity-45"}
+          />
           <OrangeBottomWave />
         </div>
       )}

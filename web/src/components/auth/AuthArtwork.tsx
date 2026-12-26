@@ -156,14 +156,90 @@ export function ShieldPedestalArtwork({ className = "" }: { className?: string }
   return <div aria-hidden="true" className={className} />;
 }
 
-/** Slot awaiting user-supplied orange ribbon check badge */
+/** Real user-supplied 3D orange ribbon check badge with golden laurels & sparkles (full uncropped RGBA WebP) */
 export function RibbonCheckBadge({ className = "" }: { className?: string }) {
-  return <div aria-hidden="true" className={className} />;
+  return (
+    <div className={`mx-auto flex justify-center ${className}`}>
+      <Image
+        src="/images/auth/ribbon-check-badge.webp"
+        alt="Verified orange ribbon check badge"
+        width={720}
+        height={497}
+        priority
+        sizes="(max-width: 767px) 0vw, 340px"
+        className="h-auto w-full object-contain drop-shadow-[0_12px_20px_rgba(184,59,11,0.16)]"
+      />
+    </div>
+  );
 }
 
-/** Slot awaiting user-supplied green scalloped check badge */
+/** Crisp green scalloped check badge on soft peach oval with orange burst rays */
 export function ScallopedCheckBadge({ className = "" }: { className?: string }) {
-  return <div aria-hidden="true" className={className} />;
+  // Build a smooth 12-lobe scalloped circle path centered at (110, 86)
+  const cx = 110;
+  const cy = 86;
+  const lobes = 12;
+  const outerR = 52;
+  const innerR = 45.5;
+  const steps = lobes * 8;
+  let d = "";
+  for (let i = 0; i <= steps; i++) {
+    const angle = (i / steps) * Math.PI * 2 - Math.PI / 2;
+    const wave = (Math.cos(angle * lobes) + 1) / 2;
+    const r = innerR + (outerR - innerR) * wave;
+    const x = cx + Math.cos(angle) * r;
+    const y = cy + Math.sin(angle) * r;
+    d += `${i === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`;
+  }
+  d += "Z";
+
+  return (
+    <div className={`mx-auto flex justify-center ${className}`}>
+      <svg
+        viewBox="0 0 220 160"
+        fill="none"
+        role="img"
+        aria-label="Success checkmark badge"
+        className="h-auto w-full"
+      >
+        <defs>
+          <linearGradient id="mfcScallopGreen" x1="70" y1="34" x2="148" y2="138" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#72B000" />
+            <stop offset="55%" stopColor="#529100" />
+            <stop offset="100%" stopColor="#3B7200" />
+          </linearGradient>
+        </defs>
+        {/* Soft warm peach oval backdrop */}
+        <ellipse
+          cx="110"
+          cy="94"
+          rx="86"
+          ry="46"
+          transform="rotate(-5 110 94)"
+          fill="#FCEAD6"
+        />
+        {/* 6 orange celebration burst rays */}
+        <g stroke="#E65100" strokeWidth="5.5" strokeLinecap="round">
+          <line x1="65" y1="18" x2="70" y2="30" />
+          <line x1="42" y1="30" x2="53" y2="39" />
+          <line x1="30" y1="53" x2="42" y2="56" />
+          <line x1="156" y1="19" x2="151" y2="31" />
+          <line x1="178" y1="31" x2="167" y2="40" />
+          <line x1="190" y1="54" x2="178" y2="57" />
+        </g>
+        {/* Green scalloped seal */}
+        <path d={d} fill="url(#mfcScallopGreen)" />
+        {/* Crisp white checkmark */}
+        <path
+          d="M87 87.5L102.5 103L135 70.5"
+          stroke="#FFFFFF"
+          strokeWidth="12.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </div>
+  );
 }
 
 /** Slot awaiting user-supplied dark-background biryani asset */
