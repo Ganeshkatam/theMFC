@@ -4,17 +4,16 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
-  CheckCircle2,
   Eye,
   EyeOff,
   Pencil,
   Plus,
   RefreshCw,
   Trash2,
-  Upload,
   X,
 } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
+import { MediaUpload } from "@/components/ui/MediaUpload";
 import {
   DashboardEmptyState,
   DashboardErrorState,
@@ -128,47 +127,6 @@ export function GalleryView() {
     });
     setFormError(null);
     setModalOpen(true);
-  };
-
-  const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
-    if (!["image/webp", "image/png", "image/jpeg"].includes(file.type)) {
-      setFormError("Only WebP, PNG, and JPEG photographs are supported.");
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setFormError("Photograph must be under 5 MB.");
-      return;
-    }
-
-    setUploading(true);
-    setFormError(null);
-    try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(new Error("Could not read image file."));
-        reader.readAsDataURL(file);
-      });
-      const data = await apiFetch<{ url: string }>("/admin/upload-image", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          filename: file.name,
-          contentType: file.type,
-          base64,
-        }),
-      });
-      setForm((prev) => ({ ...prev, imageUrl: data.url }));
-      setStatusMsg("Photo uploaded to MFC Storage.");
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Upload failed.");
-    } finally {
-      setUploading(false);
-    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -500,54 +458,19 @@ export function GalleryView() {
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-semibold text-ink">
-                  Upload Photograph (WebP, PNG, JPEG · max 5 MB)
-                </label>
-                <div className="mt-1.5 flex items-center gap-3">
-                  <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-border bg-subtle px-3.5 text-xs font-semibold text-ink transition hover:border-brand/40">
-                    <Upload className="h-3.5 w-3.5 text-brand" />
-                    <span>{uploading ? "Uploading…" : "Choose File"}</span>
-                    <input
-                      type="file"
-                      accept="image/webp,image/png,image/jpeg"
-                      disabled={uploading}
-                      onChange={handleUploadFile}
-                      className="sr-only"
-                    />
-                  </label>
-                  {form.imageUrl && (
-                    <span className="inline-flex items-center gap-1 text-xs text-emerald-700">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Ready
-                    </span>
-                  )}
-                </div>
-                {form.imageUrl && (
-                  <div className="mt-2 overflow-hidden rounded-xl border border-border bg-subtle">
-                    <img
-                      src={form.imageUrl}
-                      alt={form.altText || "Preview"}
-                      className="h-40 w-full object-cover"
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label htmlFor="gal-url" className="block text-xs font-semibold text-ink">
-                  Approved MFC Media URL or /images/ Path
-                </label>
-                <input
-                  id="gal-url"
-                  type="text"
-                  value={form.imageUrl}
-                  onChange={(e) => setForm((p) => ({ ...p, imageUrl: e.target.value }))}
-                  placeholder="Uploaded Supabase Storage URL or /images/..."
-                  className="mt-1 h-10 w-full rounded-xl border border-border bg-page px-3 text-xs text-ink outline-none focus:border-brand"
-                  required
-                />
-              </div>
+              <MediaUpload
+                label="Gallery Photograph"
+                value={form.imageUrl}
+                onChange={(url) => setForm((p) => ({ ...p, imageUrl: url }))}
+                previewAlt={form.altText || "Gallery photograph preview"}
+                placeholder="Uploaded Supabase Storage URL or /images/..."
+                required
+                onUploadingChange={setUploading}
+                onUploaded={() => {
+                  setFormError(null);
+                  setStatusMsg("Photo uploaded to MFC Storage.");
+                }}
+              />
 
               <div>
                 <label htmlFor="gal-alt" className="block text-xs font-semibold text-ink">

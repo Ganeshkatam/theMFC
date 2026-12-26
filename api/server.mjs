@@ -1,6 +1,10 @@
 import http from "node:http";
 import crypto from "node:crypto";
 import { getPool } from "./db/client.mjs";
+import {
+  deleteSupabaseStorageObjectIfUnreferenced,
+  extractSupabaseMenuObjectPath,
+} from "./lib/mediaStorage.mjs";
 import { DOMAIN_TTL_SECONDS, publicCache } from "./lib/cache.mjs";
 import { closeRedis, initRedis } from "./lib/redisClient.mjs";
 import {
@@ -2640,6 +2644,23 @@ const server = http.createServer(async (req, res) => {
       });
       if (!updated) return sendJson(req, res, 404, { error: "Menu item not found." });
 
+      if (updated.previousImageUrl && updated.previousImageUrl !== updated.item.imageUrl) {
+        const cleanup = await deleteSupabaseStorageObjectIfUnreferenced({
+          pool: getPool(),
+          imageUrl: updated.previousImageUrl,
+        });
+        if (cleanup.deleted) {
+          await appendAuditLog({
+            actor: auth.user,
+            action: "MEDIA_OBJECT_DELETED",
+            targetId: cleanup.objectPath,
+            details: `replaced on menu item ${body.id}`,
+          });
+        } else if (cleanup.reason === "storage-error") {
+          console.warn("[media] Failed to delete replaced menu image:", cleanup);
+        }
+      }
+
       await appendAuditLog({
         actor: auth.user,
         action: "MENU_ITEM_UPDATED",
@@ -2892,6 +2913,39 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 201, { url: publicUrl });
     }
 
+    if (req.method === "DELETE" && pathname === "/admin/upload-image") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, {
+          error: "Owner permission required to delete uploaded images.",
+        });
+      }
+
+      const body = await readBody(req);
+      const url = String(body.url || "").trim();
+      const objectPath = extractSupabaseMenuObjectPath(url);
+      if (!objectPath) {
+        return sendJson(req, res, 400, {
+          error: "A valid Supabase Storage menu-images URL is required.",
+        });
+      }
+
+      const cleanup = await deleteSupabaseStorageObjectIfUnreferenced({
+        pool: getPool(),
+        imageUrl: url,
+      });
+      if (cleanup.deleted) {
+        await appendAuditLog({
+          actor: auth.user,
+          action: "MEDIA_OBJECT_DELETED",
+          targetId: cleanup.objectPath,
+          details: "removed unsaved upload from admin form",
+        });
+      }
+      return sendJson(req, res, 200, cleanup);
+    }
+
     // --- Admin Food Gallery Management (owner-only, verified MFC media) ---
     if (req.method === "GET" && pathname === "/admin/gallery") {
       const auth = await authenticateRequest(req);
@@ -2971,6 +3025,22 @@ const server = http.createServer(async (req, res) => {
       if (!image) {
         return sendJson(req, res, 404, { code: "GALLERY_IMAGE_NOT_FOUND", error: "Gallery photo not found." });
       }
+      if (existing.imageUrl && existing.imageUrl !== image.imageUrl) {
+        const cleanup = await deleteSupabaseStorageObjectIfUnreferenced({
+          pool: getPool(),
+          imageUrl: existing.imageUrl,
+        });
+        if (cleanup.deleted) {
+          await appendAuditLog({
+            actor: auth.user,
+            action: "MEDIA_OBJECT_DELETED",
+            targetId: cleanup.objectPath,
+            details: `replaced on gallery item ${image.id}`,
+          });
+        } else if (cleanup.reason === "storage-error") {
+          console.warn("[media] Failed to delete replaced gallery image:", cleanup);
+        }
+      }
       await publicCache.invalidateGallery();
       await appendAuditLog({
         actor: auth.user,
@@ -2991,6 +3061,22 @@ const server = http.createServer(async (req, res) => {
       const deleted = await deleteGalleryImage(id);
       if (!deleted) {
         return sendJson(req, res, 404, { code: "GALLERY_IMAGE_NOT_FOUND", error: "Gallery photo not found." });
+      }
+      if (deleted.imageUrl) {
+        const cleanup = await deleteSupabaseStorageObjectIfUnreferenced({
+          pool: getPool(),
+          imageUrl: deleted.imageUrl,
+        });
+        if (cleanup.deleted) {
+          await appendAuditLog({
+            actor: auth.user,
+            action: "MEDIA_OBJECT_DELETED",
+            targetId: cleanup.objectPath,
+            details: `deleted with gallery item ${deleted.id}`,
+          });
+        } else if (cleanup.reason === "storage-error") {
+          console.warn("[media] Failed to delete removed gallery image:", cleanup);
+        }
       }
       await publicCache.invalidateGallery();
       await appendAuditLog({
@@ -3078,6 +3164,23 @@ const server = http.createServer(async (req, res) => {
         ...(deliveryRadiusKm !== undefined ? { deliveryRadiusKm } : {}),
       });
       if (!updated) return sendJson(req, res, 404, { error: "Branch not found." });
+
+      if (updated.previousImageUrl && updated.previousImageUrl !== updated.branch.imageUrl) {
+        const cleanup = await deleteSupabaseStorageObjectIfUnreferenced({
+          pool: getPool(),
+          imageUrl: updated.previousImageUrl,
+        });
+        if (cleanup.deleted) {
+          await appendAuditLog({
+            actor: auth.user,
+            action: "MEDIA_OBJECT_DELETED",
+            targetId: cleanup.objectPath,
+            details: `replaced on branch ${body.id}`,
+          });
+        } else if (cleanup.reason === "storage-error") {
+          console.warn("[media] Failed to delete replaced branch image:", cleanup);
+        }
+      }
 
       await appendAuditLog({
         actor: auth.user,

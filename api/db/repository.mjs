@@ -492,7 +492,7 @@ export async function updateMenuItem(id, patch) {
     previousCategoryId: cur.category_id,
     updatedAt,
   });
-  return { item: updatedItem, updatedAt };
+  return { item: updatedItem, updatedAt, previousImageUrl: cur.image_url || null };
 }
 
 export async function createMenuItem(newItem) {
@@ -592,7 +592,11 @@ export async function updateBranch(id, patch) {
   );
   const updatedBranch = mapBranchRow(rows[0]);
   await publicCache.invalidateBranch(updatedBranch.id);
-  return { branch: updatedBranch, updatedAt: new Date().toISOString() };
+  return {
+    branch: updatedBranch,
+    updatedAt: new Date().toISOString(),
+    previousImageUrl: cur.image_url || null,
+  };
 }
 
 export function generateUniqueOrderId(branch) {

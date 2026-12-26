@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { Building2, Pencil, Save, Upload, X } from "lucide-react";
+import { Building2, Pencil, Save, X } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
+import { MediaUpload } from "@/components/ui/MediaUpload";
 import { SurfaceCard, WidgetHeader } from "@/components/ui/SurfaceCard";
 import { apiFetch, Branch } from "@/lib/api";
 
@@ -34,33 +35,6 @@ export function BranchesView() {
         ? String(b.deliveryRadiusKm)
         : ""
     );
-  };
-
-  const uploadBranchImage = async (file: File) => {
-    setUploadingImage(true);
-    try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(new Error("Could not read image file."));
-        reader.readAsDataURL(file);
-      });
-      const data = await apiFetch<{ url: string }>("/admin/upload-image", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          filename: file.name,
-          contentType: file.type,
-          base64,
-        }),
-      });
-      setImageUrlDraft(data.url);
-      setStatusMsg("Branch image uploaded.");
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : "Image upload failed.");
-    } finally {
-      setUploadingImage(false);
-    }
   };
 
   const saveBranch = async (id: string) => {
@@ -148,35 +122,16 @@ export function BranchesView() {
 
               {isEditing ? (
                 <div className="space-y-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-ink">
-                      Branch Image URL
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={imageUrlDraft}
-                        onChange={(e) => setImageUrlDraft(e.target.value)}
-                        placeholder="Leave blank for default storefront image"
-                        className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-ink outline-none focus:border-brand"
-                      />
-                      <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-border bg-subtle px-3 py-2 text-xs font-semibold text-ink hover:bg-brand-soft hover:text-brand">
-                        <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                        {uploadingImage ? "…" : "Upload"}
-                        <input
-                          type="file"
-                          accept="image/webp,image/png,image/jpeg"
-                          disabled={uploadingImage}
-                          className="sr-only"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) void uploadBranchImage(f);
-                            e.currentTarget.value = "";
-                          }}
-                        />
-                      </label>
-                    </div>
-                  </div>
+                  <MediaUpload
+                    label="Branch Image"
+                    compact
+                    showPreview={false}
+                    value={imageUrlDraft}
+                    onChange={setImageUrlDraft}
+                    placeholder="Leave blank for default storefront image"
+                    onUploadingChange={setUploadingImage}
+                    onUploaded={() => setStatusMsg("Branch image uploaded.")}
+                  />
 
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-ink">
