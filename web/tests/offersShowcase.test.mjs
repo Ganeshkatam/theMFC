@@ -5,11 +5,16 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   filterActiveEligibleOffers,
+  filterOffersByDiscovery,
   formatOfferDiscountBadge,
+  formatOfferValidity,
+  getAvailableOfferFilters,
   resolveOfferConditions,
   resolveOfferHref,
   resolveOfferImage,
+  resolveOfferTag,
   selectOfferShowcasePage,
+  sortOffersForDiscovery,
 } from "../src/lib/offersShowcaseCore.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -149,4 +154,58 @@ test("ActiveOffersBanner has zero sample mockup numbers, fake food photos, or wr
   const idxOffers = pageSrc.indexOf("<ActiveOffersBanner");
   const idxCombos = pageSrc.indexOf("<ChefCombosSection");
   assert.ok(idxPopular > 0 && idxOffers > idxPopular && idxCombos > idxOffers);
+});
+
+test("offers discovery helpers filter, sort, omit empty filter tabs, and format tags cleanly", async () => {
+  const sample = [
+    makeOffer("o_pct", {
+      title: "Biryani Feast",
+      discountType: "percentage",
+      discountValue: 15,
+      maxDiscountInr: 150,
+      minOrderInr: 399,
+      startsAt: "2026-12-20T00:00:00.000Z",
+      endsAt: "2027-01-10T00:00:00.000Z",
+    }),
+    makeOffer("o_flat", {
+      title: "Family Combo Savings",
+      discountType: "fixed_amount",
+      discountValue: 120,
+      minOrderInr: 579,
+      startsAt: "2026-12-25T00:00:00.000Z",
+      endsAt: "2027-02-15T00:00:00.000Z",
+    }),
+  ];
+
+  // Only non-empty filter categories are exposed
+  assert.deepEqual(getAvailableOfferFilters(sample), ["all", "combo", "flat", "percentage"]);
+  assert.deepEqual(getAvailableOfferFilters([sample[0]]), ["all", "percentage"]);
+
+  assert.deepEqual(filterOffersByDiscovery(sample, "flat").map((o) => o.id), ["o_flat"]);
+  assert.deepEqual(filterOffersByDiscovery(sample, "percentage").map((o) => o.id), ["o_pct"]);
+
+  assert.deepEqual(sortOffersForDiscovery(sample, "latest").map((o) => o.id), ["o_flat", "o_pct"]);
+  assert.deepEqual(sortOffersForDiscovery(sample, "ending_soon").map((o) => o.id), ["o_pct", "o_flat"]);
+  assert.deepEqual(sortOffersForDiscovery(sample, "highest_discount").map((o) => o.id), ["o_pct", "o_flat"]);
+  assert.deepEqual(sortOffersForDiscovery(sample, "lowest_min").map((o) => o.id), ["o_pct", "o_flat"]);
+
+  assert.equal(formatOfferValidity(sample[0]), "Valid till 10 Jan 2027");
+  assert.equal(formatOfferValidity(makeOffer("no_end")), null);
+  assert.equal(resolveOfferTag(sample[1]).label, "Combo Offer");
+  assert.equal(
+    resolveOfferTag(makeOffer("new_u", { customerEligibility: "new_customer" })).label,
+    "New Customer Offer"
+  );
+
+  // Confirm OffersPageClient has zero hardcoded fake codes/numbers and handles copy/error/empty states
+  const clientSrc = await fs.readFile(
+    path.join(WEB_ROOT, "src", "components", "offers", "OffersPageClient.tsx"),
+    "utf-8"
+  );
+  assert.equal(/MFC100|FAMILY20|WELCOME10|15 Jan 2027|31 Jan 2027/.test(clientSrc), false);
+  assert.ok(clientSrc.includes("No active offers right now."));
+  assert.ok(clientSrc.includes("Reset Filter"));
+  assert.ok(clientSrc.includes("Retry"));
+  assert.ok(clientSrc.includes("clipboard"));
+  assert.ok(clientSrc.includes("Cannot be combined with other offers."));
 });

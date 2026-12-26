@@ -172,6 +172,144 @@ export interface OfferShowcasePage {
   totalPages: number;
 }
 
+export type OfferFilterKey = "all" | "combo" | "flat" | "percentage";
+export type OfferSortKey = "latest" | "ending_soon" | "highest_discount" | "lowest_min";
+
+export const OFFER_FILTER_LABELS: Record<OfferFilterKey, string> = {
+  all: "All Offers",
+  combo: "Combo Offers",
+  flat: "Flat Discount",
+  percentage: "Percentage Off",
+};
+
+export const OFFER_SORT_LABELS: Record<OfferSortKey, string> = {
+  latest: "Latest",
+  ending_soon: "Ending Soon",
+  highest_discount: "Highest Value",
+  lowest_min: "Lowest Min. Order",
+};
+
+export function isOfferFilterKey(value: string | null | undefined): value is OfferFilterKey {
+  return value === "all" || value === "combo" || value === "flat" || value === "percentage";
+}
+
+export function isOfferSortKey(value: string | null | undefined): value is OfferSortKey {
+  return (
+    value === "latest" ||
+    value === "ending_soon" ||
+    value === "highest_discount" ||
+    value === "lowest_min"
+  );
+}
+
+export function isComboOffer(offer: OfferLike): boolean {
+  if (/combo|family pack/i.test(offer.title) || /combo/i.test(offer.description || "")) {
+    return true;
+  }
+  return offer.scope === "product" && Array.isArray(offer.productIds) && offer.productIds.length >= 2;
+}
+
+export function matchesOfferFilter(offer: OfferLike, filter: OfferFilterKey): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "combo":
+      return isComboOffer(offer);
+    case "flat":
+      return offer.discountType === "fixed_amount";
+    case "percentage":
+      return offer.discountType === "percentage";
+    default:
+      return true;
+  }
+}
+
+export function getAvailableOfferFilters(offers: readonly OfferLike[]): OfferFilterKey[] {
+  const keys: OfferFilterKey[] = ["all"];
+  if (offers.some((o) => matchesOfferFilter(o, "combo"))) keys.push("combo");
+  if (offers.some((o) => matchesOfferFilter(o, "flat"))) keys.push("flat");
+  if (offers.some((o) => matchesOfferFilter(o, "percentage"))) keys.push("percentage");
+  return keys;
+}
+
+export function filterOffersByDiscovery(
+  offers: readonly OfferLike[],
+  filter: OfferFilterKey
+): OfferLike[] {
+  if (filter === "all") return [...offers];
+  return offers.filter((offer) => matchesOfferFilter(offer, filter));
+}
+
+export function sortOffersForDiscovery(
+  offers: readonly OfferLike[],
+  sort: OfferSortKey
+): OfferLike[] {
+  const copy = [...offers];
+  const toMs = (iso: string | null | undefined, fallback: number) => {
+    if (!iso) return fallback;
+    const ms = Date.parse(iso);
+    return Number.isFinite(ms) ? ms : fallback;
+  };
+  copy.sort((a, b) => {
+    if (sort === "ending_soon") {
+      const diff = toMs(a.endsAt, Number.MAX_SAFE_INTEGER) - toMs(b.endsAt, Number.MAX_SAFE_INTEGER);
+      if (diff !== 0) return diff;
+      return a.id.localeCompare(b.id);
+    }
+    if (sort === "highest_discount") {
+      const aScore = a.maxDiscountInr ?? a.discountValue;
+      const bScore = b.maxDiscountInr ?? b.discountValue;
+      if (bScore !== aScore) return bScore - aScore;
+      return b.discountValue - a.discountValue || a.id.localeCompare(b.id);
+    }
+    if (sort === "lowest_min") {
+      const diff = (a.minOrderInr ?? 0) - (b.minOrderInr ?? 0);
+      if (diff !== 0) return diff;
+      return a.id.localeCompare(b.id);
+    }
+    // latest (startsAt desc, deterministic tie-break by id)
+    const startDiff = toMs(b.startsAt, 0) - toMs(a.startsAt, 0);
+    if (startDiff !== 0) return startDiff;
+    return a.id.localeCompare(b.id);
+  });
+  return copy;
+}
+
+export function formatOfferValidity(offer: OfferLike): string | null {
+  if (!offer.endsAt) return null;
+  const ms = Date.parse(offer.endsAt);
+  if (!Number.isFinite(ms)) return null;
+  const formatted = new Date(ms).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  });
+  return `Valid till ${formatted}`;
+}
+
+export function resolveOfferTag(offer: OfferLike): {
+  label: string;
+  tone: "new_customer" | "combo" | "limited" | "member" | "discount";
+} {
+  if (offer.customerEligibility === "new_customer") {
+    return { label: "New Customer Offer", tone: "new_customer" };
+  }
+  if (offer.customerEligibility === "authenticated") {
+    return { label: "Members Only", tone: "member" };
+  }
+  if (isComboOffer(offer)) {
+    return { label: "Combo Offer", tone: "combo" };
+  }
+  if (offer.endsAt) {
+    return { label: "Limited Time", tone: "limited" };
+  }
+  return {
+    label: offer.discountType === "fixed_amount" ? "Flat Discount" : "Percentage Off",
+    tone: "discount",
+  };
+}
+
 export function selectOfferShowcasePage(
   offers: readonly OfferLike[],
   requestedPage = 0,
