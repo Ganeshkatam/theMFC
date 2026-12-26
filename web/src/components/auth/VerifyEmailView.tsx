@@ -70,7 +70,10 @@ function verifyTokenOnce(rawToken: string): Promise<VerifyResult> {
   })
     .then(async (res): Promise<VerifyResult> => {
       if (res.ok) {
-        return { kind: "verified", message: AUTH_MESSAGES.verificationSuccess };
+        return {
+          kind: "verified",
+          message: AUTH_MESSAGES.verificationSuccess,
+        };
       }
       if (res.status >= 500 || res.status === 429) {
         return {
@@ -78,9 +81,22 @@ function verifyTokenOnce(rawToken: string): Promise<VerifyResult> {
           message: AUTH_MESSAGES.verificationUnavailable,
         };
       }
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        code?: string;
+        alreadyVerified?: boolean;
+        error?: string;
+      };
+      if (data.code === "EMAIL_ALREADY_VERIFIED" || data.alreadyVerified === true) {
+        return {
+          kind: "verified",
+          message: "Your email is already verified. Continue to sign in.",
+        };
+      }
       const raw = (data.error || "").toLowerCase();
-      if (raw.includes("expired")) {
+      if (
+        data.code === "TOKEN_EXPIRED" ||
+        (!data.code && raw.includes("expired") && !raw.includes("invalid or expired"))
+      ) {
         return { kind: "expired", message: AUTH_MESSAGES.verificationExpired };
       }
       return {
@@ -180,9 +196,19 @@ export function VerifyEmailView({
         body: JSON.stringify({ email: clean }),
       });
       const data = (await res.json().catch(() => ({}))) as {
+        code?: string;
+        alreadyVerified?: boolean;
         error?: string;
         emailSent?: boolean;
+        message?: string;
       };
+      if (res.ok && (data.alreadyVerified === true || data.code === "EMAIL_ALREADY_VERIFIED")) {
+        clearPendingVerifyEmail();
+        setStatus("verified");
+        setMessage(data.message || "Your email is already verified. Continue to sign in.");
+        toast.success("Your email is already verified. You can sign in now.");
+        return;
+      }
       if (res.ok && data.emailSent !== false) {
         cooldown.start(30);
         setResendNotice({

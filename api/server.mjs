@@ -11,6 +11,7 @@ import {
   customerLoginLimiter,
   customerRegisterLimiter,
   customerResetLimiter,
+  customerVerifyResendLimiter,
   reviewSubmitLimiter,
   riderLoginLimiter,
   staffLoginLimiter,
@@ -5551,7 +5552,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "POST" && pathname === "/customer/auth/resend-verification") {
-      const rl = await customerResetLimiter.consume(getClientIp());
+      const rl = await customerVerifyResendLimiter.consume(getClientIp());
       if (!rl.allowed) {
         return sendJson(
           req,
@@ -5566,6 +5567,15 @@ const server = http.createServer(async (req, res) => {
       const issued = isValidEmail(email)
         ? await reissueEmailVerificationToken(email)
         : null;
+      if (issued?.alreadyVerified) {
+        return sendJson(req, res, 200, {
+          ok: true,
+          alreadyVerified: true,
+          emailSent: false,
+          code: "EMAIL_ALREADY_VERIFIED",
+          message: "Your email is already verified. You can sign in now.",
+        });
+      }
       if (issued) {
         const emailDispatch = await sendCustomerAuthEmail({
           type: AUTH_EMAIL_TYPES.EMAIL_VERIFICATION,
@@ -5606,10 +5616,29 @@ const server = http.createServer(async (req, res) => {
       });
       if (!verified) {
         return sendJson(req, res, 400, {
-          error: "Verification link is invalid or expired.",
+          code: "TOKEN_INVALID",
+          error: "Verification link is invalid.",
         });
       }
-      return sendJson(req, res, 200, { ok: true, emailVerified: true });
+      if (verified.errorCode === "TOKEN_EXPIRED") {
+        return sendJson(req, res, 400, {
+          code: "TOKEN_EXPIRED",
+          error: "This verification link has expired. Request another.",
+        });
+      }
+      if (verified.alreadyVerified) {
+        // Keep HTTP 400 so single-use token replay remains strictly rejected for API callers,
+        // while signaling the client UI to show the verified status and Sign In action.
+        return sendJson(req, res, 400, {
+          code: "EMAIL_ALREADY_VERIFIED",
+          alreadyVerified: true,
+          error: "Your email is already verified. Continue to sign in.",
+        });
+      }
+      return sendJson(req, res, 200, {
+        ok: true,
+        emailVerified: true,
+      });
     }
 
     if (req.method === "POST" && pathname === "/customer/auth/login") {

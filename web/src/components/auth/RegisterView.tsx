@@ -169,9 +169,20 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
         body: JSON.stringify({ email: registeredEmail }),
       });
       const data = (await res.json().catch(() => ({}))) as {
+        code?: string;
+        alreadyVerified?: boolean;
         error?: string;
         emailSent?: boolean;
+        message?: string;
       };
+      if (res.ok && (data.alreadyVerified === true || data.code === "EMAIL_ALREADY_VERIFIED")) {
+        toast.success(data.message || "Your email is already verified. You can sign in now.");
+        setResendNotice({
+          tone: "success",
+          text: data.message || "Your email is already verified. You can sign in now.",
+        });
+        return;
+      }
       if (res.ok && data.emailSent !== false) {
         setEmailSent(true);
         cooldown.start(30);

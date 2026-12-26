@@ -119,7 +119,26 @@ export async function consumeCustomerToken({ rawToken, purpose }) {
       [tokenHash, purpose]
     );
     if (rows.length === 0) {
+      // Distinguish an already-verified email account (e.g. link reopened or clicked
+      // twice after Gmail/mobile browser handoff) from genuinely expired/invalid links.
+      const lookup = await client.query(
+        `SELECT t.customer_id, t.expires_at, t.used_at, c.email_verified
+         FROM customer_tokens t
+         JOIN customers c ON c.id = t.customer_id
+         WHERE t.token_hash = $1 AND t.purpose = $2
+         LIMIT 1`,
+        [tokenHash, purpose]
+      );
       await client.query("ROLLBACK");
+      if (lookup.rows.length > 0) {
+        const existing = lookup.rows[0];
+        if (purpose === "email_verify" && existing.email_verified === true) {
+          return { customerId: existing.customer_id, alreadyVerified: true };
+        }
+        if (new Date(existing.expires_at).getTime() <= Date.now()) {
+          return { errorCode: "TOKEN_EXPIRED" };
+        }
+      }
       return null;
     }
 
@@ -150,8 +169,8 @@ export async function reissueEmailVerificationToken(email) {
   try {
     await client.query("BEGIN");
     const { rows } = await client.query(
-      `SELECT id, name, email FROM customers
-       WHERE email = $1 AND active = TRUE AND email_verified = FALSE
+      `SELECT id, name, email, email_verified FROM customers
+       WHERE email = $1 AND active = TRUE
        LIMIT 1`,
       [normalizedEmail]
     );
@@ -161,6 +180,10 @@ export async function reissueEmailVerificationToken(email) {
     }
 
     const customer = rows[0];
+    if (customer.email_verified === true) {
+      await client.query("ROLLBACK");
+      return { customerId: customer.id, alreadyVerified: true };
+    }
     const rawToken = crypto.randomBytes(32).toString("base64url");
     const tokenHash = sha256(rawToken);
     const expiresAt = new Date(Date.now() + EMAIL_VERIFY_TTL_MS).toISOString();
