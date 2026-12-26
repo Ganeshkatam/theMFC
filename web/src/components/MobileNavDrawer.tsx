@@ -38,6 +38,7 @@ const DRAWER_LINKS = [
   { href: "/orders", label: "Your Orders", Icon: Package },
   { href: "/gallery", label: "Gallery", Icon: Images },
   { href: "/reservations", label: "Reservations", Icon: CalendarDays },
+  { href: "/branches", label: "Locations", Icon: MapPin },
   { href: "/contact", label: "Contact", Icon: Phone },
 ] as const;
 
