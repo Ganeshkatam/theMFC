@@ -104,7 +104,7 @@ test("deferred storefront routes are removed and homepage/nav/cart omit deferred
   assert.equal(homeSrc.includes("SignatureSpecialtiesSection"), false);
   assert.equal(homeSrc.includes("ChefCombosSection"), true);
   assert.equal(homeSrc.includes("FoodGallerySection"), true);
-  assert.equal(homeSrc.includes("FinalCtaSection"), true);
+  assert.equal(homeSrc.includes("FinalCtaSection"), false);
 
   const megaSrc = await fs.readFile(path.join(WEB_ROOT, "src/components/MenuMegaDropdown.tsx"), "utf-8");
   for (const forbidden of ['title: "Sweets"', 'title: "Namkeen"', 'title: "Bakery"', 'title: "Cakes & Pastries"', 'title: "Beverages"', "/menu/sweets", "/menu/bakery", "/menu/cakes", "/menu/namkeen", "/menu/beverages"]) {

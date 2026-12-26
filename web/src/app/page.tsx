@@ -12,7 +12,6 @@ import { WhyMfcSection } from "@/components/home/WhyMfcSection";
 import { HeritageSection } from "@/components/home/HeritageSection";
 import { CustomerReviewsSection } from "@/components/home/CustomerReviewsSection";
 import { BranchesSwitcherSection } from "@/components/home/BranchesSwitcherSection";
-import { FinalCtaSection } from "@/components/home/FinalCtaSection";
 
 async function fetchPublicReviews(): Promise<ReviewsFetchResult> {
   try {
@@ -66,8 +65,6 @@ export default async function HomePage() {
       <CustomerReviewsSection initialResult={reviewsResult} />
       {/* 10. Our Branches */}
       <BranchesSwitcherSection branches={store.branches} />
-      {/* 11. Final Ordering CTA */}
-      <FinalCtaSection brand={store.brand} flagship={flagship} />
     </>
   );
 }

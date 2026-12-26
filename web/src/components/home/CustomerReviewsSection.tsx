@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -235,28 +236,38 @@ export function CustomerReviewsSection({
     <section
       id="customer-reviews"
       aria-labelledby="customer-reviews-heading"
-      className="relative scroll-mt-[74px] bg-[#FDF7EE] py-12 sm:py-16 lg:py-20"
+      className="relative scroll-mt-[74px] overflow-x-clip bg-[#A73B0B] pt-12 pb-20 sm:pt-16 sm:pb-24 lg:pt-20 lg:pb-28"
     >
-      <div className="mx-auto max-w-[1360px] px-5 sm:px-8 lg:px-12">
+      {/* Full-bleed user-supplied textured terracotta background with bottom cream wave */}
+      <Image
+        src="/images/reviews-bg.webp"
+        alt=""
+        fill
+        sizes="100vw"
+        aria-hidden="true"
+        className="pointer-events-none select-none object-cover object-bottom"
+      />
+
+      <div className="relative z-10 mx-auto max-w-[1360px] px-5 sm:px-8 lg:px-12">
         {/* Eyebrow */}
         <div className="text-center">
           <div className="inline-flex items-center gap-3">
-            <span className="h-[1.5px] w-10 bg-[#D96A2C] sm:w-12" aria-hidden="true" />
-            <span className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#D94F04] sm:text-xs">
+            <span className="h-[1.5px] w-10 bg-[#F7C699]/80 sm:w-12" aria-hidden="true" />
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#FFF3E6] sm:text-xs">
               Customer Reviews
             </span>
-            <span className="h-[1.5px] w-10 bg-[#D96A2C] sm:w-12" aria-hidden="true" />
+            <span className="h-[1.5px] w-10 bg-[#F7C699]/80 sm:w-12" aria-hidden="true" />
           </div>
 
           {viewState === "multiple" && (
             <>
               <h2
                 id="customer-reviews-heading"
-                className="mt-3 font-serif text-[clamp(2rem,1.25rem+2.5vw,3.1rem)] font-bold leading-[1.08] tracking-[-0.015em] text-[#241309]"
+                className="mt-3 font-serif text-[clamp(2rem,1.25rem+2.5vw,3.1rem)] font-bold leading-[1.08] tracking-[-0.015em] text-white"
               >
-                Loved by <span className="text-[#D94F04]">Our Guests</span>
+                Loved by <span className="text-[#FFD6A5]">Our Guests</span>
               </h2>
-              <p className="mx-auto mt-2.5 max-w-lg text-[15px] leading-relaxed text-[#4E433A]">
+              <p className="mx-auto mt-2.5 max-w-lg text-[15px] leading-relaxed text-[#FBE8D6]">
                 Here&apos;s what our customers have to say about their MFC dining experience.
               </p>
             </>
@@ -361,7 +372,7 @@ export function CustomerReviewsSection({
                 <button
                   type="button"
                   onClick={handleShareClick}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full border-[1.5px] border-[#D94F04] bg-[#FFFCF8] px-7 text-sm font-bold text-[#C6470E] transition hover:bg-[#FCEBD8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D94F04]"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full border border-[#F7DEC6] bg-[#FFFCF8] px-7 text-sm font-bold text-[#B83B0B] shadow-[0_8px_20px_rgba(36,19,9,0.16)] transition hover:bg-[#FFF2E4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                   <Pencil className="h-4 w-4" aria-hidden="true" />
                   Share Your Experience
@@ -467,7 +478,7 @@ export function CustomerReviewsSection({
                         onClick={() => scrollToCard(activeIndex - 1)}
                         disabled={activeIndex === 0}
                         aria-label="Previous review"
-                        className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E6D2BE] bg-white text-[#241309] transition hover:border-[#D94F04] hover:text-[#D94F04] disabled:opacity-40"
+                        className="flex h-10 w-10 items-center justify-center rounded-full border border-white/40 bg-[#FFFCF8] text-[#241309] shadow-xs transition hover:bg-[#FFF2E4] disabled:opacity-45"
                       >
                         <ChevronLeft className="h-5 w-5" aria-hidden="true" />
                       </button>
@@ -478,8 +489,8 @@ export function CustomerReviewsSection({
                             key={r.id}
                             className={`h-2 rounded-full transition-all ${
                               idx === activeIndex
-                                ? "w-5 bg-[#D94F04]"
-                                : "w-2 bg-[#DFCBB7]"
+                                ? "w-5 bg-[#FFF3E6]"
+                                : "w-2 bg-white/45"
                             }`}
                           />
                         ))}
@@ -490,7 +501,7 @@ export function CustomerReviewsSection({
                         onClick={() => scrollToCard(activeIndex + 1)}
                         disabled={activeIndex >= reviews.length - 1}
                         aria-label="Next review"
-                        className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E6D2BE] bg-[#D94F04] text-white transition hover:bg-[#BF4B0E] disabled:bg-white disabled:text-[#6B5A50] disabled:opacity-40"
+                        className="flex h-10 w-10 items-center justify-center rounded-full border border-white/40 bg-[#FFFCF8] text-[#B83B0B] shadow-xs transition hover:bg-[#FFF2E4] disabled:opacity-45"
                       >
                         <ChevronRight className="h-5 w-5" aria-hidden="true" />
                       </button>
@@ -503,7 +514,7 @@ export function CustomerReviewsSection({
                 <button
                   type="button"
                   onClick={handleShareClick}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full border-[1.5px] border-[#D94F04] bg-[#FFFCF8] px-7 text-sm font-bold text-[#C6470E] transition hover:bg-[#FCEBD8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D94F04]"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full border border-[#F7DEC6] bg-[#FFFCF8] px-7 text-sm font-bold text-[#B83B0B] shadow-[0_8px_20px_rgba(36,19,9,0.16)] transition hover:bg-[#FFF2E4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                   <Pencil className="h-4 w-4" aria-hidden="true" />
                   Share Your Experience
