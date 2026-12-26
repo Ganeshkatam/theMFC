@@ -51,22 +51,22 @@ export function WhyMfcSection() {
       {/* Reference-matched flanking food assets (xl+ only, clipped cleanly by section overflow-hidden — zero page overflow) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -left-32 top-[22%] z-[5] hidden w-[320px] select-none xl:block min-[1400px]:-left-24 min-[1400px]:top-[18%] min-[1400px]:w-[365px] 2xl:-left-20 2xl:w-[395px]"
+        className="pointer-events-none absolute left-0 top-[34%] z-[5] hidden w-[205px] select-none xl:block min-[1400px]:top-[33%] min-[1400px]:w-[255px] 2xl:w-[285px]"
       >
         <Image
-          src="/images/auth/verify-biryani.webp"
+          src="/images/why-mfc-biryani-edge.webp"
           alt=""
-          width={790}
-          height={528}
+          width={572}
+          height={650}
           loading="lazy"
-          sizes="(max-width: 1279px) 0vw, 395px"
+          sizes="(max-width: 1279px) 0vw, 285px"
           className="h-auto w-full object-contain drop-shadow-[0_18px_28px_rgba(68,32,12,0.22)]"
         />
       </div>
 
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute right-10 top-5 z-[5] hidden w-[108px] select-none xl:block min-[1400px]:right-14 min-[1400px]:top-6 min-[1400px]:w-[128px]"
+        className="pointer-events-none absolute right-10 top-12 z-[5] hidden w-[108px] select-none xl:block min-[1400px]:right-14 min-[1400px]:top-14 min-[1400px]:w-[128px]"
       >
         <Image
           src="/images/why-mfc-sauce-bowl.webp"
@@ -81,7 +81,7 @@ export function WhyMfcSection() {
 
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-32 top-[22%] z-[5] hidden w-[325px] select-none xl:block min-[1400px]:-right-28 min-[1400px]:top-[19%] min-[1400px]:w-[375px] 2xl:-right-24 2xl:w-[405px]"
+        className="pointer-events-none absolute -right-32 top-[28%] z-[5] hidden w-[325px] select-none xl:block min-[1400px]:-right-28 min-[1400px]:top-[25%] min-[1400px]:w-[375px] 2xl:-right-24 2xl:w-[405px]"
       >
         <Image
           src="/images/auth/verify-kebabs.webp"
