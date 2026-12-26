@@ -22,6 +22,7 @@ import {
   Wheat,
   X,
 } from "lucide-react";
+import { EmptyState } from "@/components/feedback/EmptyState";
 import type {
   DietaryType,
   FloorType,
@@ -657,21 +658,14 @@ export function MenuExplorer({
 
       {/* Results: Grouped Category Sections OR Flat Filtered Grid */}
       {filteredItems.length === 0 ? (
-        <div className="rounded-2xl border border-[#EFE3D7] bg-white p-12 text-center">
-          <p className="font-serif text-xl font-bold text-[#2A1810]">
-            No items match your filters
-          </p>
-          <p className="mt-1 text-sm text-[#6B5A50]">
-            Try clearing your search or switching categories.
-          </p>
-          <button
-            type="button"
-            onClick={clearAllFilters}
-            className="mt-4 inline-flex h-10 items-center rounded-full bg-[#C84E10] px-6 text-xs font-bold text-white"
-          >
-            Reset Filters
-          </button>
-        </div>
+        <EmptyState
+          variant="results"
+          title="No Results Found"
+          description="We couldn't find any dishes matching your search. Try a different dish or category."
+          actionLabel="Reset Filters"
+          onAction={clearAllFilters}
+          actionVariant="outline"
+        />
       ) : showGroupedSections ? (
         <div className="space-y-10">
           {groupedByCategory.map(({ category, items: catItems }, groupIdx) => {

@@ -50,10 +50,12 @@ export default async function SearchPage({
 
       {items.length === 0 ? (
         <EmptyState
-          title="No results found"
-          description="Try another search term or browse our categories."
-          actionLabel="Explore Menu"
+          variant="results"
+          title="No Results Found"
+          description="We couldn't find any dishes matching your search. Try a different dish or category."
+          actionLabel="Search Menu"
           actionHref="/menu"
+          actionVariant="outline"
         />
       ) : (
         <MenuExplorer categories={categories} items={items} />

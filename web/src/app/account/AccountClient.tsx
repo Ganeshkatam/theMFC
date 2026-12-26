@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   Bell,
   Calendar,
@@ -17,7 +18,6 @@ import {
   LogOut,
   Mail,
   MapPin,
-  MoreHorizontal,
   Pencil,
   RefreshCw,
   Shield,
@@ -25,14 +25,16 @@ import {
   Trash2,
   User,
   Users,
-  X,
 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
+import { EmptyState } from "@/components/feedback/EmptyState";
 import { inferToastTone, useToast } from "@/components/feedback/ToastProvider";
 import { getPublicApiBase } from "@/lib/env";
 import { buildAuthHref } from "@/lib/safeRedirect";
 import {
+  ORDER_FILTER_OPTIONS,
   canCancelReservation,
+  filterOrdersByKey,
   formatAccountBranch,
   formatAccountDate,
   formatAccountDateTime,
@@ -42,9 +44,12 @@ import {
   formatPaymentStatusLabel,
   formatReservationStatusPill,
   getAccountInitials,
+  getFirstName,
+  isOrderDeliveredStatus,
   selectUpcomingReservation,
   summarizeOrderLines,
   type AccountOrderLine,
+  type OrderFilterKey,
 } from "@/lib/accountCore";
 import {
   flushPendingCustomerPushCleanups,
@@ -136,7 +141,7 @@ export function AccountClient() {
     useCustomerAuth();
 
   const [tab, setTab] = useState<AccountTab>("overview");
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [orderFilter, setOrderFilter] = useState<OrderFilterKey>("all");
 
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [reservations, setReservations] = useState<CustomerReservation[]>([]);
@@ -172,6 +177,7 @@ export function AccountClient() {
   const [pin, setPin] = useState("");
   const [addressBusy, setAddressBusy] = useState(false);
   const [addressError, setAddressError] = useState("");
+  const addressDoorInputRef = useRef<HTMLInputElement | null>(null);
 
   const notify = useCallback(
     (msg: string) => {
@@ -307,9 +313,13 @@ export function AccountClient() {
 
   const recentOrders = useMemo(() => orders.slice(0, 3), [orders]);
 
+  const filteredOrders = useMemo(
+    () => filterOrdersByKey(orders, orderFilter),
+    [orders, orderFilter]
+  );
+
   const selectTab = (next: AccountTab) => {
     setTab(next);
-    setMoreOpen(false);
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -339,9 +349,9 @@ export function AccountClient() {
   }
 
   const initials = getAccountInitials(customer.name);
+  const firstName = getFirstName(customer.name);
 
   const handleSignOut = () => {
-    setMoreOpen(false);
     void logout().then((res) => {
       if (!res.ok && res.error) toast.error(res.error);
     });
@@ -625,26 +635,51 @@ export function AccountClient() {
     { id: "reservations", label: "Reservations", Icon: CalendarDays },
     { id: "addresses", label: "Addresses", Icon: MapPin },
     { id: "notifications", label: "Notifications", Icon: Bell, badge: unreadCount },
-    { id: "profile", label: "Profile", Icon: User },
     { id: "security", label: "Security", Icon: Shield },
   ];
 
-  const mobileNavItems: {
+  const isAccountHubActive =
+    tab === "overview" ||
+    tab === "profile" ||
+    tab === "security" ||
+    tab === "notifications";
+
+  const mobileSettingsRows: {
     id: AccountTab;
     label: string;
-    Icon: typeof Home;
+    subtitle: string;
+    Icon: typeof User;
+    badge?: number;
   }[] = [
-    { id: "overview", label: "Overview", Icon: Home },
-    { id: "orders", label: "Orders", Icon: ShoppingBag },
-    { id: "reservations", label: "Reservations", Icon: CalendarDays },
-    { id: "addresses", label: "Addresses", Icon: MapPin },
+    {
+      id: "profile",
+      label: "Profile",
+      subtitle: "Update your personal information",
+      Icon: User,
+    },
+    {
+      id: "security",
+      label: "Security",
+      subtitle: "Manage password and security settings",
+      Icon: Shield,
+    },
+    {
+      id: "notifications",
+      label: "Notifications",
+      subtitle: "Manage your notification preferences",
+      Icon: Bell,
+      badge: unreadCount,
+    },
+    {
+      id: "addresses",
+      label: "Addresses",
+      subtitle: "Add, edit or remove delivery addresses",
+      Icon: MapPin,
+    },
   ];
 
-  const isMoreActive =
-    tab === "notifications" || tab === "profile" || tab === "security";
-
   return (
-    <div className="relative min-h-[82vh] overflow-x-clip bg-[#FCF6EA] pb-28 text-[#241309] lg:pb-16">
+    <div className="relative min-h-[82vh] scroll-pb-28 overflow-x-clip bg-[#FCF6EA] pb-28 text-[#241309] lg:pb-20">
       {/* Dark Burnt-Orange Hero Banner */}
       <section
         aria-labelledby="account-hero-heading"
@@ -657,24 +692,33 @@ export function AccountClient() {
           priority
           sizes="100vw"
           aria-hidden="true"
-          className="pointer-events-none select-none object-cover object-right opacity-55"
+          className="pointer-events-none select-none object-cover object-right opacity-60"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(95deg,rgba(45,16,5,0.92)_0%,rgba(88,33,9,0.74)_52%,rgba(45,16,5,0.28)_100%)]"
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(95deg,rgba(45,16,5,0.92)_0%,rgba(88,33,9,0.72)_52%,rgba(45,16,5,0.22)_100%)]"
         />
-        <div className="relative z-10 mx-auto max-w-[1320px] px-5 pb-10 pt-8 sm:px-8 sm:pb-12 sm:pt-10 lg:px-10 lg:py-11">
+        <div className="relative z-10 mx-auto max-w-[1320px] px-5 pb-12 pt-8 sm:px-8 sm:pb-14 sm:pt-10 lg:px-10 lg:pb-16 lg:pt-10">
           <h1
             id="account-hero-heading"
-            className="font-serif text-[32px] font-bold leading-tight tracking-tight text-white sm:text-[40px] lg:text-[42px]"
+            className="text-balance font-serif text-[32px] font-bold leading-tight tracking-tight text-white sm:text-[40px] lg:text-[44px]"
           >
             My Account
           </h1>
           <p className="mt-1.5 max-w-md text-[14px] leading-relaxed text-[#F5E6D7] sm:text-[15px]">
-            Manage your orders, reservations, addresses and account settings.
+            <span className="lg:hidden">
+              Manage your orders, reservations, addresses and account settings.
+            </span>
+            <span className="hidden lg:inline">
+              Manage your orders, reservations, addresses and account settings in one place.
+            </span>
           </p>
+          <span
+            aria-hidden="true"
+            className="mt-3 block h-1 w-12 rounded-full bg-[#EA580C] lg:hidden"
+          />
         </div>
-        {/* Curved bottom wave transitioning into warm cream canvas */}
+        {/* Curved bottom transition into warm cream surface */}
         <svg
           viewBox="0 0 1440 52"
           fill="none"
@@ -683,69 +727,111 @@ export function AccountClient() {
           className="pointer-events-none absolute inset-x-0 -bottom-px h-7 w-full sm:h-9 lg:hidden"
         >
           <path
-            d="M0 24C260 54 560 4 920 18C1180 28 1340 16 1440 6V52H0V24Z"
-            fill="#F6D5B4"
-            opacity="0.7"
+            d="M0 18C260 54 640 8 1020 30C1240 42 1370 28 1440 16V52H0V18Z"
+            fill="#F4A261"
+            opacity="0.72"
           />
           <path
-            d="M0 32C280 58 600 10 960 26C1200 36 1360 24 1440 14V52H0V32Z"
+            d="M0 28C300 58 640 16 1020 36C1240 48 1370 36 1440 24V52H0V28Z"
             fill="#FCF6EA"
           />
         </svg>
       </section>
 
-      {/* Main Content Grid (Sidebar on Desktop + Workspace) */}
-      <div className="relative z-10 mx-auto grid max-w-[1320px] grid-cols-1 gap-6 px-4 pt-5 sm:px-6 sm:pt-6 lg:grid-cols-[236px_minmax(0,1fr)] lg:gap-8 lg:px-10 lg:pt-8">
-        {/* Desktop Left Navigation Sidebar */}
-        <aside className="hidden lg:block" aria-label="Account sections">
-          <nav className="sticky top-24 space-y-1">
-            {sidebarItems.map(({ id, label, Icon, badge }) => {
-              const active = tab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => selectTab(id)}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex min-h-[44px] w-full items-center justify-between rounded-xl px-4 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron ${
-                    active
-                      ? "bg-[linear-gradient(90deg,#EA580C_0%,#C2410C_100%)] text-white shadow-[0_6px_16px_rgba(194,65,12,0.28)]"
-                      : "text-[#3D2E25] hover:bg-[#F5E8D8] hover:text-[#241309]"
-                  }`}
+      {/* Main Content Container (slightly overlapping hero edge on desktop & mobile) */}
+      <div className="relative z-10 mx-auto max-w-[1320px] lg:-mt-7 lg:rounded-t-[28px] lg:bg-[#FCF6EA] lg:px-8 lg:pt-7">
+        <div className="grid grid-cols-1 gap-6 px-4 pt-0 sm:px-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-7 lg:px-0">
+          {/* Desktop Floating Left Navigation Card */}
+          <aside className="hidden lg:block" aria-label="Account sections">
+            <div className="sticky top-24 rounded-[24px] border border-[#EEDEC9] bg-[#FFFCF8] p-4 shadow-[0_8px_28px_rgba(36,19,9,0.06)]">
+              <div className="flex items-center gap-3.5 border-b border-[#F2E5D6] px-1 pb-4">
+                <span
+                  aria-hidden="true"
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#FBE5CF] text-base font-bold tracking-wide text-[#5C250B]"
                 >
-                  <span className="flex items-center gap-3">
-                    <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 2.2 : 1.8} aria-hidden="true" />
-                    <span>{label}</span>
-                  </span>
-                  {badge && badge > 0 ? (
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                        active ? "bg-white/25 text-white" : "bg-[#FDE4CE] text-[#C2410C]"
+                  {initials}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-[15px] font-bold text-[#241309]">
+                    {customer.name}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => selectTab("profile")}
+                    className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-[#C2410C] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                  >
+                    View &amp; edit profile
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              <nav className="mt-3 space-y-1">
+                {sidebarItems.map(({ id, label, Icon, badge }) => {
+                  const active = tab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => selectTab(id)}
+                      aria-current={active ? "page" : undefined}
+                      className={`flex min-h-[44px] w-full items-center justify-between rounded-xl px-3.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron ${
+                        active
+                          ? "bg-[linear-gradient(90deg,#EA580C_0%,#C2410C_100%)] text-white shadow-[0_6px_16px_rgba(194,65,12,0.28)]"
+                          : "text-[#3D2E25] hover:bg-[#F5E8D8] hover:text-[#241309]"
                       }`}
                     >
-                      {badge}
-                    </span>
-                  ) : null}
+                      <span className="flex items-center gap-3">
+                        <Icon
+                          className="h-[18px] w-[18px]"
+                          strokeWidth={active ? 2.2 : 1.8}
+                          aria-hidden="true"
+                        />
+                        <span>{label}</span>
+                      </span>
+                      {badge && badge > 0 ? (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                            active
+                              ? "bg-white/25 text-white"
+                              : "bg-[#FDE4CE] text-[#C2410C]"
+                          }`}
+                        >
+                          {badge}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+
+                <div className="my-3 h-px bg-[#EFE1D2]" />
+
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3.5 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FCECED] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B91C1C]"
+                >
+                  <LogOut className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />
+                  <span>Sign Out</span>
                 </button>
-              );
-            })}
+              </nav>
+            </div>
+          </aside>
 
-            <div className="my-3 h-px bg-[#E9DAC9]" />
+          {/* Main Workspace */}
+          <div className="min-w-0 space-y-4 sm:space-y-5">
+            {tab !== "overview" && (tab === "profile" || tab === "security" || tab === "notifications") && (
+              <button
+                type="button"
+                onClick={() => selectTab("overview")}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#EEDEC9] bg-[#FFFCF8] px-3.5 text-xs font-bold text-[#3D2E25] hover:border-[#D98249] hover:text-[#C2410C] lg:hidden"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Back to Account
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-4 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FCECED] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B91C1C]"
-            >
-              <LogOut className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />
-              <span>Sign Out</span>
-            </button>
-          </nav>
-        </aside>
-
-        {/* Main Workspace */}
-        <div className="min-w-0 space-y-5">
-          {!csrfToken && (
+            {!csrfToken && (
             <div
               role="alert"
               className="flex items-start gap-2.5 rounded-2xl border border-[#F2D6B3] bg-[#FFF4E5] px-4 py-3 text-xs font-medium text-[#9A3412]"
@@ -786,392 +872,582 @@ export function AccountClient() {
 
           {/* OVERVIEW TAB */}
           {tab === "overview" && (
-            <div className="space-y-5">
-              {/* Identity Card */}
-              <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-4 shadow-[0_4px_18px_rgba(36,19,9,0.04)] sm:p-5">
-                <div className="flex min-w-0 items-center gap-4">
+            <>
+              {/* MOBILE ACCOUNT HUB (< lg) matching approved mobile reference */}
+              <div className="-mt-4 space-y-3.5 lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => selectTab("profile")}
+                  className="flex w-full items-center justify-between gap-3 rounded-[22px] border border-[#EEDEC9] bg-[#FFFCF8] p-4 text-left shadow-[0_8px_24px_rgba(36,19,9,0.06)] transition active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                >
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#F97316_0%,#D94F04_100%)] text-white shadow-[0_6px_16px_rgba(217,79,4,0.28)]"
+                    >
+                      <User className="h-7 w-7" strokeWidth={2} />
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="text-[17px] font-bold leading-snug text-[#241309] sm:text-[18px]">
+                        {firstName ? `Welcome back, ${firstName}!` : "Welcome back!"}
+                      </h2>
+                      <p className="mt-0.5 text-xs leading-snug text-[#574E45]">
+                        Manage your account and preferences
+                      </p>
+                    </div>
+                  </div>
                   <span
                     aria-hidden="true"
-                    className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#FBE5CF] text-xl font-bold tracking-wide text-[#5C250B] sm:h-[72px] sm:w-[72px] sm:text-2xl"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FBEADC] text-[#D94F04]"
                   >
-                    {initials}
+                    <ChevronRight className="h-4 w-4" />
                   </span>
-                  <div className="min-w-0">
-                    <h2 className="truncate text-lg font-bold text-[#241309] sm:text-2xl">
-                      {customer.name}
-                    </h2>
-                    <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-[#4E433A] sm:text-sm">
-                      <Mail className="h-3.5 w-3.5 shrink-0 text-[#7A6B60]" aria-hidden="true" />
-                      <span className="truncate">{customer.email}</span>
-                    </p>
-                    <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold">
-                      {customer.emailVerified ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#E7F5EC] px-2.5 py-0.5 text-[#166534]">
-                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                          Verified Email
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF3E3] px-2.5 py-0.5 text-[#9A3412]">
-                          Unverified Email
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Desktop Edit Profile pill */}
-                <button
-                  type="button"
-                  onClick={() => selectTab("profile")}
-                  className="hidden min-h-[40px] shrink-0 items-center gap-2 rounded-full border border-[#D98249] bg-white px-4 text-xs font-bold text-[#C2410C] transition hover:bg-[#FFF1E1] sm:inline-flex"
-                >
-                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                  Edit Profile
                 </button>
 
-                {/* Mobile chevron */}
-                <button
-                  type="button"
-                  aria-label="Edit profile"
-                  onClick={() => selectTab("profile")}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#C2410C] hover:bg-[#FFF1E1] sm:hidden"
-                >
-                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
-                </button>
-              </div>
-
-              {/* 4 Real Metric Cards (zero fabricated rewards/points) */}
-              <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-                {[
-                  {
-                    label: "Total Orders",
-                    value: busy && orders.length === 0 ? "—" : String(orders.length),
-                    Icon: ShoppingBag,
-                    target: "orders" as const,
-                  },
-                  {
-                    label: "Reservations",
-                    value:
-                      busy && reservations.length === 0
-                        ? "—"
-                        : String(reservations.length),
-                    Icon: Calendar,
-                    target: "reservations" as const,
-                  },
-                  {
-                    label: "Saved Addresses",
-                    value:
-                      busy && addresses.length === 0 ? "—" : String(addresses.length),
-                    Icon: MapPin,
-                    target: "addresses" as const,
-                  },
-                  {
-                    label: unreadCount > 0 ? "Unread Alerts" : "Notifications",
-                    value:
-                      busy && notifications.length === 0
-                        ? "—"
-                        : String(unreadCount > 0 ? unreadCount : notifications.length),
-                    Icon: Bell,
-                    target: "notifications" as const,
-                  },
-                ].map(({ label, value, Icon, target }) => (
-                  <button
-                    key={target}
-                    type="button"
-                    onClick={() => selectTab(target)}
-                    className="group flex items-center justify-between gap-2 rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-3 text-left shadow-[0_3px_14px_rgba(36,19,9,0.03)] transition hover:border-[#D98249] hover:shadow-[0_6px_18px_rgba(194,65,12,0.09)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:p-4"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FBEADC] text-[#D94F04] sm:h-12 sm:w-12">
-                        <Icon className="h-[18px] w-[18px] sm:h-5 sm:w-5" strokeWidth={1.9} aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-medium leading-tight text-[#574E45] sm:truncate sm:text-xs">
-                          {label}
-                        </p>
-                        <p className="mt-0.5 text-xl font-bold leading-none text-[#241309] tabular-nums sm:text-2xl">
+                {/* 3 Compact KPI Tiles in one row (full labels, zero truncation at 360px+) */}
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    {
+                      label: "Orders",
+                      value: busy && orders.length === 0 ? "—" : String(orders.length),
+                      Icon: ShoppingBag,
+                      target: "orders" as const,
+                    },
+                    {
+                      label: "Reservations",
+                      value:
+                        busy && reservations.length === 0
+                          ? "—"
+                          : String(reservations.length),
+                      Icon: Calendar,
+                      target: "reservations" as const,
+                    },
+                    {
+                      label: "Addresses",
+                      value:
+                        busy && addresses.length === 0 ? "—" : String(addresses.length),
+                      Icon: MapPin,
+                      target: "addresses" as const,
+                    },
+                  ].map(({ label, value, Icon, target }) => (
+                    <button
+                      key={target}
+                      type="button"
+                      onClick={() => selectTab(target)}
+                      className="flex min-h-[76px] flex-col items-start justify-between gap-2 rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-2.5 text-left shadow-[0_3px_12px_rgba(36,19,9,0.035)] transition active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:p-3"
+                    >
+                      <div className="flex w-full items-center justify-between gap-1.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FBEADC] text-[#D94F04]">
+                          <Icon className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
+                        </span>
+                        <p className="text-[19px] font-bold leading-none text-[#241309] tabular-nums">
                           {value}
                         </p>
                       </div>
-                    </div>
-                    <span className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#FBEADC]/70 text-[#D94F04] transition group-hover:translate-x-0.5 group-hover:bg-[#EA580C] group-hover:text-white sm:flex">
-                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                      <div className="flex w-full items-center justify-between gap-1">
+                        <p className="text-[11px] font-semibold leading-tight text-[#4E433A]">
+                          {label}
+                        </p>
+                        <ChevronRight
+                          className="h-3.5 w-3.5 shrink-0 text-[#D94F04]"
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Stacked Settings Menu Card */}
+                <div className="divide-y divide-[#F3E7DA] overflow-hidden rounded-[22px] border border-[#EEDEC9] bg-[#FFFCF8] shadow-[0_6px_22px_rgba(36,19,9,0.04)]">
+                  {mobileSettingsRows.map(({ id, label, subtitle, Icon, badge }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => selectTab(id)}
+                      className="flex min-h-[68px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-[#FCF6EA]/70 active:bg-[#F5E8D8]/60 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-saffron"
+                    >
+                      <div className="flex min-w-0 items-center gap-3.5">
+                        <span
+                          aria-hidden="true"
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FBEADC] text-[#D94F04]"
+                        >
+                          <Icon className="h-5 w-5" strokeWidth={1.9} />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[15px] font-bold text-[#241309]">{label}</p>
+                          <p className="mt-0.5 truncate text-xs text-[#574E45]">
+                            {subtitle}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {badge && badge > 0 ? (
+                          <span className="rounded-full bg-[#EA580C] px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                            {badge}
+                          </span>
+                        ) : null}
+                        <ChevronRight
+                          className="h-4 w-4 text-[#7A6B60]"
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Standalone Sign Out Card */}
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="flex min-h-[60px] w-full items-center justify-between gap-3 rounded-[20px] border border-[#EEDEC9] bg-[#FFFCF8] px-4 py-3 text-left shadow-[0_4px_16px_rgba(36,19,9,0.035)] transition hover:bg-[#FCECED]/60 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B91C1C]"
+                >
+                  <span className="flex items-center gap-3.5">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FCECED] text-[#DC2626]"
+                    >
+                      <LogOut className="h-[18px] w-[18px]" strokeWidth={2} />
                     </span>
-                  </button>
-                ))}
+                    <span className="text-[15px] font-bold text-[#B91C1C]">
+                      Sign Out
+                    </span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-[#7A6B60]" aria-hidden="true" />
+                </button>
               </div>
 
-              {/* Recent Orders + Upcoming Reservation */}
-              <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-                {/* Recent Orders */}
-                <section
-                  aria-labelledby="recent-orders-heading"
-                  className="rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-4 shadow-[0_4px_18px_rgba(36,19,9,0.04)] sm:p-5 lg:col-span-7"
-                >
-                  <div className="flex items-center justify-between gap-2 pb-3.5">
-                    <h2
-                      id="recent-orders-heading"
-                      className="flex items-center gap-2 text-lg font-bold text-[#241309]"
+              {/* DESKTOP OVERVIEW (lg+) */}
+              <div className="hidden space-y-5 lg:block">
+                {/* Identity Card */}
+                <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-5 shadow-[0_4px_18px_rgba(36,19,9,0.04)]">
+                  <div className="flex min-w-0 items-center gap-4">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full bg-[#FBE5CF] text-2xl font-bold tracking-wide text-[#5C250B]"
                     >
-                      <ShoppingBag className="h-5 w-5 text-[#D94F04]" aria-hidden="true" />
-                      Recent Orders
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => selectTab("orders")}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[#C2410C] hover:underline"
-                    >
-                      View All
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
+                      {initials}
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="truncate text-2xl font-bold text-[#241309]">
+                        {customer.name}
+                      </h2>
+                      <p className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-[#4E433A]">
+                        <Mail className="h-3.5 w-3.5 shrink-0 text-[#7A6B60]" aria-hidden="true" />
+                        <span className="truncate">{customer.email}</span>
+                      </p>
+                      <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold">
+                        {customer.emailVerified ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#E7F5EC] px-2.5 py-0.5 text-[#166534]">
+                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                            Verified Email
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF3E3] px-2.5 py-0.5 text-[#9A3412]">
+                            Unverified Email
+                          </span>
+                        )}
+                      </p>
+                    </div>
                   </div>
 
-                  {recentOrders.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-[#E6D3BF] bg-[#FCF6EA]/60 px-4 py-7 text-center">
-                      <ShoppingBag
-                        className="mx-auto h-7 w-7 text-[#C2410C]/55"
-                        aria-hidden="true"
-                      />
-                      <p className="mt-2 text-sm font-bold text-[#241309]">
-                        No orders yet
-                      </p>
-                      <p className="mt-1 text-xs text-[#574E45]">
-                        Your recent food orders and live statuses will show up here.
-                      </p>
-                      <Link
-                        href="/menu"
-                        className="mt-4 inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-saffron px-5 text-xs font-bold text-white hover:bg-saffron-deep"
+                  <button
+                    type="button"
+                    onClick={() => selectTab("profile")}
+                    className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full border border-[#D98249] bg-white px-4 text-xs font-bold text-[#C2410C] transition hover:bg-[#FFF1E1]"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    Edit Profile
+                  </button>
+                </div>
+
+                {/* 4 Real Metric Cards (zero fabricated rewards/points) */}
+                <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+                  {[
+                    {
+                      label: "Total Orders",
+                      value: busy && orders.length === 0 ? "—" : String(orders.length),
+                      Icon: ShoppingBag,
+                      target: "orders" as const,
+                    },
+                    {
+                      label: "Reservations",
+                      value:
+                        busy && reservations.length === 0
+                          ? "—"
+                          : String(reservations.length),
+                      Icon: Calendar,
+                      target: "reservations" as const,
+                    },
+                    {
+                      label: "Saved Addresses",
+                      value:
+                        busy && addresses.length === 0 ? "—" : String(addresses.length),
+                      Icon: MapPin,
+                      target: "addresses" as const,
+                    },
+                    {
+                      label: unreadCount > 0 ? "Unread Alerts" : "Notifications",
+                      value:
+                        busy && notifications.length === 0
+                          ? "—"
+                          : String(unreadCount > 0 ? unreadCount : notifications.length),
+                      Icon: Bell,
+                      target: "notifications" as const,
+                    },
+                  ].map(({ label, value, Icon, target }) => (
+                    <button
+                      key={target}
+                      type="button"
+                      onClick={() => selectTab(target)}
+                      className="group flex items-center justify-between gap-2 rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-4 text-left shadow-[0_3px_14px_rgba(36,19,9,0.03)] transition hover:border-[#D98249] hover:shadow-[0_6px_18px_rgba(194,65,12,0.09)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#FBEADC] text-[#D94F04]">
+                          <Icon className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium leading-tight text-[#574E45]">
+                            {label}
+                          </p>
+                          <p className="mt-0.5 text-2xl font-bold leading-none text-[#241309] tabular-nums">
+                            {value}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#FBEADC]/70 text-[#D94F04] transition group-hover:translate-x-0.5 group-hover:bg-[#EA580C] group-hover:text-white">
+                        <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Recent Orders + Upcoming Reservation */}
+                <div className="grid grid-cols-12 gap-5">
+                  <section
+                    aria-labelledby="recent-orders-heading"
+                    className="col-span-7 rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-5 shadow-[0_4px_18px_rgba(36,19,9,0.04)]"
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-3.5">
+                      <h2
+                        id="recent-orders-heading"
+                        className="flex items-center gap-2 text-lg font-bold text-[#241309]"
                       >
-                        Explore Menu
+                        <ShoppingBag className="h-5 w-5 text-[#D94F04]" aria-hidden="true" />
+                        Recent Orders
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => selectTab("orders")}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#C2410C] hover:underline"
+                      >
+                        View All
                         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Link>
+                      </button>
                     </div>
-                  ) : (
-                    <ul className="space-y-3">
-                      {recentOrders.map((order) => {
-                        const pill = formatOrderStatusPill(order.status);
-                        const total = order.payableTotalInr ?? order.knownSubtotal;
-                        return (
-                          <li key={order.id}>
-                            <Link
-                              href={`/orders/${encodeURIComponent(order.id)}`}
-                              className="flex items-center justify-between gap-3 rounded-xl border border-[#EFE1D2] bg-white p-3.5 transition hover:border-[#D98249] hover:shadow-xs"
-                            >
-                              <div className="flex min-w-0 items-center gap-3">
-                                <span
-                                  aria-hidden="true"
-                                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#FFF0E0] text-[#D94F04]"
-                                >
-                                  <ShoppingBag className="h-5 w-5" strokeWidth={1.8} />
-                                </span>
-                                <div className="min-w-0">
-                                  <p className="truncate text-sm font-bold text-[#241309]">
-                                    Order #{order.id}
-                                  </p>
-                                  <p className="truncate text-xs text-[#4E433A]">
-                                    {summarizeOrderLines(order.lines)}
-                                  </p>
-                                  <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#6E6055]">
-                                    <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                    {formatAccountDateTime(order.createdAt)}
-                                  </p>
+
+                    {recentOrders.length === 0 ? (
+                      <EmptyState
+                        variant="orders"
+                        compact
+                        flat
+                        title="No Orders Yet"
+                        description="You haven't placed any orders with MFC. Explore our menu and order your favourites."
+                        actionLabel="Browse Menu"
+                        actionHref="/menu"
+                        actionVariant="primary"
+                      />
+                    ) : (
+                      <ul className="space-y-3">
+                        {recentOrders.map((order) => {
+                          const pill = formatOrderStatusPill(order.status);
+                          const total = order.payableTotalInr ?? order.knownSubtotal;
+                          return (
+                            <li key={order.id}>
+                              <Link
+                                href={`/orders/${encodeURIComponent(order.id)}`}
+                                className="flex items-center justify-between gap-3 rounded-xl border border-[#EFE1D2] bg-white p-3.5 transition hover:border-[#D98249] hover:shadow-xs"
+                              >
+                                <div className="flex min-w-0 items-center gap-3">
+                                  <span
+                                    aria-hidden="true"
+                                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#FFF0E0] text-[#D94F04]"
+                                  >
+                                    <ShoppingBag className="h-5 w-5" strokeWidth={1.8} />
+                                  </span>
+                                  <div className="min-w-0">
+                                    <p className="truncate text-sm font-bold text-[#241309]">
+                                      Order #{order.id}
+                                    </p>
+                                    <p className="truncate text-xs text-[#4E433A]">
+                                      {summarizeOrderLines(order.lines)}
+                                    </p>
+                                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#6E6055]">
+                                      <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                      {formatAccountDateTime(order.createdAt)}
+                                    </p>
+                                  </div>
                                 </div>
-                              </div>
-                              <div className="shrink-0 text-right">
-                                <p className="text-sm font-bold text-[#241309] tabular-nums sm:text-base">
-                                  ₹{total}
-                                  {order.hasUnlistedRates ? "+" : ""}
+                                <div className="shrink-0 text-right">
+                                  <p className="text-base font-bold text-[#241309] tabular-nums">
+                                    ₹{total}
+                                    {order.hasUnlistedRates ? "+" : ""}
+                                  </p>
+                                  <span
+                                    className={`mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${pill.className}`}
+                                  >
+                                    {isOrderDeliveredStatus(order.status) && (
+                                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                    )}
+                                    {pill.label}
+                                  </span>
+                                </div>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </section>
+
+                  <section
+                    aria-labelledby="upcoming-resv-heading"
+                    className="col-span-5 rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-5 shadow-[0_4px_18px_rgba(36,19,9,0.04)]"
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-3.5">
+                      <h2
+                        id="upcoming-resv-heading"
+                        className="flex items-center gap-2 text-lg font-bold text-[#241309]"
+                      >
+                        <Calendar className="h-5 w-5 text-[#D94F04]" aria-hidden="true" />
+                        Upcoming Reservation
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => selectTab("reservations")}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#C2410C] hover:underline"
+                      >
+                        View All
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    {!upcomingReservation ? (
+                      <EmptyState
+                        variant="reservations"
+                        compact
+                        flat
+                        title="No Reservations Yet"
+                        description="You don't have any table reservations. Book a table for your next visit."
+                        actionLabel="Reserve a Table"
+                        actionHref="/reservations"
+                        actionVariant="outline"
+                      />
+                    ) : (() => {
+                      const pill = formatReservationStatusPill(upcomingReservation.status);
+                      return (
+                        <div className="rounded-xl border border-[#EFE1D2] bg-white p-3.5">
+                          <div className="flex items-start gap-3.5">
+                            <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded-xl">
+                              <Image
+                                src="/images/legacy/dining-hero.webp"
+                                alt="MFC restaurant dining hall"
+                                fill
+                                sizes="96px"
+                                className="object-cover"
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-1.5 text-xs text-[#3D2E25]">
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <p className="flex items-center gap-1.5 whitespace-nowrap font-semibold text-[#241309]">
+                                  <Calendar className="h-3.5 w-3.5 shrink-0 text-[#D94F04]" aria-hidden="true" />
+                                  {formatAccountDate(upcomingReservation.reservationStart)}
                                 </p>
                                 <span
-                                  className={`mt-1 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${pill.className}`}
+                                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${pill.className}`}
                                 >
                                   {pill.label}
                                 </span>
                               </div>
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </section>
-
-                {/* Upcoming Reservation */}
-                <section
-                  aria-labelledby="upcoming-resv-heading"
-                  className="rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-4 shadow-[0_4px_18px_rgba(36,19,9,0.04)] sm:p-5 lg:col-span-5"
-                >
-                  <div className="flex items-center justify-between gap-2 pb-3.5">
-                    <h2
-                      id="upcoming-resv-heading"
-                      className="flex items-center gap-2 text-lg font-bold text-[#241309]"
-                    >
-                      <Calendar className="h-5 w-5 text-[#D94F04]" aria-hidden="true" />
-                      Upcoming Reservation
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => selectTab("reservations")}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[#C2410C] hover:underline"
-                    >
-                      View All
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-
-                  {!upcomingReservation ? (
-                    <div className="rounded-xl border border-dashed border-[#E6D3BF] bg-[#FCF6EA]/60 px-4 py-7 text-center">
-                      <CalendarDays
-                        className="mx-auto h-7 w-7 text-[#C2410C]/55"
-                        aria-hidden="true"
-                      />
-                      <p className="mt-2 text-sm font-bold text-[#241309]">
-                        No upcoming reservation
-                      </p>
-                      <p className="mt-1 text-xs text-[#574E45]">
-                        Reserve a table at Thagarapuvalasa or Sangivalasa in seconds.
-                      </p>
-                      <Link
-                        href="/reservations"
-                        className="mt-4 inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-saffron px-5 text-xs font-bold text-white hover:bg-saffron-deep"
-                      >
-                        Book a Table
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Link>
-                    </div>
-                  ) : (() => {
-                    const pill = formatReservationStatusPill(upcomingReservation.status);
-                    return (
-                      <div className="rounded-xl border border-[#EFE1D2] bg-white p-3.5">
-                        <div className="flex items-start gap-3.5">
-                          <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded-xl">
-                            <Image
-                              src="/images/legacy/dining-hero.webp"
-                              alt="MFC restaurant dining hall"
-                              fill
-                              sizes="96px"
-                              className="object-cover"
-                            />
-                          </div>
-                          <div className="min-w-0 flex-1 space-y-1.5 text-xs text-[#3D2E25]">
-                            <div className="flex flex-wrap items-center justify-between gap-1.5">
-                              <p className="flex items-center gap-1.5 font-semibold text-[#241309] whitespace-nowrap">
-                                <Calendar className="h-3.5 w-3.5 shrink-0 text-[#D94F04]" aria-hidden="true" />
-                                {formatAccountDate(upcomingReservation.reservationStart)}
+                              <p className="flex items-center gap-1.5">
+                                <Clock className="h-3.5 w-3.5 shrink-0 text-[#D94F04]" aria-hidden="true" />
+                                {formatAccountTime(upcomingReservation.reservationStart)}
                               </p>
-                              <span
-                                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${pill.className}`}
-                              >
-                                {pill.label}
-                              </span>
+                              <p className="flex items-center gap-1.5">
+                                <Users className="h-3.5 w-3.5 shrink-0 text-[#D94F04]" aria-hidden="true" />
+                                {upcomingReservation.guestCount}{" "}
+                                {upcomingReservation.guestCount === 1 ? "Guest" : "Guests"}
+                              </p>
+                              <p className="flex items-center gap-1.5 truncate">
+                                <MapPin className="h-3.5 w-3.5 shrink-0 text-[#D94F04]" aria-hidden="true" />
+                                <span className="truncate">
+                                  {formatAccountBranch(upcomingReservation.branchId)}
+                                </span>
+                              </p>
                             </div>
-                            <p className="flex items-center gap-1.5">
-                              <Clock className="h-3.5 w-3.5 shrink-0 text-[#D94F04]" aria-hidden="true" />
-                              {formatAccountTime(upcomingReservation.reservationStart)}
-                            </p>
-                            <p className="flex items-center gap-1.5">
-                              <Users className="h-3.5 w-3.5 shrink-0 text-[#D94F04]" aria-hidden="true" />
-                              {upcomingReservation.guestCount}{" "}
-                              {upcomingReservation.guestCount === 1 ? "Guest" : "Guests"}
-                            </p>
-                            <p className="flex items-center gap-1.5 truncate">
-                              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#D94F04]" aria-hidden="true" />
-                              <span className="truncate">
-                                {formatAccountBranch(upcomingReservation.branchId)}
-                              </span>
-                            </p>
+                          </div>
+                          <div className="mt-3 flex items-center justify-between border-t border-[#F3E7DA] pt-2.5 text-[11px]">
+                            <span className="font-mono font-bold text-[#6E6055]">
+                              Ref: {upcomingReservation.referenceCode}
+                            </span>
+                            <Link
+                              href="/reservations"
+                              className="font-bold text-[#C2410C] hover:underline"
+                            >
+                              Manage →
+                            </Link>
                           </div>
                         </div>
-                        <div className="mt-3 flex items-center justify-between border-t border-[#F3E7DA] pt-2.5 text-[11px]">
-                          <span className="font-mono font-bold text-[#6E6055]">
-                            Ref: {upcomingReservation.referenceCode}
-                          </span>
-                          <Link
-                            href="/reservations"
-                            className="font-bold text-[#C2410C] hover:underline"
-                          >
-                            Manage →
-                          </Link>
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </section>
+                      );
+                    })()}
+                  </section>
+                </div>
               </div>
-            </div>
+            </>
           )}
 
           {/* ORDERS TAB */}
           {tab === "orders" && (
-            <section className="rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-5 shadow-[0_4px_18px_rgba(36,19,9,0.04)] sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE1D2] pb-4">
-                <div>
-                  <h2 className="font-serif text-2xl font-bold text-[#241309]">Orders</h2>
-                  <p className="text-xs text-[#574E45]">
-                    {orders.length} {orders.length === 1 ? "order" : "orders"} in your account
-                  </p>
+            <section
+              aria-labelledby="account-orders-heading"
+              className="rounded-[24px] border border-[#EEDEC9] bg-[#FFFCF8] p-4 shadow-[0_6px_24px_rgba(36,19,9,0.05)] sm:p-6"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3 pb-4">
+                <div className="flex items-start gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FBEADC] text-[#D94F04]"
+                  >
+                    <ShoppingBag className="h-5 w-5" strokeWidth={2} />
+                  </span>
+                  <div>
+                    <h2
+                      id="account-orders-heading"
+                      className="text-balance font-serif text-2xl font-bold leading-tight text-[#241309] sm:text-[28px]"
+                    >
+                      Orders
+                    </h2>
+                    <p className="mt-0.5 text-xs text-[#574E45] sm:text-sm">
+                      Track and manage your food orders.
+                    </p>
+                  </div>
                 </div>
                 <Link
                   href="/menu"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-saffron px-5 text-xs font-bold text-white hover:bg-saffron-deep"
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[linear-gradient(90deg,#EA580C_0%,#C2410C_100%)] px-5 text-xs font-bold text-white shadow-[0_6px_16px_rgba(194,65,12,0.22)] transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
                 >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   Order Again
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
               </div>
 
-              <div className="mt-4 space-y-3">
+              {/* Filter Pills */}
+              <div
+                role="group"
+                aria-label="Filter orders by status"
+                className="flex items-center gap-2 overflow-x-auto pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {ORDER_FILTER_OPTIONS.map(({ key, label }) => {
+                  const active = orderFilter === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setOrderFilter(key)}
+                      className={`min-h-[38px] shrink-0 rounded-full px-4 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron ${
+                        active
+                          ? "bg-[#FCE8D5] font-bold text-[#C2410C]"
+                          : "border border-[#E9DAC9] bg-white text-[#4E433A] hover:border-[#D98249] hover:text-[#241309]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-3">
                 {orders.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-[#574E45]">
-                    No orders yet.{" "}
-                    <Link href="/menu" className="font-semibold text-saffron underline">
-                      Browse menu
-                    </Link>
-                  </p>
+                  <EmptyState
+                    variant="orders"
+                    flat
+                    title="No Orders Yet"
+                    description="You haven't placed any orders with MFC. Explore our menu and order your favourites."
+                    actionLabel="Browse Menu"
+                    actionHref="/menu"
+                    actionVariant="primary"
+                  />
+                ) : filteredOrders.length === 0 ? (
+                  <EmptyState
+                    variant="results"
+                    compact
+                    flat
+                    title={`No ${orderFilter} orders found`}
+                    description="Try another filter to see the rest of your order history."
+                    actionLabel="Show all orders"
+                    onAction={() => setOrderFilter("all")}
+                    actionVariant="outline"
+                  />
                 ) : (
-                  orders.map((o) => {
+                  filteredOrders.map((o) => {
                     const pill = formatOrderStatusPill(o.status);
                     const total = o.payableTotalInr ?? o.knownSubtotal;
+                    const delivered = isOrderDeliveredStatus(o.status);
                     return (
-                      <div
+                      <article
                         key={o.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EFE1D2] bg-white p-4"
+                        className="flex flex-col gap-3 rounded-2xl border border-[#EFE1D2] bg-white p-4 transition hover:border-[#DEC2A7] sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                       >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-bold text-[#241309]">Order #{o.id}</p>
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${pill.className}`}
-                            >
-                              {pill.label}
-                            </span>
-                          </div>
-                          <p className="mt-0.5 text-xs text-[#4E433A]">
-                            {summarizeOrderLines(o.lines)}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[#6E6055]">
-                            <span className="capitalize">
-                              {o.fulfillment.replaceAll("_", " ")}
-                            </span>
-                            {o.paymentMethod
-                              ? ` · ${formatPaymentMethodLabel(o.paymentMethod)}${
-                                  o.paymentStatus
+                        <div className="flex min-w-0 items-center gap-3.5">
+                          <span
+                            aria-hidden="true"
+                            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#FFF0E0] text-[#D94F04] sm:h-16 sm:w-16"
+                          >
+                            <ShoppingBag className="h-6 w-6" strokeWidth={1.8} />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-[15px] font-bold text-[#241309]">
+                              Order #{o.id}
+                            </p>
+                            <p className="mt-0.5 truncate text-xs text-[#4E433A]">
+                              {summarizeOrderLines(o.lines)}
+                            </p>
+                            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6E6055]">
+                              <span className="inline-flex items-center gap-1">
+                                <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                {formatAccountDateTime(o.createdAt)}
+                              </span>
+                              <span className="capitalize">
+                                {o.fulfillment.replaceAll("_", " ")}
+                              </span>
+                              {o.paymentMethod && (
+                                <span>
+                                  {formatPaymentMethodLabel(o.paymentMethod)}
+                                  {o.paymentStatus
                                     ? ` (${formatPaymentStatusLabel(o.paymentStatus)})`
-                                    : ""
-                                }`
-                              : ""}
-                            {" · "}
-                            {formatAccountDateTime(o.createdAt)}
-                          </p>
+                                    : ""}
+                                </span>
+                              )}
+                            </p>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-3">
-                          <div className="text-right">
-                            <span className="text-sm font-bold text-[#241309] tabular-nums">
+
+                        <div className="flex items-center justify-between gap-4 border-t border-[#F4E9DC] pt-3 sm:shrink-0 sm:justify-end sm:border-t-0 sm:pt-0">
+                          <div className="text-left sm:text-right">
+                            <p className="text-base font-bold text-[#241309] tabular-nums">
                               ₹{total}
                               {o.hasUnlistedRates ? "+" : ""}
+                            </p>
+                            <span
+                              className={`mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${pill.className}`}
+                            >
+                              {delivered && (
+                                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                              )}
+                              {pill.label}
                             </span>
                             {o.discountAmountInr && o.discountAmountInr > 0 ? (
-                              <p className="text-[11px] font-medium text-leaf tabular-nums">
+                              <p className="mt-0.5 text-[11px] font-medium text-leaf tabular-nums">
                                 {o.couponCode ? `${o.couponCode} · ` : ""}Saved ₹
                                 {o.discountAmountInr}
                                 {o.originalSubtotalInr && o.originalSubtotalInr > total
@@ -1182,15 +1458,46 @@ export function AccountClient() {
                           </div>
                           <Link
                             href={`/orders/${encodeURIComponent(o.id)}`}
-                            className="inline-flex min-h-[38px] items-center rounded-full bg-saffron px-4 text-xs font-bold text-white hover:bg-saffron-deep"
+                            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-[#D98249] bg-white px-4 text-xs font-bold text-[#C2410C] transition hover:bg-[#FFF1E1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
                           >
-                            Track
+                            View Details
+                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                           </Link>
                         </div>
-                      </div>
+                      </article>
                     );
                   })
                 )}
+              </div>
+
+              {/* Browse Menu Callout Banner */}
+              <div className="mt-5 flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#F0E1D0] bg-[#FCF4E8] p-4 sm:flex-row sm:items-center sm:px-6 sm:py-5">
+                <div className="flex items-center gap-4">
+                  <Image
+                    src="/images/empty/no-orders.webp"
+                    alt=""
+                    width={1246}
+                    height={1222}
+                    unoptimized
+                    aria-hidden="true"
+                    className="h-14 w-16 shrink-0 select-none object-contain sm:h-16 sm:w-[72px]"
+                  />
+                  <div>
+                    <h3 className="font-serif text-lg font-bold text-[#241309] sm:text-xl">
+                      Looking for something else?
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#574E45] sm:text-sm">
+                      Explore our menu and place a new order.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/menu"
+                  className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-full bg-[linear-gradient(90deg,#EA580C_0%,#C2410C_100%)] px-5 text-xs font-bold text-white shadow-[0_6px_16px_rgba(194,65,12,0.22)] transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                >
+                  Browse Menu
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
               </div>
             </section>
           )}
@@ -1219,15 +1526,15 @@ export function AccountClient() {
 
               <div className="mt-4 space-y-3">
                 {reservations.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-[#574E45]">
-                    No reservations yet.{" "}
-                    <Link
-                      href="/reservations"
-                      className="font-semibold text-saffron underline"
-                    >
-                      Book a table
-                    </Link>
-                  </p>
+                  <EmptyState
+                    variant="reservations"
+                    flat
+                    title="No Reservations Yet"
+                    description="You don't have any table reservations. Book a table for your next visit."
+                    actionLabel="Reserve a Table"
+                    actionHref="/reservations"
+                    actionVariant="outline"
+                  />
                 ) : (
                   reservations.map((r) => {
                     const pill = formatReservationStatusPill(r.status);
@@ -1307,6 +1614,7 @@ export function AccountClient() {
                   <option value="Other">Other</option>
                 </select>
                 <input
+                  ref={addressDoorInputRef}
                   required
                   placeholder="Door / Flat No."
                   value={doorNo}
@@ -1354,9 +1662,18 @@ export function AccountClient() {
 
               <div className="mt-5 space-y-2.5">
                 {addresses.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-[#574E45]">
-                    No saved addresses yet.
-                  </p>
+                  <EmptyState
+                    variant="addresses"
+                    flat
+                    title="No Saved Addresses"
+                    description="You haven't added any delivery address yet. Add an address for a faster checkout."
+                    actionLabel="Add Address"
+                    onAction={() => {
+                      addressDoorInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      addressDoorInputRef.current?.focus();
+                    }}
+                    actionVariant="outline"
+                  />
                 ) : (
                   addresses.map((a) => (
                     <div
@@ -1454,9 +1771,12 @@ export function AccountClient() {
 
               <div className="mt-4 space-y-2.5">
                 {notifications.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-[#574E45]">
-                    No notifications yet.
-                  </p>
+                  <EmptyState
+                    variant="notifications"
+                    flat
+                    title="No Notifications"
+                    description="You're all caught up! We'll notify you about your orders, reservations and special offers."
+                  />
                 ) : (
                   notifications.map((n) => (
                     <div
@@ -1661,6 +1981,7 @@ export function AccountClient() {
           )}
         </div>
       </div>
+      </div>
 
       {/* Subtle Desktop Bottom Wave Accent */}
       <svg
@@ -1682,80 +2003,27 @@ export function AccountClient() {
         />
       </svg>
 
-      {/* Mobile "More" Bottom Sheet */}
-      {moreOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end bg-[#1D0F07]/45 backdrop-blur-[1px] lg:hidden"
-          onClick={() => setMoreOpen(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="More account options"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full rounded-t-3xl border-t border-[#EEDEC9] bg-[#FFFCF8] px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-4 shadow-2xl"
-          >
-            <div className="mb-3 flex items-center justify-between">
-              <p className="font-serif text-lg font-bold text-[#241309]">Account Options</p>
-              <button
-                type="button"
-                aria-label="Close menu"
-                onClick={() => setMoreOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-full text-[#4E433A] hover:bg-[#FBEADC]"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="space-y-1">
-              {[
-                { id: "notifications" as const, label: "Notifications", Icon: Bell, badge: unreadCount },
-                { id: "profile" as const, label: "Profile", Icon: User },
-                { id: "security" as const, label: "Security & Devices", Icon: Shield },
-              ].map(({ id, label, Icon, badge }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => selectTab(id)}
-                  className={`flex min-h-[48px] w-full items-center justify-between rounded-xl px-4 text-sm font-semibold ${
-                    tab === id
-                      ? "bg-[#FFF0E0] text-[#C2410C]"
-                      : "text-[#241309] hover:bg-[#FCF6EA]"
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <Icon className="h-5 w-5" aria-hidden="true" />
-                    {label}
-                  </span>
-                  {badge && badge > 0 ? (
-                    <span className="rounded-full bg-[#EA580C] px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
-                      {badge}
-                    </span>
-                  ) : (
-                    <ChevronRight className="h-4 w-4 text-[#7A6B60]" aria-hidden="true" />
-                  )}
-                </button>
-              ))}
-              <div className="my-2 h-px bg-[#EFE1D2]" />
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-4 text-sm font-semibold text-[#B91C1C] hover:bg-[#FCECED]"
-              >
-                <LogOut className="h-5 w-5" aria-hidden="true" />
-                Sign Out
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Responsive Mobile Bottom Navigation with Safe-Area Support */}
       <nav
         aria-label="Account navigation"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#EAD9C8] bg-[#FFFCF8]/98 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-6px_24px_rgba(36,19,9,0.08)] backdrop-blur-lg lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#EAD9C8] bg-[#FFFCF8]/98 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-0 shadow-[0_-6px_24px_rgba(36,19,9,0.08)] backdrop-blur-lg lg:hidden"
       >
         <div className="mx-auto grid max-w-[480px] grid-cols-5 gap-1">
-          {mobileNavItems.map(({ id, label, Icon }) => {
+          <Link
+            href="/"
+            className="relative flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 pt-2 text-[10.5px] font-semibold text-[#4E433A] transition hover:text-[#241309] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+          >
+            <Home className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
+            <span className="truncate">Home</span>
+          </Link>
+
+          {(
+            [
+              { id: "orders", label: "Orders", Icon: ShoppingBag },
+              { id: "reservations", label: "Reservations", Icon: CalendarDays },
+              { id: "addresses", label: "Addresses", Icon: MapPin },
+            ] as const
+          ).map(({ id, label, Icon }) => {
             const active = tab === id;
             return (
               <button
@@ -1763,36 +2031,55 @@ export function AccountClient() {
                 type="button"
                 onClick={() => selectTab(id)}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-[10.5px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron ${
-                  active
-                    ? "bg-[#FCE8D5] text-[#C2410C]"
-                    : "text-[#4E433A] hover:bg-[#FCF6EA]"
+                className={`relative flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 pt-2 text-[10.5px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron ${
+                  active ? "text-[#C2410C]" : "text-[#4E433A] hover:text-[#241309]"
                 }`}
               >
-                <Icon className="h-5 w-5" strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" />
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 h-[3px] w-10 rounded-full bg-[#EA580C]"
+                  />
+                )}
+                <Icon
+                  className="h-5 w-5"
+                  strokeWidth={active ? 2.3 : 1.9}
+                  aria-hidden="true"
+                />
                 <span className="truncate">{label}</span>
               </button>
             );
           })}
+
           <button
             type="button"
-            onClick={() => setMoreOpen(true)}
-            aria-expanded={moreOpen}
-            className={`relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-[10.5px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron ${
-              isMoreActive || moreOpen
-                ? "bg-[#FCE8D5] text-[#C2410C]"
-                : "text-[#4E433A] hover:bg-[#FCF6EA]"
+            onClick={() => selectTab("overview")}
+            aria-current={isAccountHubActive ? "page" : undefined}
+            className={`relative flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 pt-2 text-[10.5px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron ${
+              isAccountHubActive
+                ? "text-[#C2410C]"
+                : "text-[#4E433A] hover:text-[#241309]"
             }`}
           >
+            {isAccountHubActive && (
+              <span
+                aria-hidden="true"
+                className="absolute top-0 h-[3px] w-10 rounded-full bg-[#EA580C]"
+              />
+            )}
             <span className="relative">
-              <MoreHorizontal className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+              <User
+                className="h-5 w-5"
+                strokeWidth={isAccountHubActive ? 2.3 : 1.9}
+                aria-hidden="true"
+              />
               {unreadCount > 0 && (
-                <span className="absolute -right-1.5 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[#EA580C] px-1 text-[9px] font-bold text-white tabular-nums">
+                <span className="absolute -right-2 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[#EA580C] px-1 text-[9px] font-bold text-white tabular-nums">
                   {unreadCount}
                 </span>
               )}
             </span>
-            <span>More</span>
+            <span className="truncate">Account</span>
           </button>
         </div>
       </nav>

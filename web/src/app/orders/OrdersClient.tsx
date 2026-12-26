@@ -13,6 +13,7 @@ import {
   Utensils,
 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
+import { EmptyState } from "@/components/feedback/EmptyState";
 import { StatusBadge, type BadgeStatus } from "@/components/ui/StatusBadge";
 import { buildAuthHref } from "@/lib/safeRedirect";
 
@@ -311,24 +312,25 @@ export function OrdersClient() {
               ))}
             </div>
           ) : filteredOrders.length === 0 ? (
-            <div className="flex flex-col items-center rounded-2xl border border-dashed border-[#DFCBB8] bg-white/80 px-6 py-16 text-center">
-              <ShoppingBag className="h-8 w-8 text-saffron/70" aria-hidden="true" />
-              <h2 className="mt-3 font-serif text-2xl font-bold text-charcoal">
-                {orders.length === 0 ? "No orders yet" : "No matching orders"}
-              </h2>
-              <p className="mt-1.5 max-w-md text-sm text-grey">
-                {orders.length === 0
-                  ? "When you place an order with MFC, it will appear right here for easy tracking."
-                  : "Try clearing your search or choosing another status filter."}
-              </p>
-              <Link
-                href="/menu"
-                className="mt-6 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-saffron px-6 text-sm font-bold text-white transition hover:bg-saffron-deep"
-              >
-                Browse Menu
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </div>
+            orders.length === 0 ? (
+              <EmptyState
+                variant="orders"
+                title="No Orders Yet"
+                description="You haven't placed any orders with MFC. Explore our menu and order your favourites."
+                actionLabel="Browse Menu"
+                actionHref="/menu"
+                actionVariant="primary"
+              />
+            ) : (
+              <EmptyState
+                variant="results"
+                title="No Results Found"
+                description="Try clearing your search or choosing another status filter."
+                actionLabel="Browse Menu"
+                actionHref="/menu"
+                actionVariant="outline"
+              />
+            )
           ) : (
             filteredOrders.map((order) => {
               const { uniqueProducts, totalQty } = getOrderCounts(order.lines);

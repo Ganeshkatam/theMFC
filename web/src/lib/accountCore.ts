@@ -37,6 +37,47 @@ const BRANCH_LABELS: Record<string, string> = {
   sangivalasa: "Sangivalasa Branch",
 };
 
+export type OrderFilterKey = "all" | "ongoing" | "delivered" | "cancelled";
+
+export const ORDER_FILTER_OPTIONS: { key: OrderFilterKey; label: string }[] = [
+  { key: "all", label: "All Orders" },
+  { key: "ongoing", label: "Ongoing" },
+  { key: "delivered", label: "Delivered" },
+  { key: "cancelled", label: "Cancelled" },
+];
+
+const DELIVERED_ORDER_STATUSES = new Set(["DELIVERED", "COMPLETED", "HANDED_OVER"]);
+const CANCELLED_ORDER_STATUSES = new Set(["CANCELLED", "REJECTED"]);
+
+export function getFirstName(name?: string | null): string {
+  const first = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)[0];
+  return first || "";
+}
+
+export function getOrderFilterGroup(
+  status?: string | null
+): Exclude<OrderFilterKey, "all"> {
+  const s = String(status || "").trim().toUpperCase();
+  if (DELIVERED_ORDER_STATUSES.has(s)) return "delivered";
+  if (CANCELLED_ORDER_STATUSES.has(s)) return "cancelled";
+  return "ongoing";
+}
+
+export function isOrderDeliveredStatus(status?: string | null): boolean {
+  return DELIVERED_ORDER_STATUSES.has(String(status || "").trim().toUpperCase());
+}
+
+export function filterOrdersByKey<T extends Pick<AccountOrderLike, "status">>(
+  orders: T[],
+  filter: OrderFilterKey
+): T[] {
+  if (!Array.isArray(orders) || filter === "all") return Array.isArray(orders) ? orders : [];
+  return orders.filter((order) => getOrderFilterGroup(order.status) === filter);
+}
+
 export function getAccountInitials(name?: string | null): string {
   const parts = String(name || "")
     .trim()

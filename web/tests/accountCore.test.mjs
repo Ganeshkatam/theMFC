@@ -5,10 +5,14 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   canCancelReservation,
+  filterOrdersByKey,
   formatAccountBranch,
   formatOrderStatusPill,
   formatReservationStatusPill,
   getAccountInitials,
+  getFirstName,
+  getOrderFilterGroup,
+  isOrderDeliveredStatus,
   selectUpcomingReservation,
   summarizeOrderLines,
 } from "../src/lib/accountCore.ts";
@@ -111,5 +115,47 @@ test("AccountClient contains zero sample customer data, fake rewards points, or 
 
   assert.ok(accountSrc.includes("safe-area-inset-bottom"));
   assert.ok(accountSrc.includes("/customer/reservations"));
+  assert.ok(accountSrc.includes("ORDER_FILTER_OPTIONS"));
+  assert.ok(accountSrc.includes("Looking for something else?"));
+  assert.ok(accountSrc.includes('href="/"'));
   assert.ok(stickySrc.includes('pathname === "/account"'));
+});
+
+test("accountCore filters orders into ongoing, delivered, and cancelled groups accurately", () => {
+  assert.equal(getFirstName("Ganesh Katam"), "Ganesh");
+  assert.equal(getFirstName("  "), "");
+
+  assert.equal(getOrderFilterGroup("SUBMITTED"), "ongoing");
+  assert.equal(getOrderFilterGroup("PREPARING"), "ongoing");
+  assert.equal(getOrderFilterGroup("DELIVERED"), "delivered");
+  assert.equal(getOrderFilterGroup("COMPLETED"), "delivered");
+  assert.equal(getOrderFilterGroup("HANDED_OVER"), "delivered");
+  assert.equal(getOrderFilterGroup("CANCELLED"), "cancelled");
+  assert.equal(getOrderFilterGroup("REJECTED"), "cancelled");
+
+  assert.equal(isOrderDeliveredStatus("DELIVERED"), true);
+  assert.equal(isOrderDeliveredStatus("PREPARING"), false);
+
+  const sample = [
+    { id: "1", status: "PREPARING" },
+    { id: "2", status: "DELIVERED" },
+    { id: "3", status: "HANDED_OVER" },
+    { id: "4", status: "CANCELLED" },
+  ];
+  assert.deepEqual(
+    filterOrdersByKey(sample, "all").map((o) => o.id),
+    ["1", "2", "3", "4"]
+  );
+  assert.deepEqual(
+    filterOrdersByKey(sample, "ongoing").map((o) => o.id),
+    ["1"]
+  );
+  assert.deepEqual(
+    filterOrdersByKey(sample, "delivered").map((o) => o.id),
+    ["2", "3"]
+  );
+  assert.deepEqual(
+    filterOrdersByKey(sample, "cancelled").map((o) => o.id),
+    ["4"]
+  );
 });
