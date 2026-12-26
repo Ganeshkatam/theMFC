@@ -126,3 +126,9 @@ export const riderLoginLimiter = createRateLimiter({
   maxAttempts: 10,
   namespace: "mfc:rl:rider-login",
 });
+
+export const reviewSubmitLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  maxAttempts: 10,
+  namespace: "mfc:rl:review-submit",
+});

@@ -1,6 +1,7 @@
 import React from "react";
 import { readGallerySafe, readStore } from "@/lib/store";
 import { getPublicApiBase } from "@/lib/env";
+import type { PublicReviewsPayload, ReviewsFetchResult } from "@/lib/reviewsCore";
 import { HeroSection } from "@/components/home/HeroSection";
 import { RestaurantCategoriesSection } from "@/components/home/RestaurantCategoriesSection";
 import { ActiveOffersBanner } from "@/components/home/ActiveOffersBanner";
@@ -9,26 +10,27 @@ import { ChefCombosSection } from "@/components/home/ChefCombosSection";
 import { FoodGallerySection } from "@/components/home/FoodGallerySection";
 import { WhyMfcSection } from "@/components/home/WhyMfcSection";
 import { HeritageSection } from "@/components/home/HeritageSection";
-import {
-  BranchesSwitcherSection,
-  type PublicReviewsPayload,
-} from "@/components/home/BranchesSwitcherSection";
+import { CustomerReviewsSection } from "@/components/home/CustomerReviewsSection";
+import { BranchesSwitcherSection } from "@/components/home/BranchesSwitcherSection";
 import { FinalCtaSection } from "@/components/home/FinalCtaSection";
 
-async function fetchPublicReviews(): Promise<PublicReviewsPayload | null> {
+async function fetchPublicReviews(): Promise<ReviewsFetchResult> {
   try {
-    const res = await fetch(`${getPublicApiBase()}/reviews?limit=6`, {
+    const res = await fetch(`${getPublicApiBase()}/reviews?limit=12`, {
       next: { revalidate: 30 },
     });
-    if (!res.ok) return null;
-    return (await res.json()) as PublicReviewsPayload;
+    if (!res.ok) {
+      return { ok: false, error: "We couldn't load customer reviews right now." };
+    }
+    const data = (await res.json()) as PublicReviewsPayload;
+    return { ok: true, data };
   } catch {
-    return null;
+    return { ok: false, error: "We couldn't load customer reviews right now." };
   }
 }
 
 export default async function HomePage() {
-  const [store, reviewsData, galleryResult] = await Promise.all([
+  const [store, reviewsResult, galleryResult] = await Promise.all([
     readStore(),
     fetchPublicReviews(),
     readGallerySafe(5),
@@ -60,9 +62,11 @@ export default async function HomePage() {
       <WhyMfcSection />
       {/* 8. Our Heritage */}
       <HeritageSection brand={store.brand} />
-      {/* 9. Customer Testimonials (Real Verified Reviews) & Our Branches */}
-      <BranchesSwitcherSection branches={store.branches} reviewsData={reviewsData} />
-      {/* 10. Final Ordering CTA */}
+      {/* 9. Customer Reviews (Real Verified Feedback Only) */}
+      <CustomerReviewsSection initialResult={reviewsResult} />
+      {/* 10. Our Branches */}
+      <BranchesSwitcherSection branches={store.branches} />
+      {/* 11. Final Ordering CTA */}
       <FinalCtaSection brand={store.brand} flagship={flagship} />
     </>
   );

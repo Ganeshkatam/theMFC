@@ -5,6 +5,7 @@
     "audit_logs",
     "authorization_audit_logs",
     "catalogue_price_audit_logs",
+    "customer_review_events",
     "delivery_events",
     "kitchen_ticket_events",
     "order_lifecycle_audit_logs",

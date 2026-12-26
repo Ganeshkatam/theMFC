@@ -11,6 +11,7 @@ import {
   customerLoginLimiter,
   customerRegisterLimiter,
   customerResetLimiter,
+  reviewSubmitLimiter,
   riderLoginLimiter,
   staffLoginLimiter,
 } from "./lib/rateLimit.mjs";
@@ -148,11 +149,18 @@ import {
 import {
   createOrderReview,
   getReviewByOrderId,
+  listAdminReviews,
+  listCustomerOwnReviews,
+  listEligibleOrdersForReview,
   listPublicReviews,
+  moderateReview,
+  updateCustomerReview,
 } from "./db/reviewRepository.mjs";
 import {
   formatPublicReviewerName,
   isOrderEligibleForReview,
+  paginateList,
+  validateModerationInput,
   validateReviewInput,
 } from "./lib/reviewValidation.mjs";
 import {
@@ -1243,18 +1251,38 @@ const server = http.createServer(async (req, res) => {
       const limit = Number.isFinite(rawLimit) && rawLimit > 0
         ? Math.max(1, Math.min(50, Math.floor(rawLimit)))
         : 12;
+      const rawPage = Number(url.searchParams.get("page"));
+      const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
       const data = await publicCache.getOrSet(
         "reviews",
         "public",
-        () => listPublicReviews({ limit: 50 }),
+        () => listPublicReviews({ limit: 100 }),
         { ttlSeconds: DOMAIN_TTL_SECONDS.reviews }
       );
-      const sliced = Array.isArray(data?.reviews)
-        ? { ...data, reviews: data.reviews.slice(0, limit) }
-        : data;
-      return sendJson(req, res, 200, sliced, {
-        "Cache-Control": "public, max-age=0, s-maxage=30, stale-while-revalidate=60",
-      });
+      const allReviews = Array.isArray(data?.reviews) ? data.reviews : [];
+      const paged = paginateList(allReviews, { page, limit });
+      const total = Number(data?.summary?.totalReviews ?? allReviews.length);
+      return sendJson(
+        req,
+        res,
+        200,
+        {
+          summary: data?.summary ?? {
+            averageRating: null,
+            totalReviews: 0,
+            distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+            percentages: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+          },
+          reviews: paged.items,
+          pagination: {
+            ...paged.pagination,
+            total: Math.max(total, paged.pagination.total),
+          },
+        },
+        {
+          "Cache-Control": "public, max-age=0, s-maxage=30, stale-while-revalidate=60",
+        }
+      );
     }
 
     // --- Public Food Gallery (verified MFC-owned photographs only) ---
@@ -2293,6 +2321,20 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
+      const rateKey = authenticatedCustomer?.id
+        ? `cust:${authenticatedCustomer.id}`
+        : `ip:${getClientIp()}`;
+      const rl = await reviewSubmitLimiter.consume(rateKey);
+      if (!rl.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { code: "RATE_LIMITED", error: "Too many review submissions. Please try again later." },
+          { "Retry-After": String(rl.retryAfterSec) }
+        );
+      }
+
       const body = await readBody(req);
       const parsed = validateReviewInput(body);
       if (!parsed.ok) {
@@ -2315,8 +2357,16 @@ const server = http.createServer(async (req, res) => {
           error: "A review has already been submitted for this order.",
         });
       }
-      await publicCache.invalidateReviews();
-      return sendJson(req, res, 201, { review: created });
+      if (created.moderationStatus === "approved") {
+        await publicCache.invalidateReviews();
+      }
+      return sendJson(req, res, 201, {
+        review: created,
+        message:
+          created.moderationStatus === "pending"
+            ? "Thank you! Your review has been submitted and will appear once approved."
+            : "Thank you! Your review has been published.",
+      });
     }
 
     // --- B7.6: Unified Customer-Facing Order Tracking API (privacy-safe) ---
@@ -2944,6 +2994,59 @@ const server = http.createServer(async (req, res) => {
         });
       }
       return sendJson(req, res, 200, cleanup);
+    }
+
+    // --- Admin Customer Review Moderation (owner-only) ---
+    if (req.method === "GET" && pathname === "/admin/reviews") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to manage reviews." });
+      }
+      const status = url.searchParams.get("status") || "";
+      const rawLimit = Number(url.searchParams.get("limit"));
+      const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(100, Math.floor(rawLimit)) : 50;
+      const rawPage = Number(url.searchParams.get("page"));
+      const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
+      const offset = (page - 1) * limit;
+      const result = await listAdminReviews({ status, limit, offset });
+      return sendJson(req, res, 200, {
+        ...result,
+        page,
+        limit,
+      });
+    }
+
+    const adminModerateReviewMatch = pathname.match(/^\/admin\/reviews\/([^/]+)\/moderate$/);
+    if (req.method === "PATCH" && adminModerateReviewMatch) {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to moderate reviews." });
+      }
+      const reviewId = decodeURIComponent(adminModerateReviewMatch[1]);
+      const body = await readBody(req);
+      const parsed = validateModerationInput(body);
+      if (!parsed.ok) {
+        return sendJson(req, res, 400, { code: "INVALID_MODERATION", error: parsed.error });
+      }
+      const result = await moderateReview({
+        reviewId,
+        status: parsed.status,
+        note: parsed.note,
+        actor: auth.user,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status || 404, { error: result.error });
+      }
+      await publicCache.invalidateReviews();
+      await appendAuditLog({
+        actor: auth.user,
+        action: "CUSTOMER_REVIEW_MODERATED",
+        targetId: reviewId,
+        details: `${result.previousStatus} -> ${parsed.status}`,
+      });
+      return sendJson(req, res, 200, { review: result.review });
     }
 
     // --- Admin Food Gallery Management (owner-only, verified MFC media) ---
@@ -5299,6 +5402,93 @@ const server = http.createServer(async (req, res) => {
         url.searchParams.get("limit")
       );
       return sendJson(req, res, 200, { orders: orders.map(sanitizeOrderForCustomer) });
+    }
+
+    if (req.method === "GET" && pathname === "/customer/reviews/eligible") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      const orders = await listEligibleOrdersForReview(
+        session.customer.id,
+        { limit: url.searchParams.get("limit") || 25 }
+      );
+      return sendJson(
+        req,
+        res,
+        200,
+        { orders },
+        { "Cache-Control": "no-store, no-cache, must-revalidate" }
+      );
+    }
+
+    if (req.method === "GET" && pathname === "/customer/reviews") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      const reviews = await listCustomerOwnReviews(
+        session.customer.id,
+        { limit: url.searchParams.get("limit") || 50 }
+      );
+      return sendJson(
+        req,
+        res,
+        200,
+        { reviews },
+        { "Cache-Control": "no-store, no-cache, must-revalidate" }
+      );
+    }
+
+    const customerReviewEditMatch = pathname.match(/^\/customer\/reviews\/([^/]+)$/);
+    if (req.method === "PATCH" && customerReviewEditMatch) {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const rl = await reviewSubmitLimiter.consume(`cust:${session.customer.id}`);
+      if (!rl.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { code: "RATE_LIMITED", error: "Too many review updates. Please try again later." },
+          { "Retry-After": String(rl.retryAfterSec) }
+        );
+      }
+      const reviewId = decodeURIComponent(customerReviewEditMatch[1]);
+      const body = await readBody(req);
+      const parsed = validateReviewInput(body);
+      if (!parsed.ok) {
+        return sendJson(req, res, 400, { code: "INVALID_REVIEW", error: parsed.error });
+      }
+      const reviewerName = parsed.reviewerName
+        ? formatPublicReviewerName(parsed.reviewerName)
+        : null;
+      const result = await updateCustomerReview({
+        reviewId,
+        customerId: session.customer.id,
+        rating: parsed.rating,
+        comment: parsed.comment,
+        reviewerName,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status || 400, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      await publicCache.invalidateReviews();
+      return sendJson(req, res, 200, {
+        review: result.review,
+        message:
+          result.review.moderationStatus === "pending"
+            ? "Your review has been updated and will appear once approved."
+            : "Your review has been updated.",
+      });
     }
 
     if (req.method === "POST" && pathname === "/customer/auth/register") {
