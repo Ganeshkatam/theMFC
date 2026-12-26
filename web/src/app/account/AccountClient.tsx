@@ -1476,8 +1476,8 @@ export function AccountClient() {
                   <Image
                     src="/images/empty/no-orders.webp"
                     alt=""
-                    width={1246}
-                    height={1222}
+                    width={1016}
+                    height={854}
                     unoptimized
                     aria-hidden="true"
                     className="h-14 w-16 shrink-0 select-none object-contain sm:h-16 sm:w-[72px]"

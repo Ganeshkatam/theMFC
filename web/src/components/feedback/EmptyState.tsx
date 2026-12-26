@@ -12,11 +12,11 @@ export type EmptyStateVariant =
   | "results";
 
 const VARIANT_IMAGES: Record<Exclude<EmptyStateVariant, "default">, { src: string; width: number; height: number }> = {
-  orders: { src: "/images/empty/no-orders.webp", width: 1246, height: 1222 },
-  reservations: { src: "/images/empty/no-reservations.webp", width: 1254, height: 1290 },
-  addresses: { src: "/images/empty/no-addresses.webp", width: 1542, height: 1210 },
-  notifications: { src: "/images/empty/no-notifications.webp", width: 1196, height: 1148 },
-  results: { src: "/images/empty/no-results.webp", width: 1588, height: 1018 },
+  orders: { src: "/images/empty/no-orders.webp", width: 1016, height: 854 },
+  reservations: { src: "/images/empty/no-reservations.webp", width: 1094, height: 1017 },
+  addresses: { src: "/images/empty/no-addresses.webp", width: 1149, height: 854 },
+  notifications: { src: "/images/empty/no-notifications.webp", width: 1031, height: 910 },
+  results: { src: "/images/empty/no-results.webp", width: 1090, height: 815 },
 };
 
 const VARIANT_ICONS: Record<Exclude<EmptyStateVariant, "default" | "notifications">, React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>> = {
