@@ -14,6 +14,7 @@ import {
 import { useCart } from "./CartContext";
 import { usePatchedMenuItems } from "./CataloguePatchContext";
 import { useCustomerAuth } from "./CustomerAuthContext";
+import { HeaderNotifications } from "./HeaderNotifications";
 import { MenuMegaDropdown } from "./MenuMegaDropdown";
 import { MobileNavDrawer } from "./MobileNavDrawer";
 import {
@@ -182,7 +183,7 @@ export function SiteHeader({
           : "border-b border-transparent bg-transparent shadow-none"
       }`}
     >
-      <div className="mx-auto flex h-[84px] w-full max-w-[1440px] items-center justify-between gap-2 px-5 sm:px-8 lg:px-5 xl:gap-4 xl:px-12">
+      <div className="mx-auto flex h-[84px] w-full max-w-[1440px] items-center justify-between gap-2 px-4 sm:px-8 lg:px-5 xl:gap-4 xl:px-12">
         {/* Left: Brand Identity (Orange chef-hat MFC lockup + vertical divider + Restaurant text) */}
         <Link
           href="/"
@@ -314,8 +315,8 @@ export function SiteHeader({
           })}
         </nav>
 
-        {/* Right: Divider + Outlined Search, Bag, Sign In / Account & Mobile Toggle */}
-        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5 xl:gap-3">
+        {/* Right: Divider + Outlined Search, Bag, Notifications, Sign In / Account & Mobile Toggle */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5 xl:gap-3">
           <span
             aria-hidden="true"
             className={`hidden h-7 w-px transition-colors duration-300 lg:block xl:mr-1 ${
@@ -355,6 +356,9 @@ export function SiteHeader({
               {uniqueProductCount}
             </span>
           </button>
+
+          {/* Customer Notifications Bell (signed-in only) */}
+          <HeaderNotifications isElevated={isElevated} />
 
           {/* Sign In Pill / Customer Account Button */}
           {customer ? (

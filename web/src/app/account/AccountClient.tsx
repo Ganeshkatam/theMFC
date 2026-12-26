@@ -19,12 +19,14 @@ import {
   Mail,
   MapPin,
   Pencil,
+  Plus,
   RefreshCw,
   Shield,
   ShoppingBag,
   Trash2,
   User,
   Users,
+  X,
 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -61,7 +63,7 @@ import {
   unregisterCustomerWebPush,
 } from "@/lib/pushNotifications";
 
-type AccountTab =
+export type AccountTab =
   | "overview"
   | "orders"
   | "reservations"
@@ -134,14 +136,18 @@ interface CustomerSession {
   current: boolean;
 }
 
-export function AccountClient() {
+export function AccountClient({ initialTab = "overview" }: { initialTab?: AccountTab }) {
   const router = useRouter();
   const toast = useToast();
   const { customer, loading, csrfToken, updateProfile, logout, authedFetch } =
     useCustomerAuth();
 
-  const [tab, setTab] = useState<AccountTab>("overview");
+  const [tab, setTab] = useState<AccountTab>(initialTab);
   const [orderFilter, setOrderFilter] = useState<OrderFilterKey>("all");
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [reservations, setReservations] = useState<CustomerReservation[]>([]);
@@ -177,6 +183,7 @@ export function AccountClient() {
   const [pin, setPin] = useState("");
   const [addressBusy, setAddressBusy] = useState(false);
   const [addressError, setAddressError] = useState("");
+  const [showAddressForm, setShowAddressForm] = useState(false);
   const addressDoorInputRef = useRef<HTMLInputElement | null>(null);
 
   const notify = useCallback(
@@ -255,6 +262,7 @@ export function AccountClient() {
     setLoadError(null);
     setProfileError("");
     setAddressError("");
+    setShowAddressForm(false);
     setResendError("");
     setProfileName(customer?.name || "");
   }, [customer?.id, customer?.name]);
@@ -448,6 +456,7 @@ export function AccountClient() {
       setStreet("");
       setLocality("");
       setPin("");
+      setShowAddressForm(false);
       toast.success("Address saved.");
     } catch {
       setAddressError("Couldn't save your address right now. Please try again.");
@@ -502,24 +511,6 @@ export function AccountClient() {
       toast.error("Couldn't cancel reservation right now.");
     } finally {
       setCancellingResvId(null);
-    }
-  };
-
-  const handleMarkRead = async (id: string) => {
-    try {
-      const res = await authedFetch(
-        `/customer/notifications/${encodeURIComponent(id)}/read`,
-        { method: "POST" }
-      );
-      if (res.ok) {
-        setNotifications((prev) =>
-          prev.map((n) =>
-            n.id === id ? { ...n, readAt: n.readAt || new Date().toISOString() } : n
-          )
-        );
-      }
-    } catch {
-      toast.error("Couldn't update notification.");
     }
   };
 
@@ -1593,87 +1584,142 @@ export function AccountClient() {
           {/* ADDRESSES TAB */}
           {tab === "addresses" && (
             <section className="rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-5 shadow-[0_4px_18px_rgba(36,19,9,0.04)] sm:p-6">
-              <div className="border-b border-[#EFE1D2] pb-4">
-                <h2 className="font-serif text-2xl font-bold text-[#241309]">
-                  Saved Addresses
-                </h2>
-                <p className="text-xs text-[#574E45]">
-                  Manage delivery addresses for faster checkout.
-                </p>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE1D2] pb-4">
+                <div>
+                  <h2 className="font-serif text-2xl font-bold text-[#241309]">
+                    Saved Addresses
+                  </h2>
+                  <p className="text-xs text-[#574E45]">
+                    Manage delivery addresses for faster checkout.
+                  </p>
+                </div>
+                {addresses.length > 0 && !showAddressForm && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddressError("");
+                      setShowAddressForm(true);
+                      requestAnimationFrame(() => addressDoorInputRef.current?.focus());
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[linear-gradient(90deg,#EA580C_0%,#C2410C_100%)] px-4 text-xs font-bold text-white shadow-[0_6px_16px_rgba(194,65,12,0.22)] transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Add Address
+                  </button>
+                )}
               </div>
 
-              <form onSubmit={handleAddAddress} className="mt-4 grid gap-3 sm:grid-cols-2">
-                <select
-                  aria-label="Address tag"
-                  value={tag}
-                  onChange={(e) => setTag(e.target.value as "Home" | "Work" | "Other")}
-                  className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-3 text-sm outline-none focus:border-saffron"
+              {showAddressForm && (
+                <form
+                  onSubmit={handleAddAddress}
+                  className="mt-4 rounded-2xl border border-[#EFE1D2] bg-white p-4 sm:p-5"
                 >
-                  <option value="Home">Home</option>
-                  <option value="Work">Work</option>
-                  <option value="Other">Other</option>
-                </select>
-                <input
-                  ref={addressDoorInputRef}
-                  required
-                  placeholder="Door / Flat No."
-                  value={doorNo}
-                  onChange={(e) => setDoorNo(e.target.value)}
-                  className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-3 text-sm outline-none focus:border-saffron"
-                />
-                <input
-                  required
-                  placeholder="Street / Landmark"
-                  value={street}
-                  onChange={(e) => setStreet(e.target.value)}
-                  className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-3 text-sm outline-none focus:border-saffron"
-                />
-                <input
-                  placeholder="Locality (optional)"
-                  value={locality}
-                  onChange={(e) => setLocality(e.target.value)}
-                  className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-3 text-sm outline-none focus:border-saffron"
-                />
-                <input
-                  required
-                  pattern="\d{6}"
-                  placeholder="6-digit PIN code"
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value)}
-                  className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-3 text-sm outline-none focus:border-saffron"
-                />
-                <button
-                  type="submit"
-                  disabled={addressBusy}
-                  className="min-h-[44px] rounded-xl bg-saffron px-4 text-sm font-bold text-white hover:bg-saffron-deep disabled:opacity-60"
-                >
-                  {addressBusy ? "Saving…" : "Save Address"}
-                </button>
-              </form>
+                  <div className="mb-3.5 flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-[#241309]">
+                      Add New Address
+                    </h3>
+                    <button
+                      type="button"
+                      aria-label="Close address form"
+                      onClick={() => {
+                        setShowAddressForm(false);
+                        setAddressError("");
+                      }}
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-[#574E45] hover:bg-[#F5E8D8] hover:text-[#241309]"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
 
-              {addressError && (
-                <p
-                  role="alert"
-                  className="mt-3 rounded-xl border border-[#F3C8CD] bg-[#FCECED] px-3.5 py-2.5 text-xs font-medium text-[#991B1B]"
-                >
-                  {addressError}
-                </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <select
+                      aria-label="Address tag"
+                      value={tag}
+                      onChange={(e) => setTag(e.target.value as "Home" | "Work" | "Other")}
+                      className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-3 text-sm outline-none focus:border-saffron"
+                    >
+                      <option value="Home">Home</option>
+                      <option value="Work">Work</option>
+                      <option value="Other">Other</option>
+                    </select>
+                    <input
+                      ref={addressDoorInputRef}
+                      required
+                      placeholder="Door / Flat No."
+                      value={doorNo}
+                      onChange={(e) => setDoorNo(e.target.value)}
+                      className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-3 text-sm outline-none focus:border-saffron"
+                    />
+                    <input
+                      required
+                      placeholder="Street / Landmark"
+                      value={street}
+                      onChange={(e) => setStreet(e.target.value)}
+                      className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-3 text-sm outline-none focus:border-saffron"
+                    />
+                    <input
+                      placeholder="Locality (optional)"
+                      value={locality}
+                      onChange={(e) => setLocality(e.target.value)}
+                      className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-3 text-sm outline-none focus:border-saffron"
+                    />
+                    <input
+                      required
+                      pattern="\d{6}"
+                      placeholder="6-digit PIN code"
+                      value={pin}
+                      onChange={(e) => setPin(e.target.value)}
+                      className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-3 text-sm outline-none focus:border-saffron"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={addressBusy}
+                        className="min-h-[44px] flex-1 rounded-xl bg-saffron px-4 text-sm font-bold text-white hover:bg-saffron-deep disabled:opacity-60"
+                      >
+                        {addressBusy ? "Saving…" : "Save Address"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowAddressForm(false);
+                          setAddressError("");
+                        }}
+                        className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-4 text-sm font-semibold text-[#4E433A] hover:bg-[#FCF6EA]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+
+                  {addressError && (
+                    <p
+                      role="alert"
+                      className="mt-3 rounded-xl border border-[#F3C8CD] bg-[#FCECED] px-3.5 py-2.5 text-xs font-medium text-[#991B1B]"
+                    >
+                      {addressError}
+                    </p>
+                  )}
+                </form>
               )}
 
               <div className="mt-5 space-y-2.5">
                 {addresses.length === 0 ? (
-                  <EmptyState
-                    variant="addresses"
-                    flat
-                    title="No Saved Addresses"
-                    description="You haven't added any delivery address yet. Add an address for a faster checkout."
-                    actionLabel="Add Address"
-                    onAction={() => {
-                      addressDoorInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-                      addressDoorInputRef.current?.focus();
-                    }}
-                    actionVariant="outline"
-                  />
+                  !showAddressForm && (
+                    <EmptyState
+                      variant="addresses"
+                      flat
+                      title="No Saved Addresses"
+                      description="You haven't added any delivery address yet. Add an address for a faster checkout."
+                      actionLabel="Add Address"
+                      onAction={() => {
+                        setAddressError("");
+                        setShowAddressForm(true);
+                        requestAnimationFrame(() => addressDoorInputRef.current?.focus());
+                      }}
+                      actionVariant="outline"
+                    />
+                  )
                 ) : (
                   addresses.map((a) => (
                     <div
@@ -1707,56 +1753,114 @@ export function AccountClient() {
             </section>
           )}
 
-          {/* NOTIFICATIONS TAB */}
+          {/* NOTIFICATIONS SETTINGS TAB */}
           {tab === "notifications" && (
-            <section className="rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-5 shadow-[0_4px_18px_rgba(36,19,9,0.04)] sm:p-6">
+            <section
+              aria-labelledby="notification-settings-heading"
+              className="rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-5 shadow-[0_4px_18px_rgba(36,19,9,0.04)] sm:p-6"
+            >
               <div className="border-b border-[#EFE1D2] pb-4">
-                <h2 className="font-serif text-2xl font-bold text-[#241309]">
-                  Notifications
+                <h2
+                  id="notification-settings-heading"
+                  className="font-serif text-2xl font-bold text-[#241309]"
+                >
+                  Notification Settings
                 </h2>
-                <p className="text-xs text-[#574E45]">
-                  Choose how MFC updates you about orders.
+                <p className="mt-0.5 text-xs text-[#574E45] sm:text-sm">
+                  Choose how MFC sends you order, reservation, and account updates.
                 </p>
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#EFE1D2] bg-white p-4 text-xs">
-                <div className="flex flex-wrap gap-5">
-                  <label className="flex items-center gap-2 font-medium text-[#241309]">
-                    <input
-                      type="checkbox"
-                      disabled={prefsBusy}
-                      checked={prefs.emailEnabled}
-                      onChange={(e) => void handleTogglePref("emailEnabled", e.target.checked)}
-                    />
-                    Email notifications (MFC Orders)
-                  </label>
-                  <label className="flex items-center gap-2 font-medium text-[#241309]">
-                    <input
-                      type="checkbox"
-                      disabled={prefsBusy}
-                      checked={prefs.inAppEnabled}
-                      onChange={(e) => void handleTogglePref("inAppEnabled", e.target.checked)}
-                    />
-                    In-app updates
-                  </label>
-                  <label className="flex items-center gap-2 font-medium text-[#241309]">
-                    <input
-                      type="checkbox"
-                      disabled={prefsBusy}
-                      checked={prefs.pushEnabled}
-                      onChange={(e) => void handleTogglePref("pushEnabled", e.target.checked)}
-                    />
-                    Device alerts
-                  </label>
+              <div className="mt-5 divide-y divide-[#F2E5D6] overflow-hidden rounded-2xl border border-[#EFE1D2] bg-white">
+                {(
+                  [
+                    {
+                      key: "emailEnabled",
+                      title: "Email Notifications",
+                      description:
+                        "Order confirmations, receipts, and status updates sent from MFC Orders.",
+                      checked: prefs.emailEnabled,
+                    },
+                    {
+                      key: "inAppEnabled",
+                      title: "In-App Updates",
+                      description:
+                        "Show live order and reservation alerts in the notification bell in your header.",
+                      checked: prefs.inAppEnabled,
+                    },
+                    {
+                      key: "pushEnabled",
+                      title: "Device Alerts",
+                      description:
+                        "Allow real-time push alerts on devices where you enable browser notifications.",
+                      checked: prefs.pushEnabled,
+                    },
+                  ] as const
+                ).map(({ key, title, description, checked }) => (
+                  <div
+                    key={key}
+                    className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5"
+                  >
+                    <div className="min-w-0">
+                      <p
+                        id={`pref-label-${key}`}
+                        className="text-sm font-bold text-[#241309]"
+                      >
+                        {title}
+                      </p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-[#574E45]">
+                        {description}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={checked}
+                      aria-labelledby={`pref-label-${key}`}
+                      disabled={prefsBusy || !csrfToken}
+                      onClick={() => void handleTogglePref(key, !checked)}
+                      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${
+                        checked ? "bg-[#EA580C]" : "bg-[#D6C5B3]"
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform motion-reduce:transition-none ${
+                          checked ? "translate-x-[22px]" : "translate-x-0.5"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#EFE1D2] bg-[#FCF4E8]/80 px-4 py-4 sm:px-5">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FBEADC] text-[#D94F04]"
+                  >
+                    <Bell className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#241309]">This Device</p>
+                    <p className="mt-0.5 text-xs text-[#574E45]">
+                      {!pushSupported || !pushConfigured
+                        ? "Browser alerts aren't available on this browser right now."
+                        : devicePushRegistered
+                          ? "Browser alerts are enabled on this device."
+                          : "Enable browser alerts to get instant updates while away from the tab."}
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
-                  disabled={pushBusy || !pushSupported || !pushConfigured}
+                  disabled={pushBusy || !pushSupported || !pushConfigured || !csrfToken}
                   onClick={() => void handleToggleBrowserPush()}
-                  className={`min-h-[38px] rounded-full px-4 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  className={`min-h-[40px] shrink-0 rounded-full px-5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                     devicePushRegistered
-                      ? "border border-[#DECBB8] bg-[#FCF6EA] text-[#241309] hover:bg-white"
-                      : "bg-saffron text-white hover:bg-saffron-deep"
+                      ? "border border-[#DECBB8] bg-white text-[#241309] hover:bg-[#FCF6EA]"
+                      : "bg-[linear-gradient(90deg,#EA580C_0%,#C2410C_100%)] text-white shadow-[0_4px_12px_rgba(194,65,12,0.2)] hover:opacity-95"
                   }`}
                 >
                   {pushBusy
@@ -1764,55 +1868,9 @@ export function AccountClient() {
                     : !pushSupported || !pushConfigured
                       ? "Alerts unavailable"
                       : devicePushRegistered
-                        ? "Disable this device"
+                        ? "Disable on this device"
                         : "Enable on this device"}
                 </button>
-              </div>
-
-              <div className="mt-4 space-y-2.5">
-                {notifications.length === 0 ? (
-                  <EmptyState
-                    variant="notifications"
-                    flat
-                    title="No Notifications"
-                    description="You're all caught up! We'll notify you about your orders, reservations and special offers."
-                  />
-                ) : (
-                  notifications.map((n) => (
-                    <div
-                      key={n.id}
-                      className={`rounded-xl border p-4 ${
-                        n.readAt
-                          ? "border-[#EFE1D2] bg-white"
-                          : "border-saffron/45 bg-[#FFF5E8]"
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-bold text-[#241309]">
-                          {n.subject || n.type.replaceAll("_", " ")}
-                        </p>
-                        {!n.readAt && (
-                          <button
-                            type="button"
-                            onClick={() => void handleMarkRead(n.id)}
-                            className="text-xs font-bold text-[#C2410C] hover:underline"
-                          >
-                            Mark read
-                          </button>
-                        )}
-                      </div>
-                      <p className="mt-1 text-xs text-[#4E433A]">{n.body}</p>
-                      {n.orderId && (
-                        <Link
-                          href={`/orders/${encodeURIComponent(n.orderId)}`}
-                          className="mt-2 inline-block text-xs font-bold text-[#C2410C] hover:underline"
-                        >
-                          View order #{n.orderId}
-                        </Link>
-                      )}
-                    </div>
-                  ))
-                )}
               </div>
             </section>
           )}
