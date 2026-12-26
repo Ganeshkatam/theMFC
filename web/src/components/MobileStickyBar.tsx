@@ -22,6 +22,11 @@ export function MobileStickyBar({ primaryPhone }: { primaryPhone: string }) {
   const { uniqueProductCount, totalQuantity, openCart } = useCart();
   const telHref = `tel:${primaryPhone.replace(/\s+/g, "")}`;
 
+  // /account renders its own safe-area-aware bottom tab navigation on mobile/tablet.
+  if (pathname === "/account" || pathname.startsWith("/account/")) {
+    return null;
+  }
+
   const isHome = pathname === "/";
   const isMenu =
     pathname.startsWith("/menu") ||

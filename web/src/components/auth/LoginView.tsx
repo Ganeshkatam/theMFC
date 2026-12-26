@@ -71,7 +71,7 @@ export function LoginView({
         setError(res.error || AUTH_MESSAGES.invalidCredentials);
         return;
       }
-      router.replace(safeNext || "/account");
+      router.replace(safeNext || "/");
     } catch {
       setError(AUTH_MESSAGES.networkFailure);
     } finally {
