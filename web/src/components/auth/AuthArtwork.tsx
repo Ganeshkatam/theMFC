@@ -171,9 +171,21 @@ export function BiryaniDarkArtwork({ className = "" }: { className?: string }) {
   return <div aria-hidden="true" className={className} />;
 }
 
-/** Slot awaiting user-supplied cream-background biryani asset */
+/** Existing user-supplied copper biryani handi (full uncropped RGBA WebP) */
 export function BiryaniCreamArtwork({ className = "" }: { className?: string }) {
-  return <div aria-hidden="true" className={className} />;
+  return (
+    <div className={`flex justify-center ${className}`}>
+      <Image
+        src="/images/auth/verify-biryani.webp"
+        alt="Hyderabadi chicken dum biryani in a copper handi with red onion rings, lemon, and fresh mint"
+        width={900}
+        height={602}
+        priority
+        sizes="(max-width: 1023px) 0vw, 400px"
+        className="h-auto w-full object-contain drop-shadow-[0_14px_24px_rgba(68,32,12,0.20)]"
+      />
+    </div>
+  );
 }
 
 /** Slot awaiting user-supplied mobile padlock asset */

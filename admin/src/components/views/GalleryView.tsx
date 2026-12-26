@@ -52,7 +52,6 @@ interface FormState {
   altText: string;
   caption: string;
   categoryGroup: GalleryCategoryGroup;
-  sortOrder: string;
   isActive: boolean;
   ownershipConfirmed: boolean;
 }
@@ -62,7 +61,6 @@ const EMPTY_FORM: FormState = {
   altText: "",
   caption: "",
   categoryGroup: "food",
-  sortOrder: "0",
   isActive: true,
   ownershipConfirmed: false,
 };
@@ -106,10 +104,7 @@ export function GalleryView() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({
-      ...EMPTY_FORM,
-      sortOrder: String(images.length),
-    });
+    setForm(EMPTY_FORM);
     setFormError(null);
     setModalOpen(true);
   };
@@ -121,7 +116,6 @@ export function GalleryView() {
       altText: item.altText,
       caption: item.caption || "",
       categoryGroup: item.categoryGroup,
-      sortOrder: String(item.sortOrder),
       isActive: item.isActive,
       ownershipConfirmed: true,
     });
@@ -146,12 +140,6 @@ export function GalleryView() {
       return;
     }
 
-    const parsedOrder = Number(form.sortOrder);
-    if (!Number.isInteger(parsedOrder) || parsedOrder < 0 || parsedOrder > 10000) {
-      setFormError("Display order must be a whole number between 0 and 10000.");
-      return;
-    }
-
     setSaving(true);
     try {
       if (editing) {
@@ -165,7 +153,6 @@ export function GalleryView() {
               altText: form.altText.trim(),
               caption: form.caption.trim() || null,
               categoryGroup: form.categoryGroup,
-              sortOrder: parsedOrder,
               isActive: form.isActive,
             }),
           }
@@ -177,6 +164,8 @@ export function GalleryView() {
         );
         setStatusMsg("Gallery photo updated.");
       } else {
+        const nextSortOrder =
+          images.reduce((max, img) => Math.max(max, img.sortOrder), -1) + 1;
         const data = await apiFetch<{ image: AdminGalleryImage }>("/admin/gallery", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -185,7 +174,7 @@ export function GalleryView() {
             altText: form.altText.trim(),
             caption: form.caption.trim() || null,
             categoryGroup: form.categoryGroup,
-            sortOrder: parsedOrder,
+            sortOrder: nextSortOrder,
             isActive: form.isActive,
           }),
         });
@@ -504,44 +493,27 @@ export function GalleryView() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="gal-group" className="block text-xs font-semibold text-ink">
-                    Group
-                  </label>
-                  <select
-                    id="gal-group"
-                    value={form.categoryGroup}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        categoryGroup: e.target.value as GalleryCategoryGroup,
-                      }))
-                    }
-                    className="mt-1 h-10 w-full rounded-xl border border-border bg-page px-3 text-xs text-ink outline-none focus:border-brand"
-                  >
-                    {GROUP_OPTIONS.map((g) => (
-                      <option key={g.value} value={g.value}>
-                        {g.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="gal-order" className="block text-xs font-semibold text-ink">
-                    Display Order
-                  </label>
-                  <input
-                    id="gal-order"
-                    type="number"
-                    min={0}
-                    max={10000}
-                    value={form.sortOrder}
-                    onChange={(e) => setForm((p) => ({ ...p, sortOrder: e.target.value }))}
-                    className="mt-1 h-10 w-full rounded-xl border border-border bg-page px-3 text-xs text-ink outline-none focus:border-brand"
-                  />
-                </div>
+              <div>
+                <label htmlFor="gal-group" className="block text-xs font-semibold text-ink">
+                  Group
+                </label>
+                <select
+                  id="gal-group"
+                  value={form.categoryGroup}
+                  onChange={(e) =>
+                    setForm((p) => ({
+                      ...p,
+                      categoryGroup: e.target.value as GalleryCategoryGroup,
+                    }))
+                  }
+                  className="mt-1 h-10 w-full rounded-xl border border-border bg-page px-3 text-xs text-ink outline-none focus:border-brand"
+                >
+                  {GROUP_OPTIONS.map((g) => (
+                    <option key={g.value} value={g.value}>
+                      {g.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <label className="flex items-center gap-2 text-xs font-medium text-ink">

@@ -17,7 +17,6 @@ import {
   MousePointerClick,
   Pencil,
   RefreshCw,
-  ShieldCheck,
   User,
   UserPlus,
 } from "lucide-react";
@@ -66,7 +65,6 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
   const emailId = useId();
   const passwordId = useId();
   const confirmId = useId();
-  const reqsId = useId();
   const emailInputRef = useRef<HTMLInputElement | null>(null);
   const inFlightRef = useRef(false);
   const resendInFlightRef = useRef(false);
@@ -102,9 +100,6 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
   const nameValid = name.trim().length >= 2;
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const passwordRules = evaluatePasswordRules(password);
-  const hasLower = /[a-z]/.test(password);
-  const hasUpper = /[A-Z]/.test(password);
-  const hasDigit = /\d/.test(password);
 
   const nameError =
     touched.name && !nameValid
@@ -349,13 +344,6 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
     );
   }
 
-  const desktopChecklist = [
-    { met: passwordRules.lengthOk, label: "At least 8 characters" },
-    { met: hasLower, label: "One lowercase letter (a–z)" },
-    { met: hasUpper, label: "One uppercase letter (A–Z)" },
-    { met: hasDigit, label: "One number (0–9)" },
-  ];
-
   return (
     <div
       data-auth-composition="register-two-band-studio"
@@ -373,12 +361,12 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
       />
 
       {/* Top Editorial Header */}
-      <header className="relative z-10 mx-auto flex w-full max-w-[1280px] items-center justify-between px-5 pt-6 sm:px-8 sm:pt-7 lg:px-12">
+      <header className="relative z-10 mx-auto flex w-full max-w-[1280px] items-center justify-between px-5 pt-4 sm:px-8 sm:pt-5 lg:px-12">
         {/* Mobile/Tablet: Back arrow on left + centered MFC lockup */}
         <Link
           href={buildAuthHref("/login", safeNext)}
           aria-label="Back to Sign In"
-          className="absolute left-4 top-6 flex h-10 w-10 items-center justify-center rounded-full text-[#241309] transition hover:bg-black/5 lg:hidden"
+          className="absolute left-4 top-4 flex h-10 w-10 items-center justify-center rounded-full text-[#241309] transition hover:bg-black/5 lg:hidden"
         >
           <ArrowLeft className="h-5 w-5" aria-hidden="true" />
         </Link>
@@ -393,7 +381,7 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
           </span>
           <Link
             href={buildAuthHref("/login", safeNext)}
-            className="inline-flex min-h-[38px] items-center rounded-full border border-[#B8885C] bg-white/90 px-5 text-[13px] font-bold text-[#C2410C] transition hover:bg-saffron hover:text-white"
+            className="inline-flex min-h-[36px] items-center rounded-full border border-[#B8885C] bg-white/90 px-5 text-[13px] font-bold text-[#C2410C] transition hover:bg-saffron hover:text-white"
           >
             Sign In
           </Link>
@@ -401,65 +389,65 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
       </header>
 
       {/* Main Content */}
-      <main className="relative z-10 mx-auto w-full max-w-[1280px] flex-1 px-6 py-5 sm:px-8 lg:px-12 lg:py-6">
-        <AuthTransitionContainer stepKey="form">
-          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
+      <main className="relative z-10 mx-auto flex w-full max-w-[1280px] flex-1 items-center px-6 py-4 sm:px-8 lg:px-12 lg:py-3">
+        <AuthTransitionContainer stepKey="form" className="w-full">
+          <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10">
             {/* Desktop Left Column: Join the MFC Family + Perks + Full Uncropped Biryani */}
-            <div className="hidden flex-col justify-between pt-4 lg:col-span-6 lg:flex lg:min-h-[640px]">
+            <div className="hidden flex-col justify-between lg:col-span-6 lg:flex">
               <div>
                 <div className="flex items-center gap-3">
                   <span aria-hidden="true" className="h-[2px] w-9 bg-saffron" />
-                  <p className="text-[11.5px] font-extrabold uppercase tracking-[0.22em] text-saffron">
+                  <p className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-saffron">
                     Create Your Account
                   </p>
                 </div>
 
-                <h2 className="mt-4 font-serif text-[52px] font-bold leading-[1.03] tracking-tight text-[#241309] xl:text-[60px]">
+                <h2 className="mt-2.5 font-serif text-[44px] font-bold leading-[1.03] tracking-tight text-[#241309] xl:text-[52px]">
                   Join the
                   <span className="block">MFC Family</span>
                 </h2>
 
-                <p className="mt-4 max-w-md text-[16px] leading-relaxed text-[#3D2E25]">
+                <p className="mt-2.5 max-w-md text-[14.5px] leading-relaxed text-[#3D2E25]">
                   Create your account to order your favourite meals, make table reservations, track orders and unlock exclusive offers.
                 </p>
 
-                <ul className="mt-7 space-y-4">
+                <ul className="mt-4 space-y-2.5">
                   {PERKS.map(({ Icon, title, body }) => (
-                    <li key={title} className="flex items-center gap-3.5">
-                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#FCE5C8]/90 text-[#C2410C]">
-                        <Icon className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
+                    <li key={title} className="flex items-center gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FCE5C8]/90 text-[#C2410C]">
+                        <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} aria-hidden="true" />
                       </span>
                       <div>
-                        <p className="text-[15px] font-bold text-[#241309]">{title}</p>
-                        <p className="text-xs text-[#4E433A]">{body}</p>
+                        <p className="text-[14px] font-bold text-[#241309]">{title}</p>
+                        <p className="text-[11.5px] text-[#4E433A]">{body}</p>
                       </div>
                     </li>
                   ))}
                 </ul>
               </div>
 
-              {/* User's Exact Full Uncropped Copper Biryani Handi with Onion, Lemon & Mint */}
-              <div className="mt-6 max-w-[390px] xl:max-w-[430px]">
+              {/* User's Exact Full Uncropped Copper Biryani Handi shifted gently left (inside viewport padding) */}
+              <div className="mt-4 max-w-[340px] lg:-ml-6 xl:-ml-8 xl:max-w-[385px]">
                 <Image
                   src="/images/auth/signup-biryani.webp"
                   alt="Hyderabadi chicken dum biryani in a copper handi with red onion rings, lemon, and fresh mint"
                   width={500}
                   height={333}
                   priority
-                  sizes="(max-width: 1023px) 0vw, 430px"
+                  sizes="(max-width: 1023px) 0vw, 385px"
                   className="h-auto w-full object-contain drop-shadow-[0_14px_24px_rgba(68,32,12,0.22)]"
                 />
               </div>
             </div>
 
             {/* Right Elevated Form Card (Desktop) / Open Cream Column (Mobile & Tablet) */}
-            <section className="mx-auto w-full max-w-[460px] lg:col-span-6 lg:max-w-[540px] lg:rounded-[28px] lg:border lg:border-[#EFE1D2] lg:bg-[#FFFCF8]/96 lg:p-8 lg:shadow-[0_20px_54px_rgba(36,19,9,0.10)] xl:p-9">
-              <div className="flex items-center gap-3.5">
-                <span className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#F97316_0%,#C2410C_100%)] text-white shadow-xs lg:flex">
-                  <UserPlus className="h-6 w-6" aria-hidden="true" />
+            <section className="mx-auto w-full max-w-[460px] lg:col-span-6 lg:max-w-[520px] lg:rounded-[26px] lg:border lg:border-[#EFE1D2] lg:bg-[#FFFCF8]/96 lg:px-7 lg:py-6 lg:shadow-[0_20px_54px_rgba(36,19,9,0.10)] xl:px-8 xl:py-7">
+              <div className="flex items-center gap-3">
+                <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#F97316_0%,#C2410C_100%)] text-white shadow-xs lg:flex">
+                  <UserPlus className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <div>
-                  <h1 className="font-serif text-[34px] font-bold leading-tight text-[#241309] outline-none sm:text-[38px] lg:text-[30px]">
+                  <h1 className="font-serif text-[32px] font-bold leading-tight text-[#241309] outline-none sm:text-[36px] lg:text-[27px]">
                     <span className="lg:hidden">Create Account</span>
                     <span className="hidden lg:inline">Create Your MFC Account</span>
                   </h1>
@@ -471,12 +459,12 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                   </p>
                   <span
                     aria-hidden="true"
-                    className="mt-3 block h-[3px] w-14 rounded-full bg-saffron lg:hidden"
+                    className="mt-2.5 block h-[3px] w-14 rounded-full bg-saffron lg:hidden"
                   />
                 </div>
               </div>
 
-              <form onSubmit={handleSubmit} className="mt-5 space-y-3.5" noValidate>
+              <form onSubmit={handleSubmit} className="mt-4 space-y-3" noValidate>
                 {/* Full Name */}
                 <div>
                   <label
@@ -508,7 +496,7 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                         if (formError) setFormError("");
                       }}
                       onBlur={() => setTouched((t) => ({ ...t, name: true }))}
-                      className={`min-h-[48px] w-full rounded-[12px] border bg-[#FFFCF8] pl-11 pr-10 text-base sm:text-sm text-[#241309] outline-none transition placeholder:text-[#574E45] focus:bg-white focus:ring-2 ${
+                      className={`min-h-[44px] w-full rounded-[12px] border bg-[#FFFCF8] pl-11 pr-10 text-base sm:text-sm text-[#241309] outline-none transition placeholder:text-[#574E45] focus:bg-white focus:ring-2 ${
                         nameError
                           ? "border-[#dc2626] focus:border-[#dc2626] focus:ring-[#dc2626]/15"
                           : nameValid
@@ -563,7 +551,7 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                         }
                       }}
                       onBlur={() => setTouched((t) => ({ ...t, email: true }))}
-                      className={`min-h-[48px] w-full rounded-[12px] border bg-[#FFFCF8] pl-11 pr-10 text-base sm:text-sm text-[#241309] outline-none transition placeholder:text-[#574E45] focus:bg-white focus:ring-2 ${
+                      className={`min-h-[44px] w-full rounded-[12px] border bg-[#FFFCF8] pl-11 pr-10 text-base sm:text-sm text-[#241309] outline-none transition placeholder:text-[#574E45] focus:bg-white focus:ring-2 ${
                         emailError
                           ? "border-[#dc2626] focus:border-[#dc2626] focus:ring-[#dc2626]/15"
                           : emailValid
@@ -607,14 +595,14 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                       autoComplete="new-password"
                       placeholder="Password"
                       value={password}
-                      aria-describedby={reqsId}
+                      aria-describedby={passwordError ? `${passwordId}-error` : undefined}
                       aria-invalid={passwordError ? true : undefined}
                       onChange={(e) => {
                         setPassword(e.target.value);
                         if (formError) setFormError("");
                       }}
                       onBlur={() => setTouched((t) => ({ ...t, password: true }))}
-                      className={`min-h-[48px] w-full rounded-[12px] border bg-[#FFFCF8] pl-11 pr-11 text-base sm:text-sm text-[#241309] outline-none transition placeholder:text-[#574E45] focus:bg-white focus:ring-2 ${
+                      className={`min-h-[44px] w-full rounded-[12px] border bg-[#FFFCF8] pl-11 pr-11 text-base sm:text-sm text-[#241309] outline-none transition placeholder:text-[#574E45] focus:bg-white focus:ring-2 ${
                         passwordError
                           ? "border-[#dc2626] focus:border-[#dc2626] focus:ring-[#dc2626]/15"
                           : "border-[#9C9288] focus:border-saffron focus:ring-saffron/15"
@@ -668,7 +656,7 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                         if (formError) setFormError("");
                       }}
                       onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
-                      className={`min-h-[48px] w-full rounded-[12px] border bg-[#FFFCF8] pl-11 pr-11 text-base sm:text-sm text-[#241309] outline-none transition placeholder:text-[#574E45] focus:bg-white focus:ring-2 ${
+                      className={`min-h-[44px] w-full rounded-[12px] border bg-[#FFFCF8] pl-11 pr-11 text-base sm:text-sm text-[#241309] outline-none transition placeholder:text-[#574E45] focus:bg-white focus:ring-2 ${
                         confirmError
                           ? "border-[#dc2626] focus:border-[#dc2626] focus:ring-[#dc2626]/15"
                           : "border-[#9C9288] focus:border-saffron focus:ring-saffron/15"
@@ -689,39 +677,6 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                     </button>
                   </div>
                   <InlineFieldError id={`${confirmId}-error`} message={confirmError} />
-                </div>
-
-                {/* Warm Peach Password Requirements Box */}
-                <div
-                  id={reqsId}
-                  className="rounded-2xl border border-[#F3DFCA] bg-[#FFF0DF] p-4"
-                >
-                  <div className="mb-2 flex items-center gap-2 text-xs font-bold text-[#241309]">
-                    <ShieldCheck className="h-4 w-4 text-saffron" aria-hidden="true" />
-                    <span>Password must have:</span>
-                  </div>
-                  <ul className="grid grid-cols-1 gap-x-4 gap-y-1.5 text-xs lg:grid-cols-2">
-                    {desktopChecklist.map((item) => (
-                      <li
-                        key={item.label}
-                        className={`flex items-center gap-2 ${
-                          item.met ? "font-semibold text-[#3C700A]" : "text-[#4E433A]"
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
-                            item.met
-                              ? "bg-[#4D8B0E]/15 text-[#4D8B0E]"
-                              : "border border-[#C9B7A5]"
-                          }`}
-                        >
-                          {item.met && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
-                        </span>
-                        <span>{item.label}</span>
-                      </li>
-                    ))}
-                  </ul>
                 </div>
 
                 {formError && (
@@ -750,7 +705,7 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                   type="submit"
                   loading={submitting}
                   loadingLabel="Creating account…"
-                  className="min-h-[50px] text-[15px]"
+                  className="min-h-[46px] text-[15px]"
                 >
                   <span>Create Account</span>
                   <ArrowRight className="hidden h-4 w-4 lg:inline" aria-hidden="true" />
@@ -772,21 +727,6 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                     Sign In
                   </Link>
                 </p>
-
-                {/* Desktop Next Step: Verify Your Email Note */}
-                <div className="hidden items-start gap-3 rounded-2xl border border-[#F2DFCA] bg-[#FFF4E8] p-3.5 lg:flex">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-saffron shadow-xs">
-                    <Mail className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <p className="text-xs font-bold text-[#241309]">
-                      Next Step: Verify Your Email
-                    </p>
-                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#5C4E43]">
-                      After creating your account, we&apos;ll send a verification link to your email address. Please verify it to start ordering from MFC.
-                    </p>
-                  </div>
-                </div>
               </form>
             </section>
           </div>
