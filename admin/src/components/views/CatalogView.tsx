@@ -41,7 +41,7 @@ function resolvePageSize(width: number): number {
   if (width < 768) return 6;
   if (width < 1024) return 9;
   if (width < 1280) return 12;
-  return 18;
+  return 15;
 }
 
 function ProductCardImage({ src, alt }: { src?: string; alt: string }) {
@@ -646,7 +646,7 @@ export function CatalogView() {
       ) : viewMode === "grid" ? (
         <div
           ref={menuContainerRef}
-          className="grid grid-cols-2 gap-2.5 sm:gap-3.5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
+          className="grid grid-cols-2 gap-2.5 sm:gap-3.5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
         >
           {pagedMenu.map((item) => {
             const avail = isItemAvailableInScope(item);

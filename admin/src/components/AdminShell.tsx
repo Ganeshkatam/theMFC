@@ -27,7 +27,6 @@ import {
   X,
 } from "lucide-react";
 import { useAdmin } from "./AdminProvider";
-import { CustomSelect } from "@/components/ui/CustomSelect";
 import { formatDisplayName, getInitials } from "@/lib/api";
 import { resolveAdminAccess } from "@/lib/authz";
 
@@ -59,8 +58,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const {
     user,
     branches,
-    selectedBranchId,
-    setSelectedBranchId,
     searchQuery,
     setSearchQuery,
     logout,
@@ -174,7 +171,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 </button>
               )}
 
-              {!access.isOwner ? (
+              {!access.isOwner && (
                 <div className="flex h-9 items-center gap-1.5 rounded-full border border-border bg-subtle/75 px-3">
                   <MapPin className="h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
                   <span className="text-xs font-medium text-ink">
@@ -185,17 +182,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                       "No branch"}
                   </span>
                 </div>
-              ) : (
-                <CustomSelect
-                  ariaLabel="Filter by branch"
-                  value={selectedBranchId || "all"}
-                  onChange={(val) => setSelectedBranchId(val === "all" ? null : val)}
-                  icon={<MapPin className="h-3.5 w-3.5 text-brand" aria-hidden="true" />}
-                  options={[
-                    { value: "all", label: "All branches" },
-                    ...permittedBranches.map((b) => ({ value: b.id, label: b.shortName })),
-                  ]}
-                />
               )}
 
               {/* Profile Avatar Menu */}
