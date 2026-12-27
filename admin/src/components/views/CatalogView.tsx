@@ -1,8 +1,23 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { MapPin, Pencil, Plus, Save, Search, X } from "lucide-react";
+import {
+  Ban,
+  Box,
+  Check,
+  CheckCircle2,
+  LayoutGrid,
+  List,
+  MapPin,
+  MoreVertical,
+  Pencil,
+  Plus,
+  Save,
+  Search,
+  UtensilsCrossed,
+  X,
+} from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { MediaUpload } from "@/components/ui/MediaUpload";
@@ -11,7 +26,6 @@ import {
   DashboardErrorState,
   DashboardSkeleton,
   SurfaceCard,
-  WidgetHeader,
 } from "@/components/ui/SurfaceCard";
 import { apiFetch, MenuCategory, MenuItem } from "@/lib/api";
 
@@ -23,7 +37,33 @@ interface CatalogBranch {
   active: boolean;
 }
 
-const PAGE_SIZE = 15;
+const PAGE_SIZE = 16;
+
+function ProductCardImage({ src, alt }: { src?: string; alt: string }) {
+  const [broken, setBroken] = useState(false);
+  const [lastSrc, setLastSrc] = useState(src);
+  if (src !== lastSrc) {
+    setLastSrc(src);
+    if (broken) setBroken(false);
+  }
+  const cleanSrc = src?.trim() || "";
+  if (!cleanSrc || broken) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-[#F4EBE1] text-[#C8AE95]">
+        <UtensilsCrossed className="h-8 w-8" aria-hidden="true" />
+      </div>
+    );
+  }
+  return (
+    <img
+      src={cleanSrc}
+      alt={alt}
+      loading="lazy"
+      onError={() => setBroken(true)}
+      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+    />
+  );
+}
 
 export function CatalogView() {
   const { selectedBranchId, searchQuery, setStatusMsg } = useAdmin();
@@ -33,13 +73,16 @@ export function CatalogView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Filters & pagination
+  // Filters, view mode & pagination
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [localSearch, setLocalSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [dietFilter, setDietFilter] = useState<"all" | "veg" | "non-veg">("all");
   const [floorFilter, setFloorFilter] = useState<"all" | "ground" | "first">("all");
   const [availabilityFilter, setAvailabilityFilter] = useState<"all" | "available" | "sold_out">("all");
   const [page, setPage] = useState(1);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
 
   // Add modal state
   const [addOpen, setAddOpen] = useState(false);
@@ -53,7 +96,7 @@ export function CatalogView() {
   const [newImageUrl, setNewImageUrl] = useState("");
   const [newBranchIds, setNewBranchIds] = useState<string[]>([]);
 
-  // Edit drawer state (no direct inline edit fields in list)
+  // Edit drawer state
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [editRate, setEditRate] = useState("");
   const [editUnit, setEditUnit] = useState("");
@@ -100,13 +143,64 @@ export function CatalogView() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [addOpen]);
 
+  useEffect(() => {
+    if (!openMenuId) return;
+    const onClick = (e: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setOpenMenuId(null);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenMenuId(null);
+    };
+    window.addEventListener("mousedown", onClick);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onClick);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [openMenuId]);
+
+  const categoryLabelById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of categories) map.set(c.id, c.label);
+    return map;
+  }, [categories]);
+
   const openEdit = (item: MenuItem) => {
+    setOpenMenuId(null);
     setEditingItem(item);
     setEditRate(item.rate !== null ? String(item.rate) : "");
     setEditUnit(item.unit || "in-store");
     setEditDescription(item.description || "");
     setEditAvailable(item.available);
     setEditImageUrl(item.imageUrl || "");
+  };
+
+  const toggleGlobalAvailability = async (item: MenuItem) => {
+    setOpenMenuId(null);
+    try {
+      const data = await apiFetch<{ item: MenuItem }>("/menu", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: item.id,
+          available: !item.available,
+        }),
+      });
+      setMenu((prev) =>
+        prev.map((m) =>
+          m.id === item.id
+            ? { ...m, ...data.item, branches: data.item.branches ?? m.branches }
+            : m
+        )
+      );
+      setStatusMsg(
+        `${data.item.name} marked ${data.item.available ? "available" : "unavailable"}.`
+      );
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Could not update availability.");
+    }
   };
 
   const saveEdit = async (e: React.FormEvent) => {
@@ -184,6 +278,31 @@ export function CatalogView() {
     }
   };
 
+  const isItemAvailableInScope = useCallback(
+    (m: MenuItem) => {
+      if (activeBranchFilter !== "all" && Array.isArray(m.branches)) {
+        const bInfo = m.branches.find((b) => b.branchId === activeBranchFilter);
+        return Boolean(bInfo?.available);
+      }
+      return Boolean(m.available);
+    },
+    [activeBranchFilter]
+  );
+
+  const scopeCounts = useMemo(() => {
+    let total = 0;
+    let available = 0;
+    for (const m of menu) {
+      if (activeBranchFilter !== "all" && Array.isArray(m.branches)) {
+        const bInfo = m.branches.find((b) => b.branchId === activeBranchFilter);
+        if (!bInfo || !bInfo.visible) continue;
+      }
+      total += 1;
+      if (isItemAvailableInScope(m)) available += 1;
+    }
+    return { total, available, unavailable: Math.max(0, total - available) };
+  }, [menu, activeBranchFilter, isItemAvailableInScope]);
+
   const filtered = useMemo(() => {
     const q = (localSearch || searchQuery).trim().toLowerCase();
     return menu.filter((m) => {
@@ -194,18 +313,8 @@ export function CatalogView() {
       if (categoryFilter !== "all" && m.category !== categoryFilter) return false;
       if (dietFilter !== "all" && m.dietary !== dietFilter) return false;
       if (floorFilter !== "all" && m.floor !== floorFilter) return false;
-      if (availabilityFilter === "available") {
-        if (activeBranchFilter !== "all" && Array.isArray(m.branches)) {
-          const bInfo = m.branches.find((b) => b.branchId === activeBranchFilter);
-          if (!bInfo?.available) return false;
-        } else if (!m.available) return false;
-      }
-      if (availabilityFilter === "sold_out") {
-        if (activeBranchFilter !== "all" && Array.isArray(m.branches)) {
-          const bInfo = m.branches.find((b) => b.branchId === activeBranchFilter);
-          if (bInfo?.available) return false;
-        } else if (m.available) return false;
-      }
+      if (availabilityFilter === "available" && !isItemAvailableInScope(m)) return false;
+      if (availabilityFilter === "sold_out" && isItemAvailableInScope(m)) return false;
       if (!q) return true;
       return (
         m.name.toLowerCase().includes(q) ||
@@ -213,7 +322,17 @@ export function CatalogView() {
         (m.description ?? "").toLowerCase().includes(q)
       );
     });
-  }, [menu, activeBranchFilter, localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
+  }, [
+    menu,
+    activeBranchFilter,
+    localSearch,
+    searchQuery,
+    categoryFilter,
+    dietFilter,
+    floorFilter,
+    availabilityFilter,
+    isItemAvailableInScope,
+  ]);
 
   const hasActiveFilters =
     Boolean(localSearch.trim()) ||
@@ -241,101 +360,216 @@ export function CatalogView() {
   }, [filtered, page]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[26px] font-bold tracking-tight text-ink">Products</h1>
-          <p className="text-sm text-muted">
-            Browse menu items and select Edit to update rates or availability.
-          </p>
+    <div className="space-y-5">
+      {/* Warm Catalog Hero Banner with live summary stats */}
+      <section className="relative overflow-hidden rounded-[22px] border border-[#F0DEC9] bg-[linear-gradient(125deg,#FFF4E8_0%,#FFF8F1_55%,#FDECE0_100%)] p-5 shadow-[0_4px_20px_rgba(32,28,29,0.04)] sm:p-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-[#F8D9BD]/40"
+        />
+        <div className="relative flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <span aria-hidden="true" className="h-14 w-1.5 shrink-0 rounded-full bg-brand" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand">
+                Catalog Management
+              </p>
+              <h1 className="text-[28px] font-extrabold leading-tight tracking-[-0.025em] text-ink sm:text-[32px]">
+                Products
+              </h1>
+              <p className="mt-0.5 text-sm text-muted">
+                Manage menu items, pricing and availability across branches.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:shrink-0">
+            <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-[#EFE0D0] bg-white/95 px-2 py-2.5 text-center shadow-xs sm:flex-row sm:gap-3 sm:px-4 sm:py-3 sm:text-left">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand sm:h-10 sm:w-10">
+                <Box className="h-4 w-4 sm:h-4.5 sm:w-4.5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-lg font-extrabold leading-none tabular-nums text-ink sm:text-xl">
+                  {loading ? "—" : scopeCounts.total}
+                </p>
+                <p className="mt-1 whitespace-nowrap text-[10px] font-medium text-muted sm:text-[11px]">
+                  <span className="sm:hidden">Total</span>
+                  <span className="hidden sm:inline">Total Products</span>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-[#D8EEDF] bg-white/95 px-2 py-2.5 text-center shadow-xs sm:flex-row sm:gap-3 sm:px-4 sm:py-3 sm:text-left">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#EAF6EE] text-success sm:h-10 sm:w-10">
+                <CheckCircle2 className="h-4 w-4 sm:h-4.5 sm:w-4.5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-lg font-extrabold leading-none tabular-nums text-ink sm:text-xl">
+                  {loading ? "—" : scopeCounts.available}
+                </p>
+                <p className="mt-1 whitespace-nowrap text-[10px] font-medium text-muted sm:text-[11px]">
+                  Available
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-[#F3D5D8] bg-white/95 px-2 py-2.5 text-center shadow-xs sm:flex-row sm:gap-3 sm:px-4 sm:py-3 sm:text-left">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#FCECED] text-error sm:h-10 sm:w-10">
+                <Ban className="h-4 w-4 sm:h-4.5 sm:w-4.5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-lg font-extrabold leading-none tabular-nums text-ink sm:text-xl">
+                  {loading ? "—" : scopeCounts.unavailable}
+                </p>
+                <p className="mt-1 whitespace-nowrap text-[10px] font-medium text-muted sm:text-[11px]">
+                  Unavailable
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Filter & Action Toolbar */}
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        {/* Status Pills */}
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by availability">
+          {(
+            [
+              { id: "all", label: "All Products", count: scopeCounts.total },
+              { id: "available", label: "Available", count: scopeCounts.available },
+              { id: "sold_out", label: "Unavailable", count: scopeCounts.unavailable },
+            ] as const
+          ).map((pill) => {
+            const active = availabilityFilter === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setAvailabilityFilter(pill.id)}
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
+                  active
+                    ? "border-transparent bg-[linear-gradient(135deg,#FF7A18_0%,#F05A0A_100%)] text-white shadow-[0_4px_12px_rgba(240,90,10,0.24)]"
+                    : "border-border bg-white text-ink hover:border-border-strong hover:bg-brand-soft/40"
+                }`}
+              >
+                <span>{pill.label}</span>
+                <span className="tabular-nums opacity-85">({pill.count})</span>
+              </button>
+            );
+          })}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setAddOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-hover"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Add Product
-        </button>
+        {/* Search, Selects, View Switcher & Primary CTA */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex h-9 min-w-[180px] flex-1 items-center rounded-full border border-border bg-white px-3 shadow-xs focus-within:border-brand/60 sm:flex-initial">
+            <Search className="mr-2 h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+            <input
+              type="search"
+              value={localSearch}
+              onChange={(e) => setLocalSearch(e.target.value)}
+              placeholder="Search products…"
+              aria-label="Search products"
+              className="w-full bg-transparent text-xs text-ink outline-none placeholder:text-muted/80 sm:w-44"
+            />
+          </div>
+
+          <CustomSelect
+            ariaLabel="Filter by category"
+            value={categoryFilter}
+            onChange={setCategoryFilter}
+            options={[
+              { value: "all", label: "All categories" },
+              ...categories.map((c) => ({ value: c.id, label: c.label })),
+            ]}
+          />
+          <CustomSelect
+            ariaLabel="Filter by dietary"
+            value={dietFilter}
+            onChange={(val) => setDietFilter(val as "all" | "veg" | "non-veg")}
+            options={[
+              { value: "all", label: "All dietary" },
+              { value: "veg", label: "Veg" },
+              { value: "non-veg", label: "Non-Veg" },
+            ]}
+          />
+          <CustomSelect
+            ariaLabel="Filter by floor"
+            value={floorFilter}
+            onChange={(val) => setFloorFilter(val as "all" | "ground" | "first")}
+            options={[
+              { value: "all", label: "All floors" },
+              { value: "ground", label: "Ground" },
+              { value: "first", label: "First" },
+            ]}
+          />
+
+          <div
+            role="group"
+            aria-label="Catalog layout view"
+            className="inline-flex items-center rounded-full border border-border bg-white p-0.5 shadow-xs"
+          >
+            <button
+              type="button"
+              onClick={() => setViewMode("grid")}
+              aria-label="Grid view"
+              aria-pressed={viewMode === "grid"}
+              className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
+                viewMode === "grid"
+                  ? "bg-brand text-white shadow-xs"
+                  : "text-muted hover:text-ink"
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              aria-label="List view"
+              aria-pressed={viewMode === "list"}
+              className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
+                viewMode === "list"
+                  ? "bg-brand text-white shadow-xs"
+                  : "text-muted hover:text-ink"
+              }`}
+            >
+              <List className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setAddOpen(true)}
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-[linear-gradient(135deg,#FF7A18_0%,#F05A0A_100%)] px-4 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(240,90,10,0.28)] transition hover:brightness-105"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add Product
+          </button>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="rounded-full border border-border bg-white px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand-soft"
+            >
+              Clear
+            </button>
+          )}
+        </div>
       </div>
 
-      <SurfaceCard>
-        <WidgetHeader
-          title="Catalog Items"
-          subtitle={`${filtered.length} product(s)`}
-          action={
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center rounded-full border border-border bg-subtle px-3 py-1.5">
-                <Search className="mr-1.5 h-3.5 w-3.5 text-muted" aria-hidden="true" />
-                <input
-                  type="search"
-                  value={localSearch}
-                  onChange={(e) => setLocalSearch(e.target.value)}
-                  placeholder="Search products…"
-                  aria-label="Search products"
-                  className="w-36 bg-transparent text-xs text-ink outline-none"
-                />
-              </div>
-              <CustomSelect
-                ariaLabel="Filter by category"
-                value={categoryFilter}
-                onChange={setCategoryFilter}
-                options={[
-                  { value: "all", label: "All categories" },
-                  ...categories.map((c) => ({ value: c.id, label: c.label })),
-                ]}
-              />
-              <CustomSelect
-                ariaLabel="Filter by dietary"
-                value={dietFilter}
-                onChange={(val) => setDietFilter(val as "all" | "veg" | "non-veg")}
-                options={[
-                  { value: "all", label: "All dietary" },
-                  { value: "veg", label: "Veg" },
-                  { value: "non-veg", label: "Non-Veg" },
-                ]}
-              />
-              <CustomSelect
-                ariaLabel="Filter by floor"
-                value={floorFilter}
-                onChange={(val) => setFloorFilter(val as "all" | "ground" | "first")}
-                options={[
-                  { value: "all", label: "All floors" },
-                  { value: "ground", label: "Ground" },
-                  { value: "first", label: "First" },
-                ]}
-              />
-              <CustomSelect
-                ariaLabel="Filter by availability"
-                value={availabilityFilter}
-                onChange={(val) =>
-                  setAvailabilityFilter(val as "all" | "available" | "sold_out")
-                }
-                options={[
-                  { value: "all", label: "All statuses" },
-                  { value: "available", label: "Available" },
-                  { value: "sold_out", label: "Sold Out" },
-                ]}
-              />
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand-soft"
-                >
-                  Clear filters
-                </button>
-              )}
-            </div>
-          }
-        />
-
-        {loading ? (
+      {/* Product Grid or List */}
+      {loading ? (
+        <SurfaceCard>
           <DashboardSkeleton lines={6} />
-        ) : error ? (
+        </SurfaceCard>
+      ) : error ? (
+        <SurfaceCard>
           <DashboardErrorState message={error} onRetry={() => void loadMenu()} />
-        ) : pagedMenu.length === 0 ? (
+        </SurfaceCard>
+      ) : pagedMenu.length === 0 ? (
+        <SurfaceCard>
           <DashboardEmptyState
             title={menu.length === 0 ? "No products in catalog" : "No matching products"}
             description={
@@ -364,120 +598,279 @@ export function CatalogView() {
               ) : undefined
             }
           />
-        ) : (
-          <>
-            <div className="divide-y divide-border">
-              {pagedMenu.map((item) => (
+        </SurfaceCard>
+      ) : viewMode === "grid" ? (
+        <div
+          ref={menuContainerRef}
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+        >
+          {pagedMenu.map((item) => {
+            const avail = isItemAvailableInScope(item);
+            const catLabel = categoryLabelById.get(item.category) || item.category;
+            const visibleBranches = Array.isArray(item.branches) ? item.branches : [];
+            return (
+              <article
+                key={item.id}
+                className="group flex flex-col rounded-[20px] border border-border bg-white shadow-[0_2px_12px_rgba(32,28,29,0.04)] transition-shadow hover:shadow-[0_8px_24px_rgba(32,28,29,0.08)]"
+              >
+                {/* Product Image Header */}
+                <div className="relative aspect-[16/10] w-full overflow-hidden rounded-t-[19px] bg-[#F4EBE1]">
+                  <ProductCardImage src={item.imageUrl} alt={item.name} />
+                  <span
+                    className={`absolute left-3 top-3 inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide shadow-xs ${
+                      item.dietary === "veg"
+                        ? "bg-white/95 text-success"
+                        : "bg-white/95 text-[#C22B3B]"
+                    }`}
+                  >
+                    {item.dietary === "veg" ? "VEG" : "NON-VEG"}
+                  </span>
+                  <span
+                    className={`absolute right-3 top-3 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-xs ${
+                      avail
+                        ? "bg-white/95 text-success"
+                        : "bg-[#FCECED]/95 text-[#991B1B]"
+                    }`}
+                  >
+                    {avail ? (
+                      <Check className="h-3 w-3" aria-hidden="true" />
+                    ) : (
+                      <Ban className="h-2.5 w-2.5" aria-hidden="true" />
+                    )}
+                    {avail ? "Available" : "Sold Out"}
+                  </span>
+                </div>
+
+                {/* Card Body */}
+                <div className="flex flex-1 flex-col p-4">
+                  <h2 className="truncate text-[15px] font-bold text-ink" title={item.name}>
+                    {item.name}
+                  </h2>
+                  <p className="mt-0.5 truncate text-xs text-muted">
+                    {catLabel} · {item.unit}
+                  </p>
+
+                  {/* Branch Pricing Mini-Cards */}
+                  {visibleBranches.length > 0 ? (
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      {visibleBranches.map((b) => {
+                        const isOverride = b.priceSource === "branch-item-override";
+                        const cardTone = !b.visible
+                          ? "border-border bg-subtle/60 text-muted"
+                          : b.available
+                          ? isOverride
+                            ? "border-[#F4CFB3] bg-[#FFF4EB] text-brand"
+                            : "border-[#DCEEE2] bg-[#F1F9F3] text-[#176A3E]"
+                          : "border-[#F2D1D5] bg-[#FEF2F3] text-[#991B1B]";
+                        return (
+                          <div
+                            key={b.branchId}
+                            title={`${b.branchName}: ${!b.visible ? "Hidden" : b.available ? "Available" : "Sold Out"}${isOverride ? " (custom override)" : ""}`}
+                            className={`rounded-xl border px-2.5 py-2 ${cardTone}`}
+                          >
+                            <p className="flex items-center gap-1 truncate text-[10px] font-semibold">
+                              <MapPin className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                              <span className="truncate">{b.branchName}</span>
+                            </p>
+                            <p className="mt-0.5 text-sm font-extrabold tabular-nums text-ink">
+                              {!b.visible
+                                ? "Hidden"
+                                : b.rate !== null
+                                ? `₹${b.rate}${isOverride ? "*" : ""}`
+                                : "Unlisted"}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="mt-3 rounded-xl border border-border bg-subtle/40 px-3 py-2">
+                      <p className="text-[10px] font-semibold text-muted">Global Rate</p>
+                      <p className="text-sm font-extrabold tabular-nums text-ink">
+                        {item.rate !== null ? `₹${item.rate}` : "Unlisted"}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Bottom Actions */}
+                  <div className="relative mt-auto flex items-center gap-2 pt-3.5">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(item)}
+                      className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full border border-border bg-white text-xs font-semibold text-ink transition hover:border-brand/50 hover:bg-brand-soft/45 hover:text-brand"
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      Edit
+                    </button>
+
+                    <div className="relative">
+                      <button
+                        type="button"
+                        aria-label={`More actions for ${item.name}`}
+                        aria-expanded={openMenuId === item.id}
+                        aria-haspopup="menu"
+                        onClick={() =>
+                          setOpenMenuId((prev) => (prev === item.id ? null : item.id))
+                        }
+                        className="flex h-9 w-9 items-center justify-center rounded-full border border-transparent text-muted transition hover:border-border hover:bg-subtle hover:text-ink"
+                      >
+                        <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                      </button>
+
+                      {openMenuId === item.id && (
+                        <div
+                          role="menu"
+                          className="absolute bottom-11 right-0 z-20 w-44 rounded-xl border border-border bg-white p-1 shadow-[0_10px_28px_rgba(32,28,29,0.14)]"
+                        >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => void toggleGlobalAvailability(item)}
+                            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-ink transition hover:bg-subtle"
+                          >
+                            {item.available ? (
+                              <Ban className="h-3.5 w-3.5 text-error" aria-hidden="true" />
+                            ) : (
+                              <CheckCircle2 className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+                            )}
+                            {item.available ? "Mark Sold Out" : "Mark Available"}
+                          </button>
+                          <Link
+                            href="/branch-pricing"
+                            role="menuitem"
+                            onClick={() => setOpenMenuId(null)}
+                            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-ink transition hover:bg-subtle"
+                          >
+                            <MapPin className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+                            Branch Overrides
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <SurfaceCard>
+          <div className="divide-y divide-border">
+            {pagedMenu.map((item) => {
+              const catLabel = categoryLabelById.get(item.category) || item.category;
+              return (
                 <div
                   key={item.id}
                   className="flex flex-col justify-between gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
                 >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-ink">{item.name}</span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${item.dietary === "veg"
-                            ? "bg-[#EAF6EE] text-success"
-                            : "bg-[#FCECED] text-error"
-                          }`}
-                      >
-                        {item.dietary}
-                      </span>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="h-14 w-20 shrink-0 overflow-hidden rounded-xl bg-[#F4EBE1]">
+                      <ProductCardImage src={item.imageUrl} alt={item.name} />
                     </div>
-                    <p className="text-xs text-muted">
-                      {item.category} · {item.unit}
-                    </p>
-                    {Array.isArray(item.branches) && item.branches.length > 0 && (
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        {item.branches.map((b) => {
-                          const isOverride = b.priceSource === "branch-item-override";
-                          const pillClass = !b.visible
-                            ? "border-border bg-subtle text-muted line-through"
-                            : b.available
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-semibold text-ink">{item.name}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                            item.dietary === "veg"
+                              ? "bg-[#EAF6EE] text-success"
+                              : "bg-[#FCECED] text-error"
+                          }`}
+                        >
+                          {item.dietary}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted">
+                        {catLabel} · {item.unit}
+                      </p>
+                      {Array.isArray(item.branches) && item.branches.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          {item.branches.map((b) => {
+                            const isOverride = b.priceSource === "branch-item-override";
+                            const pillClass = !b.visible
+                              ? "border-border bg-subtle text-muted line-through"
+                              : b.available
                               ? isOverride
                                 ? "border-brand/40 bg-brand-soft text-brand"
                                 : "border-[#C9E7D4] bg-[#EAF6EE] text-[#14663b]"
                               : "border-[#F3C8CD] bg-[#FCECED] text-[#991B1B]";
-                          return (
-                            <span
-                              key={b.branchId}
-                              title={`${b.branchName}: ${!b.visible ? "Hidden" : b.available ? "Available" : "Sold Out"}${isOverride ? " (custom branch price)" : ""}`}
-                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${pillClass}`}
-                            >
-                              <MapPin className="h-2.5 w-2.5" aria-hidden="true" />
-                              <span>{b.branchName}</span>
-                              {b.visible && (
-                                <span className="tabular-nums">
-                                  · {b.rate !== null ? `₹${b.rate}` : "Unlisted"}
-                                  {isOverride ? "*" : ""}
-                                </span>
-                              )}
-                              {!b.visible && <span>· Hidden</span>}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    )}
-                    {item.description && (
-                      <p className="mt-0.5 line-clamp-1 max-w-md text-xs text-muted/80">
-                        {item.description}
-                      </p>
-                    )}
+                            return (
+                              <span
+                                key={b.branchId}
+                                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${pillClass}`}
+                              >
+                                <MapPin className="h-2.5 w-2.5" aria-hidden="true" />
+                                <span>{b.branchName}</span>
+                                {b.visible && (
+                                  <span className="tabular-nums">
+                                    · {b.rate !== null ? `₹${b.rate}` : "Unlisted"}
+                                    {isOverride ? "*" : ""}
+                                  </span>
+                                )}
+                                {!b.visible && <span>· Hidden</span>}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="text-sm font-semibold tabular-nums text-ink">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                    <span className="text-sm font-bold tabular-nums text-ink">
                       {item.rate !== null ? `₹${item.rate}` : "Unlisted"}
                     </span>
                     <span
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${item.available
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                        item.available
                           ? "bg-[#EAF6EE] text-success"
                           : "bg-[#FCECED] text-error"
-                        }`}
+                      }`}
                     >
                       {item.available ? "Available" : "Sold Out"}
                     </span>
                     <button
                       type="button"
                       onClick={() => openEdit(item)}
-                      className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-subtle"
+                      className="inline-flex items-center gap-1 rounded-full border border-border bg-white px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-subtle"
                     >
                       <Pencil className="h-3 w-3" aria-hidden="true" />
                       Edit
                     </button>
                   </div>
                 </div>
-              ))}
-            </div>
+              );
+            })}
+          </div>
+        </SurfaceCard>
+      )}
 
-            {totalPages > 1 && (
-              <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-muted">
-                <span>
-                  Page {page} of {totalPages}
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="rounded-full border border-border bg-card px-3 py-1 font-semibold text-ink disabled:opacity-40"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="rounded-full border border-border bg-card px-3 py-1 font-semibold text-ink disabled:opacity-40"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-      </SurfaceCard>
+      {/* Pagination */}
+      {!loading && !error && totalPages > 1 && (
+        <div className="flex items-center justify-between rounded-2xl border border-border bg-white px-4 py-3 text-xs text-muted shadow-xs">
+          <span>
+            Page {page} of {totalPages} · {filtered.length} product(s)
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="rounded-full border border-border bg-white px-3.5 py-1.5 font-semibold text-ink transition hover:bg-subtle disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="rounded-full border border-border bg-white px-3.5 py-1.5 font-semibold text-ink transition hover:bg-subtle disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Side Drawer: Edit Product */}
       {editingItem && (

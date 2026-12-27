@@ -14,17 +14,12 @@ export function SurfaceCard({
 }) {
   const toneClass =
     tone === "accent"
-      ? "relative overflow-hidden border-border bg-[linear-gradient(180deg,#FFF6EF_0%,#FFFFFF_62%)]"
+      ? "relative overflow-hidden border-[#E5530A] bg-[linear-gradient(135deg,#FF7E1A_0%,#F05A0A_56%,#D94607_100%)] text-white shadow-[0_10px_28px_rgba(240,90,10,0.28)]"
       : tone === "subtle"
-      ? "border-border/80 bg-[#FAF8F5]"
-      : "border-border bg-card";
+      ? "border-border/80 bg-[#FAF6F1] shadow-[0_2px_10px_rgba(32,28,29,0.03)]"
+      : "relative overflow-hidden border-border bg-card shadow-[0_2px_12px_rgba(32,28,29,0.04)]";
   return (
-    <section
-      className={`rounded-2xl border p-5 sm:p-6 shadow-[0_1px_2px_rgba(28,31,38,0.05),0_8px_24px_rgba(28,31,38,0.04)] ${toneClass} ${className}`}
-    >
-      {tone === "accent" && (
-        <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand" />
-      )}
+    <section className={`rounded-[20px] border p-5 sm:p-6 ${toneClass} ${className}`}>
       {children}
     </section>
   );
@@ -34,16 +29,28 @@ export function WidgetHeader({
   title,
   subtitle,
   action,
+  icon,
 }: {
   title: string;
   subtitle?: string;
   action?: React.ReactNode;
+  icon?: React.ReactNode;
 }) {
   return (
-    <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-border/75 pb-3.5">
-      <div>
-        <h2 className="text-[16px] font-bold tracking-[-0.015em] text-ink">{title}</h2>
-        {subtitle && <p className="mt-0.5 text-xs text-muted">{subtitle}</p>}
+    <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-border/70 pb-3.5">
+      <div className="flex items-start gap-2.5 min-w-0">
+        {icon && (
+          <span
+            aria-hidden="true"
+            className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"
+          >
+            {icon}
+          </span>
+        )}
+        <div className="min-w-0">
+          <h2 className="text-[16px] font-bold tracking-[-0.015em] text-ink">{title}</h2>
+          {subtitle && <p className="mt-0.5 text-xs text-muted">{subtitle}</p>}
+        </div>
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>
@@ -88,17 +95,25 @@ export function DashboardEmptyState({
   title,
   description,
   action,
+  icon,
 }: {
   title: string;
   description: string;
   action?: React.ReactNode;
+  icon?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-subtle/40 px-4 py-8 text-center">
-      <Inbox className="h-6 w-6 text-muted" aria-hidden="true" />
-      <p className="mt-2.5 text-sm font-semibold text-ink">{title}</p>
-      <p className="mt-1 max-w-sm text-xs text-muted">{description}</p>
-      {action && <div className="mt-3">{action}</div>}
+    <div className="relative flex flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-[#DFD2C4] bg-[#FBF6F0] px-4 py-10 text-center">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-[radial-gradient(65%_120%_at_18%_100%,#F4E3D1_0%,transparent_72%),radial-gradient(65%_120%_at_84%_100%,#F4E3D1_0%,transparent_72%)] opacity-80"
+      />
+      <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-white/90 text-ink/75 shadow-xs">
+        {icon || <Inbox className="h-5 w-5" aria-hidden="true" />}
+      </div>
+      <p className="relative mt-3 text-sm font-bold text-ink">{title}</p>
+      <p className="relative mt-1 max-w-sm text-xs text-muted">{description}</p>
+      {action && <div className="relative mt-3">{action}</div>}
     </div>
   );
 }
