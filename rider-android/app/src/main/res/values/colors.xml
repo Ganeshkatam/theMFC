@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mfc_saffron">#EA580C</color>
+    <color name="mfc_saffron_deep">#C2410C</color>
+    <color name="mfc_cream">#FCF6EA</color>
+    <color name="mfc_espresso">#241309</color>
+    <color name="ic_launcher_background">#EA580C</color>
+</resources>

@@ -1,0 +1,270 @@
+package `in`.grkone.mfc.rider.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import `in`.grkone.mfc.rider.data.initials
+import `in`.grkone.mfc.rider.ui.OrderFilter
+import `in`.grkone.mfc.rider.ui.RiderUiState
+import `in`.grkone.mfc.rider.ui.theme.MfcColors
+
+@Composable
+fun ProfileScreen(
+    state: RiderUiState,
+    notificationsEnabled: Boolean,
+    onBack: () -> Unit,
+    onToggleAvailability: () -> Unit,
+    onOpenOrders: (OrderFilter) -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onCallSupport: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    val rider = state.rider ?: return
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MfcColors.Cream),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = MfcColors.Espresso)
+            }
+            Text(
+                text = "My Profile",
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp,
+                color = MfcColors.Espresso,
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Identity Header
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(70.dp)
+                        .clip(CircleShape)
+                        .background(MfcColors.SaffronTint),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = rider.initials(),
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MfcColors.SaffronDeep,
+                    )
+                }
+                Column {
+                    Text(
+                        text = rider.name,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MfcColors.Espresso,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (rider.available) MfcColors.OnlineGreenBg else Color(0xFFECEAE6))
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = if (rider.available) "● Online" else "○ Offline",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (rider.available) MfcColors.OnlineGreen else MfcColors.OfflineGray,
+                        )
+                    }
+                }
+            }
+
+            // Rider Details & Menu Card
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MfcColors.Card,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, MfcColors.BorderWarm),
+            ) {
+                Column {
+                    ProfileInfoRow(
+                        icon = Icons.Rounded.Person,
+                        title = "Rider Details",
+                        subtitle = "${rider.email} · ${rider.phone}",
+                    )
+                    if (state.activeBranches.isNotEmpty()) {
+                        HorizontalDivider(color = MfcColors.DividerWarm)
+                        ProfileInfoRow(
+                            icon = Icons.Rounded.Verified,
+                            title = "Assigned Branch",
+                            subtitle = state.activeBranches.joinToString(", "),
+                        )
+                    }
+                    HorizontalDivider(color = MfcColors.DividerWarm)
+                    ProfileActionRow(
+                        icon = Icons.Rounded.History,
+                        title = "Order History",
+                        onClick = { onOpenOrders(OrderFilter.COMPLETED) },
+                    )
+                    HorizontalDivider(color = MfcColors.DividerWarm)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Verified, contentDescription = null, tint = MfcColors.Espresso)
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            text = "Availability",
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MfcColors.Espresso,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = rider.available,
+                            onCheckedChange = { onToggleAvailability() },
+                            enabled = !state.isActionBusy && state.isOnline,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = MfcColors.OnlineGreen,
+                            ),
+                        )
+                    }
+                    HorizontalDivider(color = MfcColors.DividerWarm)
+                    ProfileActionRow(
+                        icon = Icons.Rounded.NotificationsActive,
+                        title = if (notificationsEnabled) "Assignment Alerts: Active" else "Enable Assignment Alerts",
+                        onClick = onOpenNotificationSettings,
+                    )
+                    HorizontalDivider(color = MfcColors.DividerWarm)
+                    ProfileActionRow(
+                        icon = Icons.Rounded.SupportAgent,
+                        title = "Support",
+                        onClick = onCallSupport,
+                    )
+                }
+            }
+
+            OutlinedButton(
+                onClick = onLogout,
+                enabled = !state.isActionBusy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.3.dp, MfcColors.DangerBorder),
+            ) {
+                Icon(Icons.Rounded.Logout, contentDescription = null, tint = MfcColors.Danger)
+                Spacer(Modifier.width(8.dp))
+                Text("Log Out", color = MfcColors.Danger, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun ProfileInfoRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = MfcColors.Espresso)
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = MfcColors.Espresso)
+            Text(subtitle, fontSize = 12.sp, color = MfcColors.Muted)
+        }
+    }
+}
+
+@Composable
+private fun ProfileActionRow(
+    icon: ImageVector,
+    title: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = MfcColors.Espresso)
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = title,
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MfcColors.Espresso,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MfcColors.Muted)
+    }
+}
