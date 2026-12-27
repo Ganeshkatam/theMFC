@@ -4,6 +4,7 @@ import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { readStoreSafe } from "@/lib/store";
 import { AppShell } from "@/components/AppShell";
+import { ServiceUnavailableView } from "@/components/feedback/ServiceUnavailableView";
 import { SiteFooter } from "@/components/SiteFooter";
 
 export const dynamic = "force-dynamic";
@@ -48,25 +49,16 @@ export default async function RootLayout({
   const result = await readStoreSafe();
 
   if (!result.ok) {
+    if (result.reason === "not-configured" && process.env.NODE_ENV !== "production") {
+      console.warn("MFC_API_URL is not configured in environment.");
+    }
     return (
       <html
         lang="en"
         className={`${jakarta.variable} ${playfair.variable} h-full antialiased`}
       >
-        <body className="flex min-h-full items-center justify-center bg-cream p-6 text-charcoal">
-          <main className="mfc-card-shadow max-w-md rounded-[16px] border border-border-warm bg-surface p-8 text-center">
-            <span className="inline-flex h-12 w-12 items-center justify-center rounded-[10px] bg-saffron font-serif text-lg font-bold text-white">
-              MFC
-            </span>
-            <h1 className="mt-4 font-serif text-2xl font-bold text-charcoal">
-              Manikanta Food Court
-            </h1>
-            <p className="mt-2 text-sm leading-relaxed text-grey">
-              {result.reason === "not-configured"
-                ? "The hosted API endpoint is not configured yet. Set MFC_API_URL and NEXT_PUBLIC_MFC_API_URL in your deployment environment."
-                : "We couldn't connect to the MFC API right now. Check your connection and retry."}
-            </p>
-          </main>
+        <body className="min-h-full bg-white text-[#241309]">
+          <ServiceUnavailableView fullScreen />
         </body>
       </html>
     );

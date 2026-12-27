@@ -151,8 +151,8 @@ export const BrandInfoSchema = z.object({
   legalName: z.string(),
   gstin: z.string(),
   fssai: z.string(),
-  foundedDate: z.string(),
-  foundedYear: z.number(),
+  foundedDate: z.string().nullable().optional(),
+  foundedYear: z.number().nullable().optional(),
   founders: z.array(z.string()),
   representative: z.object({
     name: z.string(),

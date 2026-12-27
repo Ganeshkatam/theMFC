@@ -44,26 +44,26 @@ export default async function ContactPage() {
 
   return (
     <div className="min-h-[80vh] overflow-x-clip bg-[#FCF6EA] text-[#241309]">
-      <div className="mx-auto max-w-[1320px] px-4 pb-16 pt-8 sm:px-6 sm:pt-10 lg:px-10 lg:pb-20 lg:pt-12">
+      <div className="mx-auto max-w-[1320px] px-4 pb-16 pt-5 sm:px-6 sm:pt-6 lg:px-10 lg:pb-20 lg:pt-6">
         {/* Hero Band */}
         <section
           aria-labelledby="contact-page-heading"
-          className="grid items-center gap-6 pb-8 sm:gap-8 lg:grid-cols-12 lg:pb-10"
+          className="grid items-center gap-4 pb-5 sm:gap-6 lg:grid-cols-12 lg:pb-6"
         >
           <div className="lg:col-span-6">
             <h1
               id="contact-page-heading"
-              className="text-balance font-serif text-[36px] font-bold leading-tight tracking-tight text-[#241309] sm:text-[46px] lg:text-[52px]"
+              className="text-balance font-serif text-[32px] font-bold leading-tight tracking-tight text-[#241309] sm:text-[40px] lg:text-[44px]"
             >
               Contact Us
             </h1>
-            <p className="mt-3 max-w-md text-[15px] leading-relaxed text-[#4E433A] sm:text-[17px]">
+            <p className="mt-2 max-w-md text-[14.5px] leading-relaxed text-[#4E433A] sm:text-[15.5px]">
               We&apos;re here to help you with orders, reservations, feedback or
               any queries.
             </p>
             <span
               aria-hidden="true"
-              className="mt-4 block h-1 w-14 rounded-full bg-[#EA580C]"
+              className="mt-3 block h-1 w-14 rounded-full bg-[#EA580C]"
             />
           </div>
 
@@ -75,7 +75,7 @@ export default async function ContactPage() {
               height={1160}
               priority
               unoptimized
-              className="h-auto w-full max-w-[300px] select-none object-contain sm:max-w-[390px] lg:max-w-[440px]"
+              className="h-auto w-full max-w-[210px] select-none object-contain sm:max-w-[240px] lg:max-w-[260px]"
             />
           </div>
         </section>

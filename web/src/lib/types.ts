@@ -137,8 +137,8 @@ export interface BrandInfo {
   legalName: string;
   gstin: string;
   fssai: string;
-  foundedDate: string;
-  foundedYear: number;
+  foundedDate?: string | null;
+  foundedYear?: number | null;
   founders: string[];
   representative: {
     name: string;
