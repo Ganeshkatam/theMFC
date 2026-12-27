@@ -8,7 +8,7 @@ import {
 } from "../lib/mediaStorage.mjs";
 
 const ORIGIN = "https://example.supabase.co";
-const SAMPLE_URL = `${ORIGIN}/storage/v1/object/public/menu-images/biryani-abc123.webp`;
+const SAMPLE_URL = `${ORIGIN}/storage/v1/object/public/menu/biryani-abc123.webp`;
 const BRANCH_URL = `${ORIGIN}/storage/v1/object/public/branches/thagarapuvalasa-123.webp`;
 
 test("resolveMediaBucket maps purposes to clean bucket names without -images suffix", () => {
@@ -22,7 +22,7 @@ test("resolveMediaBucket maps purposes to clean bucket names without -images suf
   assert.equal(resolveMediaBucket("unknown"), null);
 });
 
-test("extractSupabaseMediaObject accepts purpose-based and legacy buckets only", () => {
+test("extractSupabaseMediaObject accepts purpose-based buckets only", () => {
   assert.deepEqual(extractSupabaseMediaObject(BRANCH_URL, { supabaseOrigin: ORIGIN }), {
     bucket: "branches",
     objectPath: "thagarapuvalasa-123.webp",
@@ -38,6 +38,12 @@ test("extractSupabaseMediaObject accepts purpose-based and legacy buckets only",
       supabaseOrigin: ORIGIN,
     }),
     { bucket: "gallery", objectPath: "hall-1.webp" }
+  );
+  assert.equal(
+    extractSupabaseMediaObject(`${ORIGIN}/storage/v1/object/public/menu-images/a.webp`, {
+      supabaseOrigin: ORIGIN,
+    }),
+    null
   );
   assert.equal(
     extractSupabaseMediaObject(`${ORIGIN}/storage/v1/object/public/other/a.webp`, {
@@ -106,9 +112,9 @@ test("deleteSupabaseStorageObjectIfUnreferenced deletes only when unreferenced",
   });
 
   assert.equal(res.deleted, true);
-  assert.equal(res.bucket, "menu-images");
+  assert.equal(res.bucket, "menu");
   assert.equal(res.objectPath, "biryani-abc123.webp");
-  assert.equal(deletedUrl, `${ORIGIN}/storage/v1/object/menu-images/biryani-abc123.webp`);
+  assert.equal(deletedUrl, `${ORIGIN}/storage/v1/object/menu/biryani-abc123.webp`);
   assert.equal(deletedAuth, "Bearer svc-key");
 
   const branchRes = await deleteSupabaseStorageObjectIfUnreferenced({

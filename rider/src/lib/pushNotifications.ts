@@ -32,6 +32,22 @@ export async function flushPendingRiderPushCleanups() {
   return flushPendingRiderPushCleanupsWithApi(riderFetch, getDefaultStorage());
 }
 
+export type RiderPushPermissionState = "granted" | "denied" | "prompt" | "web";
+
+export async function getRiderPushPermissionStatus(): Promise<RiderPushPermissionState> {
+  if (!Capacitor.isNativePlatform()) {
+    return "web";
+  }
+  try {
+    const perm = await PushNotifications.checkPermissions();
+    if (perm.receive === "granted") return "granted";
+    if (perm.receive === "denied") return "denied";
+    return "prompt";
+  } catch {
+    return "prompt";
+  }
+}
+
 /**
  * Registers the Android/iOS device with FCM and sends the token to `POST /rider/me/push-token`.
  * Flushes any failed logout cleanups and retries any failed registration first.

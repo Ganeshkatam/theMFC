@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Bell,
   CheckCircle2,
   History,
   LogOut,
@@ -21,8 +22,10 @@ import {
   setRiderToken,
 } from "@/lib/api";
 import {
+  getRiderPushPermissionStatus,
   initRiderPushNotifications,
   unregisterRiderPushToken,
+  type RiderPushPermissionState,
 } from "@/lib/pushNotifications";
 import { inferToastTone, useToast } from "@/components/ToastProvider";
 
@@ -47,6 +50,9 @@ export default function RiderMobileApp() {
     [toast]
   );
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [pushStatus, setPushStatus] = useState<RiderPushPermissionState>("web");
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [online, setOnline] = useState(true);
 
@@ -63,13 +69,19 @@ export default function RiderMobileApp() {
   }, []);
 
   const loadDeliveries = useCallback(async () => {
+    setSyncing(true);
     try {
       const res = await riderFetch<{ deliveries: RiderDelivery[] }>("/rider/deliveries");
       setDeliveries(res.deliveries || []);
+      setLastSyncedAt(
+        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      );
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Could not sync deliveries.");
+    } finally {
+      setSyncing(false);
     }
-  }, []);
+  }, [setNotice]);
 
   const loadMe = useCallback(async () => {
     setChecking(true);
@@ -94,9 +106,16 @@ export default function RiderMobileApp() {
 
   useEffect(() => {
     if (!rider) return;
-    const id = window.setInterval(() => {
-      if (document.visibilityState === "visible") void loadDeliveries();
-    }, 15_000);
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        void loadDeliveries();
+      }
+    };
+    const id = window.setInterval(refreshIfVisible, 15_000);
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    window.addEventListener("focus", refreshIfVisible);
+    window.addEventListener("online", refreshIfVisible);
+
     let cancelled = false;
     let cleanupPush: (() => void) | null = null;
     void initRiderPushNotifications({
@@ -106,10 +125,16 @@ export default function RiderMobileApp() {
     }).then((fn) => {
       if (cancelled) fn();
       else cleanupPush = fn;
+      return getRiderPushPermissionStatus();
+    }).then((status) => {
+      if (!cancelled) setPushStatus(status);
     });
     return () => {
       cancelled = true;
       window.clearInterval(id);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+      window.removeEventListener("focus", refreshIfVisible);
+      window.removeEventListener("online", refreshIfVisible);
       if (cleanupPush) cleanupPush();
     };
   }, [rider, loadDeliveries]);
@@ -348,10 +373,11 @@ export default function RiderMobileApp() {
           <button
             type="button"
             aria-label="Refresh deliveries"
+            disabled={syncing}
             onClick={() => void loadDeliveries()}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white active:bg-white/20"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white active:bg-white/20 disabled:opacity-70"
           >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} aria-hidden="true" />
           </button>
         </div>
       </header>
@@ -369,6 +395,11 @@ export default function RiderMobileApp() {
 
         {tab === "active" && (
           <div className="space-y-3">
+            {lastSyncedAt && (
+              <p className="text-right text-[11px] font-medium text-muted">
+                Last synced {lastSyncedAt}
+              </p>
+            )}
             {activeDeliveries.length === 0 ? (
               <div className="rounded-2xl border border-border bg-card p-8 text-center">
                 <Truck className="mx-auto h-8 w-8 text-brand/60" aria-hidden="true" />
@@ -619,6 +650,37 @@ export default function RiderMobileApp() {
                 </p>
               )}
             </div>
+
+            {pushStatus !== "web" && (
+              <div className="flex items-start gap-3 rounded-2xl border border-border bg-card p-4">
+                <Bell className="mt-0.5 h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-ink">Assignment Alerts</p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {pushStatus === "granted"
+                      ? "Push alerts are active for new deliveries even when the app is closed."
+                      : pushStatus === "denied"
+                        ? "Notifications are blocked. Enable them in Android Settings → Apps → MFC Rider."
+                        : "Enable push alerts to hear about new assignments immediately."}
+                  </p>
+                  {pushStatus === "prompt" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void initRiderPushNotifications({
+                          onDeliveryUpdate: () => void loadDeliveries(),
+                        }).then(async () => {
+                          setPushStatus(await getRiderPushPermissionStatus());
+                        });
+                      }}
+                      className="mt-2.5 min-h-[38px] rounded-xl bg-brand px-4 text-xs font-bold text-white"
+                    >
+                      Enable Alerts
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
             <button
               type="button"

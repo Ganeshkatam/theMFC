@@ -11,20 +11,13 @@ import {
 
 const SUPABASE_ORIGIN = "https://iufrorvgbxundoxeoome.supabase.co";
 
-test("validateGalleryImageUrl allows gallery bucket, legacy menu-images bucket, and safe /images/ paths", () => {
+test("validateGalleryImageUrl allows gallery bucket and safe /images/ paths only", () => {
   const gallery = validateGalleryImageUrl(
     `${SUPABASE_ORIGIN}/storage/v1/object/public/gallery/biryani-room-123.webp`,
     { supabaseOrigin: SUPABASE_ORIGIN }
   );
   assert.equal(gallery.ok, true);
   assert.equal(gallery.storageObjectPath, "biryani-room-123.webp");
-
-  const supa = validateGalleryImageUrl(
-    `${SUPABASE_ORIGIN}/storage/v1/object/public/menu-images/biryani-room-123.webp`,
-    { supabaseOrigin: SUPABASE_ORIGIN }
-  );
-  assert.equal(supa.ok, true);
-  assert.equal(supa.storageObjectPath, "biryani-room-123.webp");
 
   const local = validateGalleryImageUrl("/images/verified/dining-hall.jpg", {
     supabaseOrigin: SUPABASE_ORIGIN,
@@ -37,15 +30,15 @@ test("validateGalleryImageUrl rejects arbitrary external URLs, http, data URIs, 
   const bad = [
     "",
     "https://evil.example.com/photo.jpg",
-    "http://iufrorvgbxundoxeoome.supabase.co/storage/v1/object/public/menu-images/a.webp",
+    "http://iufrorvgbxundoxeoome.supabase.co/storage/v1/object/public/gallery/a.webp",
     "data:image/png;base64,iVBORw0KGgo=",
     "javascript:alert(1)",
     `${SUPABASE_ORIGIN}/storage/v1/object/public/other-bucket/a.webp`,
+    `${SUPABASE_ORIGIN}/storage/v1/object/public/menu-images/a.webp`,
     `${SUPABASE_ORIGIN}/storage/v1/object/public/branches/a.webp`,
     `${SUPABASE_ORIGIN}/storage/v1/object/public/gallery/../secret.webp`,
-    `${SUPABASE_ORIGIN}/storage/v1/object/public/menu-images/../secret.webp`,
-    `${SUPABASE_ORIGIN}/storage/v1/object/public/menu-images/a.webp?token=1`,
-    `${SUPABASE_ORIGIN}/storage/v1/object/public/menu-images/a.svg`,
+    `${SUPABASE_ORIGIN}/storage/v1/object/public/gallery/a.webp?token=1`,
+    `${SUPABASE_ORIGIN}/storage/v1/object/public/gallery/a.svg`,
     "/images/../secret.png",
     "/other/photo.png",
   ];
@@ -59,7 +52,7 @@ test("validateGalleryImageUrl rejects arbitrary external URLs, http, data URIs, 
 test("validateCreateGalleryPayload validates metadata and applies safe defaults", () => {
   const ok = validateCreateGalleryPayload(
     {
-      imageUrl: `${SUPABASE_ORIGIN}/storage/v1/object/public/menu-images/mfc-table.webp`,
+      imageUrl: `${SUPABASE_ORIGIN}/storage/v1/object/public/gallery/mfc-table.webp`,
       altText: "  MFC dining area  ",
       caption: "",
       categoryGroup: "DINING",
@@ -76,7 +69,7 @@ test("validateCreateGalleryPayload validates metadata and applies safe defaults"
 
   const missingAlt = validateCreateGalleryPayload(
     {
-      imageUrl: `${SUPABASE_ORIGIN}/storage/v1/object/public/menu-images/mfc-table.webp`,
+      imageUrl: `${SUPABASE_ORIGIN}/storage/v1/object/public/gallery/mfc-table.webp`,
       altText: "hi",
     },
     { supabaseOrigin: SUPABASE_ORIGIN }
@@ -85,7 +78,7 @@ test("validateCreateGalleryPayload validates metadata and applies safe defaults"
 
   const badGroup = validateCreateGalleryPayload(
     {
-      imageUrl: `${SUPABASE_ORIGIN}/storage/v1/object/public/menu-images/mfc-table.webp`,
+      imageUrl: `${SUPABASE_ORIGIN}/storage/v1/object/public/gallery/mfc-table.webp`,
       altText: "Valid alt description",
       categoryGroup: "bakery",
     },
@@ -95,7 +88,7 @@ test("validateCreateGalleryPayload validates metadata and applies safe defaults"
 
   const badOrder = validateCreateGalleryPayload(
     {
-      imageUrl: `${SUPABASE_ORIGIN}/storage/v1/object/public/menu-images/mfc-table.webp`,
+      imageUrl: `${SUPABASE_ORIGIN}/storage/v1/object/public/gallery/mfc-table.webp`,
       altText: "Valid alt description",
       sortOrder: -1,
     },

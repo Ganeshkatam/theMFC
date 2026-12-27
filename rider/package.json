@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start -p 3002",
     "android:sync": "next build && cap sync android",
-    "android:apk": "next build && cap sync android && cd android && gradlew.bat assembleDebug"
+    "android:apk": "next build && cap sync android && cd android && gradlew.bat assembleDebug",
+    "android:apk:release": "next build && cap sync android && cd android && gradlew.bat assembleRelease",
+    "android:aab:release": "next build && cap sync android && cd android && gradlew.bat bundleRelease"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",

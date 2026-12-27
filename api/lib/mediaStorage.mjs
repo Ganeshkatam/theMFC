@@ -7,9 +7,6 @@
  *   - gallery     (food gallery photographs)
  *   - branches    (branch storefront/interior photos)
  *
- * Legacy bucket retained for existing database URLs:
- *   - menu-images
- *
  * Guarantees:
  *   1. Only parses/deletes objects inside explicitly allowlisted public buckets.
  *   2. Never deletes static `/images/...` assets or external URLs.
@@ -28,12 +25,7 @@ export const MEDIA_BUCKETS = Object.freeze([
   "branches",
 ]);
 
-export const LEGACY_MEDIA_BUCKETS = Object.freeze(["menu-images"]);
-
-export const ALL_ALLOWED_MEDIA_BUCKETS = Object.freeze([
-  ...MEDIA_BUCKETS,
-  ...LEGACY_MEDIA_BUCKETS,
-]);
+export const ALL_ALLOWED_MEDIA_BUCKETS = MEDIA_BUCKETS;
 
 const SUPABASE_PUBLIC_PREFIX = "/storage/v1/object/public/";
 const IMAGE_EXT_RE = /\.(?:webp|png|jpe?g)$/i;
