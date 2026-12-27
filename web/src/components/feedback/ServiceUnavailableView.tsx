@@ -37,18 +37,18 @@ export function ServiceUnavailableView({
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/images/empty/service-unavailable.webp"
-          alt="Temporary service issue"
-          width={560}
-          height={420}
+          alt="Manikanta Food Court storefront with Temporarily Unavailable sign"
+          width={960}
+          height={500}
           decoding="async"
-          className="h-auto w-full max-w-[230px] select-none object-contain sm:max-w-[280px]"
+          className="h-auto w-full max-w-[330px] select-none object-contain sm:max-w-[420px]"
         />
 
-        <h1 className="mt-4 text-balance font-serif text-[30px] font-bold leading-[1.15] tracking-[-0.015em] text-[#241309] sm:text-[40px]">
+        <h1 className="mt-4 text-balance font-serif text-[30px] font-bold leading-[1.15] tracking-[-0.015em] text-[#241309] sm:text-[42px]">
           {title}
         </h1>
 
-        <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-[#52525B] sm:text-[17px]">
+        <p className="mt-3 max-w-md text-[15px] leading-relaxed text-[#52525B] sm:text-[17px]">
           {description}
         </p>
 
