@@ -111,10 +111,21 @@ export function SiteFooter({
           {/* Column 1: MFC Branding */}
           <div className="lg:col-span-4 lg:border-r lg:border-[#F8D292]/25 lg:pr-8">
             <div className="inline-flex flex-col items-start">
-              <p className="font-serif text-4xl font-bold tracking-tight text-[#FFE7BA]">
-                MFC
-              </p>
-              <p className="mt-1 text-xs font-semibold tracking-wide text-[#FFE9D0]">
+              <Link
+                href="/"
+                className="inline-block transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FFE7BA]"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/mfc-logo-light.webp"
+                  alt="MFC — Manikanta Food Court"
+                  width={156}
+                  height={105}
+                  loading="lazy"
+                  className="h-[74px] w-auto object-contain sm:h-[82px]"
+                />
+              </Link>
+              <p className="mt-2 text-xs font-semibold tracking-wide text-[#FFE9D0]">
                 Biryanis · Curries · Grill · Burgers
               </p>
             </div>

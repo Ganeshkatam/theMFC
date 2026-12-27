@@ -1,5 +1,5 @@
-import { StorefrontPageSkeleton } from "@/components/feedback/RouteSkeletons";
+import { HomePageSkeleton } from "@/components/feedback/RouteSkeletons";
 
 export default function Loading() {
-  return <StorefrontPageSkeleton />;
+  return <HomePageSkeleton />;
 }
