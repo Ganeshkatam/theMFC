@@ -4,7 +4,7 @@ import React from "react";
 
 export function AdminAuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#F7F5F2] text-[#20232B]">
+    <div className="relative min-h-screen w-full overflow-x-hidden bg-page text-[#20232B]">
       {/* Decorative bottom-left composition (hidden on mobile <768px, non-interactive) */}
       <div
         aria-hidden="true"

@@ -11,7 +11,7 @@ export function SessionVerification({
   onRetry?: () => void;
 }) {
   return (
-    <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden bg-[#F7F5F2] px-6 py-12 text-[#20232B]">
+    <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden bg-page px-6 py-12 text-[#20232B]">
       {/* Bottom-left food & burgundy corner accent */}
       <div
         aria-hidden="true"

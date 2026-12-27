@@ -4,14 +4,12 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   History,
-  PauseCircle,
   Pencil,
   Plus,
   RefreshCw,
   Tag,
   Trash2,
   X,
-  XCircle,
 } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import {
@@ -140,6 +138,67 @@ function statusPillClasses(status: OfferStatus): string {
   }
 }
 
+interface OfferStatusToggleProps {
+  id: string;
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  tone: "warning" | "danger";
+  title?: string;
+  onChange: () => void;
+}
+
+function OfferStatusToggle({
+  id,
+  label,
+  checked,
+  disabled = false,
+  tone,
+  title,
+  onChange,
+}: OfferStatusToggleProps) {
+  const activeTrack = tone === "warning" ? "bg-[#A65F0D]" : "bg-[#B42332]";
+  const activeBorder =
+    tone === "warning"
+      ? "border-[#F3DFB8] bg-[#FFF7E6] text-[#9A6008]"
+      : "border-[#F3C8CD] bg-[#FCECED] text-[#991B1B]";
+  return (
+    <label
+      htmlFor={id}
+      title={title}
+      className={`inline-flex min-h-[34px] select-none items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+        checked ? activeBorder : "border-border bg-card text-ink hover:bg-subtle"
+      } ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
+    >
+      <span className="whitespace-nowrap">{label}</span>
+      <span className="relative inline-flex h-5 w-9 shrink-0 items-center">
+        <input
+          id={id}
+          type="checkbox"
+          role="switch"
+          checked={checked}
+          aria-checked={checked}
+          disabled={disabled}
+          onChange={onChange}
+          className="peer sr-only"
+        />
+        <span
+          aria-hidden="true"
+          className={`h-5 w-9 rounded-full transition-colors motion-reduce:transition-none peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand ${
+            checked ? activeTrack : "bg-border-strong"
+          }`}
+        />
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute left-0.5 h-4 w-4 rounded-full bg-white shadow-xs transition-transform motion-reduce:transition-none ${
+            checked ? "translate-x-4" : "translate-x-0"
+          }`}
+        />
+      </span>
+    </label>
+  );
+}
+
 interface StoreCatalog {
   categories: { id: string; label: string }[];
   items: {
@@ -168,6 +227,7 @@ export function OffersView() {
   const [deleteTarget, setDeleteTarget] = useState<AdminOffer | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [updatingStatusIds, setUpdatingStatusIds] = useState<Set<string>>(() => new Set());
   const hasLoadedRef = React.useRef(false);
 
   const loadOffers = useCallback(async () => {
@@ -330,6 +390,12 @@ export function OffersView() {
   };
 
   const changeStatus = async (offer: AdminOffer, nextStatus: OfferStatus) => {
+    if (updatingStatusIds.has(offer.id)) return;
+    setUpdatingStatusIds((prev) => {
+      const next = new Set(prev);
+      next.add(offer.id);
+      return next;
+    });
     try {
       const res = await apiFetch<{ offer: AdminOffer }>(
         `/admin/offers/${encodeURIComponent(offer.id)}/status`,
@@ -343,6 +409,12 @@ export function OffersView() {
       setStatusMsg(`Offer "${res.offer.title}" marked ${res.offer.status}.`);
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not update offer status.");
+    } finally {
+      setUpdatingStatusIds((prev) => {
+        const next = new Set(prev);
+        next.delete(offer.id);
+        return next;
+      });
     }
   };
 
@@ -510,11 +582,11 @@ export function OffersView() {
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => void openRedemptions(offer)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-ink hover:bg-subtle"
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-ink hover:bg-subtle"
                   >
                     <History className="h-3.5 w-3.5" aria-hidden="true" />
                     History
@@ -522,41 +594,52 @@ export function OffersView() {
                   <button
                     type="button"
                     onClick={() => openEditModal(offer)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-ink hover:bg-subtle"
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-ink hover:bg-subtle"
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     Edit
                   </button>
-                  {offer.status !== "active" && offer.status !== "expired" && (
+                  {offer.status === "draft" && (
                     <button
                       type="button"
+                      disabled={updatingStatusIds.has(offer.id)}
                       onClick={() => void changeStatus(offer, "active")}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#C9E7D4] bg-[#EAF6EE] px-2.5 py-1.5 font-semibold text-[#14663b]"
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#C9E7D4] bg-[#EAF6EE] px-2.5 py-1.5 font-semibold text-[#14663b] disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                       Activate
                     </button>
                   )}
-                  {offer.status === "active" && (
-                    <button
-                      type="button"
-                      onClick={() => void changeStatus(offer, "paused")}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#F3DFB8] bg-[#FFF7E6] px-2.5 py-1.5 font-semibold text-[#9A6008]"
-                    >
-                      <PauseCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                      Pause
-                    </button>
-                  )}
-                  {offer.status !== "expired" && (
-                    <button
-                      type="button"
-                      onClick={() => void changeStatus(offer, "expired")}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#F3C8CD] bg-[#FCECED] px-2.5 py-1.5 font-semibold text-[#991B1B]"
-                    >
-                      <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                      Expire
-                    </button>
-                  )}
+                  <OfferStatusToggle
+                    id={`offer-pause-${offer.id}`}
+                    label={offer.status === "paused" ? "Paused" : "Pause"}
+                    checked={offer.status === "paused"}
+                    tone="warning"
+                    disabled={offer.status === "expired" || updatingStatusIds.has(offer.id)}
+                    title={
+                      offer.status === "expired"
+                        ? "Expired offers cannot be paused or resumed. Edit the end date to reactivate."
+                        : offer.status === "paused"
+                          ? `Resume "${offer.title}"`
+                          : `Pause "${offer.title}"`
+                    }
+                    onChange={() =>
+                      void changeStatus(offer, offer.status === "paused" ? "active" : "paused")
+                    }
+                  />
+                  <OfferStatusToggle
+                    id={`offer-expire-${offer.id}`}
+                    label={offer.status === "expired" ? "Expired" : "Expire"}
+                    checked={offer.status === "expired"}
+                    tone="danger"
+                    disabled={offer.status === "expired" || updatingStatusIds.has(offer.id)}
+                    title={
+                      offer.status === "expired"
+                        ? "Expired. Edit the offer's end date to extend or reactivate."
+                        : `Expire "${offer.title}" immediately`
+                    }
+                    onChange={() => void changeStatus(offer, "expired")}
+                  />
                   <button
                     type="button"
                     disabled={(offer.stats?.appliedCount ?? offer.usedCount ?? 0) > 0}
@@ -569,7 +652,7 @@ export function OffersView() {
                       setDeleteError("");
                       setDeleteTarget(offer);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-[#991B1B] hover:border-[#F3C8CD] hover:bg-[#FCECED] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-[#991B1B] hover:border-[#F3C8CD] hover:bg-[#FCECED] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     Delete
