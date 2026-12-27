@@ -1,8 +1,9 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AdminLogin } from "@/components/auth/AdminLogin";
 import { SessionVerification } from "@/components/auth/SessionVerification";
+import { ServiceUnavailableView } from "@/components/ServiceUnavailableView";
 import {
   apiFetch,
   AuthUser,
@@ -10,6 +11,7 @@ import {
   DashboardPeriod,
   getStoredToken,
   setStoredToken,
+  setUnauthorizedHandler,
 } from "@/lib/api";
 import { resolveAdminAccess } from "@/lib/authz";
 import { inferToastTone, useToast } from "@/components/ui/ToastProvider";
@@ -46,6 +48,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [sessionTimedOut, setSessionTimedOut] = useState(false);
+  const [apiUnavailable, setApiUnavailable] = useState(false);
   const [verifyNonce, setVerifyNonce] = useState(0);
   const [needsSetup, setNeedsSetup] = useState(false);
 
@@ -65,6 +68,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [searchQuery, setSearchQuery] = useState("");
   const toast = useToast();
   const [statusMsg, setStatusMsgRaw] = useState("");
+  const handlingExpiryRef = useRef(false);
   const setStatusMsg = useCallback(
     (msg: string) => {
       setStatusMsgRaw(msg);
@@ -73,6 +77,23 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     },
     [toast]
   );
+
+  // Immediately clear auth state and return to Sign In whenever any API call returns 401
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      if (handlingExpiryRef.current) return;
+      handlingExpiryRef.current = true;
+      setStoredToken(null);
+      setUser(null);
+      setSelectedBranchIdState(null);
+      setAuthError("");
+      setSessionNotice("Your session expired. Please sign in again.");
+      setCheckingSession(false);
+    });
+    return () => {
+      setUnauthorizedHandler(null);
+    };
+  }, []);
 
   const refreshBranches = useCallback(async () => {
     try {
@@ -87,16 +108,19 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     setCheckingSession(true);
     setSessionTimedOut(false);
+    setApiUnavailable(false);
     const timeoutId = window.setTimeout(() => {
       if (active) setSessionTimedOut(true);
     }, 10000);
 
     (async () => {
       const hadToken = Boolean(getStoredToken());
+      let meNetworkOrServerError = false;
       try {
         const me = await apiFetch<{ user: AuthUser | null }>("/auth/me");
         if (!active) return;
         if (me.user) {
+          handlingExpiryRef.current = false;
           const access = resolveAdminAccess(me.user);
           setUser(me.user);
           if (access.allowedBranchIds !== null) {
@@ -105,17 +129,28 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
           await refreshBranches();
           return;
         }
-      } catch {
-        if (active && hadToken) {
-          setStoredToken(null);
-          setSessionNotice("Your session expired. Sign in again.");
+      } catch (err) {
+        const status = (err as { status?: number })?.status;
+        if (status === 401 || status === 403) {
+          if (active && hadToken) {
+            setStoredToken(null);
+            setSessionNotice("Your session expired. Please sign in again.");
+          }
+        } else {
+          meNetworkOrServerError = true;
         }
       }
       try {
         const st = await apiFetch<{ needsSetup?: boolean }>("/auth/setup-status");
-        if (active) setNeedsSetup(Boolean(st.needsSetup));
-      } catch {
-        // Ignore
+        if (active) {
+          setNeedsSetup(Boolean(st.needsSetup));
+          setApiUnavailable(false);
+        }
+      } catch (err) {
+        const status = (err as { status?: number })?.status;
+        if (active && meNetworkOrServerError && (!status || status >= 500)) {
+          setApiUnavailable(true);
+        }
       } finally {
         window.clearTimeout(timeoutId);
         if (active) setCheckingSession(false);
@@ -185,6 +220,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
           setSelectedBranchIdState(null);
         }
       }
+      setSessionNotice("");
+      handlingExpiryRef.current = false;
       setPassword("");
       await refreshBranches();
     } catch (err) {
@@ -203,12 +240,23 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     setStoredToken(null);
     setUser(null);
     setSelectedBranchIdState(null);
+    setSessionNotice("");
+    handlingExpiryRef.current = false;
   }, []);
 
   if (checkingSession) {
     return (
       <SessionVerification
         timedOut={sessionTimedOut}
+        onRetry={() => setVerifyNonce((n) => n + 1)}
+      />
+    );
+  }
+
+  if (apiUnavailable && !user) {
+    return (
+      <ServiceUnavailableView
+        fullScreen
         onRetry={() => setVerifyNonce((n) => n + 1)}
       />
     );

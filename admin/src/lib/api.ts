@@ -312,6 +312,27 @@ export function authHeaders(extra: Record<string, string> = {}): Record<string, 
   };
 }
 
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler;
+}
+
+const NON_EXPIRY_AUTH_PATHS = [
+  "/auth/login",
+  "/auth/logout",
+  "/auth/setup-owner",
+  "/auth/setup-status",
+  "/auth/change-password",
+  "/auth/invitations/accept",
+  "/auth/me",
+];
+
+function shouldTriggerSessionExpiry(path: string): boolean {
+  const cleanPath = path.split("?")[0];
+  return !NON_EXPIRY_AUTH_PATHS.some((p) => cleanPath === p);
+}
+
 export async function apiFetch<T>(
   path: string,
   init: RequestInit = {}
@@ -324,6 +345,9 @@ export async function apiFetch<T>(
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 401 && shouldTriggerSessionExpiry(path)) {
+      unauthorizedHandler?.();
+    }
     const err = new Error(data.error || `Request failed (${res.status})`) as Error & {
       status?: number;
     };
