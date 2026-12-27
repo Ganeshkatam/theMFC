@@ -67,6 +67,10 @@ export default async function RootLayout({
   const store = result.data;
   const headerStore = await headers();
   const isAdminSurface = headerStore.get("x-mfc-surface") === "admin";
+  const pathname = headerStore.get("x-mfc-pathname") || "";
+  const isAuthRoute = ["/login", "/register", "/verify-email", "/reset-password"].some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`)
+  );
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -108,7 +112,11 @@ export default async function RootLayout({
           menuItems={store.menu}
           storeUpdatedAt={store.updatedAt}
           isAdminSurface={isAdminSurface}
-          footer={<SiteFooter brand={store.brand} branches={store.branches} />}
+          footer={
+            isAdminSurface || isAuthRoute ? null : (
+              <SiteFooter brand={store.brand} branches={store.branches} />
+            )
+          }
         >
           {children}
         </AppShell>

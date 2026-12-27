@@ -7,6 +7,7 @@ export function proxy(request: NextRequest) {
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-mfc-surface", isAdminSubdomain ? "admin" : "storefront");
+  requestHeaders.set("x-mfc-pathname", request.nextUrl.pathname);
 
   if (isAdminSubdomain && request.nextUrl.pathname === "/") {
     const url = request.nextUrl.clone();

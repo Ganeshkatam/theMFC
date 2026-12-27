@@ -41,7 +41,7 @@ export function AppShell({
   storeUpdatedAt?: string;
   isAdminSurface?: boolean;
   children: React.ReactNode;
-  footer: React.ReactNode;
+  footer?: React.ReactNode;
 }) {
   const pathname = usePathname() || "";
   const isAuthRoute = AUTH_ROUTES.some(

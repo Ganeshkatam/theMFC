@@ -25,6 +25,11 @@ test("AUTH-SHELL: AppShell isolates auth routes from storefront chrome AND store
   assert.ok(!block.includes("<DeploymentNotifier"));
   assert.ok(!block.includes("<StoreSyncPoller"));
   assert.ok(!block.includes("<MobileStickyBar"));
+  assert.ok(!block.includes("{footer}"));
+
+  const layout = await fs.readFile(path.join(WEB_ROOT, "src/app/layout.tsx"), "utf-8");
+  assert.ok(layout.includes("x-mfc-pathname"));
+  assert.ok(layout.includes("isAdminSurface || isAuthRoute ? null"));
 });
 
 test("AUTH-DISTINCT: All five auth experiences have genuinely distinct compositions and separate components", async () => {
