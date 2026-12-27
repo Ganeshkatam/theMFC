@@ -764,15 +764,28 @@ const server = http.createServer(async (req, res) => {
         upstreamHeaders["If-None-Match"] = String(ifNoneMatch);
       }
 
+      const upstreamController = new AbortController();
+      const timeoutHandle = setTimeout(() => upstreamController.abort(), 10_000);
+      const onClientClose = () => {
+        if (!res.writableEnded) upstreamController.abort();
+      };
+      res.once("close", onClientClose);
+
       let upstreamRes;
       try {
         upstreamRes = await fetch(upstreamUrl, {
           method: req.method === "HEAD" ? "HEAD" : "GET",
           headers: upstreamHeaders,
+          signal: upstreamController.signal,
         });
       } catch {
+        clearTimeout(timeoutHandle);
+        res.removeListener("close", onClientClose);
+        if (res.destroyed || res.writableEnded) return;
         return sendJson(req, res, 502, { error: "Media service temporarily unavailable." });
       }
+      clearTimeout(timeoutHandle);
+      res.removeListener("close", onClientClose);
 
       if (upstreamRes.status === 304) {
         res.writeHead(304, {

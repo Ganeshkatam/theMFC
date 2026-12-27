@@ -137,6 +137,25 @@ try {
   const lat = Number(bARow.latitude ?? 17.9265);
   const lng = Number(bARow.longitude ?? 83.4285);
 
+  // Ensure legacy inactive excluded branch fixture exists for V1 exclusion assertions
+  await migPool.query(
+    `INSERT INTO branches (
+       id, slug, name, short_name, badge, address, pin,
+       primary_phone, whatsapp_phone, secondary_phones,
+       hours_summary, hours_detail, is_hours_verified,
+       open_hour, open_minute, close_hour, close_minute,
+       floors, ratings_summary, google_maps_query, active
+     )
+     VALUES (
+       $1, $1, 'MFC Pydibhimavaram (Legacy Test)', 'Pydibhimavaram', 'Excluded',
+       'Legacy Test Address', '532409', '9000000000', '9000000000', '[]'::jsonb,
+       'Closed', 'Excluded from V1', FALSE, 9, 0, 21, 0,
+       '[]'::jsonb, 'Test', 'Pydibhimavaram', FALSE
+     )
+     ON CONFLICT (id) DO NOTHING`,
+    [EXCLUDED]
+  );
+
   // Seed owner, manager A, manager B, manager excluded (pydibhimavaram), kitchen A, kitchen B, customer
   const pwHash = hashPw(PASS);
   const uOwner = `usr_mbo_${RUN_ID}`;

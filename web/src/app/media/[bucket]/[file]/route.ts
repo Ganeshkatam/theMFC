@@ -63,14 +63,25 @@ async function handleMediaRequest(
   const ifNoneMatch = req.headers.get("if-none-match");
   if (ifNoneMatch) headers["If-None-Match"] = ifNoneMatch;
 
+  const timeoutSignal = AbortSignal.timeout(10000);
+  const upstreamSignal =
+    typeof AbortSignal.any === "function"
+      ? AbortSignal.any([req.signal, timeoutSignal])
+      : req.signal.aborted
+        ? req.signal
+        : timeoutSignal;
+
   let upstreamRes: Response;
   try {
     upstreamRes = await fetch(upstreamUrl, {
       method: isHead ? "HEAD" : "GET",
       headers,
-      signal: AbortSignal.timeout(10000),
+      signal: upstreamSignal,
     });
   } catch {
+    if (req.signal.aborted) {
+      return new NextResponse(null, { status: 499 });
+    }
     return NextResponse.json({ error: "Media unavailable." }, { status: 502 });
   }
 

@@ -140,6 +140,25 @@ try {
   });
   assert.equal(tClosed.status, 201, tClosed.text);
 
+  // Ensure legacy inactive excluded branch fixture exists so we verify runtime rejection
+  await migPool.query(
+    `INSERT INTO branches (
+       id, slug, name, short_name, badge, address, pin,
+       primary_phone, whatsapp_phone, secondary_phones,
+       hours_summary, hours_detail, is_hours_verified,
+       open_hour, open_minute, close_hour, close_minute,
+       floors, ratings_summary, google_maps_query, active
+     )
+     VALUES (
+       $1, $1, 'MFC Pydibhimavaram (Legacy Test)', 'Pydibhimavaram', 'Excluded',
+       'Legacy Test Address', '532409', '9000000000', '9000000000', '[]'::jsonb,
+       'Closed', 'Excluded from V1', FALSE, 9, 0, 21, 0,
+       '[]'::jsonb, 'Test', 'Pydibhimavaram', FALSE
+     )
+     ON CONFLICT (id) DO NOTHING`,
+    [EXCLUDED]
+  );
+
   // Seed excluded branch table directly so we verify runtime rejection
   await migPool.query(
     `INSERT INTO dining_tables (id, branch_id, table_code, label, capacity, active, available)
