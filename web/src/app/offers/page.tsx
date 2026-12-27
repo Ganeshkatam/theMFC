@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 async function fetchPublicOffers(): Promise<OffersFetchResult> {
   try {
     const res = await fetch(`${getPublicApiBase()}/offers`, {
-      cache: "no-store",
+      next: { revalidate: 30 },
     });
     if (!res.ok) {
       return { ok: false, error: "We couldn't load active offers right now." };

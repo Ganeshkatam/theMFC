@@ -12,16 +12,15 @@ import {
   X,
 } from "lucide-react";
 import { useCart } from "./CartContext";
-import { usePatchedMenuItems } from "./CataloguePatchContext";
 import { useCustomerAuth } from "./CustomerAuthContext";
 import { HeaderNotifications } from "./HeaderNotifications";
-import { MenuMegaDropdown } from "./MenuMegaDropdown";
+import { MenuMegaDropdown, type MegaMenuItem } from "./MenuMegaDropdown";
 import { MobileNavDrawer } from "./MobileNavDrawer";
 import {
   filterV1RestaurantCategories,
 } from "@/lib/v1Scope";
 import { getFirstName } from "@/lib/accountCore";
-import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
+import type { Branch, BrandInfo, MenuCategory } from "@/lib/types";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
@@ -37,14 +36,13 @@ export function SiteHeader({
   brand: _brand,
   branches = [],
   categories = [],
-  menuItems: rawMenuItems = [],
+  menuItems = [],
 }: {
   brand: BrandInfo;
   branches: Branch[];
   categories?: MenuCategory[];
-  menuItems?: MenuItem[];
+  menuItems?: MegaMenuItem[];
 }) {
-  const menuItems = usePatchedMenuItems(rawMenuItems);
   const pathname = usePathname();
   const { uniqueProductCount, openCart } = useCart();
   const { customer } = useCustomerAuth();

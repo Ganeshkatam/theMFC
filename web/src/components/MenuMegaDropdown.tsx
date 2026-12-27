@@ -10,10 +10,7 @@ import {
   Utensils,
   UtensilsCrossed,
 } from "lucide-react";
-import {
-  filterV1RestaurantCategories,
-  filterV1RestaurantMenu,
-} from "@/lib/v1Scope";
+import { filterV1RestaurantCategories } from "@/lib/v1Scope";
 import type { MenuCategory, MenuItem } from "@/lib/types";
 
 interface MegaColumn {
@@ -27,7 +24,12 @@ interface MegaColumn {
   links: { label: string; href: string }[];
 }
 
-function pickTopItems(items: MenuItem[], categoryIds: string[], limit = 5) {
+export type MegaMenuItem = Pick<
+  MenuItem,
+  "id" | "name" | "category" | "available" | "featured"
+>;
+
+function pickTopItems(items: MegaMenuItem[], categoryIds: string[], limit = 5) {
   const pool = items.filter((i) => i.available && categoryIds.includes(i.category));
   const featured = pool.filter((i) => i.featured);
   const rest = pool.filter((i) => !i.featured);
@@ -48,10 +50,12 @@ function pickCategoryLinks(categories: MenuCategory[], categoryIds: string[]) {
 
 export function buildMegaColumns(
   categories: MenuCategory[],
-  menuItems: MenuItem[]
+  menuItems: MegaMenuItem[]
 ): MegaColumn[] {
   const safeCategories = filterV1RestaurantCategories(categories);
-  const safeItems = filterV1RestaurantMenu(menuItems);
+  const safeItems = menuItems.filter((item) =>
+    safeCategories.some((c) => c.id === item.category)
+  );
 
   const cols: MegaColumn[] = [
     {
@@ -112,7 +116,7 @@ export function MenuMegaDropdown({
   onNavigate,
 }: {
   categories: MenuCategory[];
-  menuItems: MenuItem[];
+  menuItems: MegaMenuItem[];
   onNavigate: () => void;
 }) {
   const columns = buildMegaColumns(categories, menuItems);

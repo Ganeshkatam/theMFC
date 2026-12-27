@@ -57,7 +57,7 @@ export default async function MenuPage({
     try {
       const qs = serializeMenuQuery(queryState, { includeDefaults: true }).toString();
       const res = await fetch(`${getPublicApiBase()}/menu?${qs}`, {
-        cache: "no-store",
+        next: { revalidate: 15 },
       });
       if (res.ok) {
         const data = (await res.json()) as {

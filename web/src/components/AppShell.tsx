@@ -20,7 +20,8 @@ import { StorefrontPageSkeleton } from "./feedback/RouteSkeletons";
 import { RouteTransitionLoader } from "./feedback/RouteTransitionLoader";
 import { ToastProvider } from "./feedback/ToastProvider";
 import { AuthRouteShell } from "./auth/AuthRouteShell";
-import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
+import type { MegaMenuItem } from "./MenuMegaDropdown";
+import type { Branch, BrandInfo, MenuCategory } from "@/lib/types";
 
 const AUTH_ROUTES = ["/login", "/register", "/verify-email", "/reset-password"] as const;
 
@@ -37,7 +38,7 @@ export function AppShell({
   brand: BrandInfo;
   branches: Branch[];
   categories?: MenuCategory[];
-  menuItems?: MenuItem[];
+  menuItems?: MegaMenuItem[];
   storeUpdatedAt?: string;
   isAdminSurface?: boolean;
   children: React.ReactNode;

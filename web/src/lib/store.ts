@@ -17,12 +17,17 @@ export type GalleryFetchResult =
 
 export const readStoreSafe = cache(
   async (branchId?: string): Promise<StoreFetchResult> => {
-    const query = branchId
-      ? `?branchId=${encodeURIComponent(branchId.trim())}`
+    const trimmedBranch = branchId?.trim() || "";
+    const query = trimmedBranch
+      ? `?branchId=${encodeURIComponent(trimmedBranch)}`
       : "";
-    const result = await apiFetch(`/store${query}`, StoreDataSchema, {
-      cache: "no-store",
-    });
+    // Branch-scoped reads stay uncached for live branch pricing; global catalogue
+    // uses a 30s Next.js Data Cache (and StoreSyncPoller handles live updates).
+    const result = await apiFetch(
+      `/store${query}`,
+      StoreDataSchema,
+      trimmedBranch ? { cache: "no-store" } : { next: { revalidate: 30 } }
+    );
     if (!result.ok) {
       return {
         ok: false,
@@ -55,7 +60,7 @@ export const readGallerySafe = cache(
       `/gallery?limit=${safeLimit}`,
       GalleryResponseSchema,
       {
-        cache: "no-store",
+        next: { revalidate: 60 },
       }
     );
     if (!result.ok) {

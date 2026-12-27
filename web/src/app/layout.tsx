@@ -72,6 +72,18 @@ export default async function RootLayout({
     (route) => pathname === route || pathname.startsWith(`${route}/`)
   );
 
+  const megaMenuItems = store.menu
+    .filter((item) => item.available)
+    .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)))
+    .slice(0, 60)
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      category: item.category,
+      available: item.available,
+      featured: item.featured,
+    }));
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Restaurant",
@@ -109,7 +121,7 @@ export default async function RootLayout({
           brand={store.brand}
           branches={store.branches}
           categories={store.categories}
-          menuItems={store.menu}
+          menuItems={isAdminSurface || isAuthRoute ? [] : megaMenuItems}
           storeUpdatedAt={store.updatedAt}
           isAdminSurface={isAdminSurface}
           footer={
