@@ -6,14 +6,25 @@ import { AlertCircle, Inbox, RefreshCw } from "lucide-react";
 export function SurfaceCard({
   children,
   className = "",
+  tone = "default",
 }: {
   children: React.ReactNode;
   className?: string;
+  tone?: "default" | "accent" | "subtle";
 }) {
+  const toneClass =
+    tone === "accent"
+      ? "relative overflow-hidden border-border bg-[linear-gradient(180deg,#FFF6EF_0%,#FFFFFF_62%)]"
+      : tone === "subtle"
+      ? "border-border/80 bg-[#FAF8F5]"
+      : "border-border bg-card";
   return (
     <section
-      className={`rounded-[22px] border border-border bg-card p-5 sm:p-6 shadow-[0_2px_10px_rgba(32,28,29,0.03)] ${className}`}
+      className={`rounded-2xl border p-5 sm:p-6 shadow-[0_1px_2px_rgba(28,31,38,0.05),0_8px_24px_rgba(28,31,38,0.04)] ${toneClass} ${className}`}
     >
+      {tone === "accent" && (
+        <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand" />
+      )}
       {children}
     </section>
   );
@@ -29,9 +40,9 @@ export function WidgetHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+    <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-border/75 pb-3.5">
       <div>
-        <h2 className="text-[17px] font-semibold tracking-tight text-ink">{title}</h2>
+        <h2 className="text-[16px] font-bold tracking-[-0.015em] text-ink">{title}</h2>
         {subtitle && <p className="mt-0.5 text-xs text-muted">{subtitle}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}

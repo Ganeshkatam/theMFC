@@ -134,24 +134,81 @@ export function OrdersView() {
     setFulfillmentFilter("ALL");
   };
 
+  const statusCounts = useMemo(() => {
+    const counts = { ALL: 0, SUBMITTED: 0, ACCEPTED: 0, REJECTED: 0 };
+    for (const o of orders) {
+      if (selectedBranchId && o.branchId !== selectedBranchId) continue;
+      counts.ALL += 1;
+      if (o.status === "SUBMITTED") counts.SUBMITTED += 1;
+      else if (o.status === "ACCEPTED") counts.ACCEPTED += 1;
+      else if (o.status === "REJECTED") counts.REJECTED += 1;
+    }
+    return counts;
+  }, [orders, selectedBranchId]);
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border/80 pb-4">
         <div>
-          <h1 className="text-[26px] font-bold tracking-tight text-ink">Orders</h1>
-          <p className="text-sm text-muted">
-            Manage incoming pickup and delivery orders in real time.
+          <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.16em] text-brand">
+            Live Operations
+          </p>
+          <h1 className="text-[28px] font-extrabold leading-tight tracking-[-0.025em] text-ink">
+            Orders
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            Manage incoming pickup, dine-in, and delivery orders in real time.
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => void loadOrders()}
-          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink hover:bg-subtle"
+          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-4 py-2 text-xs font-semibold text-ink shadow-[0_1px_2px_rgba(28,31,38,0.04)] transition hover:border-border-strong hover:bg-subtle"
         >
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           Refresh
         </button>
+      </div>
+
+      {/* Quick workload status tabs */}
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter orders by status">
+        {(
+          [
+            { id: "ALL", label: "All Orders", count: statusCounts.ALL },
+            { id: "SUBMITTED", label: "Submitted", count: statusCounts.SUBMITTED },
+            { id: "ACCEPTED", label: "Accepted", count: statusCounts.ACCEPTED },
+            { id: "REJECTED", label: "Rejected", count: statusCounts.REJECTED },
+          ] as const
+        ).map((tab) => {
+          const active = statusFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setStatusFilter(tab.id)}
+              aria-pressed={active}
+              className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                active
+                  ? "border-brand bg-brand text-white shadow-xs"
+                  : "border-border bg-white text-ink hover:border-border-strong hover:bg-subtle/60"
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                  active
+                    ? "bg-white/25 text-white"
+                    : tab.id === "SUBMITTED" && tab.count > 0
+                    ? "bg-[#FDF3E7] text-warning"
+                    : "bg-subtle text-muted"
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <SurfaceCard>

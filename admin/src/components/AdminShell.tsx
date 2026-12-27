@@ -23,21 +23,49 @@ interface NavItem {
   label: string;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "Home" },
-  { href: "/orders", label: "Orders" },
-  { href: "/kitchen", label: "Kitchen" },
-  { href: "/pickup", label: "Pickup" },
-  { href: "/deliveries", label: "Deliveries" },
-  { href: "/tables", label: "Tables" },
-  { href: "/branch-pricing", label: "Pricing" },
-  { href: "/catalog", label: "Products" },
-  { href: "/categories", label: "Categories" },
-  { href: "/offers", label: "Offers" },
-  { href: "/gallery", label: "Gallery" },
-  { href: "/branches", label: "Branches" },
-  { href: "/staff", label: "Staff" },
-  { href: "/audit", label: "Audit" },
+interface NavGroup {
+  id: string;
+  label: string;
+  items: NavItem[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    id: "overview",
+    label: "Overview",
+    items: [{ href: "/", label: "Home" }],
+  },
+  {
+    id: "operations",
+    label: "Live Ops",
+    items: [
+      { href: "/orders", label: "Orders" },
+      { href: "/kitchen", label: "Kitchen" },
+      { href: "/pickup", label: "Pickup" },
+      { href: "/deliveries", label: "Deliveries" },
+      { href: "/tables", label: "Tables" },
+    ],
+  },
+  {
+    id: "catalogue",
+    label: "Catalogue",
+    items: [
+      { href: "/branch-pricing", label: "Pricing" },
+      { href: "/catalog", label: "Products" },
+      { href: "/categories", label: "Categories" },
+      { href: "/offers", label: "Offers" },
+      { href: "/gallery", label: "Gallery" },
+    ],
+  },
+  {
+    id: "manage",
+    label: "Manage",
+    items: [
+      { href: "/branches", label: "Branches" },
+      { href: "/staff", label: "Staff" },
+      { href: "/audit", label: "Audit" },
+    ],
+  },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -78,7 +106,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const access = resolveAdminAccess(user);
-  const visibleNav = NAV_ITEMS.filter((item) => access.allowedRoutes.has(item.href));
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => access.allowedRoutes.has(item.href)),
+  })).filter((group) => group.items.length > 0);
   const permittedBranches =
     access.allowedBranchIds === null
       ? branches
@@ -98,14 +129,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-page text-ink">
-      <header className="sticky top-0 z-30 border-b border-border bg-white/95 text-ink backdrop-blur-md">
-        <div className="mx-auto w-full max-w-[1920px] px-4 sm:px-6 lg:px-7">
-          {/* Top bar: Brand + Utilities with generous breathing room */}
-          <div className="flex h-15 items-center justify-between gap-4">
+      <header className="sticky top-0 z-30 border-b border-border bg-white text-ink shadow-[0_1px_0_rgba(28,31,38,0.04),0_6px_20px_rgba(28,31,38,0.04)]">
+        {/* Tier 1: Brand + global utilities */}
+        <div className="border-b border-border/70">
+          <div className="mx-auto flex h-16 w-full max-w-[1920px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-7">
             {/* Left: Brand Identity */}
             <Link
               href="/"
-              className="flex shrink-0 items-center gap-2.5 rounded-xl py-1 pr-2 transition hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="flex shrink-0 items-center gap-3 rounded-xl py-1 pr-2 transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             >
               <img
                 src="/images/mfc-admin-logo.webp"
@@ -114,9 +145,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 height={40}
                 className="h-10 w-auto shrink-0 object-contain"
               />
-              <span className="hidden text-xs font-medium tracking-wide text-muted sm:inline">
-                Restaurant Operations
-              </span>
+              <div className="hidden border-l border-border pl-3 sm:block">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink">
+                  Operations Console
+                </p>
+                <p className="text-[11px] text-muted">
+                  Manikanta Food Court
+                </p>
+              </div>
             </Link>
 
             {/* Right: Search, Branch Selector, Profile Avatar Menu */}
@@ -260,29 +296,40 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               </div>
             </div>
           </div>
+        </div>
 
-          {/* Secondary tab bar: calm, airy underline navigation (zero cramped pills) */}
+        {/* Tier 2: Grouped workspace navigation strip */}
+        <div className="bg-[#FAF8F5]">
           <nav
             aria-label="Primary admin navigation"
-            className="-mx-1 flex items-center gap-1 overflow-x-auto no-scrollbar sm:gap-2"
+            className="mx-auto flex w-full max-w-[1920px] items-center gap-1 overflow-x-auto px-4 no-scrollbar sm:px-6 lg:px-7"
           >
-            {visibleNav.map((item) => {
-              const active = isRouteActive(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`relative shrink-0 whitespace-nowrap rounded-lg px-2.5 py-2.5 text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand ${
-                    active
-                      ? "font-semibold text-brand after:absolute after:inset-x-2 after:bottom-0 after:h-[2.5px] after:rounded-full after:bg-brand"
-                      : "font-medium text-muted hover:bg-subtle/60 hover:text-ink"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
+            {visibleGroups.map((group, groupIdx) => (
+              <div
+                key={group.id}
+                className={`flex shrink-0 items-center gap-0.5 sm:gap-1 ${
+                  groupIdx > 0 ? "ml-1.5 border-l border-border/80 pl-2 sm:ml-2 sm:pl-2.5" : ""
+                }`}
+              >
+                {group.items.map((item) => {
+                  const active = isRouteActive(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      className={`relative shrink-0 whitespace-nowrap rounded-lg px-2.5 py-2.5 text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand ${
+                        active
+                          ? "bg-brand-soft/80 font-bold text-brand after:absolute after:inset-x-2 after:bottom-0 after:h-[2.5px] after:rounded-full after:bg-brand"
+                          : "font-medium text-muted hover:bg-white hover:text-ink"
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
         </div>
       </header>

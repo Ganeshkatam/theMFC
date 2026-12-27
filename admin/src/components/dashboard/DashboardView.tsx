@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { AlertTriangle, Clock, IndianRupee, ShoppingBag } from "lucide-react";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { useAdmin } from "@/components/AdminProvider";
 import { MetricCard } from "@/components/ui/MetricCard";
@@ -143,12 +144,23 @@ export function DashboardView() {
   return (
     <div className="space-y-6">
       {/* Widget 1: Welcome Header & Period Selector */}
-      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+      <div className="flex flex-col justify-between gap-4 border-b border-border/80 pb-5 lg:flex-row lg:items-end">
         <div className="min-w-0">
-          <h1 className="text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">
+          <div className="mb-1.5 flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-brand">
+              Overview
+            </span>
+            <span className="text-border-strong" aria-hidden="true">
+              /
+            </span>
+            <span className="rounded-full border border-border bg-white px-2.5 py-0.5 text-[11px] font-semibold text-muted">
+              {activeBranchLabel}
+            </span>
+          </div>
+          <h1 className="text-[28px] font-extrabold leading-tight tracking-[-0.025em] text-ink sm:text-[32px]">
             Welcome back, {formatFirstName(user.name)}
           </h1>
-          <p className="mt-0.5 text-sm text-muted">
+          <p className="mt-1 text-sm text-muted">
             Daily orders, pickup and delivery mix, and branch performance.
           </p>
         </div>
@@ -157,7 +169,7 @@ export function DashboardView() {
           <div
             role="group"
             aria-label="Reporting period"
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-card p-1"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-white p-1 shadow-[0_1px_2px_rgba(28,31,38,0.04)]"
           >
             {PERIOD_OPTIONS.map((opt) => (
               <button
@@ -222,6 +234,7 @@ export function DashboardView() {
               overview.data ? formatInr(overview.data.knownSubtotal.amountInr) : "₹—"
             }
             deltaPercent={overview.data?.knownSubtotal.deltaPercent}
+            icon={<IndianRupee className="h-4 w-4" />}
             loading={overview.loading}
             tone="brand"
             subtitle={
@@ -234,6 +247,7 @@ export function DashboardView() {
             label="Total Orders"
             value={overview.data ? String(overview.data.orders.total) : "—"}
             deltaPercent={overview.data?.orders.deltaPercent}
+            icon={<ShoppingBag className="h-4 w-4" />}
             loading={overview.loading}
             subtitle={
               overview.data && overview.data.orders.cancelledCount > 0
@@ -244,12 +258,15 @@ export function DashboardView() {
           <MetricCard
             label="Active Orders"
             value={overview.data ? String(overview.data.activeOrders) : "—"}
+            icon={<Clock className="h-4 w-4" />}
             loading={overview.loading}
+            tone={overview.data && overview.data.activeOrders > 0 ? "success" : "default"}
             subtitle="Submitted or accepted orders"
           />
           <MetricCard
             label="Sold Out Items"
             value={overview.data ? String(overview.data.soldOutItems) : "—"}
+            icon={<AlertTriangle className="h-4 w-4" />}
             loading={overview.loading}
             tone={overview.data && overview.data.soldOutItems > 0 ? "warning" : "default"}
             subtitle={
@@ -342,22 +359,35 @@ export function DashboardView() {
               description="Top-selling items appear once orders are recorded."
             />
           ) : (
-            <div className="max-h-[320px] divide-y divide-border overflow-y-auto pr-1">
-              {topProducts.data.items.map((item) => (
+            <div className="max-h-[320px] divide-y divide-border/80 overflow-y-auto pr-1">
+              {topProducts.data.items.map((item, idx) => (
                 <div
                   key={item.productId}
                   className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink">
-                      {item.name}
-                    </p>
-                    <p className="text-xs text-muted">
-                      {item.unitsSold} units · {item.orderCount} order(s)
-                    </p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold tabular-nums ${
+                        idx === 0
+                          ? "bg-brand text-white"
+                          : idx < 3
+                          ? "bg-brand-soft text-brand"
+                          : "bg-subtle text-muted"
+                      }`}
+                    >
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink">
+                        {item.name}
+                      </p>
+                      <p className="text-xs text-muted">
+                        {item.unitsSold} units · {item.orderCount} order(s)
+                      </p>
+                    </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-sm font-semibold tabular-nums text-ink">
+                    <p className="text-sm font-bold tabular-nums text-ink">
                       {item.knownSalesInr > 0
                         ? formatInr(item.knownSalesInr)
                         : "Unlisted rate"}
@@ -429,35 +459,57 @@ export function DashboardView() {
               description="Switch the branch filter or date range to view branch performance."
             />
           ) : (
-            <div className="max-h-[260px] divide-y divide-border overflow-y-auto pr-1">
-              {branchPerf.data.items.map((b) => (
-                <div
-                  key={b.branchId}
-                  className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-ink">{b.shortName}</p>
-                    <p className="text-xs text-muted">{b.orderCount} valid orders</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-bold tabular-nums text-ink">
-                      {formatInr(b.knownSubtotalInr)}
-                    </p>
-                    {b.deltaPercent !== null && (
-                      <p
-                        className={`text-[11px] font-medium tabular-nums ${
-                          b.deltaPercent >= 0 ? "text-success" : "text-error"
-                        }`}
-                      >
-                        {b.deltaPercent >= 0
-                          ? `+${b.deltaPercent}%`
-                          : `${b.deltaPercent}%`}{" "}
-                        vs prior
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ))}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {(() => {
+                const maxSub = Math.max(
+                  1,
+                  ...branchPerf.data.items.map((item) => item.knownSubtotalInr)
+                );
+                return branchPerf.data.items.map((b) => {
+                  const pct = Math.max(
+                    b.knownSubtotalInr > 0 ? 4 : 0,
+                    Math.round((b.knownSubtotalInr / maxSub) * 100)
+                  );
+                  return (
+                    <div
+                      key={b.branchId}
+                      className="rounded-xl border border-border bg-[#FAF8F5] p-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-bold text-ink">{b.shortName}</p>
+                          <p className="mt-0.5 text-xs text-muted">
+                            {b.orderCount} valid orders
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-lg font-extrabold tabular-nums text-ink">
+                            {formatInr(b.knownSubtotalInr)}
+                          </p>
+                          {b.deltaPercent !== null && (
+                            <p
+                              className={`text-[11px] font-semibold tabular-nums ${
+                                b.deltaPercent >= 0 ? "text-success" : "text-error"
+                              }`}
+                            >
+                              {b.deltaPercent >= 0
+                                ? `+${b.deltaPercent}%`
+                                : `${b.deltaPercent}%`}{" "}
+                              vs prior
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-subtle">
+                        <div
+                          className="h-full rounded-full bg-brand transition-all duration-300"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
             </div>
           )}
         </SurfaceCard>

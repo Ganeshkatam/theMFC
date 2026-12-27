@@ -5,16 +5,17 @@
   --brand-hover: #c94708;
   --brand-soft: #fff0e5;
   --header-bg: #ffffff;
-  --surface-page: #f7f5f2;
+  --surface-page: #f3f0eb;
   --surface-card: #ffffff;
-  --surface-subtle: #f1eeea;
-  --text-primary: #20232b;
-  --text-secondary: #686d78;
-  --border-default: #e6e1dc;
+  --surface-subtle: #ede9e3;
+  --text-primary: #1c1f26;
+  --text-secondary: #5c6270;
+  --border-default: #ddd7cf;
+  --border-strong: #c8bfb4;
   --chart-purple: #b38ad9;
   --chart-gold: #f1bf4c;
-  --status-success: #24834a;
-  --status-warning: #b36a16;
+  --status-success: #1f7a44;
+  --status-warning: #a65f0d;
   --status-error: #b42332;
 }
 
@@ -29,6 +30,7 @@
   --color-ink: var(--text-primary);
   --color-muted: var(--text-secondary);
   --color-border: var(--border-default);
+  --color-border-strong: var(--border-strong);
   --color-chart-purple: var(--chart-purple);
   --color-chart-gold: var(--chart-gold);
   --color-success: var(--status-success);
