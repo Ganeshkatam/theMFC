@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { useToast } from "@/components/feedback/ToastProvider";
+import { CustomDropdown } from "@/components/ui/CustomDropdown";
 import { getPublicApiBase } from "@/lib/env";
 import {
   RESERVATION_DEFAULT_DURATION_MINUTES,
@@ -283,32 +284,26 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
               >
                 Select Branch <span className="text-[#C82333]">*</span>
               </label>
-              <div className="relative">
-                <MapPin
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E5C50]"
-                  aria-hidden="true"
-                />
-                <select
-                  id="resv-branch"
-                  value={branchId}
-                  onChange={(e) => {
-                    setBranchId(e.target.value);
-                    setFieldErrors((prev) => ({ ...prev, branchId: "" }));
-                  }}
-                  aria-invalid={Boolean(fieldErrors.branchId)}
-                  aria-describedby={
-                    fieldErrors.branchId ? "resv-branch-err" : undefined
-                  }
-                  className="min-h-[48px] w-full rounded-xl border border-[#DFD2C5] bg-white pl-10 pr-4 text-sm font-medium text-[#241309] outline-none transition focus:border-saffron focus-visible:ring-2 focus-visible:ring-saffron/20"
-                >
-                  <option value="">Choose a branch</option>
-                  {eligibleBranches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <CustomDropdown
+                id="resv-branch"
+                name="branchId"
+                value={branchId}
+                onChange={(val) => {
+                  setBranchId(val);
+                  setFieldErrors((prev) => ({ ...prev, branchId: "" }));
+                }}
+                options={eligibleBranches.map((b) => ({
+                  value: b.id,
+                  label: b.name,
+                  description: b.hoursSummary || undefined,
+                }))}
+                placeholder="Choose a branch"
+                leadingIcon={<MapPin className="h-4 w-4" />}
+                ariaInvalid={Boolean(fieldErrors.branchId)}
+                ariaDescribedBy={
+                  fieldErrors.branchId ? "resv-branch-err" : undefined
+                }
+              />
               {fieldErrors.branchId && (
                 <p
                   id="resv-branch-err"
@@ -374,39 +369,33 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
               >
                 Time <span className="text-[#C82333]">*</span>
               </label>
-              <div className="relative">
-                <Clock
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E5C50]"
-                  aria-hidden="true"
-                />
-                <select
-                  id="resv-time"
-                  value={timeVal}
-                  disabled={!selectedBranch || !dateStr || timeSlots.length === 0}
-                  onChange={(e) => {
-                    setTimeVal(e.target.value);
-                    setFieldErrors((prev) => ({ ...prev, timeVal: "" }));
-                  }}
-                  aria-invalid={Boolean(fieldErrors.timeVal)}
-                  aria-describedby={
-                    fieldErrors.timeVal ? "resv-time-err" : undefined
-                  }
-                  className="min-h-[48px] w-full rounded-xl border border-[#DFD2C5] bg-white pl-10 pr-4 text-sm font-medium text-[#241309] outline-none transition focus:border-saffron focus-visible:ring-2 focus-visible:ring-saffron/20 disabled:cursor-not-allowed disabled:bg-[#FAF6F2] disabled:text-[#8E7B6D]"
-                >
-                  <option value="">
-                    {!selectedBranch || !dateStr
-                      ? "Select branch & date first"
-                      : timeSlots.length === 0
-                        ? "No slots available"
-                        : "Select time"}
-                  </option>
-                  {timeSlots.map((slot) => (
-                    <option key={slot.value} value={slot.value}>
-                      {slot.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <CustomDropdown
+                id="resv-time"
+                name="timeVal"
+                value={timeVal}
+                disabled={!selectedBranch || !dateStr || timeSlots.length === 0}
+                onChange={(val) => {
+                  setTimeVal(val);
+                  setFieldErrors((prev) => ({ ...prev, timeVal: "" }));
+                }}
+                options={timeSlots.map((slot) => ({
+                  value: slot.value,
+                  label: slot.label,
+                }))}
+                placeholder={
+                  !selectedBranch || !dateStr
+                    ? "Select branch & date first"
+                    : timeSlots.length === 0
+                      ? "No slots available"
+                      : "Select time"
+                }
+                leadingIcon={<Clock className="h-4 w-4" />}
+                emptyText="No open slots remain for this date."
+                ariaInvalid={Boolean(fieldErrors.timeVal)}
+                ariaDescribedBy={
+                  fieldErrors.timeVal ? "resv-time-err" : undefined
+                }
+              />
               {fieldErrors.timeVal && (
                 <p
                   id="resv-time-err"
@@ -431,33 +420,25 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
               >
                 No. of Guests <span className="text-[#C82333]">*</span>
               </label>
-              <div className="relative">
-                <Users
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E5C50]"
-                  aria-hidden="true"
-                />
-                <select
-                  id="resv-guests"
-                  value={guestCount}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setGuestCount(val ? Number(val) : "");
-                    setFieldErrors((prev) => ({ ...prev, guestCount: "" }));
-                  }}
-                  aria-invalid={Boolean(fieldErrors.guestCount)}
-                  aria-describedby={
-                    fieldErrors.guestCount ? "resv-guests-err" : undefined
-                  }
-                  className="min-h-[48px] w-full rounded-xl border border-[#DFD2C5] bg-white pl-10 pr-4 text-sm font-medium text-[#241309] outline-none transition focus:border-saffron focus-visible:ring-2 focus-visible:ring-saffron/20"
-                >
-                  <option value="">Select guests</option>
-                  {GUEST_OPTIONS.map((n) => (
-                    <option key={n} value={n}>
-                      {n} {n === 1 ? "Guest" : "Guests"}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <CustomDropdown
+                id="resv-guests"
+                name="guestCount"
+                value={guestCount === "" ? "" : String(guestCount)}
+                onChange={(val) => {
+                  setGuestCount(val ? Number(val) : "");
+                  setFieldErrors((prev) => ({ ...prev, guestCount: "" }));
+                }}
+                options={GUEST_OPTIONS.map((n) => ({
+                  value: String(n),
+                  label: `${n} ${n === 1 ? "Guest" : "Guests"}`,
+                }))}
+                placeholder="Select guests"
+                leadingIcon={<Users className="h-4 w-4" />}
+                ariaInvalid={Boolean(fieldErrors.guestCount)}
+                ariaDescribedBy={
+                  fieldErrors.guestCount ? "resv-guests-err" : undefined
+                }
+              />
               {fieldErrors.guestCount && (
                 <p
                   id="resv-guests-err"

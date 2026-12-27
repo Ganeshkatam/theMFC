@@ -31,6 +31,7 @@ import {
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { AccountPageSkeleton } from "@/components/feedback/RouteSkeletons";
+import { CustomDropdown } from "@/components/ui/CustomDropdown";
 import { inferToastTone, useToast } from "@/components/feedback/ToastProvider";
 import { getPublicApiBase } from "@/lib/env";
 import { buildAuthHref } from "@/lib/safeRedirect";
@@ -1631,16 +1632,17 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
                   </div>
 
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <select
-                      aria-label="Address tag"
+                    <CustomDropdown
+                      ariaLabel="Address tag"
                       value={tag}
-                      onChange={(e) => setTag(e.target.value as "Home" | "Work" | "Other")}
-                      className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-3 text-sm outline-none focus:border-saffron"
-                    >
-                      <option value="Home">Home</option>
-                      <option value="Work">Work</option>
-                      <option value="Other">Other</option>
-                    </select>
+                      onChange={(val) => setTag(val as "Home" | "Work" | "Other")}
+                      options={[
+                        { value: "Home", label: "Home" },
+                        { value: "Work", label: "Work" },
+                        { value: "Other", label: "Other" },
+                      ]}
+                      buttonClassName="min-h-[44px] border-[#DECBB8]"
+                    />
                     <input
                       ref={addressDoorInputRef}
                       required

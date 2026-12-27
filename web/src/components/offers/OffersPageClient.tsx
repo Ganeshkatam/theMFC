@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { CustomDropdown } from "@/components/ui/CustomDropdown";
 import {
   AlertCircle,
   ArrowRight,
@@ -311,21 +312,22 @@ export function OffersPageClient({
               >
                 Sort by
               </label>
-              <select
+              <CustomDropdown
                 id="offers-sort"
+                variant="pill"
+                align="right"
+                ariaLabel="Sort offers"
                 value={sort}
-                onChange={(e) => {
-                  const val = e.target.value;
+                onChange={(val) => {
                   if (isOfferSortKey(val)) handleSortChange(val);
                 }}
-                className="min-h-[42px] rounded-full border border-[#E3D0BC] bg-[#FFFCF8] px-4 pr-8 text-[13.5px] font-semibold text-[#241309] outline-none focus:border-[#D94F04] focus:ring-2 focus:ring-[#D94F04]/15"
-              >
-                {(Object.keys(OFFER_SORT_LABELS) as OfferSortKey[]).map((key) => (
-                  <option key={key} value={key}>
-                    {OFFER_SORT_LABELS[key]}
-                  </option>
-                ))}
-              </select>
+                options={(Object.keys(OFFER_SORT_LABELS) as OfferSortKey[]).map(
+                  (key) => ({
+                    value: key,
+                    label: OFFER_SORT_LABELS[key],
+                  })
+                )}
+              />
             </div>
           </div>
         )}

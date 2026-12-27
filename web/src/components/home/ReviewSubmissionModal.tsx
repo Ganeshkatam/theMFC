@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2, Pencil, Star, X } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
+import { CustomDropdown } from "@/components/ui/CustomDropdown";
 import {
   getModerationLabel,
   isValidReviewDraft,
@@ -305,13 +306,11 @@ export function ReviewSubmissionModal({
                   >
                     Select a Completed Order
                   </label>
-                  <select
+                  <CustomDropdown
                     id={orderSelectId}
                     value={selectedOrderId}
-                    onChange={(e) => setSelectedOrderId(e.target.value)}
-                    className="mt-1.5 min-h-[46px] w-full rounded-xl border border-[#D4C2B0] bg-white px-3.5 text-sm text-[#241309] outline-none focus:border-[#D94F04] focus:ring-2 focus:ring-[#D94F04]/15"
-                  >
-                    {eligibleOrders.map((order) => {
+                    onChange={(val) => setSelectedOrderId(val)}
+                    options={eligibleOrders.map((order) => {
                       const dateLabel = new Date(
                         order.completedAt || order.createdAt
                       ).toLocaleDateString("en-IN", {
@@ -319,13 +318,16 @@ export function ReviewSubmissionModal({
                         month: "short",
                         year: "numeric",
                       });
-                      return (
-                        <option key={order.orderId} value={order.orderId}>
-                          {order.branchName} · ₹{order.totalInr} · {dateLabel}
-                        </option>
-                      );
+                      return {
+                        value: order.orderId,
+                        label: `${order.branchName} · ₹${order.totalInr}`,
+                        description: dateLabel,
+                      };
                     })}
-                  </select>
+                    placeholder="Select a completed order"
+                    className="mt-1.5"
+                    buttonClassName="min-h-[46px] border-[#D4C2B0]"
+                  />
                 </div>
               )}
 
