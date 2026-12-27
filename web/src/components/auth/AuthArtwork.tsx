@@ -13,72 +13,29 @@ export function MfcWordmark({
   tone = "light",
   centered = false,
   compact = false,
-  showSwoosh = true,
 }: {
   tone?: "light" | "dark";
   centered?: boolean;
   compact?: boolean;
   showSwoosh?: boolean;
 }) {
-  const accent = tone === "dark" ? "text-[#F97316]" : "text-saffron";
-  const primary = tone === "dark" ? "text-white" : "text-[#241309]";
-  const divider = tone === "dark" ? "bg-white/25" : "bg-[#C8B9AA]";
-
   return (
     <Link
       href="/"
-      className={`inline-flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-saffron ${
+      className={`inline-flex items-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-saffron ${
         centered ? "justify-center" : ""
       }`}
     >
-      <div className="flex flex-col items-center leading-none">
-        <svg
-          viewBox="0 0 64 22"
-          fill="none"
-          aria-hidden="true"
-          className={`mb-0.5 ${compact ? "h-4 w-9" : "h-5 w-11"} ${accent}`}
-        >
-          <path
-            d="M21 18.5C16.8 18.5 13.5 15.6 13.5 12C13.5 9 15.7 6.6 18.6 6.2C20.1 3.1 23.1 1.2 26.6 1.2C28.8 1.2 30.8 2 32 3.3C33.2 2 35.2 1.2 37.4 1.2C40.9 1.2 43.9 3.1 45.4 6.2C48.3 6.6 50.5 9 50.5 12C50.5 15.6 47.2 18.5 43 18.5H21Z"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinejoin="round"
-          />
-        </svg>
-        <span
-          className={`font-serif font-bold leading-none ${
-            compact ? "text-2xl" : "text-[28px]"
-          } ${accent}`}
-        >
-          MFC
-        </span>
-        {showSwoosh && (
-          <svg
-            viewBox="0 0 68 8"
-            fill="none"
-            aria-hidden="true"
-            className={`mt-0.5 ${compact ? "h-1.5 w-12" : "h-2 w-14"} ${accent}`}
-          >
-            <path
-              d="M3 6C20 1.5 48 1.5 65 6"
-              stroke="currentColor"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-            />
-          </svg>
-        )}
-      </div>
-      <span aria-hidden="true" className={`w-px ${compact ? "h-10" : "h-12"} ${divider}`} />
-      <div className="flex flex-col leading-[1.15] text-left">
-        <span className={`font-bold ${compact ? "text-sm" : "text-[15px]"} ${primary}`}>
-          Manikanta
-          <br />
-          Food Court
-        </span>
-        <span className={`mt-0.5 text-[9.5px] font-bold uppercase tracking-[0.2em] ${accent}`}>
-          Restaurant
-        </span>
-      </div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/images/mfc-logo.webp"
+        alt="MFC — Manikanta Food Court"
+        width={compact ? 116 : 156}
+        height={compact ? 78 : 105}
+        className={`w-auto object-contain ${
+          compact ? "h-[60px]" : "h-[82px]"
+        } ${tone === "dark" ? "drop-shadow-[0_2px_10px_rgba(0,0,0,0.35)]" : ""}`}
+      />
     </Link>
   );
 }

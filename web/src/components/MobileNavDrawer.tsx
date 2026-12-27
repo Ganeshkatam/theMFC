@@ -196,19 +196,16 @@ export function MobileNavDrawer({
               <Link
                 href="/"
                 onClick={(e) => handleLinkPress(e, "/")}
-                className="flex items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                className="flex items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
               >
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-saffron font-serif text-sm font-bold text-white shadow-sm">
-                  MFC
-                </span>
-                <span className="flex flex-col leading-tight">
-                  <span className="text-sm font-extrabold text-charcoal">
-                    Manikanta Food Court
-                  </span>
-                  <span className="text-[11px] font-semibold text-saffron">
-                    Restaurant
-                  </span>
-                </span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/mfc-logo.webp"
+                  alt="MFC — Manikanta Food Court"
+                  width={90}
+                  height={60}
+                  className="h-12 w-auto shrink-0 object-contain"
+                />
               </Link>
 
               <button

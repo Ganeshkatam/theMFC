@@ -186,66 +186,19 @@ export function SiteHeader({
       }`}
     >
       <div className="mx-auto flex h-[84px] w-full max-w-[1920px] items-center justify-between gap-2 px-3 sm:px-5 lg:px-6 xl:gap-4 xl:px-7">
-        {/* Left: Brand Identity (Orange chef-hat MFC lockup + vertical divider + Restaurant text) */}
+        {/* Left: Brand Identity */}
         <Link
           href="/"
-          className="flex shrink-0 items-center gap-3.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#EA580C]"
+          className="flex shrink-0 items-center py-1 transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#EA580C]"
         >
-          <div className="flex flex-col items-center leading-none">
-            <svg
-              viewBox="0 0 64 22"
-              fill="none"
-              aria-hidden="true"
-              className={`mb-0.5 h-[18px] w-11 transition-colors duration-300 ${
-                isElevated ? "text-[#EA580C]" : "text-[#F97316]"
-              }`}
-            >
-              <path
-                d="M21 18.5C16.8 18.5 13.5 15.6 13.5 12C13.5 9 15.7 6.6 18.6 6.2C20.1 3.1 23.1 1.2 26.6 1.2C28.8 1.2 30.8 2 32 3.3C33.2 2 35.2 1.2 37.4 1.2C40.9 1.2 43.9 3.1 45.4 6.2C48.3 6.6 50.5 9 50.5 12C50.5 15.6 47.2 18.5 43 18.5H21Z"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span
-              className={`font-serif text-[27px] font-bold leading-none tracking-tight transition-colors duration-300 ${
-                isElevated ? "text-[#EA580C]" : "text-[#F97316]"
-              }`}
-            >
-              MFC
-            </span>
-          </div>
-
-          <span
-            className={`hidden h-10 w-px transition-colors duration-300 sm:block ${
-              isElevated ? "bg-[#DFD3C8]" : "bg-white/35"
-            }`}
-            aria-hidden="true"
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/mfc-logo.webp"
+            alt="MFC — Manikanta Food Court"
+            width={102}
+            height={68}
+            className="h-[54px] w-auto shrink-0 object-contain sm:h-[62px]"
           />
-
-          <div className="hidden flex-col leading-[1.15] sm:flex">
-            <span
-              className={`text-[15px] font-bold tracking-tight transition-colors duration-300 ${
-                isElevated ? "text-[#2D160B]" : "text-white"
-              }`}
-            >
-              Manikanta
-            </span>
-            <span
-              className={`text-[15px] font-bold tracking-tight transition-colors duration-300 ${
-                isElevated ? "text-[#2D160B]" : "text-white"
-              }`}
-            >
-              Food Court
-            </span>
-            <span
-              className={`mt-0.5 text-[10px] font-bold uppercase tracking-[0.2em] transition-colors duration-300 ${
-                isElevated ? "text-[#EA580C]" : "text-[#F97316]"
-              }`}
-            >
-              Restaurant
-            </span>
-          </div>
         </Link>
 
         {/* Center: Primary Navigation */}
