@@ -13,5 +13,7 @@ keystore.properties
 *.jks
 *.keystore
 google-services.json
+.env.local
+.env*.local
 captures/
 *.log

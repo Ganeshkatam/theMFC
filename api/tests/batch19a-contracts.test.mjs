@@ -162,8 +162,8 @@ test("B19-003: Branch pricing engine returns canonical fields consumed by Admin 
 test("B19-004: listRiderDeliveries joins orders, includes DELIVERED history, and keeps cross-rider isolation", async () => {
   const repoSrc = await readText("api/db/pickupDeliveryRepository.mjs");
   const serverSrc = await readText("api/server.mjs");
-  const riderApiSrc = await readText("rider/src/lib/api.ts");
-  const riderUiSrc = await readText("rider/src/app/page.tsx");
+  const riderApiSrc = await readText("rider-app/app/src/main/java/in/grkone/mfc/rider/data/RiderModels.kt");
+  const riderUiSrc = await readText("rider-app/app/src/main/java/in/grkone/mfc/rider/ui/screens/OrderDetailScreen.kt");
 
   const fnStart = repoSrc.indexOf("export async function listRiderDeliveries(");
   assert.ok(fnStart > 0);
@@ -185,10 +185,11 @@ test("B19-004: listRiderDeliveries joins orders, includes DELIVERED history, and
   assert.ok(fnBlock.includes("knownSubtotal:"));
 
   assert.ok(serverSrc.includes('url.searchParams.get("includeHistory")'));
-  assert.ok(riderApiSrc.includes("customerPhone: string | null"));
-  assert.ok(riderApiSrc.includes("deliveryAddress: string | null"));
-  assert.ok(riderApiSrc.includes("lines?: RiderDeliveryLine[]"));
-  assert.ok(riderUiSrc.includes("d.deliveredAt"));
+  assert.ok(riderApiSrc.includes("val customerPhone: String?"));
+  assert.ok(riderApiSrc.includes("val deliveryAddress: String?"));
+  assert.ok(riderApiSrc.includes("val lines: List<DeliveryLine>"));
+  assert.ok(riderApiSrc.includes("val deliveredAt: String?"));
+  assert.ok(riderUiSrc.includes("delivery.lines"));
 });
 
 test("B19-005: Dine-in QR checkout validates table/session, rejects missing session, and fingerprints dineInSessionId", async () => {

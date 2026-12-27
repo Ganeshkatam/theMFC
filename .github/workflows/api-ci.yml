@@ -190,34 +190,10 @@ jobs:
       - name: Next.js production build (admin)
         run: npm --prefix admin run build
 
-  rider-build:
+  rider-app-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: rider/package-lock.json
-      - name: Install rider dependencies
-        run: npm --prefix rider ci
-      - name: TypeScript check (rider)
-        working-directory: rider
-        run: npx tsc --noEmit
-      - name: Rider push lifecycle behavioral tests (NEW-001, NEW-002, Batch 15A)
-        run: node --experimental-strip-types --test rider/tests/pushLifecycle.test.mjs
-      - name: Next.js static export build (rider)
-        run: npm --prefix rider run build
-
-  rider-android-build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: rider/package-lock.json
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
@@ -231,21 +207,14 @@ jobs:
             echo "ERROR: Unexpected credential or signing material found in CI workspace."
             exit 1
           fi
-      - name: Install rider dependencies & build static bundle
-        run: |
-          npm --prefix rider ci
-          npm --prefix rider run build
-      - name: Sync Capacitor Android project
-        working-directory: rider
-        run: npx cap sync android
-      - name: Build Android Debug APK (without secret google-services.json)
-        working-directory: rider/android
+      - name: Run Rider unit tests and build Android Debug APK (without secret google-services.json)
+        working-directory: rider-app
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
       - name: Verify APK exists, is non-empty, and contains no credential files
         run: |
-          APK="rider/android/app/build/outputs/apk/debug/app-debug.apk"
+          APK="rider-app/app/build/outputs/MFCrider/debug/MFCrider.apk"
           test -s "$APK"
           SIZE=$(wc -c < "$APK")
           echo "Verified APK: $APK ($SIZE bytes)"
@@ -257,6 +226,6 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mfc-rider-debug-apk
-          path: rider/android/app/build/outputs/apk/debug/app-debug.apk
+          path: rider-app/app/build/outputs/MFCrider/debug/MFCrider.apk
           if-no-files-found: error
           retention-days: 7

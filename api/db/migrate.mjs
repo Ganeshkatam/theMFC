@@ -196,13 +196,13 @@ export async function runMigrationsAndSeed() {
             primary_phone, whatsapp_phone, secondary_phones,
             hours_summary, hours_detail, is_hours_verified,
             open_hour, open_minute, close_hour, close_minute,
-            floors, ratings_summary, google_maps_query, note, active
+            floors, ratings_summary, google_maps_query, image_url, note, active, cod_enabled, delivery_radius_km
           ) VALUES (
             $1, $2, $3, $4, $5, $6, $7,
             $8, $9, $10::jsonb,
             $11, $12, $13,
             $14, $15, $16, $17,
-            $18::jsonb, $19, $20, $21, $22
+            $18::jsonb, $19, $20, $21, $22, $23, $24, $25
           ) ON CONFLICT (id) DO NOTHING`,
           [
             b.id,
@@ -225,8 +225,11 @@ export async function runMigrationsAndSeed() {
             JSON.stringify(b.floors || []),
             b.ratingsSummary,
             b.googleMapsQuery,
+            typeof b.imageUrl === "string" && b.imageUrl.trim() ? b.imageUrl.trim() : null,
             b.note ?? null,
             isV1ParticipatingBranch(b.id),
+            b.codEnabled !== undefined ? Boolean(b.codEnabled) : true,
+            typeof b.deliveryRadiusKm === "number" ? b.deliveryRadiusKm : 10,
           ]
         );
       }

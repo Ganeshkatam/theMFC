@@ -2,12 +2,12 @@
   "brand": {
     "name": "Manikanta Food Court",
     "shortName": "Manikanta Food Court",
-    "headerSubtitle": "Restaurant & Casual Dining · Est. 1996",
+    "headerSubtitle": "Restaurant & Casual Dining",
     "legalName": "Sri Manikanta Sweets Bakery and Catering LLP",
     "gstin": "37AEDFS6983B1ZS",
     "fssai": "Pending On-Site Entry",
-    "foundedDate": "December 2, 1996",
-    "foundedYear": 1996,
+    "foundedDate": "",
+    "foundedYear": 0,
     "founders": [
       "Adimulam Nagaraju",
       "Adimulam Satyanarayana"
@@ -18,16 +18,15 @@
       "role": "Listed Business Representative (BNI Visakhapatnam)"
     },
     "email": "srimanikantallp@gmail.com",
-    "originStory": "Started on December 2, 1996 at Tagarapuvalasa Circle before growing into a full-service Manikanta Food Court serving freshly cooked biryanis, curries, tandoori grills, Indo-Chinese wok dishes, burgers, and chilled beverages.",
+    "originStory": "Manikanta Food Court serves freshly prepared biryanis, curries, tandoori grills, Indo-Chinese wok dishes, burgers, and chilled beverages across Thagarapuvalasa and Sangivalasa.",
     "heritagePillars": [
-      "Founded December 2, 1996 at Tagarapuvalasa Circle",
       "Two restaurant outlets: Thagarapuvalasa & Sangivalasa",
-      "3.9K Google Reviews (4.0★) · MFC Flagship",
+      "3.9K Google Reviews (4.0★)",
       "3K Swiggy Ratings (4.0★)",
       "GSTIN 37AEDFS6983B1ZS"
     ],
     "reputationHighlights": [
-      "3.9K Google Reviews (4.0★) · MFC Flagship",
+      "3.9K Google Reviews (4.0★) ",
       "3K Swiggy Ratings (4.0★)"
     ],
     "socials": {
@@ -126,9 +125,9 @@
     {
       "id": "thagarapuvalasa",
       "slug": "thagarapuvalasa",
-      "name": "Thagarapuvalasa (Flagship Restaurant)",
+      "name": "Thagarapuvalasa (The Primary)",
       "shortName": "Thagarapuvalasa",
-      "badge": "Flagship · Since 1996",
+      "badge": "All in One place",
       "address": "Door No. 1-49-163, Bheemili–Thagarapuvalasa Rd, Adarsa Nagar / Sri Nagar, Thagarapuvalasa, Bheemunipatnam",
       "pin": "531162",
       "primaryPhone": "+91 80834 44888",
@@ -143,20 +142,24 @@
           "number": "+91 90546 08205"
         }
       ],
-      "hoursSummary": "10:00 AM – 10:30 PM (Mon opens 9:00 AM)",
-      "hoursDetail": "Restaurant Dining & Takeaway: Mon 9:00 AM–10:30 PM · Tue–Sun 10:00 AM–10:30 PM",
+      "hoursSummary": "08:00 AM – 10:30 PM Everyday",
+      "hoursDetail": "Mon–Sun 08:00 AM – 10:30 PM",
       "isHoursVerified": true,
-      "openHour": 10,
+      "openHour": 8,
       "openMinute": 0,
       "closeHour": 22,
       "closeMinute": 30,
       "floors": [
-        "MFC Casual Family Restaurant (₹400–₹600 for two)",
-        "Express Takeaway & Beverages Counter"
+        "Ground Floor: Buyouts and Retreats",
+        "First Floor: MFC Dining Restaurant (Approx ₹400–₹600 for two)"
       ],
       "ratingsSummary": "3.9K Google Reviews (4.0★) · 3K Swiggy (4.0★)",
       "googleMapsQuery": "MFC Manikanta Food Court Thagarapuvalasa Bheemunipatnam 531162",
-      "note": "Mon–Thu pre-booking deals available on Swiggy Dineout."
+      "imageUrl": "https://iufrorvgbxundoxeoome.supabase.co/storage/v1/object/public/branches/thagarapuvalasa.webp?v=2",
+      "note": "Mon–Sun pre-booking deals available on our website and Swiggy.",
+      "active": true,
+      "codEnabled": true,
+      "deliveryRadiusKm": 10
     },
     {
       "id": "sangivalasa",
@@ -174,44 +177,23 @@
           "number": "+91 98881 45551"
         }
       ],
-      "hoursSummary": "Daily 9:00 AM – 9:30 PM",
-      "hoursDetail": "Open Daily: 9:00 AM – 9:30 PM",
+      "hoursSummary": "Daily 9:00 AM – 9:00 PM",
+      "hoursDetail": "Open Daily: 9:00 AM – 9:00 PM",
       "isHoursVerified": true,
       "openHour": 9,
       "openMinute": 0,
       "closeHour": 21,
       "closeMinute": 30,
       "floors": [
-        "Compact Student & Quick-Bite Food Court Format",
-        "Biryanis, Curries, Starters & Quick Meals"
+        "Compact Quick-Bite Food Court Format",
+        "Dine-in, Takeaway & Delivery"
       ],
       "ratingsSummary": "79 Google Reviews (3.8★)",
-      "googleMapsQuery": "MFC Manikanta Food Court Sangivalasa NRI Medical Institute 531162"
-    },
-    {
-      "id": "pydibhimavaram",
-      "slug": "pydibhimavaram",
-      "name": "Pydibhimavaram",
-      "shortName": "Pydibhimavaram",
-      "badge": "Inactive Legacy Branch",
-      "address": "Pydibhimavaram, Andhra Pradesh",
-      "pin": "532409",
-      "primaryPhone": "+91 96666 05345",
-      "whatsappPhone": "919666605345",
-      "secondaryPhones": [],
-      "hoursSummary": "Hours pending on-site verification — call branch",
-      "hoursDetail": "Public listing hours require on-site confirmation. Please call +91 96666 05345 before visiting.",
-      "isHoursVerified": false,
-      "openHour": 9,
-      "openMinute": 0,
-      "closeHour": 21,
-      "closeMinute": 30,
-      "floors": [
-        "Excluded from V1 restaurant scope"
-      ],
-      "ratingsSummary": "4 Google Reviews (4.8★)",
-      "googleMapsQuery": "Manikanta Pydibhimavaram 532409",
-      "note": "Timings are being confirmed on-site."
+      "googleMapsQuery": "MFC Manikanta Food Court Sangivalasa NRI Medical Institute 531162",
+      "imageUrl": "https://iufrorvgbxundoxeoome.supabase.co/storage/v1/object/public/branches/sangivalasa.webp",
+      "active": true,
+      "codEnabled": true,
+      "deliveryRadiusKm": 10
     }
   ],
   "menu": [
