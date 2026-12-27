@@ -83,6 +83,7 @@ BEGIN
       REVOKE ALL ON TABLE public.customer_preferences FROM authenticated;
     END IF;
 
+    REVOKE ALL ON TABLE public.customer_preferences FROM mfc_app_role;
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.customer_preferences TO mfc_app_role;
 
     IF NOT EXISTS (

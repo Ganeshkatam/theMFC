@@ -4,6 +4,31 @@ import { getApiBase } from "@/lib/env";
 const ALLOWED_BUCKETS = new Set(["menu", "categories", "gallery", "branches"]);
 const OBJECT_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,120}\.(?:webp|png|jpe?g)$/i;
 const CACHE_CONTROL = "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400";
+const MAX_MEDIA_BYTES = 10 * 1024 * 1024;
+
+function createBoundedStream(source: ReadableStream<Uint8Array>, maxBytes: number): ReadableStream<Uint8Array> {
+  let bytesRead = 0;
+  const reader = source.getReader();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (done) {
+        controller.close();
+        return;
+      }
+      bytesRead += value.byteLength;
+      if (bytesRead > maxBytes) {
+        await reader.cancel("Media response exceeded size limit").catch(() => {});
+        controller.error(new Error("Media response exceeded size limit."));
+        return;
+      }
+      controller.enqueue(value);
+    },
+    async cancel(reason) {
+      await reader.cancel(reason).catch(() => {});
+    },
+  });
+}
 
 function isValidTarget(bucket: string, file: string): boolean {
   return (
@@ -84,17 +109,28 @@ async function handleMediaRequest(
     ...(etag ? { ETag: etag } : {}),
   };
 
-  if (isHead) {
-    const contentLength = upstreamRes.headers.get("content-length");
-    if (contentLength && /^\d+$/.test(contentLength)) {
-      outHeaders["Content-Length"] = contentLength;
+  const contentLengthHeader = upstreamRes.headers.get("content-length");
+  if (contentLengthHeader && /^\d+$/.test(contentLengthHeader)) {
+    const declaredBytes = Number(contentLengthHeader);
+    if (declaredBytes > MAX_MEDIA_BYTES) {
+      await upstreamRes.body?.cancel().catch(() => {});
+      return NextResponse.json({ error: "Media object exceeds size limit." }, { status: 413 });
     }
+    outHeaders["Content-Length"] = contentLengthHeader;
+  }
+
+  if (isHead) {
     return new NextResponse(null, { status: 200, headers: outHeaders });
   }
 
-  const body = await upstreamRes.arrayBuffer();
-  outHeaders["Content-Length"] = String(body.byteLength);
-  return new NextResponse(body, { status: 200, headers: outHeaders });
+  if (!upstreamRes.body) {
+    return NextResponse.json({ error: "Media unavailable." }, { status: 502 });
+  }
+
+  return new NextResponse(createBoundedStream(upstreamRes.body, MAX_MEDIA_BYTES), {
+    status: 200,
+    headers: outHeaders,
+  });
 }
 
 export async function GET(

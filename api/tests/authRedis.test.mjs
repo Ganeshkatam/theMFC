@@ -154,3 +154,43 @@ test("rateLimit uses single-RTT atomic Lua script and hashes raw IP keys in Redi
   await limiter.reset("203.0.113.42");
   assert.equal(fake.store.size, 0);
 });
+
+test("rateLimit local fallback fails closed at capacity without evicting active lockouts", async () => {
+  let currentTime = 1_000_000;
+  const limiter = createRateLimiter({
+    windowMs: 60_000,
+    maxAttempts: 2,
+    maxLocalBuckets: 3,
+    namespace: "mfc:rl:cap",
+    getClient: () => null,
+    isReady: () => false,
+    now: () => currentTime,
+  });
+
+  // Lock out ip-a (2 allowed, 3rd blocked)
+  assert.equal((await limiter.consume("ip-a")).allowed, true);
+  assert.equal((await limiter.consume("ip-a")).allowed, true);
+  assert.equal((await limiter.consume("ip-a")).allowed, false);
+
+  // Fill remaining 2 active buckets
+  assert.equal((await limiter.consume("ip-b")).allowed, true);
+  assert.equal((await limiter.consume("ip-c")).allowed, true);
+
+  // Capacity saturated: new identity fails closed without evicting ip-a
+  const satRes = await limiter.consume("ip-new");
+  assert.equal(satRes.allowed, false);
+  assert.equal(satRes.saturated, true);
+  assert.equal(satRes.backend, "memory");
+  assert.ok(satRes.retryAfterSec >= 1 && satRes.retryAfterSec <= 60);
+
+  // Active lockout for ip-a MUST still be enforced
+  const aAgain = await limiter.consume("ip-a");
+  assert.equal(aAgain.allowed, false);
+  assert.equal(aAgain.saturated, undefined);
+
+  // Once window expires, expired entries are pruned and new identities succeed
+  currentTime += 60_001;
+  const afterExpiry = await limiter.consume("ip-new");
+  assert.equal(afterExpiry.allowed, true);
+  assert.equal(afterExpiry.backend, "memory");
+});

@@ -35,6 +35,7 @@ export function createRateLimiter({
   windowMs = 15 * 60 * 1000,
   maxAttempts = 10,
   namespace = "mfc:rl",
+  maxLocalBuckets = MAX_LOCAL_BUCKETS,
   getClient = getRedisClient,
   isReady = isRedisReady,
   now = () => Date.now(),
@@ -42,22 +43,38 @@ export function createRateLimiter({
   /** @type {Map<string, { count: number, resetAt: number }>} */
   const localBuckets = new Map();
 
-  function pruneLocal(currentTime) {
-    if (localBuckets.size < MAX_LOCAL_BUCKETS) return;
+  function pruneExpiredLocal(currentTime) {
+    if (localBuckets.size < maxLocalBuckets) return;
     for (const [k, v] of localBuckets) {
       if (v.resetAt <= currentTime) localBuckets.delete(k);
     }
-    if (localBuckets.size >= MAX_LOCAL_BUCKETS) {
-      const oldest = localBuckets.keys().next().value;
-      if (oldest !== undefined) localBuckets.delete(oldest);
+  }
+
+  function soonestRetryAfterSec(currentTime) {
+    let soonest = currentTime + windowMs;
+    for (const v of localBuckets.values()) {
+      if (v.resetAt > currentTime && v.resetAt < soonest) {
+        soonest = v.resetAt;
+      }
     }
+    return Math.max(1, Math.ceil((soonest - currentTime) / 1000));
   }
 
   function checkLocal(key) {
     const currentTime = now();
     const existing = localBuckets.get(key);
     if (!existing || existing.resetAt <= currentTime) {
-      pruneLocal(currentTime);
+      pruneExpiredLocal(currentTime);
+      // Fail closed when all local buckets are active so attackers cannot evict active lockouts.
+      if (!existing && localBuckets.size >= maxLocalBuckets) {
+        return {
+          allowed: false,
+          remaining: 0,
+          retryAfterSec: soonestRetryAfterSec(currentTime),
+          backend: "memory",
+          saturated: true,
+        };
+      }
       localBuckets.set(key, { count: 1, resetAt: currentTime + windowMs });
       return { allowed: true, remaining: maxAttempts - 1, retryAfterSec: 0, backend: "memory" };
     }

@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS public.legal_policies (
 
 CREATE TABLE IF NOT EXISTS public.legal_policy_versions (
   id TEXT PRIMARY KEY,
-  policy_slug TEXT NOT NULL REFERENCES public.legal_policies(slug) ON DELETE CASCADE,
+  policy_slug TEXT NOT NULL REFERENCES public.legal_policies(slug) ON DELETE RESTRICT,
   version TEXT NOT NULL CHECK (version ~ '^[0-9]+\.[0-9]+\.[0-9]+$'),
   title TEXT NOT NULL,
   summary TEXT NOT NULL,
@@ -97,7 +97,11 @@ BEGIN
       REVOKE ALL ON TABLE public.policy_acceptances FROM authenticated;
     END IF;
 
-    GRANT SELECT, INSERT, UPDATE ON TABLE public.legal_policies TO mfc_app_role;
+    REVOKE ALL ON TABLE public.legal_policies FROM mfc_app_role;
+    REVOKE ALL ON TABLE public.legal_policy_versions FROM mfc_app_role;
+    REVOKE ALL ON TABLE public.policy_acceptances FROM mfc_app_role;
+
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.legal_policies TO mfc_app_role;
     GRANT SELECT, INSERT ON TABLE public.legal_policy_versions TO mfc_app_role;
     GRANT SELECT, INSERT ON TABLE public.policy_acceptances TO mfc_app_role;
 
