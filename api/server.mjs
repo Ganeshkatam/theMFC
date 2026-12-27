@@ -6128,6 +6128,7 @@ const server = http.createServer(async (req, res) => {
           message: "Your email is already verified. You can sign in now.",
         });
       }
+      let verificationEmailSent = false;
       if (issued) {
         const emailDispatch = await sendCustomerAuthEmail({
           type: AUTH_EMAIL_TYPES.EMAIL_VERIFICATION,
@@ -6137,7 +6138,8 @@ const server = http.createServer(async (req, res) => {
           expiresAt: issued.expiresAt,
           requestId: req._requestId,
         });
-        if (!emailDispatch.ok || emailDispatch.skipped) {
+        verificationEmailSent = emailDispatch.ok && !emailDispatch.skipped;
+        if (!emailDispatch.ok || (IS_HOSTED && emailDispatch.skipped)) {
           return sendJson(req, res, 503, {
             ok: false,
             emailSent: false,
@@ -6152,7 +6154,9 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         message:
           "If an unverified account exists for this email, a verification link has been sent.",
-        ...(!IS_HOSTED && issued ? { verificationToken: issued.verificationToken } : {}),
+        ...(!IS_HOSTED && issued
+          ? { emailSent: verificationEmailSent, verificationToken: issued.verificationToken }
+          : {}),
       });
     }
 
@@ -6528,6 +6532,7 @@ const server = http.createServer(async (req, res) => {
       const issued = isValidEmail(email)
         ? await createPasswordResetToken(email)
         : null;
+      let resetEmailSent = false;
       if (issued) {
         const emailDispatch = await sendCustomerAuthEmail({
           type: AUTH_EMAIL_TYPES.PASSWORD_RESET,
@@ -6537,7 +6542,8 @@ const server = http.createServer(async (req, res) => {
           expiresAt: issued.expiresAt,
           requestId: req._requestId,
         });
-        if (!emailDispatch.ok || emailDispatch.skipped) {
+        resetEmailSent = emailDispatch.ok && !emailDispatch.skipped;
+        if (!emailDispatch.ok || (IS_HOSTED && emailDispatch.skipped)) {
           return sendJson(req, res, 503, {
             ok: false,
             emailSent: false,
@@ -6552,7 +6558,9 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         message:
           "If an account exists, a password reset link will be sent.",
-        ...(!IS_HOSTED && issued ? { resetToken: issued.resetToken } : {}),
+        ...(!IS_HOSTED && issued
+          ? { emailSent: resetEmailSent, resetToken: issued.resetToken }
+          : {}),
       });
     }
 
