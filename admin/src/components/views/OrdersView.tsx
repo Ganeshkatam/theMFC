@@ -35,15 +35,22 @@ export function OrdersView() {
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [collectingOrderId, setCollectingOrderId] = useState<string | null>(null);
+  const hasLoadedRef = React.useRef(false);
 
   const loadOrders = useCallback(async () => {
-    setLoading(true);
-    setError("");
+    if (!hasLoadedRef.current) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const data = await apiFetch<{ orders: OrderRecord[] }>("/admin/orders");
       setOrders(data.orders || []);
+      setError("");
+      hasLoadedRef.current = true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load orders.");
+      if (!hasLoadedRef.current) {
+        setError(err instanceof Error ? err.message : "Failed to load orders.");
+      }
     } finally {
       setLoading(false);
     }

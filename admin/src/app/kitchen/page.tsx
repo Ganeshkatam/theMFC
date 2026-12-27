@@ -125,6 +125,13 @@ export default function KitchenPage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const menuHostRef = useRef<HTMLDivElement>(null);
+  const hasLoadedRef = useRef(false);
+  const inFlightRef = useRef(false);
+  const scopeKey = targetBranchIds.join("|");
+
+  useEffect(() => {
+    hasLoadedRef.current = false;
+  }, [scopeKey]);
 
   const [historyTicket, setHistoryTicket] = useState<KitchenTicket | null>(null);
   const [historyEvents, setHistoryEvents] = useState<KitchenTicketEvent[]>([]);
@@ -162,10 +169,15 @@ export default function KitchenPage() {
         setLoading(false);
         return;
       }
-      if (silent) setRefreshing(true);
-      else setLoading(true);
-      setError("");
-      setPartialWarning("");
+      if (silent && inFlightRef.current) return;
+      inFlightRef.current = true;
+      const showSkeleton = !silent && !hasLoadedRef.current;
+      if (showSkeleton) setLoading(true);
+      else setRefreshing(true);
+      if (!silent) {
+        setError("");
+        setPartialWarning("");
+      }
       try {
         const settled = await Promise.allSettled(
           targetBranchIds.map(async (bId) => {
@@ -181,8 +193,10 @@ export default function KitchenPage() {
           "Failed to load kitchen queue."
         );
         if (merged.failedBranchIds.length === targetBranchIds.length) {
-          setTickets([]);
-          setError(merged.firstError || "Failed to load kitchen queue.");
+          if (!silent || !hasLoadedRef.current) {
+            setTickets([]);
+            setError(merged.firstError || "Failed to load kitchen queue.");
+          }
         } else {
           const sorted = [...merged.items].sort((a, b) => {
             const rank = { QUEUED: 0, IN_PREPARATION: 1, READY: 2 } as const;
@@ -194,17 +208,24 @@ export default function KitchenPage() {
             return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
           });
           setTickets(sorted);
+          setError("");
+          hasLoadedRef.current = true;
           if (merged.failedBranchIds.length > 0) {
             const names = merged.failedBranchIds
               .map((id) => getBranchLabel(branches, id))
               .join(", ");
             setPartialWarning(`Could not load tickets for: ${names}.`);
+          } else {
+            setPartialWarning("");
           }
         }
         setNowMs(Date.now());
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load kitchen queue.");
+        if (!silent || !hasLoadedRef.current) {
+          setError(err instanceof Error ? err.message : "Failed to load kitchen queue.");
+        }
       } finally {
+        inFlightRef.current = false;
         setLoading(false);
         setRefreshing(false);
       }

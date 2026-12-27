@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MapPin, RefreshCw } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import {
@@ -65,58 +65,87 @@ export default function PickupPage() {
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [collectingOrderId, setCollectingOrderId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [partialWarning, setPartialWarning] = useState("");
+  const hasLoadedRef = useRef(false);
+  const inFlightRef = useRef(false);
+  const scopeKey = targetBranchIds.join("|");
 
-  const loadQueue = useCallback(async () => {
-    if (targetBranchIds.length === 0) {
-      setQueue([]);
-      setPartialWarning("");
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError("");
-    setPartialWarning("");
-    try {
-      const settled = await Promise.allSettled(
-        targetBranchIds.map(async (bId) => {
-          const data = await apiFetch<{ queue: PickupItem[] }>(
-            `/admin/v1/branches/${encodeURIComponent(bId)}/pickup-queue`
-          );
-          return (data.queue || []).map((q) => ({ ...q, branchId: q.branchId || bId }));
-        })
-      );
-      const merged = mergeBranchResults(
-        targetBranchIds,
-        settled,
-        "Failed to load pickup queue."
-      );
-      if (merged.failedBranchIds.length === targetBranchIds.length) {
+  useEffect(() => {
+    hasLoadedRef.current = false;
+  }, [scopeKey]);
+
+  const loadQueue = useCallback(
+    async ({ silent = false }: { silent?: boolean } = {}) => {
+      if (targetBranchIds.length === 0) {
         setQueue([]);
-        setError(merged.firstError || "Failed to load pickup queue.");
-      } else {
-        const sorted = [...merged.items].sort(
-          (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-        );
-        setQueue(sorted);
-        if (merged.failedBranchIds.length > 0) {
-          const names = merged.failedBranchIds.map((id) => getBranchLabel(branches, id)).join(", ");
-          setPartialWarning(`Could not load pickup queue for: ${names}.`);
-        }
+        setPartialWarning("");
+        setLoading(false);
+        return;
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load pickup queue.");
-    } finally {
-      setLoading(false);
-    }
-  }, [targetBranchIds, branches]);
+      if (silent && inFlightRef.current) return;
+      inFlightRef.current = true;
+      const showSkeleton = !silent && !hasLoadedRef.current;
+      if (showSkeleton) setLoading(true);
+      else setRefreshing(true);
+      if (!silent) {
+        setError("");
+        setPartialWarning("");
+      }
+      try {
+        const settled = await Promise.allSettled(
+          targetBranchIds.map(async (bId) => {
+            const data = await apiFetch<{ queue: PickupItem[] }>(
+              `/admin/v1/branches/${encodeURIComponent(bId)}/pickup-queue`
+            );
+            return (data.queue || []).map((q) => ({ ...q, branchId: q.branchId || bId }));
+          })
+        );
+        const merged = mergeBranchResults(
+          targetBranchIds,
+          settled,
+          "Failed to load pickup queue."
+        );
+        if (merged.failedBranchIds.length === targetBranchIds.length) {
+          if (!silent || !hasLoadedRef.current) {
+            setQueue([]);
+            setError(merged.firstError || "Failed to load pickup queue.");
+          }
+        } else {
+          const sorted = [...merged.items].sort(
+            (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+          );
+          setQueue(sorted);
+          setError("");
+          hasLoadedRef.current = true;
+          if (merged.failedBranchIds.length > 0) {
+            const names = merged.failedBranchIds
+              .map((id) => getBranchLabel(branches, id))
+              .join(", ");
+            setPartialWarning(`Could not load pickup queue for: ${names}.`);
+          } else {
+            setPartialWarning("");
+          }
+        }
+      } catch (err) {
+        if (!silent || !hasLoadedRef.current) {
+          setError(err instanceof Error ? err.message : "Failed to load pickup queue.");
+        }
+      } finally {
+        inFlightRef.current = false;
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [targetBranchIds, branches]
+  );
 
   useEffect(() => {
     void loadQueue();
     if (targetBranchIds.length === 0) return;
     const id = window.setInterval(() => {
-      if (document.visibilityState === "visible") void loadQueue();
+      if (document.visibilityState === "visible") void loadQueue({ silent: true });
     }, 15_000);
     return () => window.clearInterval(id);
   }, [loadQueue, targetBranchIds]);
@@ -186,10 +215,13 @@ export default function PickupPage() {
         </div>
         <button
           type="button"
-          onClick={() => void loadQueue()}
+          onClick={() => void loadQueue({ silent: true })}
           className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink hover:bg-subtle"
         >
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${refreshing ? "animate-spin text-brand" : ""}`}
+            aria-hidden="true"
+          />
           Refresh
         </button>
       </div>

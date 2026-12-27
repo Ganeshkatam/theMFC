@@ -46,15 +46,27 @@ export function StaffView() {
   const [page, setPage] = useState(1);
 
   const isOwner = user.role === "owner";
+  const hasLoadedStaffRef = React.useRef(false);
+  const hasLoadedMemRef = React.useRef(false);
+
+  useEffect(() => {
+    hasLoadedMemRef.current = false;
+  }, [activeBranchId]);
 
   const loadStaff = useCallback(async () => {
-    setLoading(true);
-    setError("");
+    if (!hasLoadedStaffRef.current) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const data = await apiFetch<{ staff: StaffMember[] }>("/admin/staff");
       setStaff(data.staff || []);
+      setError("");
+      hasLoadedStaffRef.current = true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load staff.");
+      if (!hasLoadedStaffRef.current) {
+        setError(err instanceof Error ? err.message : "Failed to load staff.");
+      }
     } finally {
       setLoading(false);
     }
@@ -69,16 +81,22 @@ export function StaffView() {
       setMemberships([]);
       return;
     }
-    setMemLoading(true);
-    setMemError("");
+    if (!hasLoadedMemRef.current) {
+      setMemLoading(true);
+      setMemError("");
+    }
     try {
       const res = await apiFetch<{ memberships: BranchMembership[] }>(
         `/admin/v1/branches/${encodeURIComponent(activeBranchId)}/staff-memberships`
       );
       setMemberships(res.memberships || []);
+      setMemError("");
+      hasLoadedMemRef.current = true;
     } catch (err) {
-      setMemberships([]);
-      setMemError(err instanceof Error ? err.message : "Could not load branch memberships.");
+      if (!hasLoadedMemRef.current) {
+        setMemberships([]);
+        setMemError(err instanceof Error ? err.message : "Could not load branch memberships.");
+      }
     } finally {
       setMemLoading(false);
     }

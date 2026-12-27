@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MapPin, RefreshCw } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import { CustomSelect } from "@/components/ui/CustomSelect";
@@ -65,87 +65,116 @@ export default function DeliveriesPage() {
   >({});
   const [assigningDeliveryId, setAssigningDeliveryId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [partialWarning, setPartialWarning] = useState("");
+  const hasLoadedRef = useRef(false);
+  const inFlightRef = useRef(false);
+  const scopeKey = targetBranchIds.join("|");
+
+  useEffect(() => {
+    hasLoadedRef.current = false;
+  }, [scopeKey]);
 
   const [addRiderOpen, setAddRiderOpen] = useState(false);
   const [eventsDelivery, setEventsDelivery] = useState<DeliveryRecord | null>(null);
 
-  const loadAll = useCallback(async () => {
-    if (targetBranchIds.length === 0) {
-      setRiders([]);
-      setDeliveries([]);
-      setPartialWarning("");
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError("");
-    setPartialWarning("");
-    try {
-      const [rSettled, dSettled] = await Promise.all([
-        Promise.allSettled(
-          targetBranchIds.map(async (bId) => {
-            const rRes = await apiFetch<{ riders: RiderRecord[] }>(
-              `/admin/v1/branches/${encodeURIComponent(bId)}/riders`
-            );
-            return (rRes.riders || []).map((r) => ({ ...r, branchId: r.branchId || bId }));
-          })
-        ),
-        Promise.allSettled(
-          targetBranchIds.map(async (bId) => {
-            const dRes = await apiFetch<{ deliveries: DeliveryRecord[] }>(
-              `/admin/v1/branches/${encodeURIComponent(bId)}/deliveries`
-            );
-            return (dRes.deliveries || []).map((d) => ({ ...d, branchId: d.branchId || bId }));
-          })
-        ),
-      ]);
-      const rMerged = mergeBranchResults(
-        targetBranchIds,
-        rSettled,
-        "Failed to load riders."
-      );
-      const dMerged = mergeBranchResults(
-        targetBranchIds,
-        dSettled,
-        "Failed to load deliveries."
-      );
-      const failedSet = new Set([
-        ...rMerged.failedBranchIds,
-        ...dMerged.failedBranchIds,
-      ]);
-      if (
-        rMerged.failedBranchIds.length === targetBranchIds.length &&
-        dMerged.failedBranchIds.length === targetBranchIds.length
-      ) {
+  const loadAll = useCallback(
+    async ({ silent = false }: { silent?: boolean } = {}) => {
+      if (targetBranchIds.length === 0) {
         setRiders([]);
         setDeliveries([]);
-        setError(
-          dMerged.firstError || rMerged.firstError || "Failed to load deliveries."
-        );
-      } else {
-        setRiders(rMerged.items);
-        setDeliveries(dMerged.items);
-        if (failedSet.size > 0) {
-          const names = [...failedSet]
-            .map((id) => getBranchLabel(branches, id))
-            .join(", ");
-          setPartialWarning(`Could not load full delivery data for: ${names}.`);
-        }
+        setPartialWarning("");
+        setLoading(false);
+        return;
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load deliveries.");
-    } finally {
-      setLoading(false);
-    }
-  }, [targetBranchIds, branches]);
+      if (silent && inFlightRef.current) return;
+      inFlightRef.current = true;
+      const showSkeleton = !silent && !hasLoadedRef.current;
+      if (showSkeleton) setLoading(true);
+      else setRefreshing(true);
+      if (!silent) {
+        setError("");
+        setPartialWarning("");
+      }
+      try {
+        const [rSettled, dSettled] = await Promise.all([
+          Promise.allSettled(
+            targetBranchIds.map(async (bId) => {
+              const rRes = await apiFetch<{ riders: RiderRecord[] }>(
+                `/admin/v1/branches/${encodeURIComponent(bId)}/riders`
+              );
+              return (rRes.riders || []).map((r) => ({ ...r, branchId: r.branchId || bId }));
+            })
+          ),
+          Promise.allSettled(
+            targetBranchIds.map(async (bId) => {
+              const dRes = await apiFetch<{ deliveries: DeliveryRecord[] }>(
+                `/admin/v1/branches/${encodeURIComponent(bId)}/deliveries`
+              );
+              return (dRes.deliveries || []).map((d) => ({ ...d, branchId: d.branchId || bId }));
+            })
+          ),
+        ]);
+        const rMerged = mergeBranchResults(
+          targetBranchIds,
+          rSettled,
+          "Failed to load riders."
+        );
+        const dMerged = mergeBranchResults(
+          targetBranchIds,
+          dSettled,
+          "Failed to load deliveries."
+        );
+        const failedSet = new Set([
+          ...rMerged.failedBranchIds,
+          ...dMerged.failedBranchIds,
+        ]);
+        if (
+          rMerged.failedBranchIds.length === targetBranchIds.length &&
+          dMerged.failedBranchIds.length === targetBranchIds.length
+        ) {
+          if (!silent || !hasLoadedRef.current) {
+            setRiders([]);
+            setDeliveries([]);
+            setError(
+              dMerged.firstError || rMerged.firstError || "Failed to load deliveries."
+            );
+          }
+        } else {
+          setRiders(rMerged.items);
+          setDeliveries(dMerged.items);
+          setError("");
+          hasLoadedRef.current = true;
+          if (failedSet.size > 0) {
+            const names = [...failedSet]
+              .map((id) => getBranchLabel(branches, id))
+              .join(", ");
+            setPartialWarning(`Could not load full delivery data for: ${names}.`);
+          } else {
+            setPartialWarning("");
+          }
+        }
+      } catch (err) {
+        if (!silent || !hasLoadedRef.current) {
+          setError(err instanceof Error ? err.message : "Failed to load deliveries.");
+        }
+      } finally {
+        inFlightRef.current = false;
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [targetBranchIds, branches]
+  );
+
+  const reloadSilently = useCallback(() => loadAll({ silent: true }), [loadAll]);
 
   useEffect(() => {
     void loadAll();
     if (targetBranchIds.length === 0) return;
     const id = window.setInterval(() => {
-      if (document.visibilityState === "visible") void loadAll();
+      if (document.visibilityState === "visible") void loadAll({ silent: true });
     }, 15_000);
     return () => window.clearInterval(id);
   }, [loadAll, targetBranchIds]);
@@ -193,7 +222,7 @@ export default function DeliveriesPage() {
         return next;
       });
       setStatusMsg(`Delivery ${delivery.orderId} ${action}ed.`);
-      await loadAll();
+      await reloadSilently();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : `Could not ${action} rider.`);
     } finally {
@@ -212,7 +241,7 @@ export default function DeliveriesPage() {
         }
       );
       setStatusMsg(`Rider status updated to ${status}.`);
-      await loadAll();
+      await reloadSilently();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not update rider.");
     }
@@ -277,10 +306,13 @@ export default function DeliveriesPage() {
 
             <button
               type="button"
-              onClick={() => void loadAll()}
+              onClick={() => void reloadSilently()}
               className="inline-flex h-8.5 items-center gap-1.5 rounded-full border border-border bg-white px-3.5 text-xs font-semibold text-ink transition hover:bg-subtle"
             >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin text-brand" : ""}`}
+                aria-hidden="true"
+              />
               Refresh
             </button>
           </div>
@@ -490,7 +522,7 @@ export default function DeliveriesPage() {
         branches={branches}
         targetBranchIds={targetBranchIds}
         singleBranchId={singleBranchId}
-        onCreated={loadAll}
+        onCreated={reloadSilently}
         onNotify={setStatusMsg}
       />
 

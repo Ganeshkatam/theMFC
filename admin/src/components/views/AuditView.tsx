@@ -56,15 +56,22 @@ export function AuditView() {
   const [localSearch, setLocalSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<ActionCategory>("all");
   const [page, setPage] = useState(1);
+  const hasLoadedRef = React.useRef(false);
 
   const loadLogs = useCallback(async () => {
-    setLoading(true);
-    setError("");
+    if (!hasLoadedRef.current) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const data = await apiFetch<{ logs: AuditLogEntry[] }>("/admin/audit-logs");
       setLogs(data.logs || []);
+      setError("");
+      hasLoadedRef.current = true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load audit logs.");
+      if (!hasLoadedRef.current) {
+        setError(err instanceof Error ? err.message : "Failed to load audit logs.");
+      }
     } finally {
       setLoading(false);
     }

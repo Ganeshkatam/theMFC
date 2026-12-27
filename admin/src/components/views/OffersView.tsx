@@ -164,10 +164,13 @@ export function OffersView() {
   const [redemptionsOffer, setRedemptionsOffer] = useState<AdminOffer | null>(null);
   const [redemptions, setRedemptions] = useState<OfferRedemption[]>([]);
   const [redemptionsLoading, setRedemptionsLoading] = useState(false);
+  const hasLoadedRef = React.useRef(false);
 
   const loadOffers = useCallback(async () => {
-    setLoading(true);
-    setError("");
+    if (!hasLoadedRef.current) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const [offersData, storeData] = await Promise.all([
         apiFetch<{ offers: AdminOffer[] }>("/admin/offers"),
@@ -178,8 +181,12 @@ export function OffersView() {
         categories: storeData.categories || [],
         items: storeData.items || [],
       });
+      setError("");
+      hasLoadedRef.current = true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load offers.");
+      if (!hasLoadedRef.current) {
+        setError(err instanceof Error ? err.message : "Failed to load offers.");
+      }
     } finally {
       setLoading(false);
     }

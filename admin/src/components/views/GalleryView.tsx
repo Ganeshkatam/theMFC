@@ -80,19 +80,26 @@ export function GalleryView() {
   const [editing, setEditing] = useState<AdminGalleryImage | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
+  const hasLoadedRef = React.useRef(false);
 
   const loadGallery = useCallback(async () => {
     if (!isOwner) {
       setLoading(false);
       return;
     }
-    setLoading(true);
-    setError(null);
+    if (!hasLoadedRef.current) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const data = await apiFetch<{ images: AdminGalleryImage[] }>("/admin/gallery");
       setImages(Array.isArray(data.images) ? data.images : []);
+      setError(null);
+      hasLoadedRef.current = true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load gallery photos.");
+      if (!hasLoadedRef.current) {
+        setError(err instanceof Error ? err.message : "Could not load gallery photos.");
+      }
     } finally {
       setLoading(false);
     }

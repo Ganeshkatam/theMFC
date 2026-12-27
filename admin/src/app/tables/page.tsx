@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LayoutGrid, List, MapPin, RefreshCw } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import { CustomSelect } from "@/components/ui/CustomSelect";
@@ -57,8 +57,16 @@ export default function TablesPage() {
   const [sessions, setSessions] = useState<DineInSession[]>([]);
   const [reservations, setReservations] = useState<AdminReservation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [partialWarning, setPartialWarning] = useState("");
+  const hasLoadedRef = useRef(false);
+  const inFlightRef = useRef(false);
+  const scopeKey = targetBranchIds.join("|");
+
+  useEffect(() => {
+    hasLoadedRef.current = false;
+  }, [scopeKey]);
 
   // Modals
   const [selectedTableState, setSelectedTableState] = useState<DerivedTableState | null>(null);
@@ -75,93 +83,116 @@ export default function TablesPage() {
     return () => window.clearInterval(id);
   }, []);
 
-  const loadAll = useCallback(async () => {
-    if (targetBranchIds.length === 0) {
-      setTables([]);
-      setSessions([]);
-      setReservations([]);
-      setPartialWarning("");
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError("");
-    setPartialWarning("");
-    try {
-      const [tSettled, sSettled, rSettled] = await Promise.all([
-        Promise.allSettled(
-          targetBranchIds.map(async (bId) => {
-            const res = await apiFetch<{ tables: DiningTable[] }>(
-              `/admin/v1/branches/${encodeURIComponent(bId)}/tables`
-            );
-            return (res.tables || []).map((t) => ({ ...t, branchId: t.branchId || bId }));
-          })
-        ),
-        Promise.allSettled(
-          targetBranchIds.map(async (bId) => {
-            const res = await apiFetch<{ sessions: DineInSession[] }>(
-              `/admin/v1/branches/${encodeURIComponent(bId)}/dine-in-sessions`
-            );
-            return (res.sessions || []).map((s) => ({ ...s, branchId: s.branchId || bId }));
-          })
-        ),
-        Promise.allSettled(
-          targetBranchIds.map(async (bId) => {
-            const res = await apiFetch<{ reservations: AdminReservation[] }>(
-              `/admin/v1/branches/${encodeURIComponent(bId)}/reservations`
-            );
-            return (res.reservations || []).map((r) => ({ ...r, branchId: r.branchId || bId }));
-          })
-        ),
-      ]);
-
-      const tMerged = mergeBranchResults(targetBranchIds, tSettled, "Failed to load dining tables.");
-      const sMerged = mergeBranchResults(targetBranchIds, sSettled, "Failed to load dine-in sessions.");
-      const rMerged = mergeBranchResults(targetBranchIds, rSettled, "Failed to load reservations.");
-
-      const failedSet = new Set([
-        ...tMerged.failedBranchIds,
-        ...sMerged.failedBranchIds,
-        ...rMerged.failedBranchIds,
-      ]);
-
-      if (
-        tMerged.failedBranchIds.length === targetBranchIds.length &&
-        sMerged.failedBranchIds.length === targetBranchIds.length &&
-        rMerged.failedBranchIds.length === targetBranchIds.length
-      ) {
+  const loadAll = useCallback(
+    async ({ silent = false }: { silent?: boolean } = {}) => {
+      if (targetBranchIds.length === 0) {
         setTables([]);
         setSessions([]);
         setReservations([]);
-        setError(tMerged.firstError || sMerged.firstError || rMerged.firstError || "Failed to load dine-in state.");
-      } else {
-        setTables(tMerged.items);
-        setSessions(sMerged.items);
-        setReservations(
-          [...rMerged.items].sort(
-            (a, b) =>
-              new Date(a.reservationStart).getTime() - new Date(b.reservationStart).getTime()
-          )
-        );
-        if (failedSet.size > 0) {
-          const names = [...failedSet].map((id) => getBranchLabel(branches, id)).join(", ");
-          setPartialWarning(`Could not load full dine-in data for: ${names}.`);
-        }
+        setPartialWarning("");
+        setLoading(false);
+        return;
       }
-      setNowMs(Date.now());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load dining tables.");
-    } finally {
-      setLoading(false);
-    }
-  }, [targetBranchIds, branches]);
+      if (silent && inFlightRef.current) return;
+      inFlightRef.current = true;
+      const showSkeleton = !silent && !hasLoadedRef.current;
+      if (showSkeleton) setLoading(true);
+      else setRefreshing(true);
+      if (!silent) {
+        setError("");
+        setPartialWarning("");
+      }
+      try {
+        const [tSettled, sSettled, rSettled] = await Promise.all([
+          Promise.allSettled(
+            targetBranchIds.map(async (bId) => {
+              const res = await apiFetch<{ tables: DiningTable[] }>(
+                `/admin/v1/branches/${encodeURIComponent(bId)}/tables`
+              );
+              return (res.tables || []).map((t) => ({ ...t, branchId: t.branchId || bId }));
+            })
+          ),
+          Promise.allSettled(
+            targetBranchIds.map(async (bId) => {
+              const res = await apiFetch<{ sessions: DineInSession[] }>(
+                `/admin/v1/branches/${encodeURIComponent(bId)}/dine-in-sessions`
+              );
+              return (res.sessions || []).map((s) => ({ ...s, branchId: s.branchId || bId }));
+            })
+          ),
+          Promise.allSettled(
+            targetBranchIds.map(async (bId) => {
+              const res = await apiFetch<{ reservations: AdminReservation[] }>(
+                `/admin/v1/branches/${encodeURIComponent(bId)}/reservations`
+              );
+              return (res.reservations || []).map((r) => ({ ...r, branchId: r.branchId || bId }));
+            })
+          ),
+        ]);
 
-  // Initial fetch + 15s visible-tab polling for real-time floor sync
+        const tMerged = mergeBranchResults(targetBranchIds, tSettled, "Failed to load dining tables.");
+        const sMerged = mergeBranchResults(targetBranchIds, sSettled, "Failed to load dine-in sessions.");
+        const rMerged = mergeBranchResults(targetBranchIds, rSettled, "Failed to load reservations.");
+
+        const failedSet = new Set([
+          ...tMerged.failedBranchIds,
+          ...sMerged.failedBranchIds,
+          ...rMerged.failedBranchIds,
+        ]);
+
+        if (
+          tMerged.failedBranchIds.length === targetBranchIds.length &&
+          sMerged.failedBranchIds.length === targetBranchIds.length &&
+          rMerged.failedBranchIds.length === targetBranchIds.length
+        ) {
+          if (!silent || !hasLoadedRef.current) {
+            setTables([]);
+            setSessions([]);
+            setReservations([]);
+            setError(
+              tMerged.firstError || sMerged.firstError || rMerged.firstError || "Failed to load dine-in state."
+            );
+          }
+        } else {
+          setTables(tMerged.items);
+          setSessions(sMerged.items);
+          setReservations(
+            [...rMerged.items].sort(
+              (a, b) =>
+                new Date(a.reservationStart).getTime() - new Date(b.reservationStart).getTime()
+            )
+          );
+          setError("");
+          hasLoadedRef.current = true;
+          if (failedSet.size > 0) {
+            const names = [...failedSet].map((id) => getBranchLabel(branches, id)).join(", ");
+            setPartialWarning(`Could not load full dine-in data for: ${names}.`);
+          } else {
+            setPartialWarning("");
+          }
+        }
+        setNowMs(Date.now());
+      } catch (err) {
+        if (!silent || !hasLoadedRef.current) {
+          setError(err instanceof Error ? err.message : "Failed to load dining tables.");
+        }
+      } finally {
+        inFlightRef.current = false;
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [targetBranchIds, branches]
+  );
+
+  const reloadSilently = useCallback(() => loadAll({ silent: true }), [loadAll]);
+
+  // Initial fetch + 15s silent visible-tab polling for real-time floor sync
   useEffect(() => {
     void loadAll();
     if (targetBranchIds.length === 0) return;
     const id = window.setInterval(() => {
-      if (document.visibilityState === "visible") void loadAll();
+      if (document.visibilityState === "visible") void loadAll({ silent: true });
     }, 15_000);
     return () => window.clearInterval(id);
   }, [loadAll, targetBranchIds]);
@@ -193,7 +224,7 @@ export default function TablesPage() {
         { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }
       );
       setStatusMsg("Dine-in session closed.");
-      await loadAll();
+      await reloadSilently();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not close session.");
     }
@@ -214,7 +245,7 @@ export default function TablesPage() {
           ? `Table ${table.tableCode} returned to service.`
           : `Table ${table.tableCode} marked out of service.`
       );
-      await loadAll();
+      await reloadSilently();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not update table status.");
     }
@@ -235,7 +266,7 @@ export default function TablesPage() {
           ? `Table ${table.tableCode} reactivated.`
           : `Table ${table.tableCode} deactivated.`
       );
-      await loadAll();
+      await reloadSilently();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not update table status.");
     }
@@ -251,7 +282,7 @@ export default function TablesPage() {
           body: JSON.stringify({ floorOrder: newOrder }),
         }
       );
-      await loadAll();
+      await reloadSilently();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not reorder table.");
     }
@@ -363,11 +394,14 @@ export default function TablesPage() {
 
             <button
               type="button"
-              onClick={() => void loadAll()}
+              onClick={() => void reloadSilently()}
               aria-label="Refresh tables data"
               className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-white px-3.5 text-xs font-semibold text-ink transition hover:bg-subtle"
             >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin text-brand" : ""}`}
+                aria-hidden="true"
+              />
               <span className="hidden sm:inline">Refresh</span>
             </button>
           </div>
@@ -448,7 +482,7 @@ export default function TablesPage() {
             onRetry={() => void loadAll()}
             canManageReservations={permissions.canManageReservations}
             onNewReservation={() => setNewResvOpen(true)}
-            onChanged={loadAll}
+            onChanged={reloadSilently}
             onNotify={setStatusMsg}
           />
         )}
@@ -539,7 +573,7 @@ export default function TablesPage() {
         branches={branches}
         targetBranchIds={targetBranchIds}
         singleBranchId={singleBranchId}
-        onSaved={loadAll}
+        onSaved={reloadSilently}
         onNotify={setStatusMsg}
       />
 
@@ -550,7 +584,7 @@ export default function TablesPage() {
         targetBranchIds={targetBranchIds}
         singleBranchId={singleBranchId}
         tables={tables}
-        onCreated={loadAll}
+        onCreated={reloadSilently}
         onNotify={setStatusMsg}
       />
 
@@ -565,7 +599,7 @@ export default function TablesPage() {
         openSessions={openSessions}
         branches={branches}
         isAllBranchesView={isAllBranchesView}
-        onStarted={loadAll}
+        onStarted={reloadSilently}
         onNotify={setStatusMsg}
       />
 

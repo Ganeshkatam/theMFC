@@ -120,10 +120,13 @@ export function CatalogView() {
   const [editAvailable, setEditAvailable] = useState(true);
   const [editImageUrl, setEditImageUrl] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
+  const hasLoadedRef = useRef(false);
 
   const loadMenu = useCallback(async () => {
-    setLoading(true);
-    setError("");
+    if (!hasLoadedRef.current) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const data = await apiFetch<{
         branches?: CatalogBranch[];
@@ -137,8 +140,12 @@ export function CatalogView() {
       );
       setMenu(data.items || []);
       setCategories(data.categories || []);
+      setError("");
+      hasLoadedRef.current = true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load products.");
+      if (!hasLoadedRef.current) {
+        setError(err instanceof Error ? err.message : "Failed to load products.");
+      }
     } finally {
       setLoading(false);
     }

@@ -60,15 +60,22 @@ export function CategoriesView() {
   const [formError, setFormError] = useState("");
 
   const isOwner = user.role === "owner";
+  const hasLoadedRef = React.useRef(false);
 
   const loadCategories = useCallback(async () => {
-    setLoading(true);
-    setError("");
+    if (!hasLoadedRef.current) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const data = await apiFetch<{ categories: MenuCategory[] }>("/admin/categories");
       setCategories(Array.isArray(data.categories) ? data.categories : []);
+      setError("");
+      hasLoadedRef.current = true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load categories.");
+      if (!hasLoadedRef.current) {
+        setError(err instanceof Error ? err.message : "Could not load categories.");
+      }
     } finally {
       setLoading(false);
     }

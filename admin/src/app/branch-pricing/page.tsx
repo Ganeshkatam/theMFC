@@ -47,21 +47,32 @@ export default function BranchPricingPage() {
   const [draftRates, setDraftRates] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const hasLoadedRef = React.useRef(false);
+
+  useEffect(() => {
+    hasLoadedRef.current = false;
+  }, [branchId]);
 
   const loadCatalogue = useCallback(async () => {
     if (!branchId) {
       setLoading(false);
       return;
     }
-    setLoading(true);
-    setError("");
+    if (!hasLoadedRef.current) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const data = await apiFetch<{ items: BranchCatalogueItem[] }>(
         `/admin/v1/branches/${encodeURIComponent(branchId)}/catalogue`
       );
       setItems(data.items || []);
+      setError("");
+      hasLoadedRef.current = true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load branch pricing.");
+      if (!hasLoadedRef.current) {
+        setError(err instanceof Error ? err.message : "Failed to load branch pricing.");
+      }
     } finally {
       setLoading(false);
     }

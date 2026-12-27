@@ -55,6 +55,12 @@ export function ReservationsQueueCard({
   const [error, setError] = useState("");
   const [partialWarning, setPartialWarning] = useState("");
   const [tablePickById, setTablePickById] = useState<Record<string, string>>({});
+  const hasLoadedRef = React.useRef(false);
+  const scopeKey = branchIds.join("|");
+
+  useEffect(() => {
+    hasLoadedRef.current = false;
+  }, [scopeKey]);
 
   const loadReservations = useCallback(async () => {
     if (branchIds.length === 0) {
@@ -63,9 +69,11 @@ export function ReservationsQueueCard({
       setLoading(false);
       return;
     }
-    setLoading(true);
-    setError("");
-    setPartialWarning("");
+    if (!hasLoadedRef.current) {
+      setLoading(true);
+      setError("");
+      setPartialWarning("");
+    }
     try {
       const settled = await Promise.allSettled(
         branchIds.map(async (bId) => {
@@ -77,20 +85,28 @@ export function ReservationsQueueCard({
       );
       const merged = mergeBranchResults(branchIds, settled, "Failed to load reservations.");
       if (merged.failedBranchIds.length === branchIds.length) {
-        setReservations([]);
-        setError(merged.firstError || "Failed to load reservations.");
+        if (!hasLoadedRef.current) {
+          setReservations([]);
+          setError(merged.firstError || "Failed to load reservations.");
+        }
       } else {
         const sorted = [...merged.items].sort(
           (a, b) => new Date(a.reservationStart).getTime() - new Date(b.reservationStart).getTime()
         );
         setReservations(sorted);
+        setError("");
+        hasLoadedRef.current = true;
         if (merged.failedBranchIds.length > 0) {
           const names = merged.failedBranchIds.map((id) => getBranchLabel(branches, id)).join(", ");
           setPartialWarning(`Could not load reservations for: ${names}.`);
+        } else {
+          setPartialWarning("");
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load reservations.");
+      if (!hasLoadedRef.current) {
+        setError(err instanceof Error ? err.message : "Failed to load reservations.");
+      }
     } finally {
       setLoading(false);
     }

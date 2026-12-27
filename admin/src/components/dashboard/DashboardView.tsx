@@ -70,7 +70,12 @@ function useAnalyticsWidget<T>(
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    setState((prev) => ({ ...prev, loading: true, error: "" }));
+    setState((prev) => ({
+      ...prev,
+      // Only show skeleton on initial load; keep previous data visible during silent updates
+      loading: prev.data === null,
+      error: prev.data === null ? "" : prev.error,
+    }));
 
     apiFetch<T>(`${endpoint}?${queryStr}`, { signal: controller.signal })
       .then((data) => {
@@ -80,11 +85,16 @@ function useAnalyticsWidget<T>(
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
-        setState({
-          data: null,
+        setState((prev) => ({
+          data: prev.data,
           loading: false,
-          error: err instanceof Error ? err.message : "Failed to load widget.",
-        });
+          error:
+            prev.data === null
+              ? err instanceof Error
+                ? err.message
+                : "Failed to load widget."
+              : "",
+        }));
       });
 
     return () => controller.abort();
