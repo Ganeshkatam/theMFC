@@ -16,8 +16,11 @@ export const GALLERY_CATEGORY_GROUPS = Object.freeze([
 export const DEFAULT_SUPABASE_URL = "https://iufrorvgbxundoxeoome.supabase.co";
 const IMAGE_EXT_RE = /\.(?:webp|png|jpe?g)$/i;
 const LOCAL_IMAGE_PATH_RE = /^\/images\/[a-zA-Z0-9/_-]+\.(?:webp|png|jpe?g)$/i;
+const MEDIA_PROXY_PREFIX = "/media/";
 const SUPABASE_PUBLIC_PREFIX = "/storage/v1/object/public/";
 const ALLOWED_GALLERY_BUCKETS = Object.freeze(["gallery"]);
+const OBJECT_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,120}$/;
+const DEFAULT_API_PUBLIC_ORIGIN = "https://api.mfc.grkone.in";
 
 export function getConfiguredSupabaseOrigin() {
   const raw = (process.env.SUPABASE_URL?.trim() || DEFAULT_SUPABASE_URL).replace(/\/+$/, "");
@@ -33,10 +36,12 @@ export function getConfiguredSupabaseOrigin() {
 /**
  * Validates a gallery image URL against the MFC media policy.
  * Allowed sources:
- *   1. Configured Supabase Storage public bucket `/storage/v1/object/public/gallery/<file>`
- *   2. Approved local static asset path `/images/<safe-path>.(webp|png|jpg|jpeg)`
+ *   1. MFC API media proxy `/media/gallery/<file>` (relative or configured API origin)
+ *   2. Configured Supabase Storage bucket `/storage/v1/object/public/gallery/<file>` (internal)
+ *   3. Approved local static asset path `/images/<safe-path>.(webp|png|jpg|jpeg)`
+ * Proxy URLs are canonicalized back to the internal storage object ref for DB persistence.
  */
-export function validateGalleryImageUrl(rawUrl, { supabaseOrigin } = {}) {
+export function validateGalleryImageUrl(rawUrl, { supabaseOrigin, apiOrigin } = {}) {
   const value = String(rawUrl ?? "").trim();
   if (!value || value.length > 500) {
     return { ok: false, error: "Image URL is required and must be under 500 characters." };
@@ -45,11 +50,49 @@ export function validateGalleryImageUrl(rawUrl, { supabaseOrigin } = {}) {
     return { ok: false, error: "Image URL contains invalid characters or traversal." };
   }
 
+  const allowedOrigin = supabaseOrigin || getConfiguredSupabaseOrigin();
+  const allowedApiOrigins = new Set([DEFAULT_API_PUBLIC_ORIGIN]);
+  if (apiOrigin) {
+    try {
+      allowedApiOrigins.add(new URL(apiOrigin).origin);
+    } catch {
+      // ignore invalid origin
+    }
+  }
+  const envApiOrigin = String(process.env.API_PUBLIC_URL || "").trim();
+  if (envApiOrigin) {
+    try {
+      allowedApiOrigins.add(new URL(envApiOrigin).origin);
+    } catch {
+      // ignore invalid origin
+    }
+  }
+
   if (value.startsWith("/")) {
+    if (value.startsWith(MEDIA_PROXY_PREFIX)) {
+      if (value.includes("?") || value.includes("#")) {
+        return { ok: false, error: "Gallery image URLs must not include query strings or fragments." };
+      }
+      const remainder = value.slice(MEDIA_PROXY_PREFIX.length);
+      const slashIdx = remainder.indexOf("/");
+      const bucket = slashIdx > 0 ? remainder.slice(0, slashIdx) : "";
+      const objectPath = slashIdx > 0 ? remainder.slice(slashIdx + 1) : "";
+      if (!ALLOWED_GALLERY_BUCKETS.includes(bucket)) {
+        return { ok: false, error: "MFC gallery photos must reside inside the gallery bucket." };
+      }
+      if (!objectPath || objectPath.includes("/") || !OBJECT_NAME_RE.test(objectPath) || !IMAGE_EXT_RE.test(objectPath)) {
+        return { ok: false, error: "Invalid gallery photo filename." };
+      }
+      return {
+        ok: true,
+        imageUrl: `${allowedOrigin}${SUPABASE_PUBLIC_PREFIX}${bucket}/${objectPath}`,
+        storageObjectPath: objectPath,
+      };
+    }
     if (!LOCAL_IMAGE_PATH_RE.test(value)) {
       return {
         ok: false,
-        error: "Relative image paths must point to /images/<path> with a .webp, .png, or .jpg extension.",
+        error: "Relative image paths must point to /images/<path> or /media/gallery/<file> with a .webp, .png, or .jpg extension.",
       };
     }
     return { ok: true, imageUrl: value, storageObjectPath: null };
@@ -62,18 +105,39 @@ export function validateGalleryImageUrl(rawUrl, { supabaseOrigin } = {}) {
     return { ok: false, error: "Image URL must be a valid HTTPS MFC media URL or /images/ path." };
   }
 
-  if (parsed.protocol !== "https:") {
+  const isAllowedApi =
+    (parsed.protocol === "https:" || (parsed.protocol === "http:" && /^(localhost|127\.0\.0\.1)$/i.test(parsed.hostname))) &&
+    allowedApiOrigins.has(parsed.origin);
+
+  if (parsed.protocol !== "https:" && !isAllowedApi) {
     return { ok: false, error: "External gallery image URLs must use HTTPS." };
   }
   if (parsed.search || parsed.hash) {
     return { ok: false, error: "Gallery image URLs must not include query strings or fragments." };
   }
 
-  const allowedOrigin = supabaseOrigin || getConfiguredSupabaseOrigin();
+  if (isAllowedApi && parsed.pathname.startsWith(MEDIA_PROXY_PREFIX)) {
+    const remainder = parsed.pathname.slice(MEDIA_PROXY_PREFIX.length);
+    const slashIdx = remainder.indexOf("/");
+    const bucket = slashIdx > 0 ? remainder.slice(0, slashIdx) : "";
+    const objectPath = slashIdx > 0 ? remainder.slice(slashIdx + 1) : "";
+    if (!ALLOWED_GALLERY_BUCKETS.includes(bucket)) {
+      return { ok: false, error: "MFC gallery photos must reside inside the gallery bucket." };
+    }
+    if (!objectPath || objectPath.includes("/") || !OBJECT_NAME_RE.test(objectPath) || !IMAGE_EXT_RE.test(objectPath)) {
+      return { ok: false, error: "Invalid gallery photo filename." };
+    }
+    return {
+      ok: true,
+      imageUrl: `${allowedOrigin}${SUPABASE_PUBLIC_PREFIX}${bucket}/${objectPath}`,
+      storageObjectPath: objectPath,
+    };
+  }
+
   if (!allowedOrigin || parsed.origin !== allowedOrigin) {
     return {
       ok: false,
-      error: "Only photos hosted in MFC's Supabase Storage bucket or /images/ are permitted.",
+      error: "Only photos hosted in MFC media storage or /images/ are permitted.",
     };
   }
 
@@ -98,7 +162,7 @@ export function validateGalleryImageUrl(rawUrl, { supabaseOrigin } = {}) {
   if (
     !objectPath ||
     objectPath.includes("/") ||
-    !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,120}$/.test(objectPath) ||
+    !OBJECT_NAME_RE.test(objectPath) ||
     !IMAGE_EXT_RE.test(objectPath)
   ) {
     return {

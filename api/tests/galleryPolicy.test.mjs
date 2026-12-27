@@ -11,13 +11,35 @@ import {
 
 const SUPABASE_ORIGIN = "https://iufrorvgbxundoxeoome.supabase.co";
 
-test("validateGalleryImageUrl allows gallery bucket and safe /images/ paths only", () => {
+test("validateGalleryImageUrl allows gallery bucket, /media/gallery proxy URLs, and safe /images/ paths only", () => {
   const gallery = validateGalleryImageUrl(
     `${SUPABASE_ORIGIN}/storage/v1/object/public/gallery/biryani-room-123.webp`,
     { supabaseOrigin: SUPABASE_ORIGIN }
   );
   assert.equal(gallery.ok, true);
   assert.equal(gallery.storageObjectPath, "biryani-room-123.webp");
+
+  const proxyAbs = validateGalleryImageUrl(
+    "https://api.mfc.grkone.in/media/gallery/dining-hall-1.webp",
+    { supabaseOrigin: SUPABASE_ORIGIN, apiOrigin: "https://api.mfc.grkone.in" }
+  );
+  assert.equal(proxyAbs.ok, true);
+  assert.equal(
+    proxyAbs.imageUrl,
+    `${SUPABASE_ORIGIN}/storage/v1/object/public/gallery/dining-hall-1.webp`
+  );
+  assert.equal(proxyAbs.storageObjectPath, "dining-hall-1.webp");
+
+  const proxyRel = validateGalleryImageUrl("/media/gallery/dining-hall-2.webp", {
+    supabaseOrigin: SUPABASE_ORIGIN,
+  });
+  assert.equal(proxyRel.ok, true);
+  assert.equal(proxyRel.storageObjectPath, "dining-hall-2.webp");
+
+  const wrongBucketProxy = validateGalleryImageUrl("/media/branches/a.webp", {
+    supabaseOrigin: SUPABASE_ORIGIN,
+  });
+  assert.equal(wrongBucketProxy.ok, false);
 
   const local = validateGalleryImageUrl("/images/verified/dining-hall.jpg", {
     supabaseOrigin: SUPABASE_ORIGIN,

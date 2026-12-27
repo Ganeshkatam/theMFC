@@ -26,7 +26,7 @@ export interface NormalizedGalleryImage {
   updatedAt: string | null;
 }
 
-const SAFE_LOCAL_PATH_RE = /^\/images\/[a-zA-Z0-9/_-]+\.(?:webp|png|jpe?g)$/i;
+const SAFE_LOCAL_PATH_RE = /^\/(?:images|media)\/[a-zA-Z0-9/_-]+\.(?:webp|png|jpe?g)$/i;
 const VALID_GROUPS = new Set<GalleryGroup>(["food", "dining", "kitchen", "general"]);
 
 export function isSafeGalleryImageUrl(rawUrl: unknown): rawUrl is string {

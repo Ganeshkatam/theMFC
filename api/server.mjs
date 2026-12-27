@@ -9,9 +9,14 @@ import {
 } from "./db/categoryRepository.mjs";
 import { getPool } from "./db/client.mjs";
 import {
+  canonicalizeMediaUrlForStorage,
   deleteSupabaseStorageObjectIfUnreferenced,
   extractSupabaseMediaObject,
+  isValidMediaBucket,
+  isValidMediaObjectPath,
   resolveMediaBucket,
+  resolvePublicApiOrigin,
+  rewriteMediaUrlsDeep,
 } from "./lib/mediaStorage.mjs";
 import { DOMAIN_TTL_SECONDS, publicCache } from "./lib/cache.mjs";
 import { authSessionCache } from "./lib/authSessionCache.mjs";
@@ -517,7 +522,10 @@ function sendJson(req, res, status, payload, extraHeaders = {}) {
     ...corsHeaders(req),
     ...extraHeaders,
   });
-  res.end(JSON.stringify(payload));
+  const rewrittenPayload = rewriteMediaUrlsDeep(payload, {
+    apiOrigin: resolvePublicApiOrigin(req),
+  });
+  res.end(JSON.stringify(rewrittenPayload));
 }
 
 async function readBody(req, maxBytes = 1024 * 1024) {
@@ -723,6 +731,101 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === "GET" && pathname === "/version") {
       return sendJson(req, res, 200, { releaseId: RELEASE_ID });
+    }
+
+    // --- Public Media Proxy (hides Supabase origin & works with private buckets) ---
+    if ((req.method === "GET" || req.method === "HEAD") && pathname.startsWith("/media/")) {
+      const remainder = pathname.slice("/media/".length);
+      const slashIdx = remainder.indexOf("/");
+      if (slashIdx <= 0 || remainder.indexOf("/", slashIdx + 1) !== -1) {
+        return sendJson(req, res, 400, { error: "Invalid media path." });
+      }
+      const bucket = remainder.slice(0, slashIdx);
+      const objectPath = remainder.slice(slashIdx + 1);
+      if (!isValidMediaBucket(bucket) || !isValidMediaObjectPath(objectPath)) {
+        return sendJson(req, res, 400, { error: "Invalid media bucket or filename." });
+      }
+
+      const supabaseUrl = (
+        process.env.SUPABASE_URL?.trim() ||
+        "https://iufrorvgbxundoxeoome.supabase.co"
+      ).replace(/\/+$/, "");
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+      const upstreamUrl = serviceKey
+        ? `${supabaseUrl}/storage/v1/object/${bucket}/${encodeURIComponent(objectPath)}`
+        : `${supabaseUrl}/storage/v1/object/public/${bucket}/${encodeURIComponent(objectPath)}`;
+      const upstreamHeaders = {};
+      if (serviceKey) {
+        upstreamHeaders.Authorization = `Bearer ${serviceKey}`;
+        upstreamHeaders.apikey = serviceKey;
+      }
+      const ifNoneMatch = req.headers["if-none-match"];
+      if (ifNoneMatch) {
+        upstreamHeaders["If-None-Match"] = String(ifNoneMatch);
+      }
+
+      let upstreamRes;
+      try {
+        upstreamRes = await fetch(upstreamUrl, {
+          method: req.method === "HEAD" ? "HEAD" : "GET",
+          headers: upstreamHeaders,
+        });
+      } catch {
+        return sendJson(req, res, 502, { error: "Media service temporarily unavailable." });
+      }
+
+      if (upstreamRes.status === 304) {
+        res.writeHead(304, {
+          "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
+          "X-Content-Type-Options": "nosniff",
+          "Cross-Origin-Resource-Policy": "cross-origin",
+          ...(upstreamRes.headers.get("etag") ? { ETag: upstreamRes.headers.get("etag") } : {}),
+        });
+        res.end();
+        return;
+      }
+
+      if (upstreamRes.status === 404 || upstreamRes.status === 400) {
+        return sendJson(req, res, 404, { error: "Media object not found." });
+      }
+      if (!upstreamRes.ok) {
+        return sendJson(req, res, 502, { error: "Failed to load media object." });
+      }
+
+      const ext = objectPath.split(".").pop()?.toLowerCase();
+      const fallbackMime =
+        ext === "png" ? "image/png" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "image/webp";
+      const rawContentType = String(upstreamRes.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+      const safeContentType =
+        rawContentType === "image/webp" || rawContentType === "image/png" || rawContentType === "image/jpeg"
+          ? rawContentType
+          : fallbackMime;
+
+      const etag = upstreamRes.headers.get("etag");
+      const contentLength = upstreamRes.headers.get("content-length");
+      const responseHeaders = {
+        "Content-Type": safeContentType,
+        "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
+        "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+        ...(etag ? { ETag: etag } : {}),
+        ...(contentLength && /^\d+$/.test(contentLength) ? { "Content-Length": contentLength } : {}),
+        ...(isSecureRequest(req)
+          ? { "Strict-Transport-Security": "max-age=31536000; includeSubDomains" }
+          : {}),
+      };
+
+      if (req.method === "HEAD") {
+        res.writeHead(200, responseHeaders);
+        res.end();
+        return;
+      }
+
+      const buf = Buffer.from(await upstreamRes.arrayBuffer());
+      responseHeaders["Content-Length"] = String(buf.length);
+      res.writeHead(200, responseHeaders);
+      res.end(buf);
+      return;
     }
 
     // --- Authentication & One-Time Owner Setup (locks permanently once 1st owner exists) ---
@@ -2814,7 +2917,9 @@ const server = http.createServer(async (req, res) => {
       if (body.imageUrl !== undefined) {
         const trimmed = String(body.imageUrl || "").trim();
         if (trimmed) {
-          nextImageUrl = trimmed;
+          nextImageUrl = canonicalizeMediaUrlForStorage(trimmed, {
+            apiOrigin: resolvePublicApiOrigin(req),
+          });
         } else {
           const store = await getStore();
           const current = store.menu.find((m) => m.id === body.id);
@@ -2933,9 +3038,12 @@ const server = http.createServer(async (req, res) => {
         requestedBranchIds = new Set(cleaned);
       }
 
-      const imageUrl =
-        String(body.imageUrl || "").trim() ||
-        getDefaultCategoryImage(body.category);
+      const rawImageUrl = String(body.imageUrl || "").trim();
+      const imageUrl = rawImageUrl
+        ? canonicalizeMediaUrlForStorage(rawImageUrl, {
+            apiOrigin: resolvePublicApiOrigin(req),
+          })
+        : getDefaultCategoryImage(body.category);
 
       const slug = String(body.name)
         .toLowerCase()
@@ -3121,11 +3229,14 @@ const server = http.createServer(async (req, res) => {
       }
 
       const body = await readBody(req);
-      const url = String(body.url || "").trim();
+      const rawUrl = String(body.url || "").trim();
+      const url = canonicalizeMediaUrlForStorage(rawUrl, {
+        apiOrigin: resolvePublicApiOrigin(req),
+      });
       const target = extractSupabaseMediaObject(url);
       if (!target) {
         return sendJson(req, res, 400, {
-          error: "A valid Supabase Storage MFC media URL is required.",
+          error: "A valid MFC media URL is required.",
         });
       }
 
@@ -3300,7 +3411,16 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 403, { error: "Owner permission required to create categories." });
       }
       const body = await readBody(req);
-      const result = await createCategory(body);
+      const catInput =
+        body && body.imageUrl !== undefined
+          ? {
+              ...body,
+              imageUrl: canonicalizeMediaUrlForStorage(body.imageUrl, {
+                apiOrigin: resolvePublicApiOrigin(req),
+              }),
+            }
+          : body;
+      const result = await createCategory(catInput);
       if (!result.ok) {
         return sendJson(req, res, result.status || 400, {
           ...(result.code ? { code: result.code } : {}),
@@ -3359,7 +3479,16 @@ const server = http.createServer(async (req, res) => {
       }
       const categoryId = decodeURIComponent(adminCatMatch[1]);
       const body = await readBody(req);
-      const result = await updateCategory(categoryId, body);
+      const catPatch =
+        body && body.imageUrl !== undefined
+          ? {
+              ...body,
+              imageUrl: canonicalizeMediaUrlForStorage(body.imageUrl, {
+                apiOrigin: resolvePublicApiOrigin(req),
+              }),
+            }
+          : body;
+      const result = await updateCategory(categoryId, catPatch);
       if (!result.ok) {
         return sendJson(req, res, result.status || 400, { error: result.error });
       }
@@ -3460,7 +3589,9 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 403, { error: "Owner permission required to add gallery photos." });
       }
       const body = await readBody(req);
-      const parsed = validateCreateGalleryPayload(body);
+      const parsed = validateCreateGalleryPayload(body, {
+        apiOrigin: resolvePublicApiOrigin(req),
+      });
       if (!parsed.ok) {
         return sendJson(req, res, 400, { code: "INVALID_GALLERY_IMAGE", error: parsed.error });
       }
@@ -3513,7 +3644,9 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 404, { code: "GALLERY_IMAGE_NOT_FOUND", error: "Gallery photo not found." });
       }
       const body = await readBody(req);
-      const parsed = validateUpdateGalleryPayload(body);
+      const parsed = validateUpdateGalleryPayload(body, {
+        apiOrigin: resolvePublicApiOrigin(req),
+      });
       if (!parsed.ok) {
         return sendJson(req, res, 400, { code: "INVALID_GALLERY_IMAGE", error: parsed.error });
       }
@@ -3649,12 +3782,18 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 400, { error: "codEnabled must be a boolean." });
       }
 
+      const nextBranchImageUrl =
+        body.imageUrl !== undefined
+          ? canonicalizeMediaUrlForStorage(body.imageUrl, {
+              apiOrigin: resolvePublicApiOrigin(req),
+            })
+          : undefined;
       const updated = await updateBranch(body.id, {
         hoursSummary: body.hoursSummary,
         hoursDetail: body.hoursDetail,
         isHoursVerified: body.isHoursVerified,
         primaryPhone: body.primaryPhone,
-        imageUrl: body.imageUrl,
+        imageUrl: nextBranchImageUrl,
         ...(body.active !== undefined ? { active: body.active } : {}),
         ...(body.codEnabled !== undefined ? { codEnabled: body.codEnabled } : {}),
         ...(deliveryRadiusKm !== undefined ? { deliveryRadiusKm } : {}),

@@ -26,10 +26,14 @@ export const MEDIA_BUCKETS = Object.freeze([
 ]);
 
 export const ALL_ALLOWED_MEDIA_BUCKETS = MEDIA_BUCKETS;
+export const MEDIA_PROXY_PREFIX = "/media/";
+export const DEFAULT_API_PUBLIC_ORIGIN = "https://api.mfc.grkone.in";
 
 const SUPABASE_PUBLIC_PREFIX = "/storage/v1/object/public/";
 const IMAGE_EXT_RE = /\.(?:webp|png|jpe?g)$/i;
 const OBJECT_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,120}$/;
+const SAFE_VERSION_PARAM_RE = /^[a-zA-Z0-9_-]{1,24}$/;
+const SAFE_HOST_RE = /^[a-zA-Z0-9.-]+(?::\d{1,5})?$/;
 
 const PURPOSE_TO_BUCKET = Object.freeze({
   menu: "menu",
@@ -39,6 +43,296 @@ const PURPOSE_TO_BUCKET = Object.freeze({
   branch: "branches",
   branches: "branches",
 });
+
+/**
+ * Validates a bucket name and single-segment image object filename for /media/:bucket/:file.
+ */
+export function isValidMediaBucket(bucket, allowedBuckets = ALL_ALLOWED_MEDIA_BUCKETS) {
+  return typeof bucket === "string" && allowedBuckets.includes(bucket);
+}
+
+export function isValidMediaObjectPath(objectPath) {
+  return (
+    typeof objectPath === "string" &&
+    objectPath.length > 0 &&
+    !objectPath.includes("/") &&
+    !objectPath.includes("..") &&
+    OBJECT_NAME_RE.test(objectPath) &&
+    IMAGE_EXT_RE.test(objectPath)
+  );
+}
+
+/**
+ * Derives the public API origin used for client-facing /media/:bucket/:file URLs.
+ * Priority: explicit API_PUBLIC_URL -> validated request host -> RENDER_EXTERNAL_URL -> default.
+ */
+export function resolvePublicApiOrigin(req) {
+  const configured = String(process.env.API_PUBLIC_URL || "").trim().replace(/\/+$/, "");
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        return parsed.origin;
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  const rawHost = String(req?.headers?.["x-forwarded-host"] || req?.headers?.host || "")
+    .split(",")[0]
+    .trim();
+  if (rawHost && SAFE_HOST_RE.test(rawHost)) {
+    const xfProto = String(req?.headers?.["x-forwarded-proto"] || "")
+      .split(",")[0]
+      .trim()
+      .toLowerCase();
+    const proto =
+      xfProto === "https" || xfProto === "http"
+        ? xfProto
+        : /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawHost)
+          ? "http"
+          : "https";
+    return `${proto}://${rawHost}`;
+  }
+
+  const renderUrl = String(process.env.RENDER_EXTERNAL_URL || "").trim().replace(/\/+$/, "");
+  if (renderUrl) {
+    try {
+      const parsed = new URL(renderUrl);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        return parsed.origin;
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  return DEFAULT_API_PUBLIC_ORIGIN;
+}
+
+/**
+ * Parses a safe cache-bust query string (`?v=<alnum>`) and returns `?v=...` or `""`.
+ */
+function extractSafeVersionQuery(search) {
+  if (!search) return "";
+  try {
+    const params = new URLSearchParams(search);
+    const keys = [...params.keys()];
+    if (keys.length === 1 && keys[0] === "v") {
+      const v = params.get("v") || "";
+      if (SAFE_VERSION_PARAM_RE.test(v)) {
+        return `?v=${v}`;
+      }
+    }
+  } catch {
+    // ignore invalid query strings
+  }
+  return "";
+}
+
+/**
+ * Parses an allowlisted Supabase Storage public URL allowing an optional safe `?v=` version param.
+ */
+function parseSupabaseMediaUrl(
+  rawUrl,
+  { supabaseOrigin, allowedBuckets = ALL_ALLOWED_MEDIA_BUCKETS, allowVersionQuery = false } = {}
+) {
+  const value = String(rawUrl ?? "").trim();
+  if (!value || value.startsWith("/") || /[\s\r\n\0\\]/.test(value) || value.includes("..")) {
+    return null;
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== "https:" || parsed.hash) {
+    return null;
+  }
+  if (parsed.search) {
+    if (!allowVersionQuery || !extractSafeVersionQuery(parsed.search)) {
+      return null;
+    }
+  }
+
+  const allowedOrigin = (supabaseOrigin || getConfiguredSupabaseOrigin() || "").replace(/\/+$/, "");
+  if (!allowedOrigin || parsed.origin !== allowedOrigin) {
+    return null;
+  }
+
+  if (!parsed.pathname.startsWith(SUPABASE_PUBLIC_PREFIX)) {
+    return null;
+  }
+
+  const remainder = parsed.pathname.slice(SUPABASE_PUBLIC_PREFIX.length);
+  const slashIdx = remainder.indexOf("/");
+  if (slashIdx <= 0) return null;
+
+  const bucket = remainder.slice(0, slashIdx);
+  const objectPath = remainder.slice(slashIdx + 1);
+  if (!isValidMediaBucket(bucket, allowedBuckets) || !isValidMediaObjectPath(objectPath)) {
+    return null;
+  }
+
+  return {
+    bucket,
+    objectPath,
+    versionQuery: allowVersionQuery ? extractSafeVersionQuery(parsed.search) : "",
+  };
+}
+
+/**
+ * Parses an MFC proxy URL (`/media/:bucket/:file` or `<apiOrigin>/media/:bucket/:file`).
+ */
+export function parseMediaProxyTarget(
+  rawUrl,
+  { apiOrigin, allowedBuckets = ALL_ALLOWED_MEDIA_BUCKETS, allowVersionQuery = true } = {}
+) {
+  const value = String(rawUrl ?? "").trim();
+  if (!value || /[\s\r\n\0\\]/.test(value) || value.includes("..")) {
+    return null;
+  }
+
+  let pathname = "";
+  let search = "";
+
+  if (value.startsWith("/")) {
+    if (value.startsWith("//")) return null;
+    const qIdx = value.indexOf("?");
+    if (value.includes("#")) return null;
+    pathname = qIdx >= 0 ? value.slice(0, qIdx) : value;
+    search = qIdx >= 0 ? value.slice(qIdx) : "";
+  } else {
+    let parsed;
+    try {
+      parsed = new URL(value);
+    } catch {
+      return null;
+    }
+    if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.hash) {
+      return null;
+    }
+    const allowedOrigins = new Set([DEFAULT_API_PUBLIC_ORIGIN]);
+    if (apiOrigin) {
+      try {
+        allowedOrigins.add(new URL(apiOrigin).origin);
+      } catch {
+        // ignore invalid origin
+      }
+    }
+    const envOrigin = String(process.env.API_PUBLIC_URL || "").trim();
+    if (envOrigin) {
+      try {
+        allowedOrigins.add(new URL(envOrigin).origin);
+      } catch {
+        // ignore invalid origin
+      }
+    }
+    if (!allowedOrigins.has(parsed.origin)) {
+      return null;
+    }
+    pathname = parsed.pathname;
+    search = parsed.search;
+  }
+
+  if (search) {
+    if (!allowVersionQuery || !extractSafeVersionQuery(search)) {
+      return null;
+    }
+  }
+
+  if (!pathname.startsWith(MEDIA_PROXY_PREFIX)) {
+    return null;
+  }
+
+  const remainder = pathname.slice(MEDIA_PROXY_PREFIX.length);
+  const slashIdx = remainder.indexOf("/");
+  if (slashIdx <= 0) return null;
+
+  const bucket = remainder.slice(0, slashIdx);
+  const objectPath = remainder.slice(slashIdx + 1);
+  if (!isValidMediaBucket(bucket, allowedBuckets) || !isValidMediaObjectPath(objectPath)) {
+    return null;
+  }
+
+  return {
+    bucket,
+    objectPath,
+    versionQuery: allowVersionQuery ? extractSafeVersionQuery(search) : "",
+  };
+}
+
+/**
+ * Rewrites a Supabase Storage public URL to the MFC API media proxy URL so
+ * clients never receive raw *.supabase.co storage URLs.
+ */
+export function rewriteMediaUrlForClient(
+  rawUrl,
+  { apiOrigin = DEFAULT_API_PUBLIC_ORIGIN, supabaseOrigin } = {}
+) {
+  if (typeof rawUrl !== "string") return rawUrl;
+  if (!rawUrl.includes(SUPABASE_PUBLIC_PREFIX)) return rawUrl;
+  const parsed = parseSupabaseMediaUrl(rawUrl, {
+    supabaseOrigin,
+    allowVersionQuery: true,
+  });
+  if (!parsed) return rawUrl;
+  const cleanOrigin = String(apiOrigin || DEFAULT_API_PUBLIC_ORIGIN).replace(/\/+$/, "");
+  return `${cleanOrigin}${MEDIA_PROXY_PREFIX}${parsed.bucket}/${parsed.objectPath}${parsed.versionQuery}`;
+}
+
+/**
+ * Recursively rewrites any Supabase Storage public URL strings inside an API
+ * JSON response payload to MFC API proxy URLs.
+ */
+export function rewriteMediaUrlsDeep(value, options = {}) {
+  if (typeof value === "string") {
+    return value.includes(SUPABASE_PUBLIC_PREFIX)
+      ? rewriteMediaUrlForClient(value, options)
+      : value;
+  }
+  if (!value || typeof value !== "object") return value;
+  if (value instanceof Date) return value;
+  if (Array.isArray(value)) {
+    let changed = false;
+    const out = value.map((item) => {
+      const next = rewriteMediaUrlsDeep(item, options);
+      if (next !== item) changed = true;
+      return next;
+    });
+    return changed ? out : value;
+  }
+  let changed = false;
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    const next = rewriteMediaUrlsDeep(v, options);
+    if (next !== v) changed = true;
+    out[k] = next;
+  }
+  return changed ? out : value;
+}
+
+/**
+ * Converts an incoming MFC proxy URL (`/media/:bucket/:file` or `<apiOrigin>/media/...`)
+ * back to the canonical internal Supabase Storage URL for DB persistence and
+ * reference-counted cleanup. Non-proxy URLs are returned trimmed as-is.
+ */
+export function canonicalizeMediaUrlForStorage(
+  rawUrl,
+  { apiOrigin, supabaseOrigin } = {}
+) {
+  const value = String(rawUrl ?? "").trim();
+  if (!value) return value;
+  const target = parseMediaProxyTarget(value, { apiOrigin, allowVersionQuery: true });
+  if (!target) return value;
+  const origin = (supabaseOrigin || getConfiguredSupabaseOrigin() || "").replace(/\/+$/, "");
+  if (!origin) return value;
+  return `${origin}${SUPABASE_PUBLIC_PREFIX}${target.bucket}/${target.objectPath}${target.versionQuery}`;
+}
 
 /**
  * Resolves an upload `purpose` value to its canonical Supabase Storage bucket.

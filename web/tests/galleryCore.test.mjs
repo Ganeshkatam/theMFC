@@ -31,6 +31,9 @@ function makeImg(idx, overrides = {}) {
 test("isSafeGalleryImageUrl blocks unsafe URLs and accepts safe HTTPS /images/ paths", () => {
   assert.equal(isSafeGalleryImageUrl(`${SUPA_BASE}/a.webp`), true);
   assert.equal(isSafeGalleryImageUrl("/images/verified/hall.jpg"), true);
+  assert.equal(isSafeGalleryImageUrl("/media/gallery/hall-1.webp"), true);
+  assert.equal(isSafeGalleryImageUrl("https://api.mfc.grkone.in/media/gallery/hall-1.webp"), true);
+  assert.equal(isSafeGalleryImageUrl("/media/../secret.webp"), false);
   assert.equal(isSafeGalleryImageUrl("http://example.com/a.webp"), false);
   assert.equal(isSafeGalleryImageUrl("javascript:alert(1)"), false);
   assert.equal(isSafeGalleryImageUrl("data:image/png;base64,abc"), false);

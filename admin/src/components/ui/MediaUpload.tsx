@@ -54,7 +54,7 @@ export function MediaUpload({
   purpose = "menu",
   label = "Image",
   hint = "WebP, PNG, or JPEG · max 5 MB",
-  placeholder = "Paste an approved URL or /images/ path",
+  placeholder = "Paste an MFC /media/ or /images/ path",
   previewAlt = "Uploaded media preview",
   required = false,
   showUrlInput = true,
@@ -314,7 +314,7 @@ export function MediaUpload({
               </p>
               {!compact && (
                 <p className="mt-0.5 text-[11px] text-muted">
-                  Uploads securely to MFC Supabase Storage
+                  Uploads securely to MFC media storage
                 </p>
               )}
             </div>
