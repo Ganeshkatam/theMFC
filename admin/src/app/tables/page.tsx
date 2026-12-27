@@ -217,14 +217,27 @@ export default function TablesPage() {
     [reservations]
   );
 
+  const sortTables = (list: DiningTable[]) =>
+    [...list].sort((a, b) => {
+      const orderDiff = (a.floorOrder ?? 0) - (b.floorOrder ?? 0);
+      if (orderDiff !== 0) return orderDiff;
+      return a.tableCode.localeCompare(b.tableCode);
+    });
+
   const handleCloseSession = async (session: DineInSession) => {
     try {
-      await apiFetch(
+      const res = await apiFetch<{ session: DineInSession }>(
         `/admin/v1/branches/${encodeURIComponent(session.branchId)}/dine-in-sessions/${encodeURIComponent(session.id)}/close`,
         { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }
       );
+      setSessions((prev) =>
+        prev.map((row) =>
+          row.id === session.id
+            ? { ...row, ...res.session, branchId: res.session.branchId || session.branchId }
+            : row
+        )
+      );
       setStatusMsg("Dine-in session closed.");
-      await reloadSilently();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not close session.");
     }
@@ -232,7 +245,7 @@ export default function TablesPage() {
 
   const handleToggleAvailability = async (table: DiningTable, nextAvailable: boolean) => {
     try {
-      await apiFetch(
+      const res = await apiFetch<{ table: DiningTable }>(
         `/admin/v1/branches/${encodeURIComponent(table.branchId)}/tables/${encodeURIComponent(table.id)}`,
         {
           method: "PATCH",
@@ -240,12 +253,18 @@ export default function TablesPage() {
           body: JSON.stringify({ available: nextAvailable }),
         }
       );
+      setTables((prev) =>
+        prev.map((row) =>
+          row.id === table.id && row.branchId === table.branchId
+            ? { ...row, ...res.table, branchId: res.table.branchId || table.branchId }
+            : row
+        )
+      );
       setStatusMsg(
         nextAvailable
           ? `Table ${table.tableCode} returned to service.`
           : `Table ${table.tableCode} marked out of service.`
       );
-      await reloadSilently();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not update table status.");
     }
@@ -253,7 +272,7 @@ export default function TablesPage() {
 
   const handleToggleActive = async (table: DiningTable, nextActive: boolean) => {
     try {
-      await apiFetch(
+      const res = await apiFetch<{ table: DiningTable }>(
         `/admin/v1/branches/${encodeURIComponent(table.branchId)}/tables/${encodeURIComponent(table.id)}`,
         {
           method: "PATCH",
@@ -261,12 +280,18 @@ export default function TablesPage() {
           body: JSON.stringify({ active: nextActive }),
         }
       );
+      setTables((prev) =>
+        prev.map((row) =>
+          row.id === table.id && row.branchId === table.branchId
+            ? { ...row, ...res.table, branchId: res.table.branchId || table.branchId }
+            : row
+        )
+      );
       setStatusMsg(
         nextActive
           ? `Table ${table.tableCode} reactivated.`
           : `Table ${table.tableCode} deactivated.`
       );
-      await reloadSilently();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not update table status.");
     }
@@ -274,7 +299,7 @@ export default function TablesPage() {
 
   const handleReorder = async (table: DiningTable, newOrder: number) => {
     try {
-      await apiFetch(
+      const res = await apiFetch<{ table: DiningTable }>(
         `/admin/v1/branches/${encodeURIComponent(table.branchId)}/tables/${encodeURIComponent(table.id)}`,
         {
           method: "PATCH",
@@ -282,7 +307,15 @@ export default function TablesPage() {
           body: JSON.stringify({ floorOrder: newOrder }),
         }
       );
-      await reloadSilently();
+      setTables((prev) =>
+        sortTables(
+          prev.map((row) =>
+            row.id === table.id && row.branchId === table.branchId
+              ? { ...row, ...res.table, branchId: res.table.branchId || table.branchId }
+              : row
+          )
+        )
+      );
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not reorder table.");
     }
@@ -482,7 +515,34 @@ export default function TablesPage() {
             onRetry={() => void loadAll()}
             canManageReservations={permissions.canManageReservations}
             onNewReservation={() => setNewResvOpen(true)}
-            onChanged={reloadSilently}
+            onChanged={(updatedResv, action) => {
+              setReservations((prev) =>
+                [...prev.map((row) => (row.id === updatedResv.id ? updatedResv : row))].sort(
+                  (a, b) =>
+                    new Date(a.reservationStart).getTime() -
+                    new Date(b.reservationStart).getTime()
+                )
+              );
+              if (action === "check_in" && updatedResv.dineInSessionId && updatedResv.tableId) {
+                setSessions((prev) => {
+                  if (prev.some((s) => s.id === updatedResv.dineInSessionId)) return prev;
+                  return [
+                    {
+                      id: updatedResv.dineInSessionId!,
+                      branchId: updatedResv.branchId,
+                      tableId: updatedResv.tableId!,
+                      customerId: updatedResv.customerId ?? null,
+                      guestCount: updatedResv.guestCount,
+                      status: "OPEN",
+                      notes: `Checked in from reservation ${updatedResv.referenceCode}`,
+                      openedAt: new Date().toISOString(),
+                      closedAt: null,
+                    },
+                    ...prev,
+                  ];
+                });
+              }
+            }}
             onNotify={setStatusMsg}
           />
         )}
@@ -573,7 +633,19 @@ export default function TablesPage() {
         branches={branches}
         targetBranchIds={targetBranchIds}
         singleBranchId={singleBranchId}
-        onSaved={reloadSilently}
+        onSaved={(savedTable, isEdit) => {
+          setTables((prev) =>
+            sortTables(
+              isEdit
+                ? prev.map((row) =>
+                    row.id === savedTable.id && row.branchId === savedTable.branchId
+                      ? savedTable
+                      : row
+                  )
+                : [...prev, savedTable]
+            )
+          );
+        }}
         onNotify={setStatusMsg}
       />
 
@@ -584,7 +656,15 @@ export default function TablesPage() {
         targetBranchIds={targetBranchIds}
         singleBranchId={singleBranchId}
         tables={tables}
-        onCreated={reloadSilently}
+        onCreated={(createdResv) => {
+          setReservations((prev) =>
+            [...prev, createdResv].sort(
+              (a, b) =>
+                new Date(a.reservationStart).getTime() -
+                new Date(b.reservationStart).getTime()
+            )
+          );
+        }}
         onNotify={setStatusMsg}
       />
 
@@ -599,7 +679,9 @@ export default function TablesPage() {
         openSessions={openSessions}
         branches={branches}
         isAllBranchesView={isAllBranchesView}
-        onStarted={reloadSilently}
+        onStarted={(openedSession) => {
+          setSessions((prev) => [openedSession, ...prev]);
+        }}
         onNotify={setStatusMsg}
       />
 

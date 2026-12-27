@@ -13,7 +13,7 @@ interface TableFormModalProps {
   branches: Branch[];
   targetBranchIds: string[];
   singleBranchId: string;
-  onSaved: () => Promise<void>;
+  onSaved: (table: DiningTable, isEdit: boolean) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -105,7 +105,7 @@ export function TableFormModal({
         active,
       };
       if (editingTable) {
-        await apiFetch(
+        const res = await apiFetch<{ table: DiningTable }>(
           `/admin/v1/branches/${encodeURIComponent(targetBranch)}/tables/${encodeURIComponent(editingTable.id)}`,
           {
             method: "PATCH",
@@ -113,17 +113,21 @@ export function TableFormModal({
             body: JSON.stringify(payload),
           }
         );
-        onNotify(`Updated table ${payload.tableCode}.`);
+        onNotify(`Updated table ${res.table.tableCode}.`);
+        onSaved({ ...res.table, branchId: res.table.branchId || targetBranch }, true);
       } else {
-        await apiFetch(`/admin/v1/branches/${encodeURIComponent(targetBranch)}/tables`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        onNotify(`Added table ${payload.tableCode}.`);
+        const res = await apiFetch<{ table: DiningTable }>(
+          `/admin/v1/branches/${encodeURIComponent(targetBranch)}/tables`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          }
+        );
+        onNotify(`Added table ${res.table.tableCode}.`);
+        onSaved({ ...res.table, branchId: res.table.branchId || targetBranch }, false);
       }
       onClose();
-      await onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save dining table.");
     } finally {

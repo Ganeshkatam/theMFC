@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { apiFetch, type Branch } from "@/lib/api";
 import { getBranchLabel } from "@/lib/branchScope";
+import type { RiderRecord } from "./deliveryTypes";
 
 interface AddRiderModalProps {
   open: boolean;
@@ -11,7 +12,7 @@ interface AddRiderModalProps {
   branches: Branch[];
   targetBranchIds: string[];
   singleBranchId: string;
-  onCreated: () => Promise<void>;
+  onCreated: (rider: RiderRecord) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -66,7 +67,7 @@ export function AddRiderModal({
     setCreating(true);
     setFormError("");
     try {
-      await apiFetch(
+      const res = await apiFetch<{ rider: RiderRecord; branchId: string }>(
         `/admin/v1/branches/${encodeURIComponent(destinationBranchId)}/riders`,
         {
           method: "POST",
@@ -76,7 +77,10 @@ export function AddRiderModal({
       );
       onClose();
       onNotify("Rider account created.");
-      await onCreated();
+      onCreated({
+        ...res.rider,
+        branchId: res.branchId || destinationBranchId,
+      });
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Could not create rider.");
     } finally {

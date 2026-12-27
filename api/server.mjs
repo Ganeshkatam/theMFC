@@ -206,6 +206,7 @@ import {
 } from "./lib/reviewValidation.mjs";
 import {
   createOffer,
+  deleteOffer,
   listActiveOffers,
   listOfferRedemptions,
   listOffersAdmin,
@@ -2913,6 +2914,30 @@ const server = http.createServer(async (req, res) => {
         details: result.offer.title,
       });
       return sendJson(req, res, 200, { offer: result.offer });
+    }
+
+    if (adminOfferIdMatch && req.method === "DELETE") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required." });
+      }
+      const offerId = decodeURIComponent(adminOfferIdMatch[1]);
+      const result = await deleteOffer(offerId);
+      if (!result.ok) {
+        return sendJson(req, res, result.status || 400, {
+          ...(result.code ? { code: result.code } : {}),
+          error: result.error,
+        });
+      }
+      await publicCache.invalidateOffers();
+      await appendAuditLog({
+        actor: auth.user,
+        action: "OFFER_DELETED",
+        targetId: offerId,
+        details: result.title || offerId,
+      });
+      return sendJson(req, res, 200, { deleted: true, id: offerId });
     }
 
     if (req.method === "PATCH" && pathname === "/menu") {

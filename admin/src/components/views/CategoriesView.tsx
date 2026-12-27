@@ -183,6 +183,7 @@ export function CategoriesView() {
   const handleMove = async (idx: number, delta: -1 | 1) => {
     const targetIdx = idx + delta;
     if (targetIdx < 0 || targetIdx >= categories.length || reordering) return;
+    const previous = categories;
     const next = [...categories];
     const [moved] = next.splice(idx, 1);
     next.splice(targetIdx, 0, moved);
@@ -200,7 +201,7 @@ export function CategoriesView() {
       setCategories(res.categories);
       toast.success("Category order updated.");
     } catch (err) {
-      await loadCategories();
+      setCategories(previous);
       toast.error(err instanceof Error ? err.message : "Could not reorder categories.");
     } finally {
       setReordering(false);

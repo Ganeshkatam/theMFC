@@ -14,7 +14,7 @@ interface StartSessionModalProps {
   openSessions: DineInSession[];
   branches: Branch[];
   isAllBranchesView: boolean;
-  onStarted: () => Promise<void>;
+  onStarted: (session: DineInSession) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -86,7 +86,7 @@ export function StartSessionModal({
     setSaving(true);
     setError("");
     try {
-      await apiFetch(
+      const res = await apiFetch<{ session: DineInSession }>(
         `/admin/v1/branches/${encodeURIComponent(chosenTable.branchId)}/dine-in-sessions`,
         {
           method: "POST",
@@ -100,7 +100,10 @@ export function StartSessionModal({
       );
       onClose();
       onNotify(`Opened session for ${chosenTable.tableCode}.`);
-      await onStarted();
+      onStarted({
+        ...res.session,
+        branchId: res.session.branchId || chosenTable.branchId,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open session.");
     } finally {

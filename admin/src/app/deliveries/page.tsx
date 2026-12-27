@@ -208,7 +208,7 @@ export default function DeliveriesPage() {
     const action = delivery.currentRiderId ? "reassign" : "assign";
     setAssigningDeliveryId(delivery.id);
     try {
-      await apiFetch(
+      const res = await apiFetch<{ delivery?: Partial<DeliveryRecord> }>(
         `/admin/v1/branches/${encodeURIComponent(delivery.branchId)}/deliveries/${encodeURIComponent(delivery.id)}/${action}`,
         {
           method: "POST",
@@ -216,13 +216,30 @@ export default function DeliveriesPage() {
           body: JSON.stringify({ riderId }),
         }
       );
+      const assignedRider = riders.find(
+        (r) => r.id === riderId && r.branchId === delivery.branchId
+      );
+      setDeliveries((prev) =>
+        prev.map((row) =>
+          row.id === delivery.id
+            ? {
+                ...row,
+                ...(res.delivery || {}),
+                status: res.delivery?.status || "ASSIGNED",
+                currentRiderId: riderId,
+                riderName: assignedRider?.name ?? row.riderName,
+                riderPhone: assignedRider?.phone ?? row.riderPhone,
+                updatedAt: res.delivery?.updatedAt || new Date().toISOString(),
+              }
+            : row
+        )
+      );
       setSelectedRiderByDelivery((prev) => {
         const next = { ...prev };
         delete next[delivery.id];
         return next;
       });
       setStatusMsg(`Delivery ${delivery.orderId} ${action}ed.`);
-      await reloadSilently();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : `Could not ${action} rider.`);
     } finally {
@@ -232,7 +249,7 @@ export default function DeliveriesPage() {
 
   const handleRiderStatus = async (rider: RiderRecord, status: RiderStatus) => {
     try {
-      await apiFetch(
+      const res = await apiFetch<{ rider?: Partial<RiderRecord> }>(
         `/admin/v1/branches/${encodeURIComponent(rider.branchId)}/riders/${encodeURIComponent(rider.id)}`,
         {
           method: "PATCH",
@@ -240,8 +257,25 @@ export default function DeliveriesPage() {
           body: JSON.stringify({ status }),
         }
       );
+      setRiders((prev) =>
+        prev.map((row) =>
+          row.id === rider.id && row.branchId === rider.branchId
+            ? {
+                ...row,
+                ...(res.rider || {}),
+                status: (res.rider?.status || status) as RiderStatus,
+                available:
+                  res.rider?.available !== undefined
+                    ? res.rider.available
+                    : status === "active"
+                    ? row.available
+                    : false,
+                updatedAt: res.rider?.updatedAt || new Date().toISOString(),
+              }
+            : row
+        )
+      );
       setStatusMsg(`Rider status updated to ${status}.`);
-      await reloadSilently();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not update rider.");
     }
@@ -522,7 +556,11 @@ export default function DeliveriesPage() {
         branches={branches}
         targetBranchIds={targetBranchIds}
         singleBranchId={singleBranchId}
-        onCreated={reloadSilently}
+        onCreated={(rider) => {
+          setRiders((prev) =>
+            [...prev, rider].sort((a, b) => a.name.localeCompare(b.name))
+          );
+        }}
         onNotify={setStatusMsg}
       />
 

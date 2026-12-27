@@ -34,7 +34,7 @@ interface TablesReservationsPanelProps {
   onRetry: () => void;
   canManageReservations: boolean;
   onNewReservation: () => void;
-  onChanged: () => Promise<void>;
+  onChanged: (reservation: AdminReservation, action: string) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -99,7 +99,7 @@ export function TablesReservationsPanel({
     setBusyId(r.id);
     setActionError("");
     try {
-      await apiFetch(
+      const res = await apiFetch<{ reservation: AdminReservation }>(
         `/admin/v1/branches/${encodeURIComponent(r.branchId)}/reservations/${encodeURIComponent(r.id)}/action`,
         {
           method: "POST",
@@ -108,7 +108,10 @@ export function TablesReservationsPanel({
         }
       );
       onNotify(`Reservation ${r.referenceCode}: ${action.replaceAll("_", " ")}.`);
-      await onChanged();
+      onChanged(
+        { ...res.reservation, branchId: res.reservation.branchId || r.branchId },
+        action
+      );
       return true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Reservation action failed.";

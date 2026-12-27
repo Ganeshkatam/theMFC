@@ -377,6 +377,44 @@ export async function setOfferStatus(id, nextStatus, actor) {
   return { ok: true, offer: updated };
 }
 
+export async function deleteOffer(id) {
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const existsRes = await client.query(
+      "SELECT id, title FROM offers WHERE id = $1 FOR UPDATE",
+      [id]
+    );
+    if (existsRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { ok: false, status: 404, code: "OFFER_NOT_FOUND", error: "Offer not found." };
+    }
+    const redemptionRes = await client.query(
+      "SELECT 1 FROM offer_redemptions WHERE offer_id = $1 LIMIT 1",
+      [id]
+    );
+    if (redemptionRes.rows.length > 0) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        code: "OFFER_HAS_REDEMPTIONS",
+        error:
+          "This offer has redemption history and cannot be deleted. Pause or expire it instead to preserve order records.",
+      };
+    }
+    await client.query("DELETE FROM offers WHERE id = $1", [id]);
+    await client.query("COMMIT");
+    return { ok: true, id, title: existsRes.rows[0].title };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 export async function listOfferRedemptions(offerId, { limit = 100 } = {}) {
   const pool = getPool();
   const safeLimit = Math.max(1, Math.min(200, Math.floor(Number(limit || 100))));

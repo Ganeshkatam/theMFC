@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { apiFetch, type Branch } from "@/lib/api";
 import { getBranchLabel } from "@/lib/branchScope";
-import type { DiningTable } from "./tableTypes";
+import type { AdminReservation, DiningTable } from "./tableTypes";
 
 interface NewReservationModalProps {
   open: boolean;
@@ -13,7 +13,7 @@ interface NewReservationModalProps {
   targetBranchIds: string[];
   singleBranchId: string;
   tables: DiningTable[];
-  onCreated: () => Promise<void>;
+  onCreated: (reservation: AdminReservation) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -100,7 +100,7 @@ export function NewReservationModal({
     setSaving(true);
     setError("");
     try {
-      await apiFetch(
+      const res = await apiFetch<{ reservation: AdminReservation }>(
         `/admin/v1/branches/${encodeURIComponent(effectiveBranchId)}/reservations`,
         {
           method: "POST",
@@ -119,7 +119,10 @@ export function NewReservationModal({
       );
       onClose();
       onNotify("Reservation created.");
-      await onCreated();
+      onCreated({
+        ...res.reservation,
+        branchId: res.reservation.branchId || effectiveBranchId,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create reservation.");
     } finally {

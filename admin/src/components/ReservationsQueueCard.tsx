@@ -122,7 +122,7 @@ export function ReservationsQueueCard({
     extra: Record<string, unknown> = {}
   ) => {
     try {
-      await apiFetch(
+      const res = await apiFetch<{ reservation: AdminReservation }>(
         `/admin/v1/branches/${encodeURIComponent(r.branchId)}/reservations/${encodeURIComponent(r.id)}/action`,
         {
           method: "POST",
@@ -130,8 +130,12 @@ export function ReservationsQueueCard({
           body: JSON.stringify({ action, ...extra }),
         }
       );
+      setReservations((prev) =>
+        prev.map((row) =>
+          row.id === r.id ? { ...res.reservation, branchId: res.reservation.branchId || r.branchId } : row
+        )
+      );
       setStatusMsg(`Reservation ${r.referenceCode}: ${action.replace("_", " ")}.`);
-      await loadReservations();
       if (action === "check_in") {
         await onSessionChanged();
       }

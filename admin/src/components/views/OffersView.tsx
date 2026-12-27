@@ -9,6 +9,7 @@ import {
   Plus,
   RefreshCw,
   Tag,
+  Trash2,
   X,
   XCircle,
 } from "lucide-react";
@@ -164,6 +165,9 @@ export function OffersView() {
   const [redemptionsOffer, setRedemptionsOffer] = useState<AdminOffer | null>(null);
   const [redemptions, setRedemptions] = useState<OfferRedemption[]>([]);
   const [redemptionsLoading, setRedemptionsLoading] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<AdminOffer | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const hasLoadedRef = React.useRef(false);
 
   const loadOffers = useCallback(async () => {
@@ -298,22 +302,26 @@ export function OffersView() {
       };
 
       if (editingId) {
-        await apiFetch(`/admin/offers/${encodeURIComponent(editingId)}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        setStatusMsg(`Updated offer "${payload.title}".`);
+        const res = await apiFetch<{ offer: AdminOffer }>(
+          `/admin/offers/${encodeURIComponent(editingId)}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          }
+        );
+        setOffers((prev) => prev.map((o) => (o.id === editingId ? res.offer : o)));
+        setStatusMsg(`Updated offer "${res.offer.title}".`);
       } else {
-        await apiFetch("/admin/offers", {
+        const res = await apiFetch<{ offer: AdminOffer }>("/admin/offers", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
-        setStatusMsg(`Created offer "${payload.title}".`);
+        setOffers((prev) => [res.offer, ...prev]);
+        setStatusMsg(`Created offer "${res.offer.title}".`);
       }
       setModalOpen(false);
-      await loadOffers();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Could not save offer.");
     } finally {
@@ -323,15 +331,36 @@ export function OffersView() {
 
   const changeStatus = async (offer: AdminOffer, nextStatus: OfferStatus) => {
     try {
-      await apiFetch(`/admin/offers/${encodeURIComponent(offer.id)}/status`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: nextStatus }),
-      });
-      setStatusMsg(`Offer "${offer.title}" marked ${nextStatus}.`);
-      await loadOffers();
+      const res = await apiFetch<{ offer: AdminOffer }>(
+        `/admin/offers/${encodeURIComponent(offer.id)}/status`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: nextStatus }),
+        }
+      );
+      setOffers((prev) => prev.map((o) => (o.id === offer.id ? res.offer : o)));
+      setStatusMsg(`Offer "${res.offer.title}" marked ${res.offer.status}.`);
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not update offer status.");
+    }
+  };
+
+  const confirmDeleteOffer = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await apiFetch(`/admin/offers/${encodeURIComponent(deleteTarget.id)}`, {
+        method: "DELETE",
+      });
+      setOffers((prev) => prev.filter((o) => o.id !== deleteTarget.id));
+      setStatusMsg(`Deleted offer "${deleteTarget.title}".`);
+      setDeleteTarget(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete offer.");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -528,12 +557,76 @@ export function OffersView() {
                       Expire
                     </button>
                   )}
+                  <button
+                    type="button"
+                    disabled={(offer.stats?.appliedCount ?? offer.usedCount ?? 0) > 0}
+                    title={
+                      (offer.stats?.appliedCount ?? offer.usedCount ?? 0) > 0
+                        ? "Offers with redemption history cannot be deleted. Pause or expire instead."
+                        : `Delete ${offer.title}`
+                    }
+                    onClick={() => {
+                      setDeleteError("");
+                      setDeleteTarget(offer);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-[#991B1B] hover:border-[#F3C8CD] hover:bg-[#FCECED] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Delete
+                  </button>
                 </div>
               </div>
             ))}
           </div>
         )}
       </SurfaceCard>
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-offer-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+          <div
+            className="fixed inset-0 bg-black/45 backdrop-blur-xs"
+            onClick={() => setDeleteTarget(null)}
+          />
+          <div className="relative z-10 w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-2xl">
+            <h2 id="delete-offer-title" className="text-base font-bold text-ink">
+              Delete offer?
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted">
+              Permanently delete{" "}
+              <strong className="text-ink">&ldquo;{deleteTarget.title}&rdquo;</strong>.
+              This action cannot be undone.
+            </p>
+            {deleteError && (
+              <p className="mt-3 rounded-xl border border-[#F3C8CD] bg-[#FCECED] px-3 py-2 text-xs text-[#991B1B]">
+                {deleteError}
+              </p>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-full border border-border bg-card px-4 py-1.5 text-xs font-semibold text-ink hover:bg-subtle"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void confirmDeleteOffer()}
+                className="rounded-full bg-[#991B1B] px-4 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              >
+                {deleting ? "Deleting…" : "Delete Offer"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Create / Edit Modal */}
       {modalOpen && (

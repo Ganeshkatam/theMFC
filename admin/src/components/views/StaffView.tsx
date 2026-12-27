@@ -149,8 +149,12 @@ export function StaffView() {
           body: JSON.stringify({ status }),
         }
       );
+      setMemberships((prev) =>
+        prev.map((row) =>
+          row.userId === m.userId ? { ...row, status } : row
+        )
+      );
       setStatusMsg(`Updated ${m.userEmail || m.userId} to ${status}.`);
-      await loadMemberships();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not update membership.");
     }
