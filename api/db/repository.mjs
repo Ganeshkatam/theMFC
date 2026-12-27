@@ -15,10 +15,8 @@ import {
   recordOfferRedemptionTx,
   validateAndReserveOfferTx,
 } from "./offersRepository.mjs";
-import {
-  resolveBestProductOffer,
-  sanitizeOfferForPublic,
-} from "../lib/offersEngine.mjs";
+import { resolveBestProductOffer, sanitizeOfferForPublic } from "../lib/offersEngine.mjs";
+import { appendCataloguePriceAuditTx } from "./cataloguePricingRepository.mjs";
 import {
   V1_RESTAURANT_CATEGORY_IDS,
   filterV1RestaurantCategories,
@@ -619,69 +617,103 @@ export async function getStore() {
   });
 }
 
-export async function updateMenuItem(id, patch) {
+export async function updateMenuItem(id, patch, { actor = null, reason = null } = {}) {
   const pool = getPool();
-  const existing = await pool.query("SELECT * FROM menu_items WHERE id = $1", [id]);
-  if (existing.rows.length === 0) return null;
-  const cur = existing.rows[0];
-  const updatedRate = patch.rate !== undefined ? patch.rate : cur.rate;
-  const updatedRateSource =
-    updatedRate === null
-      ? "unlisted"
-      : patch.rate !== undefined
-        ? "in-store-confirmed"
-        : cur.rate_source;
+  const client = await pool.connect();
+  let rows;
+  let cur;
+  let variantRes;
+  let activeOffers;
+  try {
+    await client.query("BEGIN");
+    const existing = await client.query("SELECT * FROM menu_items WHERE id = $1 FOR UPDATE", [id]);
+    if (existing.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+    cur = existing.rows[0];
+    const previousRate = cur.rate !== null ? Number(cur.rate) : null;
+    const updatedRate = patch.rate !== undefined ? patch.rate : cur.rate;
+    const nextRateNormalized = updatedRate !== null && updatedRate !== undefined ? Number(updatedRate) : null;
+    const updatedRateSource =
+      nextRateNormalized === null
+        ? "unlisted"
+        : patch.rate !== undefined
+          ? "in-store-confirmed"
+          : cur.rate_source;
 
-  const nextDescription =
-    patch.description !== undefined
-      ? typeof patch.description === "string" && patch.description.trim()
-        ? patch.description.trim().slice(0, 600)
-        : null
-      : cur.description;
+    const nextDescription =
+      patch.description !== undefined
+        ? typeof patch.description === "string" && patch.description.trim()
+          ? patch.description.trim().slice(0, 600)
+          : null
+        : cur.description;
 
-  const nextFeatured =
-    patch.featured !== undefined ? Boolean(patch.featured) : Boolean(cur.featured);
-  const nextIsChefCombo =
-    patch.isChefCombo !== undefined ? Boolean(patch.isChefCombo) : Boolean(cur.is_chef_combo);
-  const nextComboSortOrder =
-    patch.comboSortOrder !== undefined
-      ? patch.comboSortOrder === null
-        ? null
-        : Number.isFinite(Number(patch.comboSortOrder))
-          ? Math.trunc(Number(patch.comboSortOrder))
-          : cur.combo_sort_order
-      : cur.combo_sort_order;
+    const nextFeatured =
+      patch.featured !== undefined ? Boolean(patch.featured) : Boolean(cur.featured);
+    const nextIsChefCombo =
+      patch.isChefCombo !== undefined ? Boolean(patch.isChefCombo) : Boolean(cur.is_chef_combo);
+    const nextComboSortOrder =
+      patch.comboSortOrder !== undefined
+        ? patch.comboSortOrder === null
+          ? null
+          : Number.isFinite(Number(patch.comboSortOrder))
+            ? Math.trunc(Number(patch.comboSortOrder))
+            : cur.combo_sort_order
+        : cur.combo_sort_order;
 
-  const { rows } = await pool.query(
-    `UPDATE menu_items
-     SET available = $2, rate = $3, unit = $4, note = $5, rate_source = $6, image_url = $7, description = $8, featured = $9, is_chef_combo = $10, combo_sort_order = $11, updated_at = NOW()
-     WHERE id = $1
-     RETURNING *`,
-    [
-      id,
-      patch.available !== undefined ? patch.available : cur.available,
-      updatedRate,
-      patch.unit !== undefined ? patch.unit : cur.unit,
-      patch.note !== undefined ? patch.note : cur.note,
-      updatedRateSource,
-      patch.imageUrl !== undefined ? patch.imageUrl : cur.image_url,
-      nextDescription,
-      nextFeatured,
-      nextIsChefCombo,
-      nextComboSortOrder,
-    ]
-  );
+    const updateRes = await client.query(
+      `UPDATE menu_items
+       SET available = $2, rate = $3, unit = $4, note = $5, rate_source = $6, image_url = $7, description = $8, featured = $9, is_chef_combo = $10, combo_sort_order = $11, updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [
+        id,
+        patch.available !== undefined ? patch.available : cur.available,
+        nextRateNormalized,
+        patch.unit !== undefined ? patch.unit : cur.unit,
+        patch.note !== undefined ? patch.note : cur.note,
+        updatedRateSource,
+        patch.imageUrl !== undefined ? patch.imageUrl : cur.image_url,
+        nextDescription,
+        nextFeatured,
+        nextIsChefCombo,
+        nextComboSortOrder,
+      ]
+    );
+    rows = updateRes.rows;
 
-  const [variantRes, activeOffers] = await Promise.all([
-    pool.query(
-      `SELECT id, menu_item_id, label, short_label, multiplier, override_rate, available, sort_order
-       FROM menu_item_variants
-       WHERE menu_item_id = $1 AND available = TRUE
-       ORDER BY sort_order ASC, id ASC`,
-      [id]
-    ),
-    listActiveOffers({ client: pool }),
-  ]);
+    if (patch.rate !== undefined && previousRate !== nextRateNormalized) {
+      await appendCataloguePriceAuditTx(client, {
+        actor,
+        branchId: null,
+        entityType: "item",
+        entityId: id,
+        action: "GLOBAL_ITEM_RATE_UPDATED",
+        previousState: { rate: previousRate },
+        newState: { rate: nextRateNormalized },
+        reason,
+      });
+    }
+
+    [variantRes, activeOffers] = await Promise.all([
+      client.query(
+        `SELECT id, menu_item_id, label, short_label, multiplier, override_rate, available, sort_order
+         FROM menu_item_variants
+         WHERE menu_item_id = $1 AND available = TRUE
+         ORDER BY sort_order ASC, id ASC`,
+        [id]
+      ),
+      listActiveOffers({ client }),
+    ]);
+
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
   const variants = variantRes.rows.map((v) => ({
     id: Number(v.id),
     label: v.label,

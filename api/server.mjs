@@ -261,14 +261,18 @@ import {
   resolveOrderPayment,
 } from "./lib/orderLifecycle.mjs";
 import {
+  applyBulkPricingUpdates,
   listBranchCatalogue,
   listCataloguePriceAuditLogs,
+  listUnifiedCataloguePriceAuditLogs,
   loadBranchOverrides,
   loadBranchOverridesCached,
+  updateGlobalVariantRate,
   upsertBranchItemOverride,
   upsertBranchVariantOverride,
 } from "./db/cataloguePricingRepository.mjs";
 import { resolveEffectiveItem, resolveEffectiveLinePrice } from "./lib/pricingEngine.mjs";
+import { isValidPriceRate, validateBulkPricingRequest } from "./lib/pricingPolicy.mjs";
 import {
   evaluateBranchAuthorization,
   isValidMembershipStatus,
@@ -2992,6 +2996,11 @@ const server = http.createServer(async (req, res) => {
 
       const body = await readBody(req);
       if (!body.id) return sendJson(req, res, 400, { error: "Item id is required." });
+      if (body.rate !== undefined && !isValidPriceRate(body.rate)) {
+        return sendJson(req, res, 400, {
+          error: "rate must be null or a non-negative whole number.",
+        });
+      }
 
       let nextImageUrl;
       if (body.imageUrl !== undefined) {
@@ -3007,17 +3016,24 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
-      const updated = await updateMenuItem(body.id, {
-        available: body.available,
-        rate: body.rate,
-        unit: body.unit,
-        description: body.description,
-        note: body.note,
-        imageUrl: nextImageUrl,
-        featured: body.featured,
-        isChefCombo: body.isChefCombo,
-        comboSortOrder: body.comboSortOrder,
-      });
+      const updated = await updateMenuItem(
+        body.id,
+        {
+          available: body.available,
+          rate: body.rate,
+          unit: body.unit,
+          description: body.description,
+          note: body.note,
+          imageUrl: nextImageUrl,
+          featured: body.featured,
+          isChefCombo: body.isChefCombo,
+          comboSortOrder: body.comboSortOrder,
+        },
+        {
+          actor: auth.user,
+          reason: typeof body.reason === "string" ? body.reason : null,
+        }
+      );
       if (!updated) return sendJson(req, res, 404, { error: "Menu item not found." });
 
       if (updated.previousImageUrl && updated.previousImageUrl !== updated.item.imageUrl) {
@@ -4507,6 +4523,108 @@ const server = http.createServer(async (req, res) => {
         branchId,
         url.searchParams.get("limit")
       );
+      return sendJson(req, res, 200, { logs });
+    }
+
+    // --- Unified Pricing: Global Variant Rate, Atomic Bulk Updates & Audit History ---
+    const globalPricingVariantMatch = pathname.match(
+      /^\/admin\/v1\/pricing\/variants\/([^/]+)$/
+    );
+    if (
+      (req.method === "PATCH" || req.method === "PUT") &&
+      globalPricingVariantMatch
+    ) {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, {
+          error: "Owner permission required to modify global variant base prices.",
+        });
+      }
+      const variantId = decodeURIComponent(globalPricingVariantMatch[1]);
+      const body = await readBody(req);
+      if (!isValidPriceRate(body.overrideRate)) {
+        return sendJson(req, res, 400, {
+          error: "overrideRate must be null or a non-negative whole number.",
+        });
+      }
+      const result = await updateGlobalVariantRate({
+        actor: auth.user,
+        variantId,
+        overrideRate: body.overrideRate,
+        reason: typeof body.reason === "string" ? body.reason : null,
+      });
+      if (result.invalidVariantId) {
+        return sendJson(req, res, 400, { error: "variantId must be a positive integer." });
+      }
+      if (result.notFound === "variant") {
+        return sendJson(req, res, 404, { error: "Variant not found." });
+      }
+      return sendJson(req, res, 200, result);
+    }
+
+    if (req.method === "POST" && pathname === "/admin/v1/pricing/bulk") {
+      const body = await readBody(req, 512 * 1024);
+      const validation = validateBulkPricingRequest(body);
+      if (!validation.ok) {
+        return sendJson(req, res, validation.status, {
+          error: validation.error,
+          ...(validation.errors ? { errors: validation.errors } : {}),
+        });
+      }
+      const { scope, branchId, updates, reason } = validation.value;
+      let actor = null;
+      if (scope === "global") {
+        const auth = await authenticateRequest(req);
+        if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+        if (auth.user.role !== "owner") {
+          return sendJson(req, res, 403, {
+            error: "Owner permission required for global base-price bulk updates.",
+          });
+        }
+        actor = auth.user;
+      } else {
+        const ok = await authorizeBranch(branchId, "catalogue.manage");
+        if (!ok) return;
+        actor = ok.auth.user;
+      }
+      const result = await applyBulkPricingUpdates({
+        actor,
+        scope,
+        branchId,
+        updates,
+        dryRun: body.dryRun === true,
+        reason,
+      });
+      return sendJson(req, res, result.status || 200, result);
+    }
+
+    if (req.method === "GET" && pathname === "/admin/v1/pricing/audit-logs") {
+      const scopeParam = String(url.searchParams.get("scope") || "all").toLowerCase();
+      const scope = scopeParam === "global" || scopeParam === "branch" ? scopeParam : "all";
+      const branchIdParam = url.searchParams.get("branchId")?.trim() || null;
+      const entityTypeParam = url.searchParams.get("entityType")?.trim() || null;
+      const limit = url.searchParams.get("limit");
+
+      if (scope === "branch" && branchIdParam) {
+        const ok = await authorizeBranch(branchIdParam, "audit.view");
+        if (!ok) return;
+      } else {
+        const auth = await authenticateRequest(req);
+        if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+        if (auth.user.role !== "owner") {
+          return sendJson(req, res, 403, {
+            error: "Owner permission required for global or cross-branch price history.",
+          });
+        }
+      }
+
+      const logs = await listUnifiedCataloguePriceAuditLogs({
+        scope,
+        branchId: branchIdParam,
+        entityType: entityTypeParam,
+        limit,
+      });
       return sendJson(req, res, 200, { logs });
     }
 
