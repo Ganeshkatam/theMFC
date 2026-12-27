@@ -42,9 +42,9 @@ test("B19-006: order_handover_staff routes to /orders (no analytics, no kitchen,
     name: "Desk",
     email: "desk@mfc.test",
     role: "manager",
-    branchId: "pydibhimavaram",
+    branchId: "sangivalasa",
     memberships: [
-      { id: "m2", branchId: "pydibhimavaram", role: "order_handover_staff", status: "active" },
+      { id: "m2", branchId: "sangivalasa", role: "order_handover_staff", status: "active" },
     ],
   });
   assert.equal(access.canViewAnalytics, false);

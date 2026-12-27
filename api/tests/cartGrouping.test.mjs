@@ -66,6 +66,6 @@ test("opaque group keys never expose internal branch IDs", () => {
     assert.ok(key.startsWith("grp-"));
     assert.ok(!key.includes("thagarapuvalasa"));
     assert.ok(!key.includes("sangivalasa"));
-    assert.ok(!key.includes("pydibhimavaram"));
+    assert.ok(!key.includes("legacy-branch"));
   }
 });

@@ -12,20 +12,18 @@ import { resolveFulfillment } from "../lib/fulfillmentRouter.mjs";
 import { evaluateKitchenTransition } from "../lib/kitchenWorkflow.mjs";
 import { evaluateDeliveryTransition } from "../lib/deliveryWorkflow.mjs";
 
-test("V1 branch scope excludes pydibhimavaram and allows only thagarapuvalasa and sangivalasa", () => {
+test("V1 branch scope allows only thagarapuvalasa and sangivalasa", () => {
   assert.deepEqual([...V1_PARTICIPATING_BRANCH_IDS], ["thagarapuvalasa", "sangivalasa"]);
-  assert.deepEqual([...V1_EXCLUDED_BRANCH_IDS], ["pydibhimavaram"]);
-  assert.equal(isV1ExcludedBranch("pydibhimavaram"), true);
-  assert.equal(isV1ExcludedBranch("PYDIBHIMAVARAM"), true);
+  assert.deepEqual([...V1_EXCLUDED_BRANCH_IDS], []);
   assert.equal(isV1ExcludedBranch("thagarapuvalasa"), false);
   assert.equal(isV1ParticipatingBranch("thagarapuvalasa"), true);
   assert.equal(isV1ParticipatingBranch("sangivalasa"), true);
-  assert.equal(isV1ParticipatingBranch("pydibhimavaram"), false);
+  assert.equal(isV1ParticipatingBranch("legacy-branch"), false);
 
   const filtered = filterV1ParticipatingBranches([
     { id: "thagarapuvalasa", active: true },
     { id: "sangivalasa", active: true },
-    { id: "pydibhimavaram", active: true }, // excluded even if flag were true
+    { id: "legacy-branch", active: true }, // excluded even if flag were true
     { id: "unapproved_city", active: true }, // strict allowlist excludes ANY unapproved branch
   ]);
   assert.deepEqual(
@@ -34,11 +32,11 @@ test("V1 branch scope excludes pydibhimavaram and allows only thagarapuvalasa an
   );
   assert.equal(isV1ParticipatingBranch("unapproved_city"), false);
 
-  // Fulfillment router never selects unapproved or excluded branches even when active: true
+  // Fulfillment router never selects unapproved or non-participating branches even when active: true
   const routed = resolveFulfillment({
     branches: [
       {
-        id: "pydibhimavaram",
+        id: "legacy-branch",
         active: true,
         pin: "532409",
         latitude: 18.1469,

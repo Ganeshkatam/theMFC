@@ -2,9 +2,8 @@
  * MFC V1 Participating Branch Scope Policy.
  *
  * Only Thagarapuvalasa and Sangivalasa participate in MFC V1 operations.
- * Pydibhimavaram is excluded from ordering, allocation, fulfilment, kitchen,
+ * Any other branch is excluded from ordering, allocation, fulfilment, kitchen,
  * delivery stops, and branch-manager rider assignment authorization.
- * Existing historical database rows remain preserved.
  */
 
 export const V1_PARTICIPATING_BRANCH_IDS = Object.freeze([
@@ -12,7 +11,7 @@ export const V1_PARTICIPATING_BRANCH_IDS = Object.freeze([
   "sangivalasa",
 ]);
 
-export const V1_EXCLUDED_BRANCH_IDS = Object.freeze(["pydibhimavaram"]);
+export const V1_EXCLUDED_BRANCH_IDS = Object.freeze([]);
 
 const PARTICIPATING_SET = new Set(V1_PARTICIPATING_BRANCH_IDS);
 const EXCLUDED_SET = new Set(V1_EXCLUDED_BRANCH_IDS);

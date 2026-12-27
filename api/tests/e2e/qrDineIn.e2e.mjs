@@ -3,7 +3,7 @@
  *
  * Tests against a real disposable local PostgreSQL instance under restricted `mfc_app_role`:
  *  1. Valid active V1 branch + active table + OPEN session resolves cleanly.
- *  2. Excluded branch (`pydibhimavaram`) table lookup returns 409 BRANCH_EXCLUDED_V1.
+ *  2. Excluded branch (`legacy-branch`) table lookup returns 409 BRANCH_EXCLUDED_V1.
  *  3. Cross-branch table lookup (Branch A table queried via Branch B) returns 404 TABLE_NOT_FOUND.
  *  4. Inactive table & closed session cannot accept dine-in orders.
  *  5. Complete QR dine-in journey with authenticated PostgreSQL cart:
@@ -94,7 +94,7 @@ const RUN_ID = crypto.randomBytes(4).toString("hex");
 const PASS = "QrPass123!";
 const BRANCH_A = "thagarapuvalasa";
 const BRANCH_B = "sangivalasa";
-const EXCLUDED = "pydibhimavaram";
+const EXCLUDED = "legacy-branch";
 
 const migPool = getMigrationPool();
 const appPool = getPool();
@@ -150,10 +150,10 @@ try {
        floors, ratings_summary, google_maps_query, active
      )
      VALUES (
-       $1, $1, 'MFC Pydibhimavaram (Legacy Test)', 'Pydibhimavaram', 'Excluded',
+       $1, $1, 'MFC Legacy Branch (Test)', 'Legacy', 'Excluded',
        'Legacy Test Address', '532409', '9000000000', '9000000000', '[]'::jsonb,
        'Closed', 'Excluded from V1', FALSE, 9, 0, 21, 0,
-       '[]'::jsonb, 'Test', 'Pydibhimavaram', FALSE
+       '[]'::jsonb, 'Test', 'Legacy Branch', FALSE
      )
      ON CONFLICT (id) DO NOTHING`,
     [EXCLUDED]

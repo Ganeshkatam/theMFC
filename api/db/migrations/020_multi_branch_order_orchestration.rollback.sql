@@ -125,6 +125,6 @@ ALTER TABLE public.orders DROP COLUMN IF EXISTS is_multi_branch;
 
 UPDATE public.branches
 SET active = TRUE, updated_at = NOW()
-WHERE id = 'pydibhimavaram';
+WHERE id NOT IN ('thagarapuvalasa', 'sangivalasa');
 
 COMMIT;

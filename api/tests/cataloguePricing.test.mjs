@@ -252,7 +252,7 @@ test("B3 authz: branch_manager manages own branch only; kitchen & handover are r
     evaluateBranchAuthorization({
       user: { id: "u_owner", role: "owner", active: true },
       memberships: [],
-      targetBranchId: "pydibhimavaram",
+      targetBranchId: "legacy-branch",
       requiredPermission: "catalogue.manage",
     }).allowed,
     true

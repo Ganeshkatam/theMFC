@@ -7,7 +7,6 @@ import "leaflet/dist/leaflet.css";
 const DEFAULT_COORDS: Record<string, [number, number]> = {
   thagarapuvalasa: [17.9325, 83.4285],
   sangivalasa: [17.9167, 83.4136],
-  pydibhimavaram: [18.1444, 83.6431],
 };
 
 function getBranchCoords(branch: Branch): [number, number] | null {

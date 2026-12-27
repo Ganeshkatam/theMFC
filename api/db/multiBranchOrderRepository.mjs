@@ -55,7 +55,7 @@ function mapStopRow(r, items = []) {
 
 /**
  * Inside `createOrder` transaction: allocate items into branch fulfilment groups.
- * Never permits excluded V1 branches (e.g. pydibhimavaram).
+ * Never permits non-participating V1 branches.
  */
 export async function createOrderBranchGroupsTx(
   client,

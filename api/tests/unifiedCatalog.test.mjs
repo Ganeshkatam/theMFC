@@ -13,7 +13,7 @@ import { resolveEffectiveItem, resolveEffectiveLinePrice } from "../lib/pricingE
 const BRANCHES = [
   { id: "thagarapuvalasa", shortName: "Thagarapuvalasa", active: true, latitude: 17.9265, longitude: 83.4285 },
   { id: "sangivalasa", shortName: "Sangivalasa", active: true, latitude: 17.9128, longitude: 83.4045 },
-  { id: "pydibhimavaram", shortName: "Pydibhimavaram", active: false, latitude: 18.1469, longitude: 83.6352 },
+  { id: "legacy-branch", shortName: "Legacy", active: false, latitude: 18.1469, longitude: 83.6352 },
 ];
 
 const MENU = [
@@ -47,7 +47,7 @@ function makeOverrides() {
     variantOverridesById: new Map(),
   });
   // Excluded branch must never be used even if it had availability
-  m.set("pydibhimavaram", {
+  m.set("legacy-branch", {
     itemOverridesById: new Map([
       ["item-gone", { available: true, visible: true, overrideRate: 1 }],
     ]),
@@ -56,7 +56,7 @@ function makeOverrides() {
   return m;
 }
 
-test("unified customer menu combines V1 participating branches, ignores pydibhimavaram, and strips internal fields", () => {
+test("unified customer menu combines V1 participating branches, ignores non-participating branches, and strips internal fields", () => {
   const unified = buildUnifiedCustomerMenu({
     menu: MENU,
     participatingBranches: BRANCHES,
@@ -77,7 +77,7 @@ test("unified customer menu combines V1 participating branches, ignores pydibhim
   const b = unified.find((i) => i.id === "item-b");
   assert.equal(b.available, true);
   assert.equal(b.rate, 270);
-  // item-gone unavailable in both participating branches (pydibhimavaram ignored) -> unavailable
+  // item-gone unavailable in both participating branches (legacy-branch ignored) -> unavailable
   const g = unified.find((i) => i.id === "item-gone");
   assert.equal(g.available, false);
 

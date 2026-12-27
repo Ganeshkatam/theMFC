@@ -3,8 +3,8 @@
 -- Additive, idempotent migration implementing the approved MFC V1 multi-branch
 -- single-order orchestration contract (FE-GAP-010) and V1 branch scope:
 --   - Participating V1 branches: `thagarapuvalasa`, `sangivalasa` ONLY.
---   - `pydibhimavaram` is marked inactive (`active = FALSE`); row and historical
---     records are preserved (never deleted).
+--   - Non-participating branches are marked inactive (`active = FALSE`); row and
+--     historical records are preserved (never deleted).
 --   - One parent `orders` row with one customer payment lifecycle.
 --   - `order_branch_groups` + `branch_group_items` for per-branch fulfilment.
 --   - `kitchen_tickets` updated from `UNIQUE(order_id)` to `UNIQUE(order_id, branch_id)`
@@ -16,10 +16,10 @@
 
 BEGIN;
 
--- 1. V1 Branch Scope: mark excluded branch inactive (preserve historical row/FKs)
+-- 1. V1 Branch Scope: mark non-participating branches inactive (preserve historical rows/FKs)
 UPDATE public.branches
 SET active = FALSE, updated_at = NOW()
-WHERE id = 'pydibhimavaram';
+WHERE id NOT IN ('thagarapuvalasa', 'sangivalasa');
 
 -- 2. Additive columns on parent `orders`
 ALTER TABLE public.orders

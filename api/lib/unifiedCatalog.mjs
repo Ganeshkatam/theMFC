@@ -4,7 +4,7 @@ import { haversineDistanceKm } from "./fulfillmentRouter.mjs";
 /**
  * Explicit MFC V1 Branch Selection & Routing Policy (AUD-005):
  *  1. Eligible scope: active V1 participating branches ONLY (`thagarapuvalasa`, `sangivalasa`).
- *     `pydibhimavaram` is never eligible for catalogue, quote, or allocation.
+ *     Non-participating branches are never eligible for catalogue, quote, or allocation.
  *  2. Deterministic order:
  *     - Unified catalogue display: canonical `V1_PARTICIPATING_BRANCH_IDS` order
  *       (thagarapuvalasa -> sangivalasa), picking the first visible+available branch.
@@ -158,7 +158,7 @@ export function rankParticipatingBranches({
 
 /**
  * Internally allocate every unified cart line to exactly one active participating
- * V1 branch group. Never allocates to excluded branches (e.g. pydibhimavaram).
+ * V1 branch group. Never allocates to non-participating branches.
  */
 export function allocateUnifiedCartLines({
   rawItems = [],

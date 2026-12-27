@@ -48,7 +48,7 @@ test("validateOfferDefinition accepts valid offers and rejects invalid rules", (
     discountType: "fixed_amount",
     discountValue: 50,
     scope: "cart",
-    branchIds: ["pydibhimavaram"],
+    branchIds: ["legacy-branch"],
   });
   assert.equal(badBranch.ok, false);
 

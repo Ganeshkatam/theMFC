@@ -120,7 +120,7 @@ const RUN_ID = crypto.randomBytes(4).toString("hex");
 const PASS = "ResvPass123!";
 const BRANCH_A = "thagarapuvalasa";
 const BRANCH_B = "sangivalasa";
-const EXCLUDED = "pydibhimavaram";
+const EXCLUDED = "legacy-branch";
 
 const migPool = getMigrationPool();
 const appPool = getPool();

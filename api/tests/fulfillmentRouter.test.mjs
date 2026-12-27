@@ -27,8 +27,8 @@ const BRANCHES = [
     floors: ["Compact Food Court Format"],
   },
   {
-    id: "pydibhimavaram",
-    shortName: "Pydibhimavaram",
+    id: "legacy-branch",
+    shortName: "Legacy",
     pin: "532409",
     latitude: 18.1469,
     longitude: 83.6352,
@@ -114,7 +114,7 @@ test("no eligible branches returns clean unserviceable result", () => {
   assert.equal(result.assignedBranch, null);
 });
 
-test("pydibhimavaram is excluded from V1 routing while retail-only format supports pickup/delivery without dine-in", () => {
+test("non-participating branches are excluded from V1 routing while retail-only format supports pickup/delivery without dine-in", () => {
   const excluded = resolveFulfillment({
     branches: [BRANCHES[2]],
     menu: MENU,

@@ -21,8 +21,8 @@ test("resolveBranchScope enforces branch equality for assigned managers and allo
 
   const owner = { role: "owner", branchId: null };
   assert.deepEqual(resolveBranchScope(owner, null), { branchId: null });
-  assert.deepEqual(resolveBranchScope(owner, "pydibhimavaram"), {
-    branchId: "pydibhimavaram",
+  assert.deepEqual(resolveBranchScope(owner, "legacy-branch"), {
+    branchId: "legacy-branch",
   });
 });
 
@@ -89,10 +89,10 @@ test("computeOrderFingerprint is stable across item order and sensitive to paylo
 test("generateUniqueOrderId includes branch initial prefix and stays collision-free under burst", () => {
   const thg = generateUniqueOrderId({ id: "thagarapuvalasa" });
   const sng = generateUniqueOrderId({ id: "sangivalasa" });
-  const pyd = generateUniqueOrderId({ id: "pydibhimavaram" });
+  const leg = generateUniqueOrderId({ id: "legacy-branch" });
   assert.match(thg, /^MFCTHA[A-Z0-9]+[A-F0-9]{8}$/);
   assert.match(sng, /^MFCSAN[A-Z0-9]+[A-F0-9]{8}$/);
-  assert.match(pyd, /^MFCPYD[A-Z0-9]+[A-F0-9]{8}$/);
+  assert.match(leg, /^MFCLEG[A-Z0-9]+[A-F0-9]{8}$/);
 
   const ids = new Set();
   for (let i = 0; i < 1000; i++) {

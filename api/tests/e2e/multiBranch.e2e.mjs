@@ -2,7 +2,7 @@
  * MFC V1 Multi-Branch Single-Order Orchestration E2E Suite (Migration 020).
  *
  * Tests against real disposable PostgreSQL under restricted `mfc_app_role`:
- *  1. V1 branch exclusion (`pydibhimavaram` excluded from /branches, /store, /menu,
+ *  1. V1 branch exclusion (`legacy-branch` excluded from /branches, /store, /menu,
  *     /orders/quote, /orders parent & per-item, and rider assignment authorization)
  *  2. Multi-branch single parent order (`thagarapuvalasa` + `sangivalasa`)
  *  3. Branch staff isolation on order fulfilment groups
@@ -103,7 +103,7 @@ const RUN_ID = crypto.randomBytes(4).toString("hex");
 const PASS = "MultiPass123!";
 const BRANCH_A = "thagarapuvalasa";
 const BRANCH_B = "sangivalasa";
-const EXCLUDED = "pydibhimavaram";
+const EXCLUDED = "legacy-branch";
 let origBranchSettings = [];
 
 try {
@@ -147,16 +147,16 @@ try {
        floors, ratings_summary, google_maps_query, active
      )
      VALUES (
-       $1, $1, 'MFC Pydibhimavaram (Legacy Test)', 'Pydibhimavaram', 'Excluded',
+       $1, $1, 'MFC Legacy Branch (Test)', 'Legacy', 'Excluded',
        'Legacy Test Address', '532409', '9000000000', '9000000000', '[]'::jsonb,
        'Closed', 'Excluded from V1', FALSE, 9, 0, 21, 0,
-       '[]'::jsonb, 'Test', 'Pydibhimavaram', FALSE
+       '[]'::jsonb, 'Test', 'Legacy Branch', FALSE
      )
      ON CONFLICT (id) DO NOTHING`,
     [EXCLUDED]
   );
 
-  // Seed owner, manager A, manager B, manager excluded (pydibhimavaram), kitchen A, kitchen B, customer
+  // Seed owner, manager A, manager B, manager excluded (legacy-branch), kitchen A, kitchen B, customer
   const pwHash = hashPw(PASS);
   const uOwner = `usr_mbo_${RUN_ID}`;
   const uMgrA = `usr_mbma_${RUN_ID}`;
@@ -255,11 +255,11 @@ try {
   await req("PATCH", "/rider/me/availability", { headers: r2Hdr, body: { available: true } });
 
   // =========================================================================
-  // 1. V1 BRANCH EXCLUSION (pydibhimavaram)
+  // 1. V1 BRANCH EXCLUSION (legacy-branch)
   // =========================================================================
   const dbExcl = (await migPool.query("SELECT id, active FROM branches WHERE id = $1", [EXCLUDED])).rows[0];
-  assert.ok(dbExcl, "pydibhimavaram row must remain preserved in DB");
-  assert.equal(dbExcl.active, false, "pydibhimavaram must be marked active = FALSE by Migration 020");
+  assert.ok(dbExcl, "legacy-branch fixture row must exist in DB");
+  assert.equal(dbExcl.active, false, "legacy-branch must be marked active = FALSE by Migration 020");
 
   const brRes = await req("GET", "/branches");
   assert.equal(brRes.status, 200);
@@ -485,7 +485,7 @@ try {
   assert.equal(trkDone.json.tracking.delivery?.stops, undefined);
   for (const ev of trkDone.json.tracking.timeline || []) {
     assert.equal(
-      /thagarapuvalasa|sangivalasa|pydibhimavaram|^branch\s/i.test(String(ev.message || "")),
+      /thagarapuvalasa|sangivalasa|legacy-branch|^branch\s/i.test(String(ev.message || "")),
       false,
       `Timeline message must not leak branch names: ${ev.message}`
     );

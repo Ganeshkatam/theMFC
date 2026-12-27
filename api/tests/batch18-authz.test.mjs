@@ -45,7 +45,7 @@ test("AUTHZ-001: resolveBranchScope fails closed for non-owner/non-manager roles
     { branchId: "sangivalasa" }
   );
   assert.equal(
-    resolveBranchScope({ role: "manager", branchId: "sangivalasa" }, "pydibhimavaram").status,
+    resolveBranchScope({ role: "manager", branchId: "sangivalasa" }, "legacy-branch").status,
     403
   );
 });

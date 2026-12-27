@@ -103,7 +103,7 @@ test.describe("MFC Customer Web — Phase 5 Release Certification", () => {
     expect(bodyText).not.toMatch(/could not be verified/i);
 
     // Excluded branch QR entry must fail closed (never offer checkout)
-    await page.goto("/qr/pydibhimavaram?table=T1", { waitUntil: "domcontentloaded" });
+    await page.goto("/qr/legacy-branch?table=T1", { waitUntil: "domcontentloaded" });
     const excludedText = await page.locator("main").innerText();
     expect(excludedText).toMatch(/not available|excluded|unavailable|not found/i);
   });
