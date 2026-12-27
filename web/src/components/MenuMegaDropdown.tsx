@@ -33,7 +33,7 @@ function pickTopItems(items: MenuItem[], categoryIds: string[], limit = 5) {
   const rest = pool.filter((i) => !i.featured);
   return [...featured, ...rest].slice(0, limit).map((item) => ({
     label: item.name,
-    href: `/menu/${item.category}?q=${encodeURIComponent(item.name)}`,
+    href: `/menu?category=${encodeURIComponent(item.category)}&q=${encodeURIComponent(item.name)}`,
   }));
 }
 
@@ -42,7 +42,7 @@ function pickCategoryLinks(categories: MenuCategory[], categoryIds: string[]) {
     .filter((c) => categoryIds.includes(c.id))
     .map((c) => ({
       label: c.label,
-      href: `/menu/${c.id}`,
+      href: `/menu?category=${encodeURIComponent(c.id)}`,
     }));
 }
 
@@ -57,14 +57,14 @@ export function buildMegaColumns(
     {
       key: "biryani",
       title: "Biryanis",
-      viewAllHref: "/menu/biryani",
+      viewAllHref: "/menu?category=biryani",
       Icon: UtensilsCrossed,
       links: pickTopItems(safeItems, ["biryani"], 5),
     },
     {
       key: "curries-breads",
       title: "Curries & Breads",
-      viewAllHref: "/menu/curries",
+      viewAllHref: "/menu?category=curries",
       Icon: Soup,
       links: [
         ...pickCategoryLinks(safeCategories, ["curries", "roti-naans"]),
@@ -74,7 +74,7 @@ export function buildMegaColumns(
     {
       key: "grill-starters",
       title: "Starters & Grill",
-      viewAllHref: "/menu/starters",
+      viewAllHref: "/menu?category=starters",
       Icon: Flame,
       links: [
         ...pickCategoryLinks(safeCategories, ["kababs", "starters"]),
@@ -84,7 +84,7 @@ export function buildMegaColumns(
     {
       key: "indo-chinese",
       title: "Indo-Chinese",
-      viewAllHref: "/menu/noodles",
+      viewAllHref: "/menu?category=noodles",
       Icon: Utensils,
       links: [
         ...pickCategoryLinks(safeCategories, ["noodles", "fried-rice"]),
@@ -94,7 +94,7 @@ export function buildMegaColumns(
     {
       key: "burgers-chicken",
       title: "Burgers & Chicken",
-      viewAllHref: "/menu/fried-chicken",
+      viewAllHref: "/menu?category=fried-chicken",
       Icon: Sandwich,
       links: [
         ...pickCategoryLinks(safeCategories, ["fried-chicken", "burgers"]),

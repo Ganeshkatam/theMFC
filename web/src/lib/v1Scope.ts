@@ -1,12 +1,11 @@
 import type { MenuCategory, MenuCategoryId, MenuItem, StoreData } from "@/lib/types";
 
 /**
- * Authoritative MFC V1 Restaurant-Only Category Allowlist (FE-01A).
+ * Authoritative MFC V1 Restaurant-Only Category Allowlist.
  *
- * Source of truth: docs/product/PRODUCT_SCOPE_V1.md & docs/decisions/OPEN_DECISIONS.md (D-05).
  * Enforced consistently at the customer web data boundary across homepage, desktop/mobile
- * navigation, menu explorer, category pages, search, featured carousel, and product modal.
- * Historical orders and backend/admin catalogue records are never deleted or filtered.
+ * navigation, menu explorer, search, featured carousel, and product modal.
+ * Sweets, namkeen, bakery, cakes, pastries, and catering are strictly excluded.
  */
 export const V1_RESTAURANT_CATEGORY_IDS = [
   "biryani",
@@ -18,6 +17,9 @@ export const V1_RESTAURANT_CATEGORY_IDS = [
   "noodles",
   "fried-rice",
   "burgers",
+  "mocktails",
+  "milkshakes",
+  "beverages",
 ] as const satisfies readonly MenuCategoryId[];
 
 export type V1RestaurantCategoryId = (typeof V1_RESTAURANT_CATEGORY_IDS)[number];
@@ -28,9 +30,7 @@ export const DEFERRED_V1_CATEGORY_IDS = [
   "bakery",
   "cakes",
   "pastries",
-  "mocktails",
-  "milkshakes",
-  "beverages",
+  "catering",
 ] as const;
 
 const V1_RESTAURANT_CATEGORY_SET = new Set<string>(V1_RESTAURANT_CATEGORY_IDS);

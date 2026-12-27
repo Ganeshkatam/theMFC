@@ -19,6 +19,15 @@ import {
   resolveBestProductOffer,
   sanitizeOfferForPublic,
 } from "../lib/offersEngine.mjs";
+import {
+  V1_RESTAURANT_CATEGORY_IDS,
+  filterV1RestaurantCategories,
+  isV1RestaurantCategory,
+} from "../lib/v1RestaurantScope.mjs";
+import {
+  dietParamToDbValue,
+  resolveMenuOrderSql,
+} from "../lib/menuQuery.mjs";
 
 export { ALLOWED_ORDER_TRANSITIONS };
 
@@ -323,6 +332,203 @@ export async function getMenuItemsByIds(ids = []) {
 
 export async function getFreshStore() {
   return fetchStoreFromDb();
+}
+
+/**
+ * Server-authoritative, parameterized SQL catalogue query for the canonical `/menu` route.
+ * Enforces the V1 category allowlist, validates explicit category slugs against active
+ * database categories, applies filters/sorting in SQL, attaches active variants and
+ * server-verified active offers, and returns deterministic pagination metadata.
+ */
+export async function queryMenuCatalog({
+  category = "all",
+  q = "",
+  sort = "popular",
+  diet = "all",
+  availability = "available",
+  minPrice = null,
+  maxPrice = null,
+  offer = false,
+  floor = null,
+  page = 1,
+  limit = 20,
+} = {}) {
+  const pool = getPool();
+  const [catRes, activeOffers] = await Promise.all([
+    pool.query(
+      "SELECT id, label, floor, subtitle, sort_order, image_url, is_spotlight FROM categories ORDER BY sort_order ASC, id ASC"
+    ),
+    listActiveOffers({ client: pool }),
+  ]);
+
+  const categories = filterV1RestaurantCategories(
+    catRes.rows.map((r) => ({
+      id: r.id,
+      label: r.label,
+      floor: r.floor,
+      subtitle: r.subtitle,
+      sortOrder: r.sort_order ?? 0,
+      ...(r.image_url ? { imageUrl: r.image_url } : {}),
+      isSpotlight: Boolean(r.is_spotlight),
+    }))
+  );
+  const activeCatSet = new Set(categories.map((c) => c.id));
+
+  if (category && category !== "all") {
+    if (!isV1RestaurantCategory(category) || !activeCatSet.has(category)) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_CATEGORY",
+        error: "Requested category is unavailable or not found.",
+        categories,
+      };
+    }
+  }
+
+  const allowedIds = [...V1_RESTAURANT_CATEGORY_IDS];
+  const where = ["m.category_id = ANY($1::text[])"];
+  const params = [allowedIds];
+  const addParam = (val) => {
+    params.push(val);
+    return `$${params.length}`;
+  };
+
+  if (category && category !== "all") {
+    where.push(`m.category_id = ${addParam(category)}`);
+  }
+
+  if (q && q.trim()) {
+    const pattern = `%${q.trim().replace(/[%_\\]/g, "\\$&")}%`;
+    const p = addParam(pattern);
+    where.push(
+      `(m.name ILIKE ${p} ESCAPE '\\' OR COALESCE(m.description, '') ILIKE ${p} ESCAPE '\\' OR COALESCE(m.note, '') ILIKE ${p} ESCAPE '\\' OR m.category_id ILIKE ${p} ESCAPE '\\')`
+    );
+  }
+
+  const dbDiet = dietParamToDbValue(diet);
+  if (dbDiet) {
+    where.push(`m.dietary = ${addParam(dbDiet)}`);
+  }
+
+  if (floor) {
+    where.push(`m.floor = ${addParam(floor)}`);
+  }
+
+  if (availability === "available") {
+    where.push("m.available = TRUE");
+  }
+
+  if (minPrice !== null && Number.isFinite(minPrice)) {
+    where.push(`m.rate IS NOT NULL AND m.rate >= ${addParam(minPrice)}`);
+  }
+
+  if (maxPrice !== null && Number.isFinite(maxPrice)) {
+    where.push(`m.rate IS NOT NULL AND m.rate <= ${addParam(maxPrice)}`);
+  }
+
+  if (offer) {
+    // Restrict strictly to items covered by an active product/category offer (verified again below)
+    const offerProductIds = new Set();
+    const offerCategoryIds = new Set();
+    for (const off of activeOffers) {
+      if (off.scope === "product" && Array.isArray(off.productIds)) {
+        for (const pid of off.productIds) offerProductIds.add(pid);
+      } else if (off.scope === "category" && Array.isArray(off.categoryIds)) {
+        for (const cid of off.categoryIds) offerCategoryIds.add(cid);
+      }
+    }
+    const pIds = [...offerProductIds];
+    const cIds = [...offerCategoryIds].filter((cid) => activeCatSet.has(cid));
+    if (pIds.length === 0 && cIds.length === 0) {
+      return {
+        ok: true,
+        categories,
+        items: [],
+        pagination: {
+          page,
+          limit,
+          total: 0,
+          totalPages: 0,
+        },
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    const parts = [];
+    if (pIds.length > 0) parts.push(`m.id = ANY(${addParam(pIds)}::text[])`);
+    if (cIds.length > 0) parts.push(`m.category_id = ANY(${addParam(cIds)}::text[])`);
+    where.push(`(${parts.join(" OR ")})`);
+  }
+
+  const whereSql = where.join(" AND ");
+  const orderSql = resolveMenuOrderSql(sort);
+  const offset = (page - 1) * limit;
+
+  const countParams = [...params];
+  const limitPlaceholder = addParam(limit);
+  const offsetPlaceholder = addParam(offset);
+
+  const [countRes, rowsRes] = await Promise.all([
+    pool.query(`SELECT COUNT(*)::int AS total FROM menu_items m WHERE ${whereSql}`, countParams),
+    pool.query(
+      `SELECT m.id, m.name, m.category_id, m.floor, m.dietary, m.rate, m.unit,
+              m.rate_source, m.available, m.featured, m.is_chef_combo, m.combo_sort_order,
+              m.description, m.note, m.image_url, m.updated_at
+       FROM menu_items m
+       WHERE ${whereSql}
+       ORDER BY ${orderSql}
+       LIMIT ${limitPlaceholder} OFFSET ${offsetPlaceholder}`,
+      params
+    ),
+  ]);
+
+  const total = countRes.rows[0]?.total ?? 0;
+  const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+  const itemIds = rowsRes.rows.map((r) => r.id);
+
+  const variantsByItem = new Map();
+  if (itemIds.length > 0) {
+    const varRes = await pool.query(
+      `SELECT id, menu_item_id, label, short_label, multiplier, override_rate, available, sort_order
+       FROM menu_item_variants
+       WHERE menu_item_id = ANY($1::text[]) AND available = TRUE
+       ORDER BY menu_item_id ASC, sort_order ASC, id ASC`,
+      [itemIds]
+    );
+    for (const v of varRes.rows) {
+      const list = variantsByItem.get(v.menu_item_id) || [];
+      list.push({
+        id: Number(v.id),
+        label: v.label,
+        shortLabel: v.short_label,
+        multiplier: Number(v.multiplier),
+        available: Boolean(v.available),
+        ...(v.override_rate !== null ? { overrideRate: Number(v.override_rate) } : {}),
+      });
+      variantsByItem.set(v.menu_item_id, list);
+    }
+  }
+
+  const items = rowsRes.rows
+    .map((r) => {
+      const item = mapMenuRow(r, variantsByItem.get(r.id) || []);
+      const activeOffer = resolveBestProductOffer({ item, offers: activeOffers });
+      return activeOffer ? { ...item, activeOffer } : item;
+    })
+    .filter((item) => (!offer ? true : Boolean(item.activeOffer && item.activeOffer.discountInr > 0)));
+
+  return {
+    ok: true,
+    categories,
+    items,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages,
+    },
+    updatedAt: new Date().toISOString(),
+  };
 }
 
 async function fetchStoreFromDb() {

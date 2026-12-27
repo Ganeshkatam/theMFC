@@ -227,9 +227,15 @@ import {
   validateUpdateGalleryPayload,
 } from "./lib/galleryPolicy.mjs";
 import {
+  isV1RestaurantCategory,
   filterV1RestaurantCategories,
   filterV1RestaurantMenu,
 } from "./lib/v1RestaurantScope.mjs";
+import {
+  dietParamToDbValue,
+  parseMenuApiQuery,
+  sortMenuItems,
+} from "./lib/menuQuery.mjs";
 import {
   allocateUnifiedCartLines,
   buildUnifiedCustomerMenu,
@@ -298,6 +304,7 @@ import {
   listStaff,
   listUserActivity,
   listUserSessions,
+  queryMenuCatalog,
   setStaffActive,
   updateBranch,
   updateBrandSettings,
@@ -1208,40 +1215,74 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && pathname === "/menu") {
       const branchParam =
         url.searchParams.get("branchId") || url.searchParams.get("branch") || "";
-      const category = url.searchParams.get("category");
-      const dietary = url.searchParams.get("dietary");
-      const floor = url.searchParams.get("floor");
-      const availableOnly = url.searchParams.get("availableOnly") === "true";
+      const parsedQuery = parseMenuApiQuery(url.searchParams);
+      if (!parsedQuery.ok) {
+        return sendJson(req, res, parsedQuery.status, {
+          code: parsedQuery.code,
+          error: parsedQuery.error,
+        });
+      }
+      const qState = parsedQuery.value;
 
       if (!branchParam) {
-        const base = await publicCache.getOrSet(
+        if (qState.category !== "all" && !isV1RestaurantCategory(qState.category)) {
+          const store = await getStore();
+          return sendJson(req, res, 400, {
+            code: "INVALID_CATEGORY",
+            error: "Requested category is unavailable or not found.",
+            categories: filterV1RestaurantCategories(store.categories),
+          });
+        }
+        const cacheKey = JSON.stringify({
+          c: qState.category,
+          q: qState.q.toLowerCase(),
+          s: qState.sort,
+          d: qState.diet,
+          a: qState.availability,
+          min: qState.minPrice,
+          max: qState.maxPrice,
+          o: qState.offer,
+          f: qState.floor,
+          p: qState.page,
+          l: qState.limit,
+        });
+        const result = await publicCache.getOrSet(
           "menuList",
-          "all",
-          async () => {
-            const store = await getStore();
-            const scoped = await resolveBranchScopedMenu(store, "");
-            return {
-              categories: filterV1RestaurantCategories(store.categories),
-              items: filterV1RestaurantMenu(scoped.menu).map((item) => ({
-                ...item,
-                rateLabel: formatMenuItemRate(item),
-              })),
-              updatedAt: store.updatedAt,
-            };
-          },
-          { ttlSeconds: DOMAIN_TTL_SECONDS.menuList, hotKey: true }
+          cacheKey,
+          async () => queryMenuCatalog(qState),
+          { ttlSeconds: DOMAIN_TTL_SECONDS.menuList, hotKey: qState.category === "all" && !qState.q }
         );
-        let items = Array.isArray(base.items) ? base.items : [];
-        if (category) items = items.filter((i) => i.category === category);
-        if (dietary) items = items.filter((i) => i.dietary === dietary);
-        if (floor) items = items.filter((i) => i.floor === floor);
-        if (availableOnly) items = items.filter((i) => i.available);
+        if (!result.ok) {
+          return sendJson(req, res, result.status || 400, {
+            code: result.code || "INVALID_CATEGORY",
+            error: result.error || "Invalid category.",
+            categories: result.categories || [],
+          });
+        }
 
         return sendJson(
           req,
           res,
           200,
-          { categories: base.categories, items, updatedAt: base.updatedAt },
+          {
+            categories: result.categories,
+            items: result.items.map((item) => ({
+              ...item,
+              rateLabel: formatMenuItemRate(item),
+            })),
+            pagination: result.pagination,
+            appliedFilters: {
+              category: qState.category,
+              q: qState.q,
+              sort: qState.sort,
+              diet: qState.diet,
+              availability: qState.availability,
+              minPrice: qState.minPrice,
+              maxPrice: qState.maxPrice,
+              offer: qState.offer,
+            },
+            updatedAt: result.updatedAt,
+          },
           { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
         );
       }
@@ -1260,11 +1301,46 @@ const server = http.createServer(async (req, res) => {
           error: "Branch not found.",
         });
       }
-      let items = scoped.menu;
-      if (category) items = items.filter((i) => i.category === category);
-      if (dietary) items = items.filter((i) => i.dietary === dietary);
-      if (floor) items = items.filter((i) => i.floor === floor);
-      if (availableOnly) items = items.filter((i) => i.available);
+      const allowedCategories = filterV1RestaurantCategories(store.categories);
+      const allowedCatSet = new Set(allowedCategories.map((c) => c.id));
+      if (qState.category !== "all" && (!isV1RestaurantCategory(qState.category) || !allowedCatSet.has(qState.category))) {
+        return sendJson(req, res, 400, {
+          code: "INVALID_CATEGORY",
+          error: "Requested category is unavailable or not found.",
+          categories: allowedCategories,
+        });
+      }
+      let items = filterV1RestaurantMenu(scoped.menu);
+      if (qState.category !== "all") items = items.filter((i) => i.category === qState.category);
+      const dbDiet = dietParamToDbValue(qState.diet);
+      if (dbDiet) items = items.filter((i) => i.dietary === dbDiet);
+      if (qState.floor) items = items.filter((i) => i.floor === qState.floor);
+      if (qState.availability === "available") items = items.filter((i) => i.available);
+      if (qState.q) {
+        const lowerQ = qState.q.toLowerCase();
+        items = items.filter(
+          (i) =>
+            String(i.name || "").toLowerCase().includes(lowerQ) ||
+            String(i.description || "").toLowerCase().includes(lowerQ) ||
+            String(i.note || "").toLowerCase().includes(lowerQ)
+        );
+      }
+      if (qState.minPrice !== null) {
+        items = items.filter((i) => typeof i.rate === "number" && i.rate >= qState.minPrice);
+      }
+      if (qState.maxPrice !== null) {
+        items = items.filter((i) => typeof i.rate === "number" && i.rate <= qState.maxPrice);
+      }
+      if (qState.offer) {
+        items = items.filter((i) => Boolean(i.activeOffer && i.activeOffer.discountInr > 0));
+      }
+      const sorted = sortMenuItems(items, qState.sort);
+      const total = sorted.length;
+      const totalPages = total === 0 ? 0 : Math.ceil(total / qState.limit);
+      const start = (qState.page - 1) * qState.limit;
+      const paged = qState.hasExplicitPagination
+        ? sorted.slice(start, start + qState.limit)
+        : sorted;
 
       return sendJson(
         req,
@@ -1272,11 +1348,27 @@ const server = http.createServer(async (req, res) => {
         200,
         {
           branchId: scoped.branch.id,
-          categories: store.categories,
-          items: items.map((item) => ({
+          categories: allowedCategories,
+          items: paged.map((item) => ({
             ...item,
             rateLabel: formatMenuItemRate(item),
           })),
+          pagination: {
+            page: qState.page,
+            limit: qState.limit,
+            total,
+            totalPages,
+          },
+          appliedFilters: {
+            category: qState.category,
+            q: qState.q,
+            sort: qState.sort,
+            diet: qState.diet,
+            availability: qState.availability,
+            minPrice: qState.minPrice,
+            maxPrice: qState.maxPrice,
+            offer: qState.offer,
+          },
           updatedAt: store.updatedAt,
         },
         { "Cache-Control": "no-store, no-cache, must-revalidate" }

@@ -45,7 +45,7 @@ function resolveCategoryImage(category: MenuCategory): string {
 
 function SmallCategoryCard({ category }: { category: MenuCategory }) {
   const Icon = CATEGORY_ICON_MAP.get(category.id) ?? UtensilsCrossed;
-  const href = `/menu/${encodeURIComponent(category.id)}`;
+  const href = `/menu?category=${encodeURIComponent(category.id)}`;
   const fallbackSrc = resolveCategoryFallback(category);
   const imageSrc = resolveCategoryImage(category);
 
@@ -201,7 +201,7 @@ export function RestaurantCategoriesSection({
           <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(220px,28%)_minmax(0,1fr)] xl:grid-cols-[235px_minmax(0,1fr)]">
             {/* Pinned Spotlight Category */}
             <Link
-              href={`/menu/${encodeURIComponent(spotlight.id)}`}
+              href={`/menu?category=${encodeURIComponent(spotlight.id)}`}
               className="group relative flex h-[196px] flex-col justify-between overflow-hidden rounded-3xl bg-charcoal p-4 text-white shadow-[0_14px_34px_rgba(24,24,27,0.22)] transition duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:h-[224px] sm:p-6 md:h-[360px]"
             >
               <img

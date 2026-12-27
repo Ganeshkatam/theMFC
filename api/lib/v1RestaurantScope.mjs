@@ -1,9 +1,10 @@
 /**
  * Authoritative MFC V1 Restaurant-Only Category Allowlist.
  *
- * MFC V1 is strictly a restaurant with 9 active menu categories.
- * Any non-restaurant category IDs are rejected by the runtime allowlist
- * so they never leak into customer-facing catalogue, navigation or search.
+ * MFC V1 allows the 12 restaurant and drink categories below.
+ * Non-restaurant categories (sweets, bakery, cakes, namkeen, pastries, catering)
+ * are strictly rejected by the runtime allowlist so they never leak into
+ * customer-facing catalogue, navigation, or search.
  */
 
 export const V1_RESTAURANT_CATEGORY_IDS = Object.freeze([
@@ -16,6 +17,9 @@ export const V1_RESTAURANT_CATEGORY_IDS = Object.freeze([
   "noodles",
   "fried-rice",
   "burgers",
+  "mocktails",
+  "milkshakes",
+  "beverages",
 ]);
 
 export const DEFERRED_V1_CATEGORY_IDS = Object.freeze([
@@ -24,9 +28,7 @@ export const DEFERRED_V1_CATEGORY_IDS = Object.freeze([
   "bakery",
   "cakes",
   "pastries",
-  "mocktails",
-  "milkshakes",
-  "beverages",
+  "catering",
 ]);
 
 const V1_RESTAURANT_CATEGORY_SET = new Set(V1_RESTAURANT_CATEGORY_IDS);

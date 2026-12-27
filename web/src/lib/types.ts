@@ -11,7 +11,10 @@ export type MenuCategoryId =
   | "fried-chicken"
   | "noodles"
   | "fried-rice"
-  | "burgers";
+  | "burgers"
+  | "mocktails"
+  | "milkshakes"
+  | "beverages";
 
 export type RateSource = "indiamart-ref" | "in-store-confirmed" | "unlisted";
 

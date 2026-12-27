@@ -73,9 +73,9 @@ export function resolveOfferHref(offer: OfferLike): string {
     offer.categoryIds.length === 1 &&
     offer.categoryIds[0]
   ) {
-    return `/menu/${encodeURIComponent(offer.categoryIds[0])}`;
+    return `/menu?category=${encodeURIComponent(offer.categoryIds[0])}`;
   }
-  return "/menu";
+  return "/menu?offer=true";
 }
 
 export function formatOfferDiscountBadge(offer: OfferLike): string {

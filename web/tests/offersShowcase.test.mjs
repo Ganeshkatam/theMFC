@@ -57,9 +57,9 @@ test("filterActiveEligibleOffers drops expired, future, zero-value, duplicate, a
 test("resolveOfferHref, formatOfferDiscountBadge, and resolveOfferConditions derive strictly from API fields", () => {
   assert.equal(
     resolveOfferHref(makeOffer("c1", { scope: "category", categoryIds: ["biryani"] })),
-    "/menu/biryani"
+    "/menu?category=biryani"
   );
-  assert.equal(resolveOfferHref(makeOffer("c2", { scope: "cart" })), "/menu");
+  assert.equal(resolveOfferHref(makeOffer("c2", { scope: "cart" })), "/menu?offer=true");
 
   assert.equal(
     formatOfferDiscountBadge(makeOffer("p", { badgeLabel: "", discountType: "percentage", discountValue: 15 })),

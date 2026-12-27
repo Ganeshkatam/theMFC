@@ -30,9 +30,9 @@ const SAMPLE_MENU = [
   { id: "cr-1", name: "Paneer Butter Masala", category: "curries", floor: "first", dietary: "veg", rate: 240, unit: "per plate", rateSource: "in-store-confirmed", available: true, featured: false },
 ];
 
-test("V1 restaurant allowlist accepts only the 9 approved categories and excludes all 8 deferred categories", () => {
-  assert.equal(V1_RESTAURANT_CATEGORY_IDS.length, 9);
-  assert.equal(DEFERRED_V1_CATEGORY_IDS.length, 8);
+test("V1 restaurant allowlist accepts the 12 approved categories and excludes sweets/bakery/cakes/namkeen/pastries/catering", () => {
+  assert.equal(V1_RESTAURANT_CATEGORY_IDS.length, 12);
+  assert.equal(DEFERRED_V1_CATEGORY_IDS.length, 6);
   for (const id of V1_RESTAURANT_CATEGORY_IDS) {
     assert.equal(isV1RestaurantCategory(id), true, `Expected ${id} to be allowed`);
   }
@@ -107,7 +107,7 @@ test("deferred storefront routes are removed and homepage/nav/cart omit deferred
   assert.equal(homeSrc.includes("FinalCtaSection"), false);
 
   const megaSrc = await fs.readFile(path.join(WEB_ROOT, "src/components/MenuMegaDropdown.tsx"), "utf-8");
-  for (const forbidden of ['title: "Sweets"', 'title: "Namkeen"', 'title: "Bakery"', 'title: "Cakes & Pastries"', 'title: "Beverages"', "/menu/sweets", "/menu/bakery", "/menu/cakes", "/menu/namkeen", "/menu/beverages"]) {
+  for (const forbidden of ['title: "Sweets"', 'title: "Namkeen"', 'title: "Bakery"', 'title: "Cakes & Pastries"', "/menu/sweets", "/menu/bakery", "/menu/cakes", "/menu/namkeen", "/menu/biryani", "/menu/curries"]) {
     assert.equal(megaSrc.includes(forbidden), false, `MenuMegaDropdown still contains ${forbidden}`);
   }
 
@@ -134,6 +134,6 @@ test("deferred storefront routes are removed and homepage/nav/cart omit deferred
   assert.equal(cartPageSrc.includes("Custom Cake Request"), false);
   assert.equal(/\bdrinks?\b|\bbeverages?\b|\bsweets?\b/i.test(cartPageSrc), false);
 
-  assert.equal(filterV1RestaurantCategories(ALL_17_CATEGORIES).length, 9);
+  assert.equal(filterV1RestaurantCategories(ALL_17_CATEGORIES).length, 12);
   assert.equal(filterV1RestaurantMenu(SAMPLE_MENU).length, 2);
 });

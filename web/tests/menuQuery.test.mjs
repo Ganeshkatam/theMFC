@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  buildLegacyCategoryRedirectHref,
+  buildMenuHref,
+  hasActiveMenuFilters,
+  parseMenuQuery,
+  serializeMenuQuery,
+  updateMenuQuery,
+} from "../src/lib/menuQuery.ts";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WEB_SRC = path.resolve(__dirname, "..", "src");
+
+test("parseMenuQuery normalizes values and rejects malformed parameters safely", () => {
+  const def = parseMenuQuery({});
+  assert.deepEqual(def, {
+    category: "all",
+    q: "",
+    sort: "popular",
+    diet: "all",
+    availability: "available",
+    offer: false,
+    page: 1,
+    limit: 20,
+  });
+
+  const parsed = parseMenuQuery({
+    category: "Biryani",
+    q: "  chicken ",
+    sort: "price-desc",
+    diet: "non-veg",
+    availability: "all",
+    minPrice: "100",
+    maxPrice: "400",
+    offer: "true",
+    page: "3",
+    limit: "12",
+  });
+  assert.deepEqual(parsed, {
+    category: "biryani",
+    q: "chicken",
+    sort: "price_desc",
+    diet: "non_veg",
+    availability: "all",
+    minPrice: 100,
+    maxPrice: 400,
+    offer: true,
+    page: 3,
+    limit: 12,
+  });
+
+  // Invalid inputs fall back to defaults without throwing
+  const bad = parseMenuQuery({
+    category: "../sweets",
+    sort: "hacked",
+    diet: "vegan_plus",
+    page: "-2",
+    limit: "500",
+    minPrice: "300",
+    maxPrice: "100",
+  });
+  assert.equal(bad.category, "all");
+  assert.equal(bad.sort, "popular");
+  assert.equal(bad.diet, "all");
+  assert.equal(bad.page, 1);
+  assert.equal(bad.limit, 20);
+  assert.equal(bad.minPrice, 300);
+  assert.equal(bad.maxPrice, undefined);
+});
+
+test("serializeMenuQuery and buildMenuHref omit defaults for canonical URLs", () => {
+  assert.equal(buildMenuHref({}), "/menu");
+  assert.equal(buildMenuHref({ category: "all", sort: "popular", page: 1 }), "/menu");
+  assert.equal(buildMenuHref({ category: "biryani" }), "/menu?category=biryani");
+  assert.equal(
+    buildMenuHref({ category: "biryani", q: "chicken", offer: true, page: 2 }),
+    "/menu?category=biryani&q=chicken&offer=true&page=2"
+  );
+  assert.equal(
+    serializeMenuQuery({ category: "biryani" }, { includeDefaults: true }).get("availability"),
+    "available"
+  );
+});
+
+test("updateMenuQuery preserves sibling filters and resets pagination on filter/category/search changes", () => {
+  const start = parseMenuQuery({
+    category: "biryani",
+    q: "dum",
+    sort: "price_asc",
+    diet: "non_veg",
+    offer: "true",
+    page: "4",
+  });
+
+  // Changing category keeps search, sort, diet, offer and resets page to 1
+  const nextCat = updateMenuQuery(start, { category: "curries" });
+  assert.equal(nextCat.category, "curries");
+  assert.equal(nextCat.q, "dum");
+  assert.equal(nextCat.sort, "price_asc");
+  assert.equal(nextCat.diet, "non_veg");
+  assert.equal(nextCat.offer, true);
+  assert.equal(nextCat.page, 1);
+
+  // Changing search keeps category and resets page to 1
+  const nextSearch = updateMenuQuery(start, { q: "hyderabadi" });
+  assert.equal(nextSearch.category, "biryani");
+  assert.equal(nextSearch.q, "hyderabadi");
+  assert.equal(nextSearch.page, 1);
+
+  // Changing page preserves all filters
+  const nextPage = updateMenuQuery(start, { page: 2 });
+  assert.equal(nextPage.page, 2);
+  assert.equal(nextPage.category, "biryani");
+
+  assert.equal(hasActiveMenuFilters(parseMenuQuery({})), false);
+  assert.equal(hasActiveMenuFilters(start), true);
+});
+
+test("buildLegacyCategoryRedirectHref preserves query params when redirecting /menu/<slug>", () => {
+  assert.equal(buildLegacyCategoryRedirectHref("biryani"), "/menu?category=biryani");
+  assert.equal(
+    buildLegacyCategoryRedirectHref("starters", { q: "paneer", sort: "price_asc", diet: "veg" }),
+    "/menu?category=starters&q=paneer&sort=price_asc&diet=veg"
+  );
+});
+
+test("legacy category route permanently redirects and navigation links use canonical /menu?category=", async () => {
+  const legacyPage = await fs.readFile(path.join(WEB_SRC, "app/menu/[category]/page.tsx"), "utf8");
+  assert.match(legacyPage, /permanentRedirect\(/);
+  assert.match(legacyPage, /buildLegacyCategoryRedirectHref/);
+  assert.doesNotMatch(legacyPage, /<MenuExplorer/);
+
+  for (const rel of [
+    "components/MenuMegaDropdown.tsx",
+    "components/MobileNavDrawer.tsx",
+    "components/home/RestaurantCategoriesSection.tsx",
+    "lib/offersShowcaseCore.ts",
+  ]) {
+    const src = await fs.readFile(path.join(WEB_SRC, rel), "utf8");
+    assert.doesNotMatch(src, /\/menu\/\$\{|"\/menu\/biryani|"\/menu\/curries|"\/menu\/starters|"\/menu\/noodles|"\/menu\/fried-chicken/, `${rel} still links to legacy /menu/<slug>`);
+  }
+
+  const explorer = await fs.readFile(path.join(WEB_SRC, "components/MenuExplorer.tsx"), "utf8");
+  assert.doesNotMatch(explorer, /<select\b/, "MenuExplorer must use CustomDropdown");
+  assert.match(explorer, /useSearchParams/);
+  assert.match(explorer, /CustomDropdown/);
+  assert.match(explorer, /Menu pagination/);
+});

@@ -301,7 +301,7 @@ export function MobileNavDrawer({
                           {categories.map((cat) => (
                             <Link
                               key={cat.id}
-                              href={`/menu/${encodeURIComponent(cat.id)}`}
+                              href={`/menu?category=${encodeURIComponent(cat.id)}`}
                               onClick={slideClose}
                               className="flex min-h-[38px] items-center rounded-xl bg-white px-2.5 py-1.5 text-xs font-semibold text-charcoal shadow-[0_1px_4px_rgba(24,24,27,0.04)] transition hover:text-saffron"
                             >

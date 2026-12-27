@@ -3,11 +3,22 @@ import Image from "next/image";
 import { Leaf, UtensilsCrossed, Zap } from "lucide-react";
 import { readStore } from "@/lib/store";
 import { MenuExplorer } from "@/components/MenuExplorer";
+import {
+  parseMenuQuery,
+  serializeMenuQuery,
+} from "@/lib/menuQuery";
+import {
+  filterV1RestaurantCategories,
+  filterV1RestaurantMenu,
+  isV1RestaurantCategory,
+} from "@/lib/v1Scope";
+import { getPublicApiBase } from "@/lib/env";
+import type { MenuItem } from "@/lib/types";
 
 export const metadata: Metadata = {
   title: "Our Menu",
   description:
-    "Explore Manikanta Food Court biryanis, curries, roti & naans, kababs, starters, fried chicken, noodles, fried rice, and burgers.",
+    "Explore Manikanta Food Court freshly prepared restaurant menu across biryanis, curries, roti & naans, kababs, starters, fried chicken, noodles, fried rice, burgers, and more.",
 };
 
 const MENU_HIGHLIGHTS = [
@@ -16,15 +27,59 @@ const MENU_HIGHLIGHTS = [
   { label: "Fast Service", Icon: Zap },
 ] as const;
 
-export default async function MenuPage() {
+interface MenuApiPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export default async function MenuPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const rawParams = await searchParams;
+  const queryState = parseMenuQuery(rawParams);
   const store = await readStore();
+  const categories = filterV1RestaurantCategories(store.categories);
+  const allItems = filterV1RestaurantMenu(store.menu);
+  const activeCatSet = new Set(categories.map((c) => c.id));
+
+  const invalidCategory =
+    queryState.category !== "all" &&
+    (!isV1RestaurantCategory(queryState.category) || !activeCatSet.has(queryState.category));
+
+  let initialItems: MenuItem[] | undefined;
+  let initialPagination: MenuApiPagination | undefined;
+
+  if (!invalidCategory) {
+    try {
+      const qs = serializeMenuQuery(queryState, { includeDefaults: true }).toString();
+      const res = await fetch(`${getPublicApiBase()}/menu?${qs}`, {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          items?: MenuItem[];
+          pagination?: MenuApiPagination;
+        };
+        if (Array.isArray(data.items) && data.pagination) {
+          initialItems = filterV1RestaurantMenu(data.items);
+          initialPagination = data.pagination;
+        }
+      }
+    } catch {
+      // Fall back gracefully to store-provided catalogue filtering on transient API errors
+    }
+  }
 
   return (
     <div className="min-h-[80vh] bg-[#FDF7F0]">
       {/* Accessible page title on mobile where hero is intentionally hidden */}
       <h1 className="sr-only md:hidden">Our Menu</h1>
 
-      {/* Full-Bleed Dark Hero Banner with User-Supplied Steaming Biryani Background (tablet/desktop only) */}
+      {/* Full-Bleed Dark Hero Banner (tablet/desktop only) */}
       <section className="relative hidden overflow-hidden bg-[#210D04] text-white md:block">
         <Image
           src="/images/menu-hero-bg.webp"
@@ -34,7 +89,6 @@ export default async function MenuPage() {
           sizes="(max-width: 767px) 0vw, 100vw"
           className="pointer-events-none select-none object-cover object-right"
         />
-        {/* Subtle left readability gradient preserving the bright biryani handi on the right */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(26,10,4,0.82)_0%,rgba(26,10,4,0.52)_42%,rgba(26,10,4,0.08)_72%,rgba(26,10,4,0)_100%)]"
@@ -49,7 +103,6 @@ export default async function MenuPage() {
               Explore a wide range of freshly prepared restaurant favourites at MFC.
             </p>
 
-            {/* 3 Highlight Badges */}
             <ul className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 text-[13px] font-medium text-[#FAF0E6] sm:text-[13.5px]">
               {MENU_HIGHLIGHTS.map(({ label, Icon }, idx) => (
                 <li
@@ -70,7 +123,6 @@ export default async function MenuPage() {
           </div>
         </div>
 
-        {/* Crisp Curved Burnt-Orange Wave Transition into Cream Canvas */}
         <svg
           aria-hidden="true"
           viewBox="0 0 1440 58"
@@ -89,7 +141,14 @@ export default async function MenuPage() {
       </section>
 
       <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8 lg:px-12">
-        <MenuExplorer categories={store.categories} items={store.menu} />
+        <MenuExplorer
+          categories={categories}
+          items={allItems}
+          initialState={queryState}
+          initialPageItems={initialItems}
+          initialPagination={initialPagination}
+          initialInvalidCategory={invalidCategory}
+        />
       </div>
     </div>
   );
