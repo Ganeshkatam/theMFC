@@ -39,6 +39,7 @@ import type {
 import { formatMenuItemRate } from "@/lib/format";
 import { getMenuItemImage } from "@/lib/images";
 import { getPublicApiBase } from "@/lib/env";
+import { sanitizeMediaUrlsDeep } from "@/lib/mediaUrl";
 import {
   DEFAULT_MENU_QUERY,
   MENU_AVAILABILITY_OPTIONS,
@@ -492,10 +493,12 @@ export function MenuExplorer({
           throw new Error("Invalid menu query");
         }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = (await res.json()) as {
-          items?: MenuItem[];
-          pagination?: MenuPaginationMeta;
-        };
+        const data = sanitizeMediaUrlsDeep(
+          (await res.json()) as {
+            items?: MenuItem[];
+            pagination?: MenuPaginationMeta;
+          }
+        );
         if (Array.isArray(data.items) && data.pagination) {
           lastFetchedQsRef.current = qs;
           setRemoteItems(filterV1RestaurantMenu(data.items));

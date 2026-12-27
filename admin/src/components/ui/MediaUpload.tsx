@@ -57,7 +57,7 @@ export function MediaUpload({
   placeholder = "Paste an MFC /media/ or /images/ path",
   previewAlt = "Uploaded media preview",
   required = false,
-  showUrlInput = true,
+  showUrlInput = false,
   showPreview = true,
   compact = false,
   maxSizeBytes = DEFAULT_MAX_SIZE_BYTES,

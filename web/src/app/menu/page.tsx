@@ -13,6 +13,7 @@ import {
   isV1RestaurantCategory,
 } from "@/lib/v1Scope";
 import { getPublicApiBase } from "@/lib/env";
+import { sanitizeMediaUrlsDeep } from "@/lib/mediaUrl";
 import type { MenuItem } from "@/lib/types";
 
 export const metadata: Metadata = {
@@ -60,10 +61,12 @@ export default async function MenuPage({
         next: { revalidate: 15 },
       });
       if (res.ok) {
-        const data = (await res.json()) as {
-          items?: MenuItem[];
-          pagination?: MenuApiPagination;
-        };
+        const data = sanitizeMediaUrlsDeep(
+          (await res.json()) as {
+            items?: MenuItem[];
+            pagination?: MenuApiPagination;
+          }
+        );
         if (Array.isArray(data.items) && data.pagination) {
           initialItems = filterV1RestaurantMenu(data.items);
           initialPagination = data.pagination;

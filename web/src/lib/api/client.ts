@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { getApiBase } from "@/lib/env";
+import { sanitizeMediaUrlsDeep } from "@/lib/mediaUrl";
 import { type ApiError, toUserFriendlyError } from "./errors";
 
 export type ApiResult<T> =
@@ -52,7 +53,7 @@ export async function apiFetch<T>(
       };
     }
 
-    const json: unknown = await res.json();
+    const json: unknown = sanitizeMediaUrlsDeep(await res.json());
     const parsed = schema.safeParse(json);
     if (!parsed.success) {
       return {

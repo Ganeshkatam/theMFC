@@ -350,7 +350,7 @@ export function GalleryView() {
                       </p>
                     )}
                     <p className="mt-1 text-[11px] text-muted/80">
-                      Order #{item.sortOrder} · {item.storageObjectPath || item.imageUrl}
+                      Order #{item.sortOrder} · {item.categoryGroup}
                     </p>
                   </div>
                 </div>

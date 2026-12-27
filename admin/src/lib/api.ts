@@ -1,3 +1,5 @@
+import { sanitizeMediaUrlsDeep } from "@/lib/mediaUrl";
+
 export type DashboardPeriod = "today" | "last_7_days" | "last_30_days" | "custom";
 
 export type OperationalRole =
@@ -354,7 +356,7 @@ export async function apiFetch<T>(
     err.status = res.status;
     throw err;
   }
-  return data as T;
+  return sanitizeMediaUrlsDeep(data) as T;
 }
 
 export function formatDisplayName(name: string): string {

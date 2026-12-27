@@ -1,3 +1,4 @@
+import { toFrontendMediaUrl } from "./mediaUrl";
 import type { MenuCategoryId, MenuItem } from "./types";
 
 const CATEGORY_THUMBNAILS: Partial<Record<MenuCategoryId, string>> = {
@@ -15,7 +16,7 @@ const CATEGORY_THUMBNAILS: Partial<Record<MenuCategoryId, string>> = {
 export function getMenuItemImage(
   item: Pick<MenuItem, "category" | "imageUrl">
 ): string {
-  const url = item.imageUrl?.trim();
+  const url = toFrontendMediaUrl(item.imageUrl);
   if (
     url &&
     !/\/(dish|combo|sweet|fullcake|gulab-jamun|snacks)\.webp(\?|$)/i.test(url)
