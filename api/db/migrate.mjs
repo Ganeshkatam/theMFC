@@ -231,16 +231,21 @@ export async function runMigrationsAndSeed() {
         );
       }
 
+      const SUPABASE_CATEGORIES_BUCKET = `${(
+        process.env.SUPABASE_URL?.trim() ||
+        "https://iufrorvgbxundoxeoome.supabase.co"
+      ).replace(/\/+$/, "")}/storage/v1/object/public/categories`;
+
       const DEFAULT_CATEGORY_IMAGES = {
-        biryani: "/images/categories/biryani.webp",
-        curries: "/images/categories/curries.webp",
-        "roti-naans": "/images/categories/roti-naans.webp",
-        kababs: "/images/categories/kababs.webp",
-        starters: "/images/categories/starters.webp",
-        "fried-chicken": "/images/categories/fried-chicken.webp",
-        noodles: "/images/categories/noodles.webp",
-        "fried-rice": "/images/categories/fried-rice.webp",
-        burgers: "/images/categories/burgers.webp",
+        biryani: `${SUPABASE_CATEGORIES_BUCKET}/biryani.webp`,
+        curries: `${SUPABASE_CATEGORIES_BUCKET}/curries.webp`,
+        "roti-naans": `${SUPABASE_CATEGORIES_BUCKET}/roti-naans.webp`,
+        kababs: `${SUPABASE_CATEGORIES_BUCKET}/kababs.webp`,
+        starters: `${SUPABASE_CATEGORIES_BUCKET}/starters.webp`,
+        "fried-chicken": `${SUPABASE_CATEGORIES_BUCKET}/fried-chicken.webp`,
+        noodles: `${SUPABASE_CATEGORIES_BUCKET}/noodles.webp`,
+        "fried-rice": `${SUPABASE_CATEGORIES_BUCKET}/fried-rice.webp`,
+        burgers: `${SUPABASE_CATEGORIES_BUCKET}/burgers.webp`,
       };
 
       const DEFAULT_CHEF_COMBO_ORDER = {
@@ -270,7 +275,7 @@ export async function runMigrationsAndSeed() {
         const imageUrl =
           (typeof m.imageUrl === "string" && m.imageUrl.trim()) ||
           DEFAULT_CATEGORY_IMAGES[m.category] ||
-          "/images/categories/biryani.webp";
+          `${SUPABASE_CATEGORIES_BUCKET}/biryani.webp`;
         const comboSortOrder =
           m.comboSortOrder !== undefined
             ? m.comboSortOrder

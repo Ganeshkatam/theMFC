@@ -35,13 +35,18 @@ const CATEGORY_ICON_MAP = new Map<string, CategoryIconComponent>([
   ["burgers", Sandwich],
 ]);
 
+function resolveCategoryFallback(category: MenuCategory): string {
+  return `/images/categories/${category.id}.webp`;
+}
+
 function resolveCategoryImage(category: MenuCategory): string {
-  return category.imageUrl || `/images/categories/${category.id}.webp`;
+  return category.imageUrl || resolveCategoryFallback(category);
 }
 
 function SmallCategoryCard({ category }: { category: MenuCategory }) {
   const Icon = CATEGORY_ICON_MAP.get(category.id) ?? UtensilsCrossed;
   const href = `/menu/${encodeURIComponent(category.id)}`;
+  const fallbackSrc = resolveCategoryFallback(category);
   const imageSrc = resolveCategoryImage(category);
 
   return (
@@ -53,6 +58,11 @@ function SmallCategoryCard({ category }: { category: MenuCategory }) {
         src={imageSrc}
         alt={`${category.label} — ${category.subtitle}`}
         loading="lazy"
+        onError={(e) => {
+          if (e.currentTarget.dataset.fallbackApplied) return;
+          e.currentTarget.dataset.fallbackApplied = "1";
+          e.currentTarget.src = fallbackSrc;
+        }}
         className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
       />
       <div
@@ -198,6 +208,11 @@ export function RestaurantCategoriesSection({
                 src={resolveCategoryImage(spotlight)}
                 alt={`${spotlight.label} — ${spotlight.subtitle}`}
                 loading="lazy"
+                onError={(e) => {
+                  if (e.currentTarget.dataset.fallbackApplied) return;
+                  e.currentTarget.dataset.fallbackApplied = "1";
+                  e.currentTarget.src = resolveCategoryFallback(spotlight);
+                }}
                 className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
               />
               <div

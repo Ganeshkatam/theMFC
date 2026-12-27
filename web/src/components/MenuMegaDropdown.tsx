@@ -116,6 +116,9 @@ export function MenuMegaDropdown({
   onNavigate: () => void;
 }) {
   const columns = buildMegaColumns(categories, menuItems);
+  const biryaniFallback = "/images/categories/biryani.webp";
+  const biryaniImage =
+    categories.find((c) => c.id === "biryani")?.imageUrl?.trim() || biryaniFallback;
 
   return (
     <div
@@ -133,9 +136,14 @@ export function MenuMegaDropdown({
         <div className="grid grid-cols-12 gap-4">
           <div className="relative col-span-12 flex min-h-[225px] flex-col justify-between overflow-hidden rounded-xl bg-[#3A1B0C] p-5 text-[#FFF8F0] xl:col-span-3 lg:col-span-3">
             <img
-              src="/images/categories/biryani.webp"
+              src={biryaniImage}
               alt=""
               aria-hidden="true"
+              onError={(e) => {
+                if (e.currentTarget.dataset.fallbackApplied) return;
+                e.currentTarget.dataset.fallbackApplied = "1";
+                e.currentTarget.src = biryaniFallback;
+              }}
               className="pointer-events-none absolute inset-x-0 bottom-0 h-44 w-full object-cover opacity-85"
             />
             <div
