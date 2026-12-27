@@ -81,7 +81,6 @@ export default async function RootLayout({
     "@type": "Restaurant",
     name: store.brand.name,
     legalName: store.brand.legalName,
-    foundingDate: "1996-12-02",
     servesCuisine: ["Biryani", "North Indian", "Indo-Chinese", "Tandoori", "Burgers"],
     address: {
       "@type": "PostalAddress",

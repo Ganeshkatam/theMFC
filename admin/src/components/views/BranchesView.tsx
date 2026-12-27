@@ -123,6 +123,7 @@ export function BranchesView() {
               {isEditing ? (
                 <div className="space-y-3">
                   <MediaUpload
+                    purpose="branches"
                     label="Branch Image"
                     compact
                     showPreview={false}

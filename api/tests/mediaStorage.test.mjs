@@ -2,11 +2,50 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   deleteSupabaseStorageObjectIfUnreferenced,
+  extractSupabaseMediaObject,
   extractSupabaseMenuObjectPath,
+  resolveMediaBucket,
 } from "../lib/mediaStorage.mjs";
 
 const ORIGIN = "https://example.supabase.co";
 const SAMPLE_URL = `${ORIGIN}/storage/v1/object/public/menu-images/biryani-abc123.webp`;
+const BRANCH_URL = `${ORIGIN}/storage/v1/object/public/branches/thagarapuvalasa-123.webp`;
+
+test("resolveMediaBucket maps purposes to clean bucket names without -images suffix", () => {
+  assert.equal(resolveMediaBucket(undefined), "menu");
+  assert.equal(resolveMediaBucket("menu"), "menu");
+  assert.equal(resolveMediaBucket("category"), "categories");
+  assert.equal(resolveMediaBucket("categories"), "categories");
+  assert.equal(resolveMediaBucket("gallery"), "gallery");
+  assert.equal(resolveMediaBucket("branch"), "branches");
+  assert.equal(resolveMediaBucket("branches"), "branches");
+  assert.equal(resolveMediaBucket("unknown"), null);
+});
+
+test("extractSupabaseMediaObject accepts purpose-based and legacy buckets only", () => {
+  assert.deepEqual(extractSupabaseMediaObject(BRANCH_URL, { supabaseOrigin: ORIGIN }), {
+    bucket: "branches",
+    objectPath: "thagarapuvalasa-123.webp",
+  });
+  assert.deepEqual(
+    extractSupabaseMediaObject(`${ORIGIN}/storage/v1/object/public/categories/biryani-1.webp`, {
+      supabaseOrigin: ORIGIN,
+    }),
+    { bucket: "categories", objectPath: "biryani-1.webp" }
+  );
+  assert.deepEqual(
+    extractSupabaseMediaObject(`${ORIGIN}/storage/v1/object/public/gallery/hall-1.webp`, {
+      supabaseOrigin: ORIGIN,
+    }),
+    { bucket: "gallery", objectPath: "hall-1.webp" }
+  );
+  assert.equal(
+    extractSupabaseMediaObject(`${ORIGIN}/storage/v1/object/public/other/a.webp`, {
+      supabaseOrigin: ORIGIN,
+    }),
+    null
+  );
+});
 
 test("extractSupabaseMenuObjectPath accepts valid bucket URLs only", () => {
   assert.equal(
@@ -67,9 +106,21 @@ test("deleteSupabaseStorageObjectIfUnreferenced deletes only when unreferenced",
   });
 
   assert.equal(res.deleted, true);
+  assert.equal(res.bucket, "menu-images");
   assert.equal(res.objectPath, "biryani-abc123.webp");
   assert.equal(deletedUrl, `${ORIGIN}/storage/v1/object/menu-images/biryani-abc123.webp`);
   assert.equal(deletedAuth, "Bearer svc-key");
+
+  const branchRes = await deleteSupabaseStorageObjectIfUnreferenced({
+    pool: poolZeroRefs,
+    imageUrl: BRANCH_URL,
+    serviceKey: "svc-key",
+    supabaseOrigin: ORIGIN,
+    fetchImpl: fetchOk,
+  });
+  assert.equal(branchRes.deleted, true);
+  assert.equal(branchRes.bucket, "branches");
+  assert.equal(deletedUrl, `${ORIGIN}/storage/v1/object/branches/thagarapuvalasa-123.webp`);
 });
 
 test("deleteSupabaseStorageObjectIfUnreferenced keeps shared objects", async () => {

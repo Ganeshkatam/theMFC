@@ -123,7 +123,7 @@ export function SiteFooter({
 
             <p className="max-w-xs text-xs leading-relaxed text-[#FFE9D0]/90 sm:text-[13px]">
               A trusted name for authentic biryanis, charcoal grills, curries,
-              and family dining since {brand.foundedYear}.
+              and family dining.
             </p>
 
             {/* Cream & Gold Social Icons */}
@@ -290,12 +290,13 @@ export function SiteFooter({
       <div className="bg-[#9E2A02] px-4 py-4 text-center text-[11.5px] text-[#FFE9D0]/90 sm:px-6 lg:px-7">
         <div className="mx-auto flex w-full max-w-[1920px] flex-col items-center justify-between gap-2.5 xl:flex-row xl:gap-4">
           <p className="xl:shrink-0">
-            © {new Date().getFullYear()} {brand.legalName}. Founded{" "}
-            {brand.foundedDate}.
+            © {new Date().getFullYear()}{" "}
+            {brand.shortName?.trim() || "Manikanta Food Court"}. All rights
+            reserved.
           </p>
           <nav
             aria-label="Help and legal policies"
-            className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-[11.5px]"
+            className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11.5px]"
           >
             {POLICY_LINKS.map((item) => (
               <Link

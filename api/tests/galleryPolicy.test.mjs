@@ -11,7 +11,14 @@ import {
 
 const SUPABASE_ORIGIN = "https://iufrorvgbxundoxeoome.supabase.co";
 
-test("validateGalleryImageUrl allows configured Supabase menu-images bucket and safe /images/ paths", () => {
+test("validateGalleryImageUrl allows gallery bucket, legacy menu-images bucket, and safe /images/ paths", () => {
+  const gallery = validateGalleryImageUrl(
+    `${SUPABASE_ORIGIN}/storage/v1/object/public/gallery/biryani-room-123.webp`,
+    { supabaseOrigin: SUPABASE_ORIGIN }
+  );
+  assert.equal(gallery.ok, true);
+  assert.equal(gallery.storageObjectPath, "biryani-room-123.webp");
+
   const supa = validateGalleryImageUrl(
     `${SUPABASE_ORIGIN}/storage/v1/object/public/menu-images/biryani-room-123.webp`,
     { supabaseOrigin: SUPABASE_ORIGIN }
@@ -34,6 +41,8 @@ test("validateGalleryImageUrl rejects arbitrary external URLs, http, data URIs, 
     "data:image/png;base64,iVBORw0KGgo=",
     "javascript:alert(1)",
     `${SUPABASE_ORIGIN}/storage/v1/object/public/other-bucket/a.webp`,
+    `${SUPABASE_ORIGIN}/storage/v1/object/public/branches/a.webp`,
+    `${SUPABASE_ORIGIN}/storage/v1/object/public/gallery/../secret.webp`,
     `${SUPABASE_ORIGIN}/storage/v1/object/public/menu-images/../secret.webp`,
     `${SUPABASE_ORIGIN}/storage/v1/object/public/menu-images/a.webp?token=1`,
     `${SUPABASE_ORIGIN}/storage/v1/object/public/menu-images/a.svg`,

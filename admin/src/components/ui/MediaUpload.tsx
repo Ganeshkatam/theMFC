@@ -27,9 +27,12 @@ export interface MediaUploadMeta {
   contentType: string;
 }
 
+export type MediaUploadPurpose = "menu" | "categories" | "gallery" | "branches";
+
 export interface MediaUploadProps {
   value: string;
   onChange: (url: string) => void;
+  purpose?: MediaUploadPurpose;
   label?: string;
   hint?: string;
   placeholder?: string;
@@ -48,6 +51,7 @@ export interface MediaUploadProps {
 export function MediaUpload({
   value,
   onChange,
+  purpose = "menu",
   label = "Image",
   hint = "WebP, PNG, or JPEG · max 5 MB",
   placeholder = "Paste an approved URL or /images/ path",
@@ -147,6 +151,7 @@ export function MediaUpload({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          purpose,
           filename: file.name,
           contentType: file.type,
           base64,

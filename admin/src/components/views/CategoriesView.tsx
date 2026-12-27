@@ -526,6 +526,7 @@ export function CategoriesView() {
               </div>
 
               <MediaUpload
+                purpose="categories"
                 label="Category Image"
                 value={imageUrl}
                 onChange={setImageUrl}

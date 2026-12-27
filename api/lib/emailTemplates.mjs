@@ -188,7 +188,7 @@ export function renderOrderEmail({
     </table>
     <p style="margin:0;font-size:14px;line-height:1.6;color:${COLORS.textPrimary};">${escapeHtml(message)}</p>
     ${reasonBlock}
-    <p style="margin:22px 0 0;font-size:13px;line-height:1.5;color:${COLORS.textSecondary};">Thank you for choosing Manikanta Food Court (MFC) &mdash; crafted fresh since 1996.</p>
+    <p style="margin:22px 0 0;font-size:13px;line-height:1.5;color:${COLORS.textSecondary};">Thank you for choosing Manikanta Food Court (MFC).</p>
   `;
 
   const footerHtml = `

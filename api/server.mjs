@@ -10,7 +10,8 @@ import {
 import { getPool } from "./db/client.mjs";
 import {
   deleteSupabaseStorageObjectIfUnreferenced,
-  extractSupabaseMenuObjectPath,
+  extractSupabaseMediaObject,
+  resolveMediaBucket,
 } from "./lib/mediaStorage.mjs";
 import { DOMAIN_TTL_SECONDS, publicCache } from "./lib/cache.mjs";
 import { authSessionCache } from "./lib/authSessionCache.mjs";
@@ -2937,6 +2938,13 @@ const server = http.createServer(async (req, res) => {
       }
 
       const body = await readBody(req, 8 * 1024 * 1024);
+      const bucket = resolveMediaBucket(body.purpose);
+      if (!bucket) {
+        return sendJson(req, res, 400, {
+          error: "Invalid upload purpose. Allowed values: menu, categories, gallery, branches.",
+        });
+      }
+
       const allowedTypes = new Map([
         ["image/webp", "webp"],
         ["image/png", "png"],
@@ -2970,7 +2978,7 @@ const server = http.createServer(async (req, res) => {
       ).replace(/\/+$/, "");
 
       const uploadRes = await fetch(
-        `${supabaseUrl}/storage/v1/object/menu-images/${objectPath}`,
+        `${supabaseUrl}/storage/v1/object/${bucket}/${objectPath}`,
         {
           method: "POST",
           headers: {
@@ -2989,15 +2997,15 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const publicUrl = `${supabaseUrl}/storage/v1/object/public/menu-images/${objectPath}`;
+      const publicUrl = `${supabaseUrl}/storage/v1/object/public/${bucket}/${objectPath}`;
       await appendAuditLog({
         actor: auth.user,
-        action: "MENU_IMAGE_UPLOADED",
-        targetId: objectPath,
-        details: `${buffer.length} bytes`,
+        action: "MEDIA_IMAGE_UPLOADED",
+        targetId: `${bucket}/${objectPath}`,
+        details: `bucket=${bucket} ${buffer.length} bytes`,
       });
 
-      return sendJson(req, res, 201, { url: publicUrl });
+      return sendJson(req, res, 201, { url: publicUrl, bucket, objectPath });
     }
 
     if (req.method === "DELETE" && pathname === "/admin/upload-image") {
@@ -3011,10 +3019,10 @@ const server = http.createServer(async (req, res) => {
 
       const body = await readBody(req);
       const url = String(body.url || "").trim();
-      const objectPath = extractSupabaseMenuObjectPath(url);
-      if (!objectPath) {
+      const target = extractSupabaseMediaObject(url);
+      if (!target) {
         return sendJson(req, res, 400, {
-          error: "A valid Supabase Storage menu-images URL is required.",
+          error: "A valid Supabase Storage MFC media URL is required.",
         });
       }
 

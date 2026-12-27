@@ -448,6 +448,7 @@ export function GalleryView() {
               )}
 
               <MediaUpload
+                purpose="gallery"
                 label="Gallery Photograph"
                 value={form.imageUrl}
                 onChange={(url) => setForm((p) => ({ ...p, imageUrl: url }))}

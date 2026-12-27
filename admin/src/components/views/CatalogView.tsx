@@ -610,6 +610,7 @@ export function CatalogView() {
                 )}
 
                 <MediaUpload
+                  purpose="menu"
                   label="Product Image"
                   value={editImageUrl}
                   onChange={setEditImageUrl}
@@ -816,6 +817,7 @@ export function CatalogView() {
                 </div>
 
                 <MediaUpload
+                  purpose="menu"
                   label="Product Image"
                   value={newImageUrl}
                   onChange={setNewImageUrl}

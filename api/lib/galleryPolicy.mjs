@@ -16,7 +16,8 @@ export const GALLERY_CATEGORY_GROUPS = Object.freeze([
 export const DEFAULT_SUPABASE_URL = "https://iufrorvgbxundoxeoome.supabase.co";
 const IMAGE_EXT_RE = /\.(?:webp|png|jpe?g)$/i;
 const LOCAL_IMAGE_PATH_RE = /^\/images\/[a-zA-Z0-9/_-]+\.(?:webp|png|jpe?g)$/i;
-const SUPABASE_STORAGE_PATH_PREFIX = "/storage/v1/object/public/menu-images/";
+const SUPABASE_PUBLIC_PREFIX = "/storage/v1/object/public/";
+const ALLOWED_GALLERY_BUCKETS = Object.freeze(["gallery", "menu-images"]);
 
 export function getConfiguredSupabaseOrigin() {
   const raw = (process.env.SUPABASE_URL?.trim() || DEFAULT_SUPABASE_URL).replace(/\/+$/, "");
@@ -32,7 +33,8 @@ export function getConfiguredSupabaseOrigin() {
 /**
  * Validates a gallery image URL against the MFC media policy.
  * Allowed sources:
- *   1. Configured Supabase Storage public bucket `/storage/v1/object/public/menu-images/<file>`
+ *   1. Configured Supabase Storage public bucket `/storage/v1/object/public/gallery/<file>`
+ *      (and legacy `/storage/v1/object/public/menu-images/<file>` for existing rows)
  *   2. Approved local static asset path `/images/<safe-path>.(webp|png|jpg|jpeg)`
  */
 export function validateGalleryImageUrl(rawUrl, { supabaseOrigin } = {}) {
@@ -76,14 +78,24 @@ export function validateGalleryImageUrl(rawUrl, { supabaseOrigin } = {}) {
     };
   }
 
-  if (!parsed.pathname.startsWith(SUPABASE_STORAGE_PATH_PREFIX)) {
+  if (!parsed.pathname.startsWith(SUPABASE_PUBLIC_PREFIX)) {
     return {
       ok: false,
-      error: "Supabase gallery photos must reside inside the menu-images bucket.",
+      error: "Supabase gallery photos must reside inside the gallery bucket (or legacy menu-images bucket).",
     };
   }
 
-  const objectPath = parsed.pathname.slice(SUPABASE_STORAGE_PATH_PREFIX.length);
+  const remainder = parsed.pathname.slice(SUPABASE_PUBLIC_PREFIX.length);
+  const slashIdx = remainder.indexOf("/");
+  const bucket = slashIdx > 0 ? remainder.slice(0, slashIdx) : "";
+  const objectPath = slashIdx > 0 ? remainder.slice(slashIdx + 1) : "";
+  if (!ALLOWED_GALLERY_BUCKETS.includes(bucket)) {
+    return {
+      ok: false,
+      error: "Supabase gallery photos must reside inside the gallery bucket (or legacy menu-images bucket).",
+    };
+  }
+
   if (
     !objectPath ||
     objectPath.includes("/") ||
@@ -98,7 +110,7 @@ export function validateGalleryImageUrl(rawUrl, { supabaseOrigin } = {}) {
 
   return {
     ok: true,
-    imageUrl: `${allowedOrigin}${SUPABASE_STORAGE_PATH_PREFIX}${objectPath}`,
+    imageUrl: `${allowedOrigin}${SUPABASE_PUBLIC_PREFIX}${bucket}/${objectPath}`,
     storageObjectPath: objectPath,
   };
 }
