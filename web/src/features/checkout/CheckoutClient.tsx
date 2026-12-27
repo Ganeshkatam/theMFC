@@ -3,7 +3,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MapPin, MessageCircle } from "lucide-react";
+import { MapPin } from "lucide-react";
+import { WhatsAppIcon } from "@/components/ui/WhatsAppIcon";
 import { useCart } from "@/components/CartContext";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { useLocation } from "@/components/LocationContext";
@@ -950,7 +951,7 @@ export function CheckoutClient({
           rel="noopener noreferrer"
           className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[12px] border border-border-warm bg-cream px-4 py-2.5 text-sm font-semibold text-saffron hover:border-saffron"
         >
-          <MessageCircle className="h-4 w-4" />
+          <WhatsAppIcon className="h-4 w-4" />
           Order via WhatsApp Instead
         </a>
       </aside>

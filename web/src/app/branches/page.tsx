@@ -12,7 +12,6 @@ import {
   FolderCheck,
   Map as MapIcon,
   MapPin,
-  MessageCircle,
   QrCode,
   ShoppingBag,
   Store,
@@ -20,6 +19,7 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { BranchMap } from "@/components/BranchMap";
+import { WhatsAppIcon } from "@/components/ui/WhatsAppIcon";
 import { readStore } from "@/lib/store";
 
 export const metadata: Metadata = {
@@ -358,7 +358,7 @@ export default async function BranchesPage() {
                             rel="noopener noreferrer"
                             className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border-[1.5px] border-[#2C9A4C] bg-white px-4 text-xs font-bold text-[#1B7A37] transition hover:bg-[#ECF9F0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2C9A4C]"
                           >
-                            <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                            <WhatsAppIcon className="h-3.5 w-3.5" />
                             WhatsApp
                           </a>
                         )}

@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Info,
   MapPin,
-  MessageCircle,
   Minus,
   Plus,
   ShieldCheck,
@@ -15,6 +14,7 @@ import {
   Truck,
 } from "lucide-react";
 import { useCart } from "@/components/CartContext";
+import { WhatsAppIcon } from "@/components/ui/WhatsAppIcon";
 import { useLocation } from "@/components/LocationContext";
 import { AvailableCouponsPicker } from "@/components/offers/AvailableCouponsPicker";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -559,7 +559,7 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
           rel="noopener noreferrer"
           className="mt-2.5 flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#E5D5C5] bg-white px-4 text-sm font-semibold text-[#4B3A32] transition-colors hover:border-[#C84E10]/50 hover:text-[#C84E10]"
         >
-          <MessageCircle className="h-4 w-4" />
+          <WhatsAppIcon className="h-4 w-4" />
           Enquire on WhatsApp
         </a>
 

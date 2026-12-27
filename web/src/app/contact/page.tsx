@@ -7,10 +7,10 @@ import {
   ExternalLink,
   Mail,
   MapPin,
-  MessageCircle,
   Phone,
   Store,
 } from "lucide-react";
+import { WhatsAppIcon } from "@/components/ui/WhatsAppIcon";
 import { readStore } from "@/lib/store";
 
 export const metadata: Metadata = {
@@ -131,7 +131,7 @@ export default async function ContactPage() {
                     aria-hidden="true"
                     className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#E7F6EA] text-[#1F8A3D] transition group-hover:bg-[#1F8A3D] group-hover:text-white"
                   >
-                    <MessageCircle className="h-6 w-6" strokeWidth={2} />
+                    <WhatsAppIcon className="h-6 w-6" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-[17px] font-bold text-[#241309]">WhatsApp</p>
@@ -276,7 +276,7 @@ export default async function ContactPage() {
                             rel="noopener noreferrer"
                             className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border-[1.5px] border-[#2C9A4C] bg-white px-4 text-xs font-bold text-[#1B7A37] transition hover:bg-[#ECF9F0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2C9A4C]"
                           >
-                            <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                            <WhatsAppIcon className="h-4 w-4" />
                             WhatsApp
                           </a>
                         )}

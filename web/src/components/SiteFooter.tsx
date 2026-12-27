@@ -5,11 +5,11 @@ import {
   Clock,
   Mail,
   MapPin,
-  MessageCircle,
   Phone,
   ShoppingBag,
   Utensils,
 } from "lucide-react";
+import { WhatsAppIcon } from "@/components/ui/WhatsAppIcon";
 import type { Branch, BrandInfo } from "@/lib/types";
 
 const QUICK_LINKS = [
@@ -161,7 +161,7 @@ export function SiteFooter({
                   aria-label="Chat with MFC on WhatsApp"
                   className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#F6C87E]/70 bg-white/10 text-[#FFE7BA] transition hover:bg-white/20"
                 >
-                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  <WhatsAppIcon className="h-4 w-4" />
                 </a>
               )}
             </div>

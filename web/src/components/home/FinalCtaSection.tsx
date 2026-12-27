@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, MessageCircle, Phone, Utensils } from "lucide-react";
+import { ArrowRight, Phone, Utensils } from "lucide-react";
+import { WhatsAppIcon } from "@/components/ui/WhatsAppIcon";
 import type { Branch, BrandInfo } from "@/lib/types";
 
 export function FinalCtaSection({
@@ -61,7 +62,7 @@ export function FinalCtaSection({
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 hover:text-[#F5B06C]"
             >
-              <MessageCircle className="h-3.5 w-3.5 text-[#F5B06C]" aria-hidden="true" />
+              <WhatsAppIcon className="h-3.5 w-3.5 text-[#F5B06C]" />
               WhatsApp Us
             </a>
             <span>{brand.email}</span>

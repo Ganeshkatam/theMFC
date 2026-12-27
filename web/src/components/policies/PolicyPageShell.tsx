@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
-import { Mail, MessageCircle, Phone } from "lucide-react";
+import { Mail, Phone } from "lucide-react";
+import { WhatsAppIcon } from "@/components/ui/WhatsAppIcon";
 import type { Branch, BrandInfo } from "@/lib/types";
 
 export const POLICY_NAV_LINKS = [
@@ -212,7 +213,7 @@ export function PolicyPageShell({
                       rel="noopener noreferrer"
                       className="inline-flex min-h-[42px] items-center gap-2 rounded-full border-[1.5px] border-[#2C9A4C] bg-white px-4 text-xs font-bold text-[#1B7A37] transition hover:bg-[#ECF9F0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2C9A4C]"
                     >
-                      <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      <WhatsAppIcon className="h-3.5 w-3.5" />
                       WhatsApp
                     </a>
                   )}
