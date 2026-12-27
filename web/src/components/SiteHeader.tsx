@@ -354,9 +354,11 @@ export function SiteHeader({
             }`}
           >
             <ShoppingBag className="h-[18px] w-[18px]" aria-hidden="true" />
-            <span className="absolute -right-1 -top-1 flex h-[20px] min-w-[20px] items-center justify-center rounded-full bg-[#F59E0B] px-1 text-[11px] font-bold leading-none text-white shadow-xs">
-              {uniqueProductCount}
-            </span>
+            {uniqueProductCount > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-[20px] min-w-[20px] items-center justify-center rounded-full bg-[#F59E0B] px-1 text-[11px] font-bold leading-none text-white tabular-nums shadow-xs">
+                {uniqueProductCount > 99 ? "99+" : uniqueProductCount}
+              </span>
+            )}
           </button>
 
           {/* Customer Notifications Bell (signed-in only) */}

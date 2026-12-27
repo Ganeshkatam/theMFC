@@ -96,25 +96,26 @@ export default async function BranchesPage() {
       {/* Hero Band */}
       <section
         aria-labelledby="locations-hero-heading"
-        className="bg-[linear-gradient(180deg,#FFF5E8_0%,#FCF6EA_100%)]"
+        className="border-b border-[#EFE1D2] bg-[radial-gradient(circle_at_85%_35%,rgba(234,88,12,0.08)_0%,rgba(255,245,232,0)_52%),linear-gradient(180deg,#FFF5E8_0%,#FCF6EA_100%)]"
       >
-        <div className="mx-auto grid w-full max-w-[1920px] items-center gap-5 px-3 pb-5 pt-6 sm:px-5 sm:pb-6 sm:pt-7 lg:grid-cols-12 lg:px-6 lg:pb-6 lg:pt-7 xl:px-7">
-          <div className="lg:col-span-7">
+        <div className="mx-auto grid w-full max-w-[1920px] items-center gap-5 px-3 pb-5 pt-6 sm:px-5 sm:pb-6 sm:pt-7 lg:grid-cols-[minmax(0,1fr)_minmax(290px,420px)_220px] lg:gap-6 lg:px-6 lg:pb-6 lg:pt-7 xl:grid-cols-[minmax(0,1.05fr)_minmax(360px,520px)_240px] xl:gap-8 xl:px-7">
+          {/* Left: Heading & Primary Actions */}
+          <div className="min-w-0">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#D94F04]">
               Locations
             </p>
             <h1
               id="locations-hero-heading"
-              className="mt-1.5 text-balance font-serif text-[36px] font-bold leading-tight tracking-tight text-[#241309] sm:text-[46px] lg:text-[52px]"
+              className="mt-1.5 text-balance font-serif text-[34px] font-bold leading-tight tracking-tight text-[#241309] sm:text-[42px] lg:text-[46px] xl:text-[50px]"
             >
-              Our Branches
+              Find Your Nearest MFC
             </h1>
-            <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-[#4E433A] sm:text-[16px]">
-              Visit, order, or reserve at your nearest MFC.
+            <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-[#4E433A] sm:text-[15.5px]">
+              Visit, order, or reserve at your nearest branch.
               {branches.length > 0 && (
                 <>
                   {" "}
-                  We currently serve from {branches.length}{" "}
+                  Currently serving from {branches.length}{" "}
                   {branches.length === 1 ? "location" : "locations"}.
                 </>
               )}
@@ -139,7 +140,54 @@ export default async function BranchesPage() {
             </div>
           </div>
 
-          <div className="flex justify-center lg:col-span-5 lg:justify-end">
+          {/* Middle (Desktop): Live Backend Branch Quick-Links */}
+          {branches.length > 0 && (
+            <div className="hidden min-w-0 space-y-2.5 lg:block">
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#7A6A5C]">
+                Live Branch Status
+              </p>
+              <div className="grid gap-2.5">
+                {branches.slice(0, 3).map((b) => (
+                  <Link
+                    key={b.id}
+                    href={`/branches/${b.slug}`}
+                    className="group flex items-center justify-between gap-3 rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8]/95 px-4 py-3 shadow-[0_4px_14px_rgba(36,19,9,0.04)] transition hover:border-[#D98249] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate font-serif text-[16px] font-bold text-[#241309] group-hover:text-[#C2410C]">
+                          {b.shortName || b.name}
+                        </span>
+                        {b.liveStatus && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#EFE1D2] bg-white px-2 py-0.5 text-[10.5px] font-semibold text-[#3D2E25]">
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                b.liveStatus.isOpen ? "bg-leaf" : "bg-[#DC2626]"
+                              }`}
+                            />
+                            {b.liveStatus.label}
+                          </span>
+                        )}
+                      </div>
+                      {b.hoursSummary && (
+                        <p className="mt-0.5 flex items-center gap-1.5 truncate text-[12px] text-[#6E6055]">
+                          <Clock className="h-3 w-3 shrink-0 text-[#D94F04]" aria-hidden="true" />
+                          <span className="truncate">{b.hoursSummary}</span>
+                        </p>
+                      )}
+                    </div>
+                    <ChevronRight
+                      className="h-4 w-4 shrink-0 text-[#D94F04] transition-transform group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Right: Map Pin Illustration */}
+          <div className="flex justify-center lg:justify-end">
             <Image
               src="/images/empty/no-addresses.webp"
               alt="Folded map with MFC location pin"
@@ -147,13 +195,13 @@ export default async function BranchesPage() {
               height={854}
               priority
               unoptimized
-              className="h-auto w-full max-w-[230px] select-none object-contain sm:max-w-[280px] lg:max-w-[300px]"
+              className="h-auto w-full max-w-[200px] select-none object-contain sm:max-w-[230px] lg:max-w-[215px] xl:max-w-[235px]"
             />
           </div>
         </div>
       </section>
 
-      <div className="mx-auto w-full max-w-[1920px] space-y-6 px-3 pb-10 sm:px-5 sm:pb-12 lg:space-y-7 lg:px-6 lg:pb-14 xl:px-7">
+      <div className="mx-auto w-full max-w-[1920px] space-y-6 px-3 pb-10 pt-5 sm:px-5 sm:pb-12 sm:pt-6 lg:space-y-7 lg:px-6 lg:pb-14 xl:px-7">
         {/* Compact Horizontal Services Strip (all 5 in one row on tablet/desktop, swipeable on narrow mobile) */}
         <nav
           aria-label="Available branch services"
@@ -163,17 +211,18 @@ export default async function BranchesPage() {
             <Link
               key={title}
               href={href}
-              className="group flex min-w-[92px] flex-1 shrink-0 flex-col items-center justify-center gap-1.5 px-3 py-4 text-center transition hover:bg-[#FFF5E8]/70 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-saffron sm:min-w-0"
+              className="group flex min-w-[92px] flex-1 shrink-0 flex-col items-center justify-center gap-2 px-3 py-3.5 text-center transition hover:bg-[#FFF5E8]/70 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-saffron sm:min-w-0 lg:flex-row lg:gap-3 lg:py-4"
             >
-              <Icon
-                className="h-6 w-6 text-[#D94F04] transition-transform group-hover:scale-105"
-                strokeWidth={1.85}
+              <span
                 aria-hidden="true"
-              />
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFF0E0] text-[#D94F04] transition-transform group-hover:scale-105"
+              >
+                <Icon className="h-[18px] w-[18px]" strokeWidth={1.9} />
+              </span>
               <span className="whitespace-nowrap text-[11.5px] font-bold text-[#241309] lg:hidden">
                 {shortTitle}
               </span>
-              <span className="hidden whitespace-nowrap text-[13px] font-bold text-[#241309] lg:inline">
+              <span className="hidden whitespace-nowrap text-[13.5px] font-bold text-[#241309] lg:inline">
                 {title}
               </span>
             </Link>
