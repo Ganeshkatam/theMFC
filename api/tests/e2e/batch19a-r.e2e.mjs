@@ -221,11 +221,49 @@ try {
   assert.equal(wrongBranchOrder.status, 403);
   assert.equal(wrongBranchOrder.json.code, "SESSION_BRANCH_MISMATCH");
 
-  // --- R001: Unavailable table with OPEN session rejected (409 TABLE_UNAVAILABLE) ---
-  await req("PATCH", `/admin/v1/branches/${branchA}/tables/${tA1.id}`, {
+  // --- R001: Taking a table unavailable or inactive while a session is OPEN is rejected (409 TABLE_SESSION_OPEN) ---
+  const blockedUnavail = await req("PATCH", `/admin/v1/branches/${branchA}/tables/${tA1.id}`, {
     headers: ownerAuth,
     body: { available: false },
   });
+  assert.equal(blockedUnavail.status, 409, `Expected 409 TABLE_SESSION_OPEN, got ${blockedUnavail.status}: ${blockedUnavail.text}`);
+  assert.equal(blockedUnavail.json.code, "TABLE_SESSION_OPEN");
+
+  const blockedInactive = await req("PATCH", `/admin/v1/branches/${branchA}/tables/${tA1.id}`, {
+    headers: ownerAuth,
+    body: { active: false, available: true },
+  });
+  assert.equal(blockedInactive.status, 409, `Expected 409 TABLE_SESSION_OPEN, got ${blockedInactive.status}: ${blockedInactive.text}`);
+  assert.equal(blockedInactive.json.code, "TABLE_SESSION_OPEN");
+
+  // Confirm rejected table mutations left the table usable for the open session
+  const stillOpenQuote = await req("POST", "/orders/quote", {
+    body: {
+      fulfillment: "dine_in",
+      branchId: branchA,
+      tableId: tA1.id,
+      dineInSessionId: sA1.id,
+      items: [{ productId: menuItem.id, quantity: 1 }],
+    },
+  });
+  assert.equal(stillOpenQuote.status, 200, `Quote on open session should remain 200: ${stillOpenQuote.text}`);
+
+  // Close the session cleanly, then confirm closed-session orders are rejected (409 SESSION_CLOSED)
+  const closeRes = await req("POST", `/admin/v1/branches/${branchA}/dine-in-sessions/${sA1.id}/close`, {
+    headers: ownerAuth,
+    body: {},
+  });
+  assert.equal(closeRes.status, 200, `Closing session failed: ${closeRes.text}`);
+  const closedOrder = await req("POST", "/orders", { headers: custAuth, body: orderBody(branchA, tA1.id, sA1.id) });
+  assert.equal(closedOrder.status, 409);
+  assert.equal(closedOrder.json.code, "SESSION_CLOSED");
+
+  // --- R001: Once session is closed, unavailable table rejects quote, order, and new session (409 TABLE_UNAVAILABLE) ---
+  const markUnavail = await req("PATCH", `/admin/v1/branches/${branchA}/tables/${tA1.id}`, {
+    headers: ownerAuth,
+    body: { available: false },
+  });
+  assert.equal(markUnavail.status, 200, `Marking idle table unavailable failed: ${markUnavail.text}`);
   const unavailQuote = await req("POST", "/orders/quote", {
     body: {
       fulfillment: "dine_in",
@@ -240,28 +278,29 @@ try {
   const unavailOrder = await req("POST", "/orders", { headers: custAuth, body: orderBody(branchA, tA1.id, sA1.id) });
   assert.equal(unavailOrder.status, 409);
   assert.equal(unavailOrder.json.code, "TABLE_UNAVAILABLE");
+  const unavailSession = await req("POST", `/admin/v1/branches/${branchA}/dine-in-sessions`, {
+    headers: ownerAuth,
+    body: { tableId: tA1.id, guestCount: 2 },
+  });
+  assert.equal(unavailSession.status, 409);
+  assert.equal(unavailSession.json.code, "TABLE_UNAVAILABLE");
 
-  // --- R001: Inactive table with OPEN session rejected (409 TABLE_INACTIVE) ---
-  await req("PATCH", `/admin/v1/branches/${branchA}/tables/${tA1.id}`, {
+  // --- R001: Inactive idle table rejects orders (409 TABLE_INACTIVE) ---
+  const markInactive = await req("PATCH", `/admin/v1/branches/${branchA}/tables/${tA1.id}`, {
     headers: ownerAuth,
     body: { active: false, available: true },
   });
+  assert.equal(markInactive.status, 200, `Marking idle table inactive failed: ${markInactive.text}`);
   const inactiveOrder = await req("POST", "/orders", { headers: custAuth, body: orderBody(branchA, tA1.id, sA1.id) });
   assert.equal(inactiveOrder.status, 409);
   assert.equal(inactiveOrder.json.code, "TABLE_INACTIVE");
 
-  // Restore table and test closed session
-  await req("PATCH", `/admin/v1/branches/${branchA}/tables/${tA1.id}`, {
+  // Restore table state
+  const restoreTable = await req("PATCH", `/admin/v1/branches/${branchA}/tables/${tA1.id}`, {
     headers: ownerAuth,
     body: { active: true, available: true },
   });
-  await req("POST", `/admin/v1/branches/${branchA}/dine-in-sessions/${sA1.id}/close`, {
-    headers: ownerAuth,
-    body: {},
-  });
-  const closedOrder = await req("POST", "/orders", { headers: custAuth, body: orderBody(branchA, tA1.id, sA1.id) });
-  assert.equal(closedOrder.status, 409);
-  assert.equal(closedOrder.json.code, "SESSION_CLOSED");
+  assert.equal(restoreTable.status, 200, `Restoring table failed: ${restoreTable.text}`);
 
   // --- R001: Concurrent table disable / session close vs dine-in order creation ---
   const tRace = await makeTable(branchA, `RC_${RUN_ID}`);

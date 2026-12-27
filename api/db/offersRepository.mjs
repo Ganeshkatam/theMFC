@@ -377,7 +377,7 @@ export async function setOfferStatus(id, nextStatus, actor) {
   return { ok: true, offer: updated };
 }
 
-export async function deleteOffer(id) {
+export async function deleteOffer(id, { actor = null } = {}) {
   const pool = getPool();
   const client = await pool.connect();
   try {
@@ -404,9 +404,24 @@ export async function deleteOffer(id) {
           "This offer has redemption history and cannot be deleted. Pause or expire it instead to preserve order records.",
       };
     }
+    const deletedTitle = existsRes.rows[0].title;
     await client.query("DELETE FROM offers WHERE id = $1", [id]);
+    const auditId = `aud_${Date.now().toString(36)}_${crypto.randomBytes(3).toString("hex")}`;
+    await client.query(
+      `INSERT INTO audit_logs (id, actor_id, actor_email, actor_role, action, target_id, details)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        auditId,
+        actor?.id ?? null,
+        actor?.email ?? "anonymous",
+        actor?.role ?? "none",
+        "OFFER_DELETED",
+        id,
+        deletedTitle || id,
+      ]
+    );
     await client.query("COMMIT");
-    return { ok: true, id, title: existsRes.rows[0].title };
+    return { ok: true, id, title: deletedTitle, auditId };
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;

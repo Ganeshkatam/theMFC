@@ -8,10 +8,12 @@ import {
   isValidMediaBucket,
   isValidMediaObjectPath,
   parseMediaProxyTarget,
+  resolveExplicitSupabaseOrigin,
   resolveMediaBucket,
   resolvePublicApiOrigin,
   rewriteMediaUrlForClient,
   rewriteMediaUrlsDeep,
+  streamBoundedMediaResponse,
 } from "../lib/mediaStorage.mjs";
 
 const ORIGIN = "https://example.supabase.co";
@@ -289,4 +291,176 @@ test("media proxy helpers rewrite Supabase URLs cleanly and canonicalize back fo
     }),
     "https://api.mfc.grkone.in"
   );
+});
+
+test("resolveExplicitSupabaseOrigin requires an explicit HTTPS SUPABASE_URL", () => {
+  assert.equal(resolveExplicitSupabaseOrigin(""), null);
+  assert.equal(resolveExplicitSupabaseOrigin("   "), null);
+  assert.equal(resolveExplicitSupabaseOrigin("http://example.supabase.co"), null);
+  assert.equal(resolveExplicitSupabaseOrigin("not-a-url"), null);
+  assert.equal(
+    resolveExplicitSupabaseOrigin("https://project.supabase.co/storage/v1/"),
+    "https://project.supabase.co"
+  );
+});
+
+test("streamBoundedMediaResponse enforces size limits, aborts, backpressure, and idle timeouts", async () => {
+  const { EventEmitter } = await import("node:events");
+  function createMockRes({ backpressureOnce = false } = {}) {
+    const res = new EventEmitter();
+    res.headersSent = false;
+    res.destroyed = false;
+    res.writableEnded = false;
+    res.statusCode = null;
+    res.headers = null;
+    res.chunks = [];
+    res.destroyError = null;
+    res.writeHead = (code, headers) => {
+      res.statusCode = code;
+      res.headers = headers;
+      res.headersSent = true;
+    };
+    let paused = false;
+    res.write = (chunk) => {
+      res.chunks.push(Buffer.from(chunk));
+      if (backpressureOnce && !paused) {
+        paused = true;
+        setImmediate(() => res.emit("drain"));
+        return false;
+      }
+      return true;
+    };
+    res.end = () => {
+      res.writableEnded = true;
+      res.emit("finish");
+      res.emit("close");
+    };
+    res.destroy = (err) => {
+      res.destroyError = err ?? null;
+      res.destroyed = true;
+      res.emit("close");
+    };
+    return res;
+  }
+
+  // 1. Streams valid multi-chunk body with backpressure handling
+  const okBody = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array([1, 2, 3]));
+      controller.enqueue(new Uint8Array([4, 5]));
+      controller.close();
+    },
+  });
+  const okRes = createMockRes({ backpressureOnce: true });
+  const okOut = await streamBoundedMediaResponse({
+    upstreamBody: okBody,
+    res: okRes,
+    headers: { "Content-Type": "image/webp" },
+    maxBytes: 10,
+    idleTimeoutMs: 500,
+  });
+  assert.equal(okOut.ok, true);
+  assert.equal(okOut.bytesRead, 5);
+  assert.equal(okRes.statusCode, 200);
+  assert.deepEqual([...Buffer.concat(okRes.chunks)], [1, 2, 3, 4, 5]);
+  assert.equal(okRes.writableEnded, true);
+
+  // 2. Rejects oversized first chunk before sending headers (allows clean 413)
+  let firstAborted = false;
+  let firstCancelled = false;
+  const bigFirstBody = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(12));
+    },
+    cancel() {
+      firstCancelled = true;
+    },
+  });
+  const bigFirstRes = createMockRes();
+  const bigFirstOut = await streamBoundedMediaResponse({
+    upstreamBody: bigFirstBody,
+    res: bigFirstRes,
+    maxBytes: 10,
+    idleTimeoutMs: 500,
+    onAbort: () => {
+      firstAborted = true;
+    },
+  });
+  assert.equal(bigFirstOut.ok, false);
+  assert.equal(bigFirstOut.reason, "limit-exceeded");
+  assert.equal(bigFirstRes.headersSent, false);
+  assert.equal(firstAborted, true);
+  assert.equal(firstCancelled, true);
+
+  // 3. Destroys response and cancels upstream when cumulative chunked body exceeds limit
+  let midAborted = false;
+  const bigMidBody = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(6));
+      controller.enqueue(new Uint8Array(6));
+      controller.close();
+    },
+  });
+  const bigMidRes = createMockRes();
+  const bigMidOut = await streamBoundedMediaResponse({
+    upstreamBody: bigMidBody,
+    res: bigMidRes,
+    maxBytes: 10,
+    idleTimeoutMs: 500,
+    onAbort: () => {
+      midAborted = true;
+    },
+  });
+  assert.equal(bigMidOut.ok, false);
+  assert.equal(bigMidOut.reason, "limit-exceeded");
+  assert.equal(bigMidRes.destroyed, true);
+  assert.equal(midAborted, true);
+
+  // 4. Cancels upstream and reports timeout when body stalls mid-stream
+  let timeoutAborted = false;
+  const stalledBody = new ReadableStream({
+    start() {
+      // Never enqueues or closes
+    },
+  });
+  const stalledRes = createMockRes();
+  const stalledOut = await streamBoundedMediaResponse({
+    upstreamBody: stalledBody,
+    res: stalledRes,
+    maxBytes: 10,
+    idleTimeoutMs: 40,
+    onAbort: () => {
+      timeoutAborted = true;
+    },
+  });
+  assert.equal(stalledOut.ok, false);
+  assert.equal(stalledOut.reason, "timeout");
+  assert.equal(timeoutAborted, true);
+
+  // 5. Cancels upstream immediately when client closes before reading completes
+  let closeAborted = false;
+  let closeCancelled = false;
+  const openBody = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(3));
+    },
+    cancel() {
+      closeCancelled = true;
+    },
+  });
+  const closedRes = createMockRes();
+  closedRes.destroyed = true;
+  const closedOut = await streamBoundedMediaResponse({
+    upstreamBody: openBody,
+    res: closedRes,
+    maxBytes: 10,
+    idleTimeoutMs: 500,
+    onAbort: () => {
+      closeAborted = true;
+    },
+  });
+  assert.equal(closedOut.ok, false);
+  assert.equal(closedOut.reason, "client-closed");
+  assert.equal(closeAborted, true);
+  assert.equal(closeCancelled, true);
 });

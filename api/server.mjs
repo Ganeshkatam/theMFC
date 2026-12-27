@@ -9,14 +9,17 @@ import {
 } from "./db/categoryRepository.mjs";
 import { getPool } from "./db/client.mjs";
 import {
+  MAX_MEDIA_PROXY_BYTES,
   canonicalizeMediaUrlForStorage,
   deleteSupabaseStorageObjectIfUnreferenced,
   extractSupabaseMediaObject,
   isValidMediaBucket,
   isValidMediaObjectPath,
+  resolveExplicitSupabaseOrigin,
   resolveMediaBucket,
   resolvePublicApiOrigin,
   rewriteMediaUrlsDeep,
+  streamBoundedMediaResponse,
 } from "./lib/mediaStorage.mjs";
 import { DOMAIN_TTL_SECONDS, publicCache } from "./lib/cache.mjs";
 import { authSessionCache } from "./lib/authSessionCache.mjs";
@@ -748,10 +751,10 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 400, { error: "Invalid media bucket or filename." });
       }
 
-      const supabaseUrl = (
-        process.env.SUPABASE_URL?.trim() ||
-        "https://iufrorvgbxundoxeoome.supabase.co"
-      ).replace(/\/+$/, "");
+      const supabaseUrl = resolveExplicitSupabaseOrigin();
+      if (!supabaseUrl) {
+        return sendJson(req, res, 503, { error: "Media storage is not configured." });
+      }
       const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
       const upstreamUrl = serviceKey
         ? `${supabaseUrl}/storage/v1/object/${bucket}/${encodeURIComponent(objectPath)}`
@@ -767,7 +770,11 @@ const server = http.createServer(async (req, res) => {
       }
 
       const upstreamController = new AbortController();
-      const timeoutHandle = setTimeout(() => upstreamController.abort(), 10_000);
+      const timeoutHandle = setTimeout(() => {
+        const timeoutErr = new Error("Media upstream request timed out.");
+        timeoutErr.code = "MEDIA_TIMEOUT";
+        upstreamController.abort(timeoutErr);
+      }, 30_000);
       const onClientClose = () => {
         if (!res.writableEnded) upstreamController.abort();
       };
@@ -775,72 +782,105 @@ const server = http.createServer(async (req, res) => {
 
       let upstreamRes;
       try {
-        upstreamRes = await fetch(upstreamUrl, {
-          method: req.method === "HEAD" ? "HEAD" : "GET",
-          headers: upstreamHeaders,
-          signal: upstreamController.signal,
-        });
-      } catch {
-        clearTimeout(timeoutHandle);
-        res.removeListener("close", onClientClose);
-        if (res.destroyed || res.writableEnded) return;
-        return sendJson(req, res, 502, { error: "Media service temporarily unavailable." });
-      }
-      clearTimeout(timeoutHandle);
-      res.removeListener("close", onClientClose);
+        try {
+          upstreamRes = await fetch(upstreamUrl, {
+            method: req.method === "HEAD" ? "HEAD" : "GET",
+            headers: upstreamHeaders,
+            signal: upstreamController.signal,
+          });
+        } catch (err) {
+          if (res.destroyed || res.writableEnded) return;
+          if (upstreamController.signal.reason?.code === "MEDIA_TIMEOUT" || err?.name === "TimeoutError") {
+            return sendJson(req, res, 504, { error: "Media service timed out." });
+          }
+          return sendJson(req, res, 502, { error: "Media service temporarily unavailable." });
+        }
 
-      if (upstreamRes.status === 304) {
-        res.writeHead(304, {
+        if (upstreamRes.status === 304) {
+          await upstreamRes.body?.cancel().catch(() => {});
+          res.writeHead(304, {
+            "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "cross-origin",
+            ...(upstreamRes.headers.get("etag") ? { ETag: upstreamRes.headers.get("etag") } : {}),
+          });
+          res.end();
+          return;
+        }
+
+        if (upstreamRes.status === 404 || upstreamRes.status === 400) {
+          await upstreamRes.body?.cancel().catch(() => {});
+          return sendJson(req, res, 404, { error: "Media object not found." });
+        }
+        if (!upstreamRes.ok) {
+          await upstreamRes.body?.cancel().catch(() => {});
+          return sendJson(req, res, 502, { error: "Failed to load media object." });
+        }
+
+        const ext = objectPath.split(".").pop()?.toLowerCase();
+        const fallbackMime =
+          ext === "png" ? "image/png" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "image/webp";
+        const rawContentType = String(upstreamRes.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+        const safeContentType =
+          rawContentType === "image/webp" || rawContentType === "image/png" || rawContentType === "image/jpeg"
+            ? rawContentType
+            : fallbackMime;
+
+        const etag = upstreamRes.headers.get("etag");
+        const contentLength = upstreamRes.headers.get("content-length");
+        const responseHeaders = {
+          "Content-Type": safeContentType,
           "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
           "X-Content-Type-Options": "nosniff",
           "Cross-Origin-Resource-Policy": "cross-origin",
-          ...(upstreamRes.headers.get("etag") ? { ETag: upstreamRes.headers.get("etag") } : {}),
+          ...(etag ? { ETag: etag } : {}),
+          ...(isSecureRequest(req)
+            ? { "Strict-Transport-Security": "max-age=31536000; includeSubDomains" }
+            : {}),
+        };
+
+        if (contentLength && /^\d+$/.test(contentLength)) {
+          if (Number(contentLength) > MAX_MEDIA_PROXY_BYTES) {
+            await upstreamRes.body?.cancel().catch(() => {});
+            return sendJson(req, res, 413, { error: "Media object exceeds size limit." });
+          }
+          responseHeaders["Content-Length"] = contentLength;
+        }
+
+        if (req.method === "HEAD") {
+          await upstreamRes.body?.cancel().catch(() => {});
+          res.writeHead(200, responseHeaders);
+          res.end();
+          return;
+        }
+
+        if (!upstreamRes.body) {
+          return sendJson(req, res, 502, { error: "Failed to load media object." });
+        }
+
+        const streamResult = await streamBoundedMediaResponse({
+          upstreamBody: upstreamRes.body,
+          res,
+          headers: responseHeaders,
+          maxBytes: MAX_MEDIA_PROXY_BYTES,
+          idleTimeoutMs: 10_000,
+          onAbort: () => upstreamController.abort(),
         });
-        res.end();
+
+        if (!streamResult.ok && !res.headersSent && !res.destroyed && !res.writableEnded) {
+          if (streamResult.reason === "limit-exceeded") {
+            return sendJson(req, res, 413, { error: "Media object exceeds size limit." });
+          }
+          if (streamResult.reason === "timeout") {
+            return sendJson(req, res, 504, { error: "Media service timed out." });
+          }
+          return sendJson(req, res, 502, { error: "Failed to stream media object." });
+        }
         return;
+      } finally {
+        clearTimeout(timeoutHandle);
+        res.removeListener("close", onClientClose);
       }
-
-      if (upstreamRes.status === 404 || upstreamRes.status === 400) {
-        return sendJson(req, res, 404, { error: "Media object not found." });
-      }
-      if (!upstreamRes.ok) {
-        return sendJson(req, res, 502, { error: "Failed to load media object." });
-      }
-
-      const ext = objectPath.split(".").pop()?.toLowerCase();
-      const fallbackMime =
-        ext === "png" ? "image/png" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "image/webp";
-      const rawContentType = String(upstreamRes.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-      const safeContentType =
-        rawContentType === "image/webp" || rawContentType === "image/png" || rawContentType === "image/jpeg"
-          ? rawContentType
-          : fallbackMime;
-
-      const etag = upstreamRes.headers.get("etag");
-      const contentLength = upstreamRes.headers.get("content-length");
-      const responseHeaders = {
-        "Content-Type": safeContentType,
-        "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
-        "X-Content-Type-Options": "nosniff",
-        "Cross-Origin-Resource-Policy": "cross-origin",
-        ...(etag ? { ETag: etag } : {}),
-        ...(contentLength && /^\d+$/.test(contentLength) ? { "Content-Length": contentLength } : {}),
-        ...(isSecureRequest(req)
-          ? { "Strict-Transport-Security": "max-age=31536000; includeSubDomains" }
-          : {}),
-      };
-
-      if (req.method === "HEAD") {
-        res.writeHead(200, responseHeaders);
-        res.end();
-        return;
-      }
-
-      const buf = Buffer.from(await upstreamRes.arrayBuffer());
-      responseHeaders["Content-Length"] = String(buf.length);
-      res.writeHead(200, responseHeaders);
-      res.end(buf);
-      return;
     }
 
     // --- Authentication & One-Time Owner Setup (locks permanently once 1st owner exists) ---
@@ -2923,20 +2963,21 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 403, { error: "Owner permission required." });
       }
       const offerId = decodeURIComponent(adminOfferIdMatch[1]);
-      const result = await deleteOffer(offerId);
+      const result = await deleteOffer(offerId, { actor: auth.user });
       if (!result.ok) {
         return sendJson(req, res, result.status || 400, {
           ...(result.code ? { code: result.code } : {}),
           error: result.error,
         });
       }
-      await publicCache.invalidateOffers();
-      await appendAuditLog({
-        actor: auth.user,
-        action: "OFFER_DELETED",
-        targetId: offerId,
-        details: result.title || offerId,
-      });
+      try {
+        await publicCache.invalidateOffers();
+      } catch (cacheErr) {
+        console.error(
+          "Offer cache invalidation failed after committed delete:",
+          cacheErr instanceof Error ? cacheErr.message : cacheErr
+        );
+      }
       return sendJson(req, res, 200, { deleted: true, id: offerId });
     }
 
@@ -3222,10 +3263,12 @@ const server = http.createServer(async (req, res) => {
         .replace(/(^-|-$)/g, "")
         .slice(0, 48) || "dish";
       const objectPath = `${safeStem}-${Date.now().toString(36)}.${ext}`;
-      const supabaseUrl = (
-        process.env.SUPABASE_URL?.trim() ||
-        "https://iufrorvgbxundoxeoome.supabase.co"
-      ).replace(/\/+$/, "");
+      const supabaseUrl = resolveExplicitSupabaseOrigin();
+      if (!supabaseUrl) {
+        return sendJson(req, res, 503, {
+          error: "Supabase Storage upload is not configured on the API server.",
+        });
+      }
 
       const uploadRes = await fetch(
         `${supabaseUrl}/storage/v1/object/${bucket}/${objectPath}`,

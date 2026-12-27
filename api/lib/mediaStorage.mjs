@@ -28,6 +28,186 @@ export const MEDIA_BUCKETS = Object.freeze([
 export const ALL_ALLOWED_MEDIA_BUCKETS = MEDIA_BUCKETS;
 export const MEDIA_PROXY_PREFIX = "/media/";
 export const DEFAULT_API_PUBLIC_ORIGIN = "https://api.mfc.grkone.in";
+export const MAX_MEDIA_PROXY_BYTES = 10 * 1024 * 1024;
+
+/**
+ * Resolves the explicitly configured Supabase HTTPS origin from `SUPABASE_URL`.
+ * Returns `null` when absent or invalid so proxy/upload routes fail closed instead
+ * of silently targeting a hardcoded project origin.
+ */
+export function resolveExplicitSupabaseOrigin(rawUrl = process.env.SUPABASE_URL) {
+  const trimmed = String(rawUrl ?? "").trim().replace(/\/+$/, "");
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+function readNextWithIdleTimeout(reader, idleTimeoutMs, onTimeout) {
+  if (!idleTimeoutMs || idleTimeoutMs <= 0) {
+    return reader.read();
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      const err = new Error("Media upstream stream timed out.");
+      err.code = "MEDIA_STREAM_TIMEOUT";
+      onTimeout?.();
+      reject(err);
+    }, idleTimeoutMs);
+    reader.read().then(
+      (chunk) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(chunk);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+function waitForDrainOrClose(res) {
+  return new Promise((resolve) => {
+    if (res.destroyed || res.writableEnded) {
+      resolve(false);
+      return;
+    }
+    const cleanup = () => {
+      res.removeListener("drain", onDrain);
+      res.removeListener("close", onClose);
+      res.removeListener("error", onClose);
+    };
+    const onDrain = () => {
+      cleanup();
+      resolve(true);
+    };
+    const onClose = () => {
+      cleanup();
+      resolve(false);
+    };
+    res.once("drain", onDrain);
+    res.once("close", onClose);
+    res.once("error", onClose);
+  });
+}
+
+/**
+ * Streams a Web `ReadableStream` media body to a Node `ServerResponse` with:
+ *   - strict cumulative byte ceiling (works even without `Content-Length`)
+ *   - per-chunk idle timeout
+ *   - backpressure handling (`drain`/`close`)
+ *   - client-disconnect cancellation via `onAbort`
+ */
+export async function streamBoundedMediaResponse({
+  upstreamBody,
+  res,
+  headers = {},
+  maxBytes = MAX_MEDIA_PROXY_BYTES,
+  idleTimeoutMs = 10_000,
+  onAbort,
+} = {}) {
+  if (!upstreamBody || typeof upstreamBody.getReader !== "function") {
+    return { ok: false, reason: "no-body", bytesRead: 0 };
+  }
+
+  const reader = upstreamBody.getReader();
+  let bytesRead = 0;
+  let headersWritten = Boolean(res.headersSent);
+
+  try {
+    while (true) {
+      if (res.destroyed || res.writableEnded) {
+        onAbort?.();
+        await reader.cancel("Client disconnected").catch(() => {});
+        return { ok: false, reason: "client-closed", bytesRead };
+      }
+
+      const { done, value } = await readNextWithIdleTimeout(reader, idleTimeoutMs, () => {
+        onAbort?.();
+        reader.cancel("Media upstream timeout").catch(() => {});
+      });
+
+      if (done) {
+        if (!headersWritten && !res.destroyed && !res.writableEnded) {
+          res.writeHead(200, headers);
+          headersWritten = true;
+        }
+        if (!res.destroyed && !res.writableEnded) {
+          res.end();
+        }
+        return { ok: true, bytesRead };
+      }
+
+      const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+      bytesRead += chunk.byteLength;
+      if (bytesRead > maxBytes) {
+        onAbort?.();
+        await reader.cancel("Media response exceeded size limit").catch(() => {});
+        if (headersWritten && !res.destroyed && !res.writableEnded) {
+          res.destroy(new Error("Media response exceeded size limit."));
+        }
+        return { ok: false, reason: "limit-exceeded", bytesRead };
+      }
+
+      if (!headersWritten) {
+        res.writeHead(200, headers);
+        headersWritten = true;
+      }
+
+      if (res.destroyed || res.writableEnded) {
+        onAbort?.();
+        await reader.cancel("Client disconnected").catch(() => {});
+        return { ok: false, reason: "client-closed", bytesRead };
+      }
+
+      const canContinue = res.write(chunk);
+      if (!canContinue) {
+        const drained = await waitForDrainOrClose(res);
+        if (!drained) {
+          onAbort?.();
+          await reader.cancel("Client disconnected").catch(() => {});
+          return { ok: false, reason: "client-closed", bytesRead };
+        }
+      }
+    }
+  } catch (err) {
+    onAbort?.();
+    await reader.cancel("Media stream error").catch(() => {});
+    if (err?.code === "MEDIA_STREAM_TIMEOUT") {
+      if (headersWritten && !res.destroyed && !res.writableEnded) {
+        res.destroy(err);
+      }
+      return { ok: false, reason: "timeout", bytesRead };
+    }
+    if (headersWritten && !res.destroyed && !res.writableEnded) {
+      res.destroy(err instanceof Error ? err : new Error(String(err)));
+    }
+    return {
+      ok: false,
+      reason: "stream-error",
+      error: err instanceof Error ? err.message : String(err),
+      bytesRead,
+    };
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // ignore if already released/cancelled
+    }
+  }
+}
 
 const SUPABASE_PUBLIC_PREFIX = "/storage/v1/object/public/";
 const IMAGE_EXT_RE = /\.(?:webp|png|jpe?g)$/i;
