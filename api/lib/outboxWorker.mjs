@@ -82,6 +82,19 @@ const CUSTOMER_PUSH_COPY = {
   },
 };
 
+export function isNotificationTopicEnabled(eventType, prefs) {
+  if (!prefs) return false;
+  const type = String(eventType || "").toUpperCase();
+  if (type.includes("PROMO") || type.includes("OFFER") || type.includes("CAMPAIGN")) {
+    return prefs.promotionalOffersEnabled === true;
+  }
+  if (type.includes("RESERVATION")) {
+    return prefs.reservationUpdatesEnabled !== false;
+  }
+  // Order, delivery, pickup, and payment lifecycle updates
+  return prefs.orderUpdatesEnabled !== false;
+}
+
 export async function dispatchCustomerPushForEvent(
   ev,
   {
@@ -109,7 +122,7 @@ export async function dispatchCustomerPushForEvent(
   try {
     const prefs = await getPrefsFn(ev.customerId);
     // DB-GAP-005: pushEnabled is independent of inAppEnabled
-    if (!prefs?.pushEnabled) return summary;
+    if (!prefs?.pushEnabled || !isNotificationTopicEnabled(ev.eventType, prefs)) return summary;
 
     const tokens = await listTokensFn(ev.customerId);
     if (!tokens || tokens.length === 0) return summary;
@@ -379,8 +392,10 @@ export async function processClaimedEvent(ev, dispatcher = defaultDispatcher) {
       ? await getCustomerNotificationPreferences(ev.customerId)
       : { emailEnabled: false, smsEnabled: false, inAppEnabled: false };
 
+    const topicAllowed = isNotificationTopicEnabled(ev.eventType, prefs);
+
     let recipientEmail = null;
-    if (ev.customerId && prefs.emailEnabled) {
+    if (topicAllowed && ev.customerId && prefs.emailEnabled) {
       const pool = getPool();
       const cRes = await pool.query("SELECT email FROM customers WHERE id = $1 LIMIT 1", [
         ev.customerId,
@@ -389,6 +404,7 @@ export async function processClaimedEvent(ev, dispatcher = defaultDispatcher) {
     }
 
     for (const tpl of templates) {
+      if (!topicAllowed) break;
       const channelAllowed =
         (tpl.channel === "email" && prefs.emailEnabled) ||
         (tpl.channel === "sms" && prefs.smsEnabled) ||

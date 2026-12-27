@@ -195,61 +195,105 @@ export async function listBranchOutboxEvents(branchId, { status = null, limit = 
 }
 
 // --- B7.7: Preferences, Templates & Deduplicated Notification Records ---
-export async function getCustomerNotificationPreferences(customerId) {
-  const pool = getPool();
-  const { rows } = await pool.query(
-    `SELECT * FROM customer_notification_preferences WHERE customer_id = $1 LIMIT 1`,
-    [customerId]
-  );
-  if (!rows[0]) {
+function mapNotificationPreferenceRow(row, customerId) {
+  if (!row) {
     return {
       customerId,
       emailEnabled: true,
       smsEnabled: false,
       inAppEnabled: true,
       pushEnabled: true,
+      orderUpdatesEnabled: true,
+      reservationUpdatesEnabled: true,
+      promotionalOffersEnabled: false,
     };
   }
   return {
-    customerId: rows[0].customer_id,
-    emailEnabled: Boolean(rows[0].email_enabled),
-    smsEnabled: Boolean(rows[0].sms_enabled),
-    inAppEnabled: Boolean(rows[0].in_app_enabled),
-    pushEnabled: rows[0].push_enabled !== undefined ? Boolean(rows[0].push_enabled) : true,
+    customerId: row.customer_id,
+    emailEnabled: Boolean(row.email_enabled),
+    smsEnabled: Boolean(row.sms_enabled),
+    inAppEnabled: Boolean(row.in_app_enabled),
+    pushEnabled: row.push_enabled !== undefined ? Boolean(row.push_enabled) : true,
+    orderUpdatesEnabled:
+      row.order_updates_enabled !== undefined ? Boolean(row.order_updates_enabled) : true,
+    reservationUpdatesEnabled:
+      row.reservation_updates_enabled !== undefined
+        ? Boolean(row.reservation_updates_enabled)
+        : true,
+    promotionalOffersEnabled:
+      row.promotional_offers_enabled !== undefined
+        ? Boolean(row.promotional_offers_enabled)
+        : false,
   };
+}
+
+export async function getCustomerNotificationPreferences(customerId) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT * FROM customer_notification_preferences WHERE customer_id = $1 LIMIT 1`,
+    [customerId]
+  );
+  return mapNotificationPreferenceRow(rows[0], customerId);
 }
 
 export async function updateCustomerNotificationPreferences(
   customerId,
-  { emailEnabled, smsEnabled, inAppEnabled, pushEnabled }
+  {
+    emailEnabled,
+    smsEnabled,
+    inAppEnabled,
+    pushEnabled,
+    orderUpdatesEnabled,
+    reservationUpdatesEnabled,
+    promotionalOffersEnabled,
+  }
 ) {
   const current = await getCustomerNotificationPreferences(customerId);
   const nextEmail = emailEnabled !== undefined ? Boolean(emailEnabled) : current.emailEnabled;
   const nextSms = smsEnabled !== undefined ? Boolean(smsEnabled) : current.smsEnabled;
   const nextInApp = inAppEnabled !== undefined ? Boolean(inAppEnabled) : current.inAppEnabled;
   const nextPush = pushEnabled !== undefined ? Boolean(pushEnabled) : current.pushEnabled;
+  const nextOrderUpdates =
+    orderUpdatesEnabled !== undefined ? Boolean(orderUpdatesEnabled) : current.orderUpdatesEnabled;
+  const nextReservationUpdates =
+    reservationUpdatesEnabled !== undefined
+      ? Boolean(reservationUpdatesEnabled)
+      : current.reservationUpdatesEnabled;
+  const nextPromo =
+    promotionalOffersEnabled !== undefined
+      ? Boolean(promotionalOffersEnabled)
+      : current.promotionalOffersEnabled;
+
   const pool = getPool();
   const { rows } = await pool.query(
     `INSERT INTO customer_notification_preferences (
-      customer_id, email_enabled, sms_enabled, in_app_enabled, push_enabled, updated_at
-    ) VALUES ($1, $2, $3, $4, $5, NOW())
+      customer_id, email_enabled, sms_enabled, in_app_enabled, push_enabled,
+      order_updates_enabled, reservation_updates_enabled, promotional_offers_enabled,
+      updated_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
     ON CONFLICT (customer_id)
     DO UPDATE SET
       email_enabled = EXCLUDED.email_enabled,
       sms_enabled = EXCLUDED.sms_enabled,
       in_app_enabled = EXCLUDED.in_app_enabled,
       push_enabled = EXCLUDED.push_enabled,
+      order_updates_enabled = EXCLUDED.order_updates_enabled,
+      reservation_updates_enabled = EXCLUDED.reservation_updates_enabled,
+      promotional_offers_enabled = EXCLUDED.promotional_offers_enabled,
       updated_at = NOW()
     RETURNING *`,
-    [customerId, nextEmail, nextSms, nextInApp, nextPush]
+    [
+      customerId,
+      nextEmail,
+      nextSms,
+      nextInApp,
+      nextPush,
+      nextOrderUpdates,
+      nextReservationUpdates,
+      nextPromo,
+    ]
   );
-  return {
-    customerId: rows[0].customer_id,
-    emailEnabled: Boolean(rows[0].email_enabled),
-    smsEnabled: Boolean(rows[0].sms_enabled),
-    inAppEnabled: Boolean(rows[0].in_app_enabled),
-    pushEnabled: rows[0].push_enabled !== undefined ? Boolean(rows[0].push_enabled) : true,
-  };
+  return mapNotificationPreferenceRow(rows[0], customerId);
 }
 
 export async function getActiveTemplatesForEvent(eventType) {

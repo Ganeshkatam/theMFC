@@ -10,11 +10,27 @@ function sha256(value) {
   return crypto.createHash("sha256").update(String(value)).digest("hex");
 }
 
+function formatDateOnly(val) {
+  if (!val) return null;
+  if (val instanceof Date) return val.toISOString().slice(0, 10);
+  const str = String(val).trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(str) ? str.slice(0, 10) : null;
+}
+
 function mapCustomerRow(r) {
   return {
     id: r.id,
     name: r.name,
     email: r.email,
+    phone: r.phone || null,
+    phoneVerified: Boolean(r.phone_verified),
+    phoneVerifiedAt:
+      r.phone_verified_at instanceof Date
+        ? r.phone_verified_at.toISOString()
+        : r.phone_verified_at ?? null,
+    dateOfBirth: formatDateOnly(r.date_of_birth),
+    gender: r.gender || null,
+    city: r.city || null,
     emailVerified: Boolean(r.email_verified),
     emailVerifiedAt:
       r.email_verified_at instanceof Date
@@ -30,10 +46,16 @@ function mapAddressRow(r) {
   return {
     id: r.id,
     tag: r.tag,
+    recipientName: r.recipient_name || "",
+    contactNumber: r.contact_number || "",
     doorNo: r.door_no,
+    addressLine2: r.address_line_2 || "",
     street: r.street,
     locality: r.locality || "",
+    city: r.city || "",
+    state: r.state || "",
     pin: r.pin,
+    deliveryInstructions: r.delivery_instructions || "",
     ...(typeof r.latitude === "number" ? { latitude: r.latitude } : {}),
     ...(typeof r.longitude === "number" ? { longitude: r.longitude } : {}),
     isDefault: Boolean(r.is_default),
@@ -490,28 +512,225 @@ export async function listCustomerAddresses(customerId) {
   return rows.map(mapAddressRow);
 }
 
-export async function updateCustomerProfile(customerId, { name }) {
-  const trimmed = String(name || "").trim();
-  if (trimmed.length < 2 || trimmed.length > 80) {
-    return {
-      ok: false,
-      status: 400,
-      error: "Full name must be between 2 and 80 characters.",
-    };
-  }
+export async function findCustomerByIdWithPassword(customerId) {
   const pool = getPool();
   const { rows } = await pool.query(
+    "SELECT * FROM customers WHERE id = $1 AND active = TRUE LIMIT 1",
+    [customerId]
+  );
+  return rows[0] ? { ...mapCustomerRow(rows[0]), passwordHash: rows[0].password_hash } : null;
+}
+
+export async function updateCustomerProfile(customerId, patch) {
+  const pool = getPool();
+  const sets = [];
+  const params = [customerId];
+
+  const add = (col, val) => {
+    params.push(val);
+    sets.push(`${col} = $${params.length}`);
+  };
+
+  if (patch.name !== undefined) {
+    const trimmed = String(patch.name || "").trim();
+    if (trimmed.length < 2 || trimmed.length > 80) {
+      return {
+        ok: false,
+        status: 400,
+        error: "Full name must be between 2 and 80 characters.",
+      };
+    }
+    add("name", trimmed);
+  }
+  if (patch.phone !== undefined) {
+    // Changing or clearing mobile number resets verification state honestly
+    add("phone", patch.phone);
+    sets.push(
+      `phone_verified = CASE WHEN phone IS DISTINCT FROM $${params.length} THEN FALSE ELSE phone_verified END`
+    );
+    sets.push(
+      `phone_verified_at = CASE WHEN phone IS DISTINCT FROM $${params.length} THEN NULL ELSE phone_verified_at END`
+    );
+  }
+  if (patch.dateOfBirth !== undefined) {
+    add("date_of_birth", patch.dateOfBirth);
+  }
+  if (patch.gender !== undefined) {
+    add("gender", patch.gender);
+  }
+  if (patch.city !== undefined) {
+    add("city", patch.city);
+  }
+
+  if (sets.length === 0) {
+    return { ok: false, status: 400, error: "No valid profile fields provided." };
+  }
+  sets.push("updated_at = NOW()");
+
+  const { rows } = await pool.query(
     `UPDATE customers
-     SET name = $2, updated_at = NOW()
+     SET ${sets.join(", ")}
      WHERE id = $1 AND active = TRUE
      RETURNING *`,
-    [customerId, trimmed]
+    params
   );
   if (rows.length === 0) {
     return { ok: false, status: 404, error: "Account not found." };
   }
   await authSessionCache.invalidateAllCustomerSessions(customerId);
   return { ok: true, customer: mapCustomerRow(rows[0]) };
+}
+
+export async function updateCustomerPassword(customerId, { newPasswordHash, keepSessionId = null }) {
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rowCount } = await client.query(
+      `UPDATE customers SET password_hash = $2, updated_at = NOW()
+       WHERE id = $1 AND active = TRUE`,
+      [customerId, newPasswordHash]
+    );
+    if (rowCount === 0) {
+      await client.query("ROLLBACK");
+      return false;
+    }
+    if (keepSessionId) {
+      await client.query(
+        `UPDATE customer_sessions
+         SET revoked_at = NOW()
+         WHERE customer_id = $1 AND id <> $2 AND revoked_at IS NULL`,
+        [customerId, keepSessionId]
+      );
+    } else {
+      await client.query(
+        `UPDATE customer_sessions
+         SET revoked_at = NOW()
+         WHERE customer_id = $1 AND revoked_at IS NULL`,
+        [customerId]
+      );
+    }
+    await client.query("COMMIT");
+    await authSessionCache.invalidateAllCustomerSessions(customerId);
+    return true;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function deactivateCustomerAccount(customerId) {
+  const pool = getPool();
+  const client = await pool.connect();
+  const scrubbedEmail = `deleted-${customerId}@removed.mfc.invalid`;
+  const randomHash = `deleted:${crypto.randomBytes(32).toString("hex")}`;
+  try {
+    await client.query("BEGIN");
+    const { rowCount } = await client.query(
+      `UPDATE customers
+       SET active = FALSE,
+           name = 'Deleted Account',
+           email = $2,
+           password_hash = $3,
+           phone = NULL,
+           phone_verified = FALSE,
+           phone_verified_at = NULL,
+           date_of_birth = NULL,
+           gender = NULL,
+           city = NULL,
+           email_verified = FALSE,
+           email_verified_at = NULL,
+           updated_at = NOW()
+       WHERE id = $1 AND active = TRUE`,
+      [customerId, scrubbedEmail, randomHash]
+    );
+    if (rowCount === 0) {
+      await client.query("ROLLBACK");
+      return false;
+    }
+    await client.query(
+      `UPDATE customer_sessions SET revoked_at = NOW() WHERE customer_id = $1 AND revoked_at IS NULL`,
+      [customerId]
+    );
+    await client.query(
+      `UPDATE customer_tokens SET used_at = NOW() WHERE customer_id = $1 AND used_at IS NULL`,
+      [customerId]
+    );
+    await client.query(
+      `UPDATE customer_device_tokens SET active = FALSE, updated_at = NOW() WHERE customer_id = $1 AND active = TRUE`,
+      [customerId]
+    );
+    await client.query(`DELETE FROM customer_addresses WHERE customer_id = $1`, [customerId]);
+    await client.query(`DELETE FROM customer_preferences WHERE customer_id = $1`, [customerId]);
+    await client.query("COMMIT");
+    await authSessionCache.invalidateAllCustomerSessions(customerId);
+    return true;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getCustomerPreferences(customerId) {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT * FROM customer_preferences WHERE customer_id = $1 LIMIT 1`,
+    [customerId]
+  );
+  if (!rows[0]) {
+    return {
+      customerId,
+      preferredFulfillment: "delivery",
+      preferredBranchId: null,
+      updatedAt: null,
+    };
+  }
+  return {
+    customerId: rows[0].customer_id,
+    preferredFulfillment: rows[0].preferred_fulfillment,
+    preferredBranchId: rows[0].preferred_branch_id || null,
+    updatedAt:
+      rows[0].updated_at instanceof Date
+        ? rows[0].updated_at.toISOString()
+        : rows[0].updated_at,
+  };
+}
+
+export async function updateCustomerPreferences(customerId, patch) {
+  const current = await getCustomerPreferences(customerId);
+  const nextFulfillment =
+    patch.preferredFulfillment !== undefined
+      ? patch.preferredFulfillment
+      : current.preferredFulfillment;
+  const nextBranchId =
+    patch.preferredBranchId !== undefined
+      ? patch.preferredBranchId
+      : current.preferredBranchId;
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `INSERT INTO customer_preferences (customer_id, preferred_fulfillment, preferred_branch_id, updated_at)
+     VALUES ($1, $2, $3, NOW())
+     ON CONFLICT (customer_id)
+     DO UPDATE SET
+       preferred_fulfillment = EXCLUDED.preferred_fulfillment,
+       preferred_branch_id = EXCLUDED.preferred_branch_id,
+       updated_at = NOW()
+     RETURNING *`,
+    [customerId, nextFulfillment, nextBranchId]
+  );
+  return {
+    customerId: rows[0].customer_id,
+    preferredFulfillment: rows[0].preferred_fulfillment,
+    preferredBranchId: rows[0].preferred_branch_id || null,
+    updatedAt:
+      rows[0].updated_at instanceof Date
+        ? rows[0].updated_at.toISOString()
+        : rows[0].updated_at,
+  };
 }
 
 export async function createCustomerAddress(customerId, input) {
@@ -525,23 +744,30 @@ export async function createCustomerAddress(customerId, input) {
     await client.query("SELECT id FROM customers WHERE id = $1 FOR UPDATE", [customerId]);
     if (input.isDefault) {
       await client.query(
-        "UPDATE customer_addresses SET is_default = FALSE WHERE customer_id = $1",
+        "UPDATE customer_addresses SET is_default = FALSE, updated_at = NOW() WHERE customer_id = $1 AND is_default = TRUE",
         [customerId]
       );
     }
     const { rows } = await client.query(
       `INSERT INTO customer_addresses (
-        id, customer_id, tag, door_no, street, locality, pin, latitude, longitude, is_default
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        id, customer_id, tag, recipient_name, contact_number, door_no, address_line_2,
+        street, locality, city, state, pin, delivery_instructions, latitude, longitude, is_default
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
       RETURNING *`,
       [
         id,
         customerId,
         input.tag,
+        input.recipientName || null,
+        input.contactNumber || null,
         input.doorNo,
+        input.addressLine2 || null,
         input.street,
         input.locality || null,
+        input.city || null,
+        input.state || null,
         input.pin,
+        input.deliveryInstructions || null,
         input.latitude ?? null,
         input.longitude ?? null,
         Boolean(input.isDefault),
@@ -549,6 +775,73 @@ export async function createCustomerAddress(customerId, input) {
     );
     await client.query("COMMIT");
     return mapAddressRow(rows[0]);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function updateCustomerAddress(customerId, addressId, patch) {
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    // Serialize concurrent default-address mutations per customer
+    await client.query("SELECT id FROM customers WHERE id = $1 FOR UPDATE", [customerId]);
+    const existing = await client.query(
+      "SELECT id FROM customer_addresses WHERE id = $1 AND customer_id = $2 LIMIT 1",
+      [addressId, customerId]
+    );
+    if (existing.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+
+    if (patch.isDefault === true) {
+      await client.query(
+        "UPDATE customer_addresses SET is_default = FALSE, updated_at = NOW() WHERE customer_id = $1 AND id <> $2 AND is_default = TRUE",
+        [customerId, addressId]
+      );
+    }
+
+    const colMap = {
+      tag: "tag",
+      recipientName: "recipient_name",
+      contactNumber: "contact_number",
+      doorNo: "door_no",
+      addressLine2: "address_line_2",
+      street: "street",
+      locality: "locality",
+      city: "city",
+      state: "state",
+      pin: "pin",
+      deliveryInstructions: "delivery_instructions",
+      latitude: "latitude",
+      longitude: "longitude",
+      isDefault: "is_default",
+    };
+
+    const sets = [];
+    const params = [addressId, customerId];
+    for (const [key, col] of Object.entries(colMap)) {
+      if (patch[key] !== undefined) {
+        params.push(patch[key]);
+        sets.push(`${col} = $${params.length}`);
+      }
+    }
+    sets.push("updated_at = NOW()");
+
+    const { rows } = await client.query(
+      `UPDATE customer_addresses
+       SET ${sets.join(", ")}
+       WHERE id = $1 AND customer_id = $2
+       RETURNING *`,
+      params
+    );
+    await client.query("COMMIT");
+    return rows[0] ? mapAddressRow(rows[0]) : null;
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;

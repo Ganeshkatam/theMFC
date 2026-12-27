@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,20 +19,35 @@ import {
   Mail,
   MapPin,
   Pencil,
-  Plus,
   RefreshCw,
   Shield,
   ShoppingBag,
-  Trash2,
   User,
   Users,
-  X,
 } from "lucide-react";
-import { useCustomerAuth } from "@/components/CustomerAuthContext";
+import {
+  useCustomerAuth,
+  type CustomerProfilePatch,
+} from "@/components/CustomerAuthContext";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { AccountPageSkeleton } from "@/components/feedback/RouteSkeletons";
-import { CustomDropdown } from "@/components/ui/CustomDropdown";
 import { inferToastTone, useToast } from "@/components/feedback/ToastProvider";
+import { ProfileSummaryCard } from "@/components/account/ProfileSummaryCard";
+import { PersonalInformationCard } from "@/components/account/PersonalInformationCard";
+import { ProfileEditForm } from "@/components/account/ProfileEditForm";
+import { AccountSecurityCard } from "@/components/account/AccountSecurityCard";
+import { SavedAddressesCard } from "@/components/account/SavedAddressesCard";
+import { AddressForm } from "@/components/account/AddressForm";
+import { CustomerPreferencesCard } from "@/components/account/CustomerPreferencesCard";
+import { NotificationPreferencesCard } from "@/components/account/NotificationPreferencesCard";
+import { AccountManagementCard } from "@/components/account/AccountManagementCard";
+import type {
+  AddressInput,
+  CustomerPreferences,
+  CustomerSession,
+  NotificationPrefs,
+  SavedAddress,
+} from "@/components/account/types";
 import { getPublicApiBase } from "@/lib/env";
 import { buildAuthHref } from "@/lib/safeRedirect";
 import {
@@ -107,16 +122,6 @@ interface CustomerReservation {
   createdAt: string;
 }
 
-interface SavedAddress {
-  id: string;
-  tag: "Home" | "Work" | "Other";
-  doorNo: string;
-  street: string;
-  locality?: string;
-  pin: string;
-  isDefault: boolean;
-}
-
 interface InAppNotification {
   id: string;
   orderId: string | null;
@@ -127,24 +132,32 @@ interface InAppNotification {
   createdAt: string;
 }
 
-interface NotificationPrefs {
-  emailEnabled: boolean;
-  inAppEnabled: boolean;
-  pushEnabled: boolean;
-}
+const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
+  emailEnabled: true,
+  inAppEnabled: true,
+  pushEnabled: true,
+  orderUpdatesEnabled: true,
+  reservationUpdatesEnabled: true,
+  promotionalOffersEnabled: false,
+};
 
-interface CustomerSession {
-  id: string;
-  userAgent: string;
-  createdAt: string;
-  current: boolean;
-}
+const DEFAULT_CUSTOMER_PREFS: CustomerPreferences = {
+  preferredFulfillment: "delivery",
+  preferredBranchId: null,
+};
 
 export function AccountClient({ initialTab = "overview" }: { initialTab?: AccountTab }) {
   const router = useRouter();
   const toast = useToast();
-  const { customer, loading, csrfToken, updateProfile, logout, authedFetch } =
-    useCustomerAuth();
+  const {
+    customer,
+    loading,
+    csrfToken,
+    updateProfile,
+    clearLocalSession,
+    logout,
+    authedFetch,
+  } = useCustomerAuth();
 
   const [tab, setTab] = useState<AccountTab>(initialTab);
   const [orderFilter, setOrderFilter] = useState<OrderFilterKey>("all");
@@ -157,11 +170,9 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
   const [reservations, setReservations] = useState<CustomerReservation[]>([]);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
-  const [prefs, setPrefs] = useState<NotificationPrefs>({
-    emailEnabled: true,
-    inAppEnabled: true,
-    pushEnabled: true,
-  });
+  const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_NOTIFICATION_PREFS);
+  const [customerPrefs, setCustomerPrefs] =
+    useState<CustomerPreferences>(DEFAULT_CUSTOMER_PREFS);
   const [sessions, setSessions] = useState<CustomerSession[]>([]);
 
   const [busy, setBusy] = useState(false);
@@ -169,9 +180,7 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
   const [prefsBusy, setPrefsBusy] = useState(false);
   const [cancellingResvId, setCancellingResvId] = useState<string | null>(null);
 
-  const [profileName, setProfileName] = useState("");
-  const [profileBusy, setProfileBusy] = useState(false);
-  const [profileError, setProfileError] = useState("");
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [resendBusy, setResendBusy] = useState(false);
   const [resendError, setResendError] = useState("");
 
@@ -180,15 +189,8 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
   const [pushSupported, setPushSupported] = useState(false);
   const [pushConfigured, setPushConfigured] = useState(false);
 
-  const [tag, setTag] = useState<"Home" | "Work" | "Other">("Home");
-  const [doorNo, setDoorNo] = useState("");
-  const [street, setStreet] = useState("");
-  const [locality, setLocality] = useState("");
-  const [pin, setPin] = useState("");
-  const [addressBusy, setAddressBusy] = useState(false);
-  const [addressError, setAddressError] = useState("");
-  const [showAddressForm, setShowAddressForm] = useState(false);
-  const addressDoorInputRef = useRef<HTMLInputElement | null>(null);
+  const [addressDialogOpen, setAddressDialogOpen] = useState(false);
+  const [editingAddress, setEditingAddress] = useState<SavedAddress | null>(null);
 
   const notify = useCallback(
     (msg: string) => {
@@ -203,12 +205,13 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
     setBusy(true);
     setLoadError(null);
     try {
-      const [ordRes, resvRes, addrRes, nRes, pRes, sRes] = await Promise.all([
+      const [ordRes, resvRes, addrRes, nRes, pRes, cpRes, sRes] = await Promise.all([
         authedFetch("/customer/orders"),
         authedFetch("/customer/reservations"),
         authedFetch("/customer/addresses"),
         authedFetch("/customer/notifications"),
         authedFetch("/customer/notification-preferences"),
+        authedFetch("/customer/preferences"),
         authedFetch("/customer/auth/sessions"),
       ]);
 
@@ -241,6 +244,19 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
             emailEnabled: d.preferences.emailEnabled ?? true,
             inAppEnabled: d.preferences.inAppEnabled ?? true,
             pushEnabled: d.preferences.pushEnabled ?? true,
+            orderUpdatesEnabled: d.preferences.orderUpdatesEnabled ?? true,
+            reservationUpdatesEnabled: d.preferences.reservationUpdatesEnabled ?? true,
+            promotionalOffersEnabled: d.preferences.promotionalOffersEnabled ?? false,
+          });
+        }
+      }
+      if (cpRes.ok) {
+        const d = (await cpRes.json()) as { preferences?: Partial<CustomerPreferences> };
+        if (d.preferences) {
+          setCustomerPrefs({
+            preferredFulfillment: d.preferences.preferredFulfillment ?? "delivery",
+            preferredBranchId: d.preferences.preferredBranchId ?? null,
+            updatedAt: d.preferences.updatedAt ?? null,
           });
         }
       }
@@ -262,14 +278,14 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
     setAddresses([]);
     setNotifications([]);
     setSessions([]);
-    setPrefs({ emailEnabled: true, inAppEnabled: true, pushEnabled: true });
+    setPrefs(DEFAULT_NOTIFICATION_PREFS);
+    setCustomerPrefs(DEFAULT_CUSTOMER_PREFS);
     setLoadError(null);
-    setProfileError("");
-    setAddressError("");
-    setShowAddressForm(false);
+    setEditProfileOpen(false);
+    setAddressDialogOpen(false);
+    setEditingAddress(null);
     setResendError("");
-    setProfileName(customer?.name || "");
-  }, [customer?.id, customer?.name]);
+  }, [customer?.id]);
 
   useEffect(() => {
     void loadData();
@@ -350,28 +366,93 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
     });
   };
 
-  const handleSaveProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setProfileError("");
+  const handleSaveProfilePatch = async (patch: CustomerProfilePatch) => {
     if (!csrfToken) {
       router.replace(buildAuthHref("/login", "/account", { reason: "session-expired" }));
-      return;
+      return { ok: false, error: "Session expired. Please sign in again." };
     }
-    const clean = profileName.trim();
-    if (clean.length < 2 || clean.length > 80) {
-      setProfileError("Full name must be between 2 and 80 characters.");
-      return;
+    const res = await updateProfile(patch);
+    if (!res.ok) {
+      return { ok: false, error: res.error || "Could not update profile." };
     }
-    setProfileBusy(true);
+    toast.success("Profile updated.");
+    return { ok: true };
+  };
+
+  const handleChangePassword = async (currentPassword: string, newPassword: string) => {
+    if (!csrfToken) {
+      router.replace(buildAuthHref("/login", "/account", { reason: "session-expired" }));
+      return { ok: false, error: "Session expired. Please sign in again." };
+    }
     try {
-      const res = await updateProfile(clean);
+      const res = await authedFetch("/customer/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        setProfileError(res.error || "Could not update profile.");
-        return;
+        return { ok: false, error: data.error || "Could not update password." };
       }
-      toast.success("Profile updated.");
-    } finally {
-      setProfileBusy(false);
+      setSessions((prev) => prev.filter((s) => s.current));
+      toast.success("Password updated.");
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Couldn't reach MFC right now. Please try again." };
+    }
+  };
+
+  const handleDeleteAccount = async (confirmText: string, currentPassword: string) => {
+    if (!csrfToken) {
+      router.replace(buildAuthHref("/login", "/account", { reason: "session-expired" }));
+      return { ok: false, error: "Session expired. Please sign in again." };
+    }
+    try {
+      const res = await authedFetch("/customer/auth/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: confirmText, currentPassword }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        return { ok: false, error: data.error || "Could not delete account." };
+      }
+      clearLocalSession();
+      toast.success("Your account has been deleted.");
+      router.replace("/");
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Couldn't reach MFC right now. Please try again." };
+    }
+  };
+
+  const handleUpdateCustomerPrefs = async (
+    patch: Partial<Pick<CustomerPreferences, "preferredFulfillment" | "preferredBranchId">>
+  ) => {
+    if (!csrfToken) {
+      router.replace(buildAuthHref("/login", "/account", { reason: "session-expired" }));
+      return { ok: false, error: "Session expired. Please sign in again." };
+    }
+    try {
+      const res = await authedFetch("/customer/preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        preferences?: CustomerPreferences;
+        error?: string;
+      };
+      if (!res.ok) {
+        return { ok: false, error: data.error || "Could not save preferences." };
+      }
+      if (data.preferences) {
+        setCustomerPrefs(data.preferences);
+      }
+      toast.success("Preferences saved.");
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Couldn't reach MFC right now. Please try again." };
     }
   };
 
@@ -407,46 +488,67 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
     }
   };
 
-  const handleAddAddress = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAddressError("");
+  const handleSaveAddress = async (input: AddressInput, editingId: string | null) => {
     if (!csrfToken) {
       router.replace(buildAuthHref("/login", "/account", { reason: "session-expired" }));
-      return;
+      return { ok: false, error: "Session expired. Please sign in again." };
     }
-    setAddressBusy(true);
     try {
-      const res = await authedFetch("/customer/addresses", {
-        method: "POST",
+      const endpoint = editingId
+        ? `/customer/addresses/${encodeURIComponent(editingId)}`
+        : "/customer/addresses";
+      const res = await authedFetch(endpoint, {
+        method: editingId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tag,
-          doorNo: doorNo.trim(),
-          street: street.trim(),
-          locality: locality.trim(),
-          pin: pin.trim(),
-          isDefault: addresses.length === 0,
-        }),
+        body: JSON.stringify(input),
       });
       const data = (await res.json().catch(() => ({}))) as {
         address?: SavedAddress;
         error?: string;
       };
       if (!res.ok) {
-        setAddressError(data.error || "Could not save address.");
+        return { ok: false, error: data.error || "Could not save address." };
+      }
+      if (data.address) {
+        const saved = data.address;
+        setAddresses((prev) => {
+          const withoutSaved = prev.filter((a) => a.id !== saved.id);
+          const normalized = saved.isDefault
+            ? withoutSaved.map((a) => ({ ...a, isDefault: false }))
+            : withoutSaved;
+          return saved.isDefault ? [saved, ...normalized] : [saved, ...normalized];
+        });
+      }
+      toast.success(editingId ? "Address updated." : "Address saved.");
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Couldn't save your address right now. Please try again." };
+    }
+  };
+
+  const handleSetDefaultAddress = async (id: string) => {
+    if (!csrfToken) {
+      router.replace(buildAuthHref("/login", "/account", { reason: "session-expired" }));
+      return;
+    }
+    try {
+      const res = await authedFetch(`/customer/addresses/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isDefault: true }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        address?: SavedAddress;
+        error?: string;
+      };
+      if (!res.ok) {
+        toast.error(data.error || "Could not update default address.");
         return;
       }
-      if (data.address) setAddresses((prev) => [data.address!, ...prev]);
-      setDoorNo("");
-      setStreet("");
-      setLocality("");
-      setPin("");
-      setShowAddressForm(false);
-      toast.success("Address saved.");
+      setAddresses((prev) => prev.map((a) => ({ ...a, isDefault: a.id === id })));
+      toast.success("Default address updated.");
     } catch {
-      setAddressError("Couldn't save your address right now. Please try again.");
-    } finally {
-      setAddressBusy(false);
+      toast.error("Couldn't update default address right now.");
     }
   };
 
@@ -499,10 +601,7 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
     }
   };
 
-  const handleTogglePref = async (
-    key: "emailEnabled" | "inAppEnabled" | "pushEnabled",
-    next: boolean
-  ) => {
+  const handleTogglePref = async (key: keyof NotificationPrefs, next: boolean) => {
     if (!csrfToken) {
       router.replace(buildAuthHref("/login", "/account", { reason: "session-expired" }));
       return;
@@ -527,6 +626,12 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
           emailEnabled: data.preferences.emailEnabled ?? prefs.emailEnabled,
           inAppEnabled: data.preferences.inAppEnabled ?? prefs.inAppEnabled,
           pushEnabled: data.preferences.pushEnabled ?? prefs.pushEnabled,
+          orderUpdatesEnabled:
+            data.preferences.orderUpdatesEnabled ?? prefs.orderUpdatesEnabled,
+          reservationUpdatesEnabled:
+            data.preferences.reservationUpdatesEnabled ?? prefs.reservationUpdatesEnabled,
+          promotionalOffersEnabled:
+            data.preferences.promotionalOffersEnabled ?? prefs.promotionalOffersEnabled,
         });
       }
       toast.success("Notification preferences updated.");
@@ -607,6 +712,7 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
     badge?: number;
   }[] = [
     { id: "overview", label: "Overview", Icon: Home },
+    { id: "profile", label: "Profile", Icon: User },
     { id: "orders", label: "Orders", Icon: ShoppingBag },
     { id: "reservations", label: "Reservations", Icon: CalendarDays },
     { id: "addresses", label: "Addresses", Icon: MapPin },
@@ -1583,460 +1689,138 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
 
           {/* ADDRESSES TAB */}
           {tab === "addresses" && (
-            <section className="rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-5 shadow-[0_4px_18px_rgba(36,19,9,0.04)] sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE1D2] pb-4">
-                <div>
-                  <h2 className="font-serif text-2xl font-bold text-[#241309]">
-                    Saved Addresses
-                  </h2>
-                  <p className="text-xs text-[#574E45]">
-                    Manage delivery addresses for faster checkout.
-                  </p>
-                </div>
-                {addresses.length > 0 && !showAddressForm && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAddressError("");
-                      setShowAddressForm(true);
-                      requestAnimationFrame(() => addressDoorInputRef.current?.focus());
-                    }}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[linear-gradient(90deg,#EA580C_0%,#C2410C_100%)] px-4 text-xs font-bold text-white shadow-[0_6px_16px_rgba(194,65,12,0.22)] transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
-                  >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    Add Address
-                  </button>
-                )}
-              </div>
-
-              {showAddressForm && (
-                <form
-                  onSubmit={handleAddAddress}
-                  className="mt-4 rounded-2xl border border-[#EFE1D2] bg-white p-4 sm:p-5"
-                >
-                  <div className="mb-3.5 flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-[#241309]">
-                      Add New Address
-                    </h3>
-                    <button
-                      type="button"
-                      aria-label="Close address form"
-                      onClick={() => {
-                        setShowAddressForm(false);
-                        setAddressError("");
-                      }}
-                      className="flex h-8 w-8 items-center justify-center rounded-full text-[#574E45] hover:bg-[#F5E8D8] hover:text-[#241309]"
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <CustomDropdown
-                      ariaLabel="Address tag"
-                      value={tag}
-                      onChange={(val) => setTag(val as "Home" | "Work" | "Other")}
-                      options={[
-                        { value: "Home", label: "Home" },
-                        { value: "Work", label: "Work" },
-                        { value: "Other", label: "Other" },
-                      ]}
-                      buttonClassName="min-h-[44px] border-[#DECBB8]"
-                    />
-                    <input
-                      ref={addressDoorInputRef}
-                      required
-                      placeholder="Door / Flat No."
-                      value={doorNo}
-                      onChange={(e) => setDoorNo(e.target.value)}
-                      className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-3 text-sm outline-none focus:border-saffron"
-                    />
-                    <input
-                      required
-                      placeholder="Street / Landmark"
-                      value={street}
-                      onChange={(e) => setStreet(e.target.value)}
-                      className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-3 text-sm outline-none focus:border-saffron"
-                    />
-                    <input
-                      placeholder="Locality (optional)"
-                      value={locality}
-                      onChange={(e) => setLocality(e.target.value)}
-                      className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-3 text-sm outline-none focus:border-saffron"
-                    />
-                    <input
-                      required
-                      pattern="\d{6}"
-                      placeholder="6-digit PIN code"
-                      value={pin}
-                      onChange={(e) => setPin(e.target.value)}
-                      className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-3 text-sm outline-none focus:border-saffron"
-                    />
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="submit"
-                        disabled={addressBusy}
-                        className="min-h-[44px] flex-1 rounded-xl bg-saffron px-4 text-sm font-bold text-white hover:bg-saffron-deep disabled:opacity-60"
-                      >
-                        {addressBusy ? "Saving…" : "Save Address"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowAddressForm(false);
-                          setAddressError("");
-                        }}
-                        className="min-h-[44px] rounded-xl border border-[#DECBB8] bg-white px-4 text-sm font-semibold text-[#4E433A] hover:bg-[#FCF6EA]"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-
-                  {addressError && (
-                    <p
-                      role="alert"
-                      className="mt-3 rounded-xl border border-[#F3C8CD] bg-[#FCECED] px-3.5 py-2.5 text-xs font-medium text-[#991B1B]"
-                    >
-                      {addressError}
-                    </p>
-                  )}
-                </form>
-              )}
-
-              <div className="mt-5 space-y-2.5">
-                {addresses.length === 0 ? (
-                  !showAddressForm && (
-                    <EmptyState
-                      variant="addresses"
-                      flat
-                      title="No Saved Addresses"
-                      description="You haven't added any delivery address yet. Add an address for a faster checkout."
-                      actionLabel="Add Address"
-                      onAction={() => {
-                        setAddressError("");
-                        setShowAddressForm(true);
-                        requestAnimationFrame(() => addressDoorInputRef.current?.focus());
-                      }}
-                      actionVariant="outline"
-                    />
-                  )
-                ) : (
-                  addresses.map((a) => (
-                    <div
-                      key={a.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-[#EFE1D2] bg-white p-4 text-sm"
-                    >
-                      <div>
-                        <span className="font-bold text-[#241309]">{a.tag}</span>
-                        {a.isDefault && (
-                          <span className="ml-2 rounded-full bg-[#FFF0E0] px-2 py-0.5 text-[11px] font-bold text-[#C2410C]">
-                            Default
-                          </span>
-                        )}
-                        <p className="mt-0.5 text-xs text-[#574E45]">
-                          {a.doorNo}, {a.street}
-                          {a.locality ? `, ${a.locality}` : ""} — {a.pin}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        aria-label={`Delete ${a.tag} address`}
-                        onClick={() => void handleDeleteAddress(a.id)}
-                        className="rounded-lg p-2 text-[#6E6055] hover:bg-[#FCECED] hover:text-[#991B1B]"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </section>
+            <SavedAddressesCard
+              addresses={addresses}
+              disabled={!csrfToken}
+              onAddNew={() => {
+                setEditingAddress(null);
+                setAddressDialogOpen(true);
+              }}
+              onEdit={(addr) => {
+                setEditingAddress(addr);
+                setAddressDialogOpen(true);
+              }}
+              onDelete={(id) => void handleDeleteAddress(id)}
+              onSetDefault={(id) => void handleSetDefaultAddress(id)}
+            />
           )}
 
           {/* NOTIFICATIONS SETTINGS TAB */}
           {tab === "notifications" && (
-            <section
-              aria-labelledby="notification-settings-heading"
-              className="rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-5 shadow-[0_4px_18px_rgba(36,19,9,0.04)] sm:p-6"
-            >
-              <div className="border-b border-[#EFE1D2] pb-4">
-                <h2
-                  id="notification-settings-heading"
-                  className="font-serif text-2xl font-bold text-[#241309]"
-                >
-                  Notification Settings
-                </h2>
-                <p className="mt-0.5 text-xs text-[#574E45] sm:text-sm">
-                  Choose how MFC sends you order, reservation, and account updates.
-                </p>
-              </div>
-
-              <div className="mt-5 divide-y divide-[#F2E5D6] overflow-hidden rounded-2xl border border-[#EFE1D2] bg-white">
-                {(
-                  [
-                    {
-                      key: "emailEnabled",
-                      title: "Email Notifications",
-                      description:
-                        "Order confirmations, receipts, and status updates sent from MFC Orders.",
-                      checked: prefs.emailEnabled,
-                    },
-                    {
-                      key: "inAppEnabled",
-                      title: "In-App Updates",
-                      description:
-                        "Show live order and reservation alerts in the notification bell in your header.",
-                      checked: prefs.inAppEnabled,
-                    },
-                    {
-                      key: "pushEnabled",
-                      title: "Device Alerts",
-                      description:
-                        "Allow real-time push alerts on devices where you enable browser notifications.",
-                      checked: prefs.pushEnabled,
-                    },
-                  ] as const
-                ).map(({ key, title, description, checked }) => (
-                  <div
-                    key={key}
-                    className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5"
-                  >
-                    <div className="min-w-0">
-                      <p
-                        id={`pref-label-${key}`}
-                        className="text-sm font-bold text-[#241309]"
-                      >
-                        {title}
-                      </p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-[#574E45]">
-                        {description}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={checked}
-                      aria-labelledby={`pref-label-${key}`}
-                      disabled={prefsBusy || !csrfToken}
-                      onClick={() => void handleTogglePref(key, !checked)}
-                      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${
-                        checked ? "bg-[#EA580C]" : "bg-[#D6C5B3]"
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform motion-reduce:transition-none ${
-                          checked ? "translate-x-[22px]" : "translate-x-0.5"
-                        }`}
-                      />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#EFE1D2] bg-[#FCF4E8]/80 px-4 py-4 sm:px-5">
-                <div className="flex min-w-0 items-start gap-3">
-                  <span
-                    aria-hidden="true"
-                    className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FBEADC] text-[#D94F04]"
-                  >
-                    <Bell className="h-[18px] w-[18px]" strokeWidth={1.9} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#241309]">This Device</p>
-                    <p className="mt-0.5 text-xs text-[#574E45]">
-                      {!pushSupported || !pushConfigured
-                        ? "Browser alerts aren't available on this browser right now."
-                        : devicePushRegistered
-                          ? "Browser alerts are enabled on this device."
-                          : "Enable browser alerts to get instant updates while away from the tab."}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={pushBusy || !pushSupported || !pushConfigured || !csrfToken}
-                  onClick={() => void handleToggleBrowserPush()}
-                  className={`min-h-[40px] shrink-0 rounded-full px-5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                    devicePushRegistered
-                      ? "border border-[#DECBB8] bg-white text-[#241309] hover:bg-[#FCF6EA]"
-                      : "bg-[linear-gradient(90deg,#EA580C_0%,#C2410C_100%)] text-white shadow-[0_4px_12px_rgba(194,65,12,0.2)] hover:opacity-95"
-                  }`}
-                >
-                  {pushBusy
-                    ? "Updating…"
-                    : !pushSupported || !pushConfigured
-                      ? "Alerts unavailable"
-                      : devicePushRegistered
-                        ? "Disable on this device"
-                        : "Enable on this device"}
-                </button>
-              </div>
-            </section>
+            <NotificationPreferencesCard
+              prefs={prefs}
+              onTogglePref={handleTogglePref}
+              prefsBusy={prefsBusy}
+              pushSupported={pushSupported}
+              pushConfigured={pushConfigured}
+              devicePushRegistered={devicePushRegistered}
+              pushBusy={pushBusy}
+              onToggleBrowserPush={handleToggleBrowserPush}
+              disabled={!csrfToken}
+            />
           )}
 
-          {/* PROFILE TAB */}
+          {/* PROFILE TAB — Complete database-backed dashboard matching approved mockup */}
           {tab === "profile" && (
-            <section className="rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-5 shadow-[0_4px_18px_rgba(36,19,9,0.04)] sm:p-6">
-              <div className="border-b border-[#EFE1D2] pb-4">
-                <h2 className="font-serif text-2xl font-bold text-[#241309]">Profile</h2>
-                <p className="text-xs text-[#574E45]">
-                  Update your display name and review your email verification status.
-                </p>
+            <div className="space-y-4 sm:space-y-5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-2xl font-bold text-[#241309] sm:text-[28px]">
+                    My Profile
+                  </h2>
+                  <p className="text-xs text-[#574E45] sm:text-sm">
+                    Manage your personal details, security, saved addresses, and preferences.
+                  </p>
+                </div>
               </div>
 
-              <form onSubmit={handleSaveProfile} className="mt-5 max-w-md space-y-4">
-                <div>
-                  <label
-                    htmlFor="account-full-name"
-                    className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#4E433A]"
-                  >
-                    Full Name
-                  </label>
-                  <input
-                    id="account-full-name"
-                    type="text"
-                    required
-                    minLength={2}
-                    maxLength={80}
-                    value={profileName}
-                    onChange={(e) => {
-                      setProfileName(e.target.value);
-                      if (profileError) setProfileError("");
+              <ProfileSummaryCard
+                customer={customer}
+                disabled={!csrfToken}
+                onEdit={() => setEditProfileOpen(true)}
+              />
+
+              <div className="grid grid-cols-1 gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)]">
+                {/* Left Column */}
+                <div className="min-w-0 space-y-4 sm:space-y-5">
+                  <PersonalInformationCard
+                    customer={customer}
+                    disabled={!csrfToken}
+                    onEdit={() => setEditProfileOpen(true)}
+                    onResendVerification={() => void handleResendVerification()}
+                    resendBusy={resendBusy}
+                    resendError={resendError}
+                  />
+
+                  <NotificationPreferencesCard
+                    prefs={prefs}
+                    compact
+                    onTogglePref={handleTogglePref}
+                    prefsBusy={prefsBusy}
+                    pushSupported={pushSupported}
+                    pushConfigured={pushConfigured}
+                    devicePushRegistered={devicePushRegistered}
+                    pushBusy={pushBusy}
+                    onToggleBrowserPush={handleToggleBrowserPush}
+                    disabled={!csrfToken}
+                  />
+                </div>
+
+                {/* Right Column */}
+                <div className="min-w-0 space-y-4 sm:space-y-5">
+                  <AccountSecurityCard
+                    sessions={sessions}
+                    disabled={!csrfToken}
+                    onChangePassword={handleChangePassword}
+                    onRevokeSession={handleRevokeSession}
+                    onRevokeOthers={handleRevokeOthers}
+                    showSessionsList={false}
+                  />
+
+                  <SavedAddressesCard
+                    addresses={addresses}
+                    compact
+                    disabled={!csrfToken}
+                    onAddNew={() => {
+                      setEditingAddress(null);
+                      setAddressDialogOpen(true);
                     }}
-                    className="min-h-[46px] w-full rounded-xl border border-[#DECBB8] bg-white px-3.5 text-sm font-medium text-[#241309] outline-none focus:border-saffron"
+                    onEdit={(addr) => {
+                      setEditingAddress(addr);
+                      setAddressDialogOpen(true);
+                    }}
+                    onDelete={(id) => void handleDeleteAddress(id)}
+                    onSetDefault={(id) => void handleSetDefaultAddress(id)}
+                    onViewAll={() => selectTab("addresses")}
+                  />
+
+                  <CustomerPreferencesCard
+                    preferences={customerPrefs}
+                    disabled={!csrfToken}
+                    onUpdate={handleUpdateCustomerPrefs}
+                  />
+
+                  <AccountManagementCard
+                    disabled={!csrfToken}
+                    onSignOut={handleSignOut}
+                    onDeleteAccount={handleDeleteAccount}
                   />
                 </div>
-
-                <div>
-                  <label
-                    htmlFor="account-email"
-                    className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#4E433A]"
-                  >
-                    Email Address
-                  </label>
-                  <input
-                    id="account-email"
-                    type="email"
-                    disabled
-                    value={customer.email}
-                    className="min-h-[46px] w-full rounded-xl border border-[#E9DAC9] bg-[#F5EFE6] px-3.5 text-sm text-[#574E45]"
-                  />
-                  <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
-                    {customer.emailVerified ? (
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#166534]">
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Verified
-                      </span>
-                    ) : (
-                      <>
-                        <span className="font-semibold text-[#9A3412]">Unverified</span>
-                        <button
-                          type="button"
-                          disabled={resendBusy}
-                          onClick={() => void handleResendVerification()}
-                          className="font-bold text-[#C2410C] underline disabled:opacity-60"
-                        >
-                          {resendBusy ? "Sending…" : "Resend verification link"}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                  {resendError && (
-                    <p role="alert" className="mt-1.5 text-xs font-medium text-[#991B1B]">
-                      {resendError}
-                    </p>
-                  )}
-                </div>
-
-                {profileError && (
-                  <p
-                    role="alert"
-                    className="rounded-xl border border-[#F3C8CD] bg-[#FCECED] px-3.5 py-2.5 text-xs font-medium text-[#991B1B]"
-                  >
-                    {profileError}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <button
-                    type="submit"
-                    disabled={profileBusy}
-                    className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-saffron px-6 text-sm font-bold text-white hover:bg-saffron-deep disabled:opacity-60"
-                  >
-                    {profileBusy ? "Saving…" : "Save Changes"}
-                  </button>
-                  <Link
-                    href="/reset-password"
-                    className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-[#DECBB8] bg-white px-5 text-xs font-bold text-[#241309] hover:border-saffron hover:text-saffron"
-                  >
-                    Reset Password
-                  </Link>
-                </div>
-              </form>
-            </section>
+              </div>
+            </div>
           )}
 
           {/* SECURITY TAB */}
           {tab === "security" && (
-            <section className="rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8] p-5 shadow-[0_4px_18px_rgba(36,19,9,0.04)] sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE1D2] pb-4">
-                <div>
-                  <h2 className="font-serif text-2xl font-bold text-[#241309]">
-                    Security &amp; Devices
-                  </h2>
-                  <p className="text-xs text-[#574E45]">
-                    Review devices signed into your MFC account.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleRevokeOthers()}
-                  className="inline-flex min-h-[38px] items-center rounded-full border border-[#F3C8CD] bg-[#FCECED] px-4 text-xs font-bold text-[#991B1B] hover:bg-[#FAD7DC]"
-                >
-                  Sign out other devices
-                </button>
-              </div>
-
-              <div className="mt-4 space-y-2.5">
-                {sessions.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-[#574E45]">
-                    No active session details available.
-                  </p>
-                ) : (
-                  sessions.map((s) => (
-                    <div
-                      key={s.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EFE1D2] bg-white p-4 text-xs"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-bold text-[#241309]">
-                          {s.userAgent || "Unknown device"}
-                          {s.current && (
-                            <span className="ml-2 rounded-full bg-[#E7F5EC] px-2 py-0.5 text-[10.5px] font-bold text-[#166534]">
-                              Current
-                            </span>
-                          )}
-                        </p>
-                        <p className="mt-0.5 text-[#574E45]">
-                          Started {formatAccountDateTime(s.createdAt)}
-                        </p>
-                      </div>
-                      {!s.current && (
-                        <button
-                          type="button"
-                          onClick={() => void handleRevokeSession(s.id)}
-                          className="font-bold text-[#991B1B] hover:underline"
-                        >
-                          Revoke
-                        </button>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            </section>
+            <AccountSecurityCard
+              sessions={sessions}
+              disabled={!csrfToken}
+              onChangePassword={handleChangePassword}
+              onRevokeSession={handleRevokeSession}
+              onRevokeOthers={handleRevokeOthers}
+              defaultShowPasswordForm
+              showSessionsList
+            />
           )}
         </div>
       </div>
@@ -2142,6 +1926,24 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
           </button>
         </div>
       </nav>
+      {/* Shared Modal Dialogs for Editing Profile & Managing Addresses */}
+      <ProfileEditForm
+        open={editProfileOpen}
+        onClose={() => setEditProfileOpen(false)}
+        customer={customer}
+        onSave={handleSaveProfilePatch}
+      />
+
+      <AddressForm
+        open={addressDialogOpen}
+        onClose={() => {
+          setAddressDialogOpen(false);
+          setEditingAddress(null);
+        }}
+        editingAddress={editingAddress}
+        defaultIsFirst={addresses.length === 0}
+        onSave={handleSaveAddress}
+      />
     </div>
   );
 }

@@ -13,13 +13,28 @@ export interface CustomerProfile {
   name: string;
   email: string;
   emailVerified: boolean;
+  phone?: string | null;
+  phoneVerified?: boolean;
+  phoneVerifiedAt?: string | null;
+  dateOfBirth?: string | null;
+  gender?: "male" | "female" | "other" | "prefer_not_to_say" | null;
+  city?: string | null;
 }
+
+export type CustomerProfilePatch = {
+  name?: string;
+  phone?: string | null;
+  dateOfBirth?: string | null;
+  gender?: "male" | "female" | "other" | "prefer_not_to_say" | null;
+  city?: string | null;
+};
 
 interface CustomerAuthContextValue {
   customer: CustomerProfile | null;
   loading: boolean;
   csrfToken: string;
   refresh: () => Promise<void>;
+  clearLocalSession: () => void;
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string; code?: string }>;
   register: (
     name: string,
@@ -32,7 +47,9 @@ interface CustomerAuthContextValue {
     status?: number;
     verificationEmailSent?: boolean;
   }>;
-  updateProfile: (name: string) => Promise<{ ok: boolean; error?: string }>;
+  updateProfile: (
+    patchOrName: string | CustomerProfilePatch
+  ) => Promise<{ ok: boolean; error?: string; customer?: CustomerProfile }>;
   logout: () => Promise<{ ok: boolean; error?: string }>;
   authedFetch: (path: string, init?: RequestInit) => Promise<Response>;
 }
@@ -231,16 +248,33 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     }
   }, []);
 
+  const clearLocalSession = useCallback(() => {
+    setCustomer(null);
+    persistCsrf("");
+  }, [persistCsrf]);
+
   const updateProfile = useCallback(
-    async (name: string) => {
+    async (patchOrName: string | CustomerProfilePatch) => {
       try {
+        const payload: CustomerProfilePatch =
+          typeof patchOrName === "string"
+            ? { name: patchOrName.trim() }
+            : {
+                ...(patchOrName.name !== undefined ? { name: patchOrName.name.trim() } : {}),
+                ...(patchOrName.phone !== undefined ? { phone: patchOrName.phone } : {}),
+                ...(patchOrName.dateOfBirth !== undefined
+                  ? { dateOfBirth: patchOrName.dateOfBirth }
+                  : {}),
+                ...(patchOrName.gender !== undefined ? { gender: patchOrName.gender } : {}),
+                ...(patchOrName.city !== undefined ? { city: patchOrName.city } : {}),
+              };
         const headers = new Headers({ "Content-Type": "application/json" });
         if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
         const res = await fetch(`${getPublicApiBase()}/customer/auth/me`, {
           method: "PATCH",
           headers,
           credentials: "include",
-          body: JSON.stringify({ name: name.trim() }),
+          body: JSON.stringify(payload),
         });
         const data = (await res.json().catch(() => ({}))) as {
           customer?: CustomerProfile;
@@ -250,7 +284,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
           return { ok: false, error: data.error || "Could not update profile." };
         }
         setCustomer(data.customer);
-        return { ok: true };
+        return { ok: true, customer: data.customer };
       } catch {
         return { ok: false, error: AUTH_MESSAGES.networkFailure };
       }
@@ -312,7 +346,18 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
 
   return (
     <CustomerAuthContext.Provider
-      value={{ customer, loading, csrfToken, refresh, login, register, updateProfile, logout, authedFetch }}
+      value={{
+        customer,
+        loading,
+        csrfToken,
+        refresh,
+        clearLocalSession,
+        login,
+        register,
+        updateProfile,
+        logout,
+        authedFetch,
+      }}
     >
       {children}
     </CustomerAuthContext.Provider>

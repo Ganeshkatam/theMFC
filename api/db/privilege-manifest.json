@@ -32,6 +32,7 @@
     "customer_addresses",
     "customer_device_tokens",
     "customer_notification_preferences",
+    "customer_preferences",
     "customer_reviews",
     "customer_sessions",
     "customer_tokens",

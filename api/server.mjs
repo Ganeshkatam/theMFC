@@ -95,10 +95,13 @@ import {
   createCustomerAddress,
   createCustomerSession,
   createPasswordResetToken,
+  deactivateCustomerAccount,
   reissueEmailVerificationToken,
   deleteCustomerAddress,
   findActiveCustomerSession,
   findCustomerByEmail,
+  findCustomerByIdWithPassword,
+  getCustomerPreferences,
   isStrongPassword,
   isValidEmail,
   listCustomerAddresses,
@@ -109,11 +112,19 @@ import {
   revokeCustomerSessionByToken,
   revokeOtherCustomerSessions,
   rotateCustomerCsrfToken,
+  updateCustomerAddress,
+  updateCustomerPassword,
+  updateCustomerPreferences,
   updateCustomerProfile,
   upsertCustomerDeviceToken,
   deactivateCustomerDeviceToken,
   verifyCsrfToken,
 } from "./db/customerRepository.mjs";
+import {
+  validateCustomerAddressInput,
+  validateCustomerPreferencesPatch,
+  validateCustomerProfilePatch,
+} from "./lib/customerProfilePolicy.mjs";
 import {
   acceptStaffInvitation,
   createStaffInvitation,
@@ -5227,9 +5238,18 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 403, { error: "Invalid CSRF token." });
       }
       const body = await readBody(req);
-      for (const k of ["emailEnabled", "smsEnabled", "inAppEnabled", "pushEnabled"]) {
+      const allowedKeys = [
+        "emailEnabled",
+        "smsEnabled",
+        "inAppEnabled",
+        "pushEnabled",
+        "orderUpdatesEnabled",
+        "reservationUpdatesEnabled",
+        "promotionalOffersEnabled",
+      ];
+      for (const k of allowedKeys) {
         if (body[k] !== undefined && typeof body[k] !== "boolean") {
-          return sendJson(req, res, 400, { error: `${k} must be a boolean.` });
+          return sendJson(req, res, 400, { code: "INVALID_PREFERENCE", error: `${k} must be a boolean.` });
         }
       }
       const preferences = await updateCustomerNotificationPreferences(session.customer.id, {
@@ -5237,6 +5257,9 @@ const server = http.createServer(async (req, res) => {
         smsEnabled: body.smsEnabled,
         inAppEnabled: body.inAppEnabled,
         pushEnabled: body.pushEnabled,
+        orderUpdatesEnabled: body.orderUpdatesEnabled,
+        reservationUpdatesEnabled: body.reservationUpdatesEnabled,
+        promotionalOffersEnabled: body.promotionalOffersEnabled,
       });
       return sendJson(req, res, 200, { preferences });
     }
@@ -6025,13 +6048,161 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 403, { error: "Invalid CSRF token." });
       }
       const body = await readBody(req);
-      const updated = await updateCustomerProfile(session.customer.id, {
-        name: body.name,
-      });
+      const validated = validateCustomerProfilePatch(body);
+      if (!validated.ok) {
+        return sendJson(req, res, validated.status, {
+          code: validated.code,
+          error: validated.error,
+        });
+      }
+      const updated = await updateCustomerProfile(session.customer.id, validated.patch);
       if (!updated.ok) {
         return sendJson(req, res, updated.status, { error: updated.error });
       }
       return sendJson(req, res, 200, { customer: updated.customer });
+    }
+
+    if (req.method === "POST" && pathname === "/customer/auth/change-password") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const rl = await customerResetLimiter.consume(`pw:${session.customer.id}`);
+      if (!rl.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { code: "RATE_LIMITED", error: "Too many password change attempts. Please try again later." },
+          { "Retry-After": String(rl.retryAfterSec) }
+        );
+      }
+      const body = await readBody(req);
+      const currentPassword = String(body.currentPassword || "");
+      const newPassword = String(body.newPassword || "");
+      if (!currentPassword || !isStrongPassword(newPassword)) {
+        return sendJson(req, res, 400, {
+          code: "INVALID_PASSWORD",
+          error: "Current password and a new password (8–128 characters) are required.",
+        });
+      }
+      if (currentPassword === newPassword) {
+        return sendJson(req, res, 400, {
+          code: "PASSWORD_UNCHANGED",
+          error: "Choose a new password that differs from your current password.",
+        });
+      }
+      const record = await findCustomerByIdWithPassword(session.customer.id);
+      if (!record || !verifyPassword(currentPassword, record.passwordHash)) {
+        return sendJson(req, res, 400, {
+          code: "INVALID_CURRENT_PASSWORD",
+          error: "Current password is incorrect.",
+        });
+      }
+      const ok = await updateCustomerPassword(session.customer.id, {
+        newPasswordHash: hashPassword(newPassword),
+        keepSessionId: session.sessionId,
+      });
+      if (!ok) {
+        return sendJson(req, res, 404, { error: "Account not found." });
+      }
+      await appendAuditLog({
+        actor: { id: session.customer.id, email: session.customer.email, role: "customer" },
+        action: "CUSTOMER_PASSWORD_CHANGED",
+        targetId: session.customer.id,
+        details: "Revoked other active sessions",
+      }).catch(() => {});
+      return sendJson(req, res, 200, { ok: true });
+    }
+
+    if (req.method === "DELETE" && pathname === "/customer/auth/account") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const rl = await customerResetLimiter.consume(`del:${session.customer.id}`);
+      if (!rl.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { code: "RATE_LIMITED", error: "Too many attempts. Please try again later." },
+          { "Retry-After": String(rl.retryAfterSec) }
+        );
+      }
+      const body = await readBody(req);
+      if (body.confirm !== "DELETE") {
+        return sendJson(req, res, 400, {
+          code: "CONFIRMATION_REQUIRED",
+          error: "Type DELETE to confirm account deletion.",
+        });
+      }
+      const currentPassword = String(body.currentPassword || "");
+      if (!currentPassword) {
+        return sendJson(req, res, 400, {
+          code: "PASSWORD_REQUIRED",
+          error: "Enter your current password to delete your account.",
+        });
+      }
+      const record = await findCustomerByIdWithPassword(session.customer.id);
+      if (!record || !verifyPassword(currentPassword, record.passwordHash)) {
+        return sendJson(req, res, 400, {
+          code: "INVALID_CURRENT_PASSWORD",
+          error: "Current password is incorrect.",
+        });
+      }
+      const deactivated = await deactivateCustomerAccount(session.customer.id);
+      if (!deactivated) {
+        return sendJson(req, res, 404, { error: "Account not found." });
+      }
+      await appendAuditLog({
+        actor: { id: session.customer.id, email: session.customer.email, role: "customer" },
+        action: "CUSTOMER_ACCOUNT_DELETED",
+        targetId: session.customer.id,
+        details: "Customer deactivated account and scrubbed profile PII",
+      }).catch(() => {});
+      return sendJson(
+        req,
+        res,
+        200,
+        { ok: true },
+        { "Set-Cookie": buildNamedCookieHeader(req, CUSTOMER_COOKIE_NAME, "", 0) }
+      );
+    }
+
+    if (req.method === "GET" && pathname === "/customer/preferences") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      const preferences = await getCustomerPreferences(session.customer.id);
+      return sendJson(req, res, 200, { preferences });
+    }
+
+    if (req.method === "PATCH" && pathname === "/customer/preferences") {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const body = await readBody(req);
+      const validated = validateCustomerPreferencesPatch(body);
+      if (!validated.ok) {
+        return sendJson(req, res, validated.status, {
+          code: validated.code,
+          error: validated.error,
+        });
+      }
+      const preferences = await updateCustomerPreferences(session.customer.id, validated.patch);
+      return sendJson(req, res, 200, { preferences });
     }
 
     // B19-009: Origin-restricted CSRF recovery endpoint (never weakens mutation CSRF checks).
@@ -6196,35 +6367,48 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 403, { error: "Invalid CSRF token." });
       }
       const body = await readBody(req);
-      const tag = ["Home", "Work", "Other"].includes(body.tag)
-        ? body.tag
-        : "Home";
-      const doorNo = String(body.doorNo || "").trim();
-      const street = String(body.street || "").trim();
-      const locality = String(body.locality || "").trim();
-      const pin = String(body.pin || "").trim();
-      if (!doorNo || street.length < 3 || !/^\d{6}$/.test(pin)) {
-        return sendJson(req, res, 400, {
-          error: "Door number, street/landmark, and 6-digit PIN code are required.",
+      const validated = validateCustomerAddressInput(body, { partial: false });
+      if (!validated.ok) {
+        return sendJson(req, res, validated.status, {
+          code: validated.code,
+          error: validated.error,
         });
       }
-      const address = await createCustomerAddress(session.customer.id, {
-        tag,
-        doorNo,
-        street,
-        locality,
-        pin,
-        latitude:
-          typeof body.latitude === "number" && Number.isFinite(body.latitude)
-            ? body.latitude
-            : undefined,
-        longitude:
-          typeof body.longitude === "number" && Number.isFinite(body.longitude)
-            ? body.longitude
-            : undefined,
-        isDefault: Boolean(body.isDefault),
-      });
+      const address = await createCustomerAddress(session.customer.id, validated.value);
       return sendJson(req, res, 201, { address });
+    }
+
+    if (
+      req.method === "PATCH" &&
+      pathname.startsWith("/customer/addresses/")
+    ) {
+      const session = await getCustomerAuth();
+      if (!session) {
+        return sendJson(req, res, 401, { error: "Authentication required." });
+      }
+      if (!requireCustomerCsrf(session)) {
+        return sendJson(req, res, 403, { error: "Invalid CSRF token." });
+      }
+      const addressId = decodeURIComponent(
+        pathname.slice("/customer/addresses/".length)
+      );
+      const body = await readBody(req);
+      const validated = validateCustomerAddressInput(body, { partial: true });
+      if (!validated.ok) {
+        return sendJson(req, res, validated.status, {
+          code: validated.code,
+          error: validated.error,
+        });
+      }
+      const address = await updateCustomerAddress(
+        session.customer.id,
+        addressId,
+        validated.value
+      );
+      if (!address) {
+        return sendJson(req, res, 404, { error: "Address not found." });
+      }
+      return sendJson(req, res, 200, { address });
     }
 
     if (
