@@ -100,6 +100,8 @@ interface CustomerReservation {
   reservationEnd: string;
   status: string;
   notes?: string | null;
+  decisionReason?: string | null;
+  cancellationReason?: string | null;
   createdAt: string;
 }
 
@@ -1516,7 +1518,16 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
               </div>
 
               <div className="mt-4 space-y-3">
-                {reservations.length === 0 ? (
+                {busy && reservations.length === 0 ? (
+                  <div className="space-y-3" aria-busy="true" aria-label="Loading reservations">
+                    {[0, 1].map((i) => (
+                      <div
+                        key={i}
+                        className="h-24 animate-pulse rounded-xl border border-[#EFE1D2] bg-white/80"
+                      />
+                    ))}
+                  </div>
+                ) : reservations.length === 0 ? (
                   <EmptyState
                     variant="reservations"
                     flat
@@ -1560,6 +1571,12 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
                                   : ""}
                             </p>
                             {r.notes && <p className="italic text-[#6E6055]">Note: {r.notes}</p>}
+                            {r.decisionReason && (
+                              <p className="text-[#5A4A40]">Branch note: {r.decisionReason}</p>
+                            )}
+                            {r.cancellationReason && (
+                              <p className="text-[#991B1B]">Cancelled: {r.cancellationReason}</p>
+                            )}
                           </div>
 
                           {canCancelReservation(r.status) && (
