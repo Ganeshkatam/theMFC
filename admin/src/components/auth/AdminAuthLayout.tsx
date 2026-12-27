@@ -4,7 +4,7 @@ import React from "react";
 
 export function AdminAuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#FCF8F5] text-[#241514]">
+    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#F7F5F2] text-[#20232B]">
       {/* Decorative bottom-left composition (hidden on mobile <768px, non-interactive) */}
       <div
         aria-hidden="true"
@@ -30,11 +30,11 @@ export function AdminAuthLayout({ children }: { children: React.ReactNode }) {
         {/* Left: Branding & Portal Introduction */}
         <div className="flex flex-col justify-start px-6 pt-8 pb-4 sm:px-12 sm:pt-10 lg:px-16 lg:pt-10 xl:px-24 xl:pt-12">
           <img
-            src="/auth/mfc-logo-lockup.webp"
-            alt="MFC — Manikanta Food Court"
-            width={340}
-            height={110}
-            className="h-auto w-[230px] object-contain sm:w-[270px] xl:w-[320px]"
+            src="/images/mfc-admin-logo.webp"
+            alt="MFC Admin — Manikanta Food Court"
+            width={220}
+            height={197}
+            className="h-auto w-[140px] object-contain sm:w-[168px] xl:w-[192px]"
           />
 
           <div className="mt-5 sm:mt-6 lg:mt-6">

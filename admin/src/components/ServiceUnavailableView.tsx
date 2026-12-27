@@ -58,7 +58,7 @@ export function ServiceUnavailableView({
           <button
             type="button"
             onClick={handleRetry}
-            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-brand px-8 text-[15px] font-semibold text-white shadow-[0_8px_20px_rgba(134,29,53,0.2)] transition hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:w-auto"
+            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-brand px-8 text-[15px] font-semibold text-white shadow-[0_8px_20px_rgba(240,90,10,0.22)] transition hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:w-auto"
           >
             <RefreshCw className="h-[18px] w-[18px]" strokeWidth={2.2} aria-hidden="true" />
             <span>Try Again</span>

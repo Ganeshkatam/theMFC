@@ -18,6 +18,8 @@ interface CustomSelectProps {
   variant?: "pill" | "field";
   icon?: React.ReactNode;
   className?: string;
+  triggerClassName?: string;
+  chevronClassName?: string;
 }
 
 export function CustomSelect({
@@ -30,6 +32,8 @@ export function CustomSelect({
   variant = "pill",
   icon,
   className = "",
+  triggerClassName = "",
+  chevronClassName = "",
 }: CustomSelectProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -69,16 +73,18 @@ export function CustomSelect({
         aria-controls={listboxId}
         aria-label={ariaLabel}
         onClick={() => setOpen((o) => !o)}
-        className={`flex items-center font-medium text-ink transition hover:bg-subtle focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60 ${triggerClasses}`}
+        className={`flex items-center font-medium transition focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60 ${
+          triggerClassName || "text-ink hover:bg-subtle"
+        } ${triggerClasses}`}
       >
         <span className="flex min-w-0 items-center gap-1.5 truncate">
           {icon && <span className="shrink-0">{icon}</span>}
           <span className="truncate">{selected ? selected.label : placeholder}</span>
         </span>
         <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-muted transition-transform ${
-            open ? "rotate-180" : ""
-          }`}
+          className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+            chevronClassName || "text-muted"
+          } ${open ? "rotate-180" : ""}`}
           aria-hidden="true"
         />
       </button>

@@ -534,7 +534,7 @@ function SubtotalTrendChart({
               x2={w - padX}
               y1={y}
               y2={y}
-              stroke="#EBE5E3"
+              stroke="#E6E1DC"
               strokeDasharray="4 4"
             />
           );
@@ -550,7 +550,7 @@ function SubtotalTrendChart({
         <path
           d={pathFrom(currPts)}
           fill="none"
-          stroke="#861D35"
+          stroke="#F05A0A"
           strokeWidth="3"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -562,7 +562,7 @@ function SubtotalTrendChart({
               cx={pt.x}
               cy={pt.y}
               r={hoveredIdx === idx ? 5.5 : 3.5}
-              fill="#861D35"
+              fill="#F05A0A"
               stroke="#FFFFFF"
               strokeWidth="1.5"
             />
@@ -590,7 +590,7 @@ function SubtotalTrendChart({
 
 function FulfillmentDonut({ data }: { data: AnalyticsFulfillment }) {
   const colors: Record<string, string> = {
-    pickup: "#861D35",
+    pickup: "#F05A0A",
     delivery: "#F1BF4C",
     other: "#B38AD9",
   };
@@ -602,7 +602,7 @@ function FulfillmentDonut({ data }: { data: AnalyticsFulfillment }) {
     <div className="flex flex-col items-center gap-5 sm:flex-row lg:flex-col xl:flex-row">
       <div className="relative flex h-36 w-36 shrink-0 items-center justify-center">
         <svg viewBox="0 0 140 140" className="h-36 w-36 -rotate-90" role="img" aria-label="Orders by fulfillment donut chart">
-          <circle cx="70" cy="70" r={r} fill="none" stroke="#F4F0EF" strokeWidth="18" />
+          <circle cx="70" cy="70" r={r} fill="none" stroke="#F1EEEA" strokeWidth="18" />
           {data.channels.map((ch) => {
             const len = data.totalOrders > 0 ? (ch.count / data.totalOrders) * c : 0;
             const dashOffset = -offset;

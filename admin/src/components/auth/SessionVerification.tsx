@@ -11,7 +11,7 @@ export function SessionVerification({
   onRetry?: () => void;
 }) {
   return (
-    <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden bg-[#FCF8F5] px-6 py-12 text-[#241514]">
+    <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden bg-[#F7F5F2] px-6 py-12 text-[#20232B]">
       {/* Bottom-left food & burgundy corner accent */}
       <div
         aria-hidden="true"
@@ -30,11 +30,11 @@ export function SessionVerification({
       <div className="relative z-10 flex max-w-md flex-col items-center text-center">
         {/* MFC Logo + Tagline Lockup */}
         <img
-          src="/auth/mfc-logo-lockup.webp"
-          alt="MFC — Manikanta Food Court"
-          width={280}
-          height={92}
-          className="h-auto w-[220px] object-contain sm:w-[260px]"
+          src="/images/mfc-admin-logo.webp"
+          alt="MFC Admin — Manikanta Food Court"
+          width={180}
+          height={161}
+          className="h-auto w-[136px] object-contain sm:w-[164px]"
         />
 
         {/* Heading & Subtitle */}
@@ -53,15 +53,15 @@ export function SessionVerification({
             <button
               type="button"
               onClick={onRetry}
-              className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-[#851D35] px-6 text-xs font-semibold text-white transition hover:bg-[#70162B]"
+              className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-[#F05A0A] px-6 text-xs font-semibold text-white transition hover:bg-[#C94708]"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               Retry Verification
             </button>
           )
         ) : (
-          <div className="mt-5 h-2 w-64 overflow-hidden rounded-full bg-[#E9DCD7] sm:w-80">
-            <div className="h-full w-2/3 animate-pulse rounded-full bg-[#851D35]" />
+          <div className="mt-5 h-2 w-64 overflow-hidden rounded-full bg-[#F0E3D8] sm:w-80">
+            <div className="h-full w-2/3 animate-pulse rounded-full bg-[#F05A0A]" />
           </div>
         )}
 

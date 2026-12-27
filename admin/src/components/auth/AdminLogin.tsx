@@ -73,7 +73,7 @@ export function AdminLogin({
               <label htmlFor="mfc-setup-name" className="sr-only">
                 Full Name
               </label>
-              <div className="flex h-[58px] items-center rounded-[14px] border border-[#E7E1DE] bg-white px-4 transition hover:border-[#cfc6c1] focus-within:border-[#851D35] focus-within:ring-2 focus-within:ring-[#851D35]/15 sm:h-[64px]">
+              <div className="flex h-[58px] items-center rounded-[14px] border border-[#E6E1DC] bg-white px-4 transition hover:border-[#cfc9c3] focus-within:border-[#F05A0A] focus-within:ring-2 focus-within:ring-[#F05A0A]/15 sm:h-[64px]">
                 <User className="mr-3 h-5 w-5 shrink-0 text-[#666064]" aria-hidden="true" />
                 <input
                   id="mfc-setup-name"
@@ -99,8 +99,8 @@ export function AdminLogin({
               className={`flex h-[58px] items-center rounded-[14px] border bg-white px-4 transition sm:h-[64px] ${
                 authError
                   ? "border-[#B42332]"
-                  : "border-[#E7E1DE] hover:border-[#cfc6c1] focus-within:border-[#851D35]"
-              } focus-within:ring-2 focus-within:ring-[#851D35]/15`}
+                  : "border-[#E6E1DC] hover:border-[#cfc9c3] focus-within:border-[#F05A0A]"
+              } focus-within:ring-2 focus-within:ring-[#F05A0A]/15`}
             >
               <Mail className="mr-3 h-5 w-5 shrink-0 text-[#666064]" aria-hidden="true" />
               <input
@@ -131,8 +131,8 @@ export function AdminLogin({
               className={`flex h-[58px] items-center rounded-[14px] border bg-white px-4 transition sm:h-[64px] ${
                 authError
                   ? "border-[#B42332]"
-                  : "border-[#E7E1DE] hover:border-[#cfc6c1] focus-within:border-[#851D35]"
-              } focus-within:ring-2 focus-within:ring-[#851D35]/15`}
+                  : "border-[#E6E1DC] hover:border-[#cfc9c3] focus-within:border-[#F05A0A]"
+              } focus-within:ring-2 focus-within:ring-[#F05A0A]/15`}
             >
               <Lock className="mr-3 h-5 w-5 shrink-0 text-[#666064]" aria-hidden="true" />
               <input
@@ -158,7 +158,7 @@ export function AdminLogin({
                 onClick={() => setShowPassword((s) => !s)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 aria-pressed={showPassword}
-                className="ml-2 rounded-lg p-1.5 text-[#666064] transition hover:bg-[#F4F0EF] hover:text-[#241514] focus-visible:outline-2 focus-visible:outline-[#851D35]"
+                className="ml-2 rounded-lg p-1.5 text-[#686D78] transition hover:bg-[#F1EEEA] hover:text-[#20232B] focus-visible:outline-2 focus-visible:outline-[#F05A0A]"
               >
                 {showPassword ? (
                   <EyeOff className="h-5 w-5" aria-hidden="true" />
@@ -177,7 +177,7 @@ export function AdminLogin({
                   checked={rememberMe}
                   onChange={(e) => onRememberMeChange(e.target.checked)}
                   disabled={submitting}
-                  className="h-4 w-4 rounded border-[#E7E1DE] accent-[#851D35]"
+                  className="h-4 w-4 rounded border-[#E6E1DC] accent-[#F05A0A]"
                 />
                 Remember me
               </label>
@@ -199,7 +199,7 @@ export function AdminLogin({
           <button
             type="submit"
             disabled={submitting}
-            className="mt-2 flex h-[56px] w-full items-center justify-center gap-2 rounded-full bg-[#851D35] px-6 text-base font-semibold text-white transition hover:bg-[#70162B] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#851D35] disabled:cursor-not-allowed disabled:opacity-70 sm:h-[58px]"
+            className="mt-2 flex h-[56px] w-full items-center justify-center gap-2 rounded-full bg-[#F05A0A] px-6 text-base font-semibold text-white transition hover:bg-[#C94708] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F05A0A] disabled:cursor-not-allowed disabled:opacity-70 sm:h-[58px]"
           >
             {submitting ? (
               <>

@@ -69,7 +69,7 @@ const TONE_STYLES: Record<
     Icon: AlertTriangle,
   },
   info: {
-    container: "border-[#861d35]/35 bg-[#241A1C] text-[#FAF6F7]",
+    container: "border-[#F05A0A]/40 bg-[#20232B] text-white",
     iconClass: "text-[#E5B3BE]",
     Icon: Info,
   },
