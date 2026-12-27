@@ -16,6 +16,7 @@ import { CataloguePatchProvider } from "./CataloguePatchContext";
 import { StoreSyncPoller } from "./StoreSyncPoller";
 import { MobileStickyBar } from "./MobileStickyBar";
 import { PageSkeleton } from "./feedback/PageSkeleton";
+import { StorefrontPageSkeleton } from "./feedback/RouteSkeletons";
 import { RouteTransitionLoader } from "./feedback/RouteTransitionLoader";
 import { ToastProvider } from "./feedback/ToastProvider";
 import { AuthRouteShell } from "./auth/AuthRouteShell";
@@ -120,7 +121,7 @@ export function AppShell({
                 <RouteTransitionLoader />
               </Suspense>
               <main className="min-h-[75vh] flex-1">
-                <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
+                <Suspense fallback={<StorefrontPageSkeleton />}>{children}</Suspense>
               </main>
               {footer}
               <CartDrawer branches={branches} />

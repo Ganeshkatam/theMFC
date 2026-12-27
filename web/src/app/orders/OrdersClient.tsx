@@ -15,6 +15,7 @@ import {
 import { useCart } from "@/components/CartContext";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { OrdersPageSkeleton } from "@/components/feedback/RouteSkeletons";
 import { useToast } from "@/components/feedback/ToastProvider";
 import {
   formatOrderDateTime,
@@ -342,13 +343,7 @@ export function OrdersClient({
   }, [activeOrder, detailOrder]);
 
   if (loading || !customer) {
-    return (
-      <div className="min-h-[65vh] bg-[#FFF9F3] px-4 py-16">
-        <div className="mx-auto max-w-5xl rounded-2xl border border-[#EFE3D7] bg-white p-8 text-center text-sm text-[#5A4A40]">
-          {loading ? "Loading your orders…" : "Taking you to sign in…"}
-        </div>
-      </div>
-    );
+    return <OrdersPageSkeleton />;
   }
 
   return (

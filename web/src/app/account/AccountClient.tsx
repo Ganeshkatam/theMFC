@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { AccountPageSkeleton } from "@/components/feedback/RouteSkeletons";
 import { inferToastTone, useToast } from "@/components/feedback/ToastProvider";
 import { getPublicApiBase } from "@/lib/env";
 import { buildAuthHref } from "@/lib/safeRedirect";
@@ -336,26 +337,7 @@ export function AccountClient({ initialTab = "overview" }: { initialTab?: Accoun
   };
 
   if (loading || !customer) {
-    return (
-      <div className="min-h-[75vh] bg-[#FCF6EA]">
-        <div className="h-36 w-full bg-[linear-gradient(105deg,#3A1608_0%,#6B290B_55%,#A24112_100%)] sm:h-44" />
-        <div className="mx-auto max-w-[1280px] space-y-5 px-4 py-8 sm:px-6 lg:px-10">
-          <div className="h-24 animate-pulse rounded-2xl bg-[#F3E6D6] motion-reduce:animate-none" />
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-            {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-24 animate-pulse rounded-2xl bg-[#F3E6D6] motion-reduce:animate-none"
-              />
-            ))}
-          </div>
-          <div className="grid gap-4 lg:grid-cols-12">
-            <div className="h-52 animate-pulse rounded-2xl bg-[#F3E6D6] motion-reduce:animate-none lg:col-span-7" />
-            <div className="h-52 animate-pulse rounded-2xl bg-[#F3E6D6] motion-reduce:animate-none lg:col-span-5" />
-          </div>
-        </div>
-      </div>
-    );
+    return <AccountPageSkeleton />;
   }
 
   const initials = getAccountInitials(customer.name);

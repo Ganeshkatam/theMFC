@@ -104,10 +104,23 @@ export function RouteTransitionLoader({
 
   if (!navigating) return null;
 
+  if (variant === "auth") {
+    return (
+      <PageSkeleton
+        variant="auth"
+        label="Loading your account screen..."
+      />
+    );
+  }
+
   return (
-    <PageSkeleton
-      variant={variant}
-      label={variant === "auth" ? "Loading your account screen..." : "Preparing your experience..."}
-    />
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Navigating to page"
+      className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-[3px] overflow-hidden bg-orange-100/90"
+    >
+      <div className="h-full w-2/5 rounded-full bg-saffron motion-safe:animate-pulse motion-reduce:w-full" />
+    </div>
   );
 }
