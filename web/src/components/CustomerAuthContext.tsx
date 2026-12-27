@@ -24,7 +24,8 @@ interface CustomerAuthContextValue {
   register: (
     name: string,
     email: string,
-    password: string
+    password: string,
+    acceptedTerms?: boolean
   ) => Promise<{
     ok: boolean;
     error?: string;
@@ -193,12 +194,18 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     [persistCsrf]
   );
 
-  const register = useCallback(async (name: string, email: string, password: string) => {
+  const register = useCallback(
+    async (name: string, email: string, password: string, acceptedTerms = false) => {
     try {
       const res = await fetch(`${getPublicApiBase()}/customer/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), email: email.trim(), password }),
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          password,
+          acceptedTerms,
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;

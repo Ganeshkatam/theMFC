@@ -893,6 +893,35 @@ export function CheckoutClient({
           </p>
         )}
 
+        <p className="text-center text-[11.5px] leading-relaxed text-grey">
+          By placing this order, you agree to our{" "}
+          <Link
+            href="/terms-and-conditions"
+            className="font-semibold text-saffron underline-offset-2 hover:underline"
+          >
+            Terms &amp; Conditions
+          </Link>
+          ,{" "}
+          <Link
+            href="/refund-and-cancellation-policy"
+            className="font-semibold text-saffron underline-offset-2 hover:underline"
+          >
+            Refund &amp; Cancellation Policy
+          </Link>
+          {fulfillment === "delivery" && (
+            <>
+              , and{" "}
+              <Link
+                href="/delivery-policy"
+                className="font-semibold text-saffron underline-offset-2 hover:underline"
+              >
+                Delivery Policy
+              </Link>
+            </>
+          )}
+          .
+        </p>
+
         <Button
           type="submit"
           variant="Primary"

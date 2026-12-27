@@ -184,6 +184,48 @@ dialog::backdrop {
   }
 }
 
+/* Native accessible FAQ accordion (Modern Web Guidance) */
+.mfc-faq-summary {
+  list-style: none;
+}
+
+.mfc-faq-summary::-webkit-details-marker {
+  display: none;
+}
+
+.mfc-faq-chevron {
+  transform: rotate(-90deg);
+}
+
+.mfc-faq-item[open] > .mfc-faq-summary .mfc-faq-chevron {
+  transform: rotate(0deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mfc-faq-chevron {
+    transition: transform 0.2s ease;
+  }
+}
+
+.mfc-faq-item::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.mfc-faq-item:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mfc-faq-item::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 0.25s;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
 @supports (animation-timeline: scroll()) {
   .mfc-drawer {
     timeline-scope: --mfc-drawer-fade;

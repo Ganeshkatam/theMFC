@@ -31,6 +31,15 @@ const SERVICES = [
   { href: "/menu", label: "Home Delivery", Icon: Bike },
 ] as const;
 
+const POLICY_LINKS = [
+  { href: "/privacy-policy", label: "Privacy Policy" },
+  { href: "/terms-and-conditions", label: "Terms & Conditions" },
+  { href: "/refund-and-cancellation-policy", label: "Refund & Cancellation" },
+  { href: "/delivery-policy", label: "Delivery Policy" },
+  { href: "/cookie-policy", label: "Cookie Policy" },
+  { href: "/faq", label: "FAQs" },
+] as const;
+
 export function SiteFooter({
   brand,
   branches,
@@ -278,13 +287,27 @@ export function SiteFooter({
       </div>
 
       {/* Bottom Copyright & Legal Bar */}
-      <div className="bg-[#9E2A02] px-5 py-4 text-center text-[11.5px] text-[#FFE9D0]/90 sm:px-8">
-        <div className="mx-auto flex max-w-[1440px] flex-col items-center justify-between gap-1.5 sm:flex-row">
-          <p>
+      <div className="bg-[#9E2A02] px-4 py-4 text-center text-[11.5px] text-[#FFE9D0]/90 sm:px-6 lg:px-7">
+        <div className="mx-auto flex w-full max-w-[1920px] flex-col items-center justify-between gap-2.5 xl:flex-row xl:gap-4">
+          <p className="xl:shrink-0">
             © {new Date().getFullYear()} {brand.legalName}. Founded{" "}
             {brand.foundedDate}.
           </p>
-          <p>
+          <nav
+            aria-label="Help and legal policies"
+            className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-[11.5px]"
+          >
+            {POLICY_LINKS.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="whitespace-nowrap text-[#FFE9D0]/95 underline-offset-2 transition-colors hover:text-[#FFE7BA] hover:underline"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+          <p className="xl:shrink-0">
             GSTIN: {brand.gstin} · Founders: {brand.founders.join(" & ")}
           </p>
         </div>

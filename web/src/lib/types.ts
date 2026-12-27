@@ -185,9 +185,16 @@ export interface GalleryImage {
   updatedAt?: string | null;
 }
 
+export interface FulfillmentRules {
+  maxDeliveryRadiusKm?: number;
+  maxPickupRadiusKm?: number;
+  maxCodRadiusKm?: number;
+}
+
 export interface StoreData {
   brand: BrandInfo;
   floorShowcase: FloorShowcase;
+  fulfillmentRules?: FulfillmentRules;
   categories: MenuCategory[];
   branches: Branch[];
   menu: MenuItem[];

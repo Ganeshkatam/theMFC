@@ -66,6 +66,7 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
   const emailId = useId();
   const passwordId = useId();
   const confirmId = useId();
+  const termsId = useId();
   const emailInputRef = useRef<HTMLInputElement | null>(null);
   const inFlightRef = useRef(false);
   const resendInFlightRef = useRef(false);
@@ -78,6 +79,7 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
@@ -115,15 +117,25 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
     touched.confirm && confirmPassword !== password
       ? AUTH_MESSAGES.passwordMismatch
       : null;
+  const termsError =
+    touched.terms && !acceptedTerms
+      ? "Please accept the Terms and Conditions and Privacy Policy to continue."
+      : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (inFlightRef.current) return;
-    setTouched({ name: true, email: true, password: true, confirm: true });
+    setTouched({ name: true, email: true, password: true, confirm: true, terms: true });
     setFormError("");
     setIsDuplicate(false);
 
-    if (!nameValid || !emailValid || !passwordRules.lengthOk || confirmPassword !== password) {
+    if (
+      !nameValid ||
+      !emailValid ||
+      !passwordRules.lengthOk ||
+      confirmPassword !== password ||
+      !acceptedTerms
+    ) {
       return;
     }
 
@@ -131,7 +143,7 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
     setSubmitting(true);
     try {
       const clean = email.trim().toLowerCase();
-      const res = await register(name.trim(), clean, password);
+      const res = await register(name.trim(), clean, password, true);
       if (!res.ok) {
         setIsDuplicate(res.status === 409);
         setFormError(res.error || "Unable to create your account right now.");
@@ -696,6 +708,48 @@ export function RegisterView({ nextPath = "" }: { nextPath?: string }) {
                     </button>
                   </div>
                   <InlineFieldError id={`${confirmId}-error`} message={confirmError} />
+                </div>
+
+                {/* Policy Acceptance */}
+                <div className="pt-0.5">
+                  <label
+                    htmlFor={termsId}
+                    className="flex cursor-pointer items-start gap-2.5 text-[12px] leading-snug text-[#4E433A]"
+                  >
+                    <input
+                      id={termsId}
+                      type="checkbox"
+                      checked={acceptedTerms}
+                      aria-invalid={termsError ? true : undefined}
+                      onChange={(e) => {
+                        setAcceptedTerms(e.target.checked);
+                        if (e.target.checked) setTouched((t) => ({ ...t, terms: false }));
+                      }}
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#9C9288] accent-[#EA580C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                    />
+                    <span>
+                      I agree to the{" "}
+                      <Link
+                        href="/terms-and-conditions"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-[#C2410C] underline-offset-2 hover:underline"
+                      >
+                        Terms and Conditions
+                      </Link>{" "}
+                      and{" "}
+                      <Link
+                        href="/privacy-policy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-[#C2410C] underline-offset-2 hover:underline"
+                      >
+                        Privacy Policy
+                      </Link>
+                      .
+                    </span>
+                  </label>
+                  <InlineFieldError id={`${termsId}-error`} message={termsError} />
                 </div>
 
                 {formError && (

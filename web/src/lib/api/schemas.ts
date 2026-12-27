@@ -183,10 +183,17 @@ export const FloorShowcaseSchema = z.object({
   first: FloorShowcaseCardSchema,
 });
 
+export const FulfillmentRulesSchema = z.object({
+  maxDeliveryRadiusKm: z.number().finite().positive().optional(),
+  maxPickupRadiusKm: z.number().finite().positive().optional(),
+  maxCodRadiusKm: z.number().finite().positive().optional(),
+});
+
 export const StoreDataSchema = z.object({
   branchId: z.string().optional(),
   brand: BrandInfoSchema,
   floorShowcase: FloorShowcaseSchema,
+  fulfillmentRules: FulfillmentRulesSchema.optional(),
   categories: z.array(MenuCategorySchema),
   branches: z.array(BranchSchema),
   menu: z.array(MenuItemSchema),

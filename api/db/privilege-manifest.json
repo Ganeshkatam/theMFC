@@ -8,8 +8,10 @@
     "customer_review_events",
     "delivery_events",
     "kitchen_ticket_events",
+    "legal_policy_versions",
     "order_lifecycle_audit_logs",
     "payment_events",
+    "policy_acceptances",
     "reservation_audit_logs"
   ],
   "migrationOnlyTables": [
@@ -42,6 +44,7 @@
     "gallery_images",
     "kitchen_ticket_items",
     "kitchen_tickets",
+    "legal_policies",
     "menu_item_variants",
     "menu_items",
     "notification_deliveries",

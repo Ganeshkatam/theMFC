@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { Cookie } from "lucide-react";
 
 const CONSENT_KEY = "mfc_cookie_consent_v1";
@@ -60,7 +61,13 @@ export function CookieBanner() {
               Cookies &amp; local storage
             </p>
             <p className="mt-0.5 text-xs leading-relaxed text-grey">
-              We use essential cookies and browser storage to keep you signed in and remember your preferences.
+              We use essential cookies and browser storage to keep you signed in and remember your preferences.{" "}
+              <Link
+                href="/cookie-policy"
+                className="font-semibold text-saffron underline-offset-2 hover:underline"
+              >
+                Cookie Policy
+              </Link>
             </p>
           </div>
         </div>

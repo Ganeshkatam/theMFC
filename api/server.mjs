@@ -152,6 +152,20 @@ import {
   rejectOrderBranchGroup,
 } from "./db/multiBranchOrderRepository.mjs";
 import {
+  getPublishedPolicy,
+  listCustomerPolicyAcceptances,
+  listPoliciesWithHistory,
+  listPublishedPolicies,
+  publishPolicyVersion,
+  recordPolicyAcceptances,
+} from "./db/legalPolicyRepository.mjs";
+import {
+  CHECKOUT_POLICY_SLUGS_BASE,
+  REGISTRATION_POLICY_SLUGS,
+  isValidLegalPolicySlug,
+  validatePolicyPublishInput,
+} from "./lib/legalPolicies.mjs";
+import {
   filterV1ParticipatingBranches,
   isV1ParticipatingBranch,
 } from "./lib/v1BranchScope.mjs";
@@ -2229,6 +2243,18 @@ const server = http.createServer(async (req, res) => {
         if (body.useServerCart === true && authenticatedCustomerId) {
           await clearCustomerCart({ customerId: authenticatedCustomerId }).catch(() => {});
         }
+        if (authenticatedCustomerId) {
+          const checkoutPolicySlugs =
+            fulfillment === "delivery"
+              ? [...CHECKOUT_POLICY_SLUGS_BASE, "delivery-policy"]
+              : [...CHECKOUT_POLICY_SLUGS_BASE];
+          await recordPolicyAcceptances({
+            customerId: authenticatedCustomerId,
+            policySlugs: checkoutPolicySlugs,
+            context: "checkout",
+            orderId: savedOrder.id,
+          }).catch(() => {});
+        }
         return sendJson(req, res, 201, {
           order: sanitizeOrderForCustomer(savedOrder),
           accessToken,
@@ -3061,6 +3087,91 @@ const server = http.createServer(async (req, res) => {
     }
 
     // --- Admin Menu Category Management (owner-only) ---
+    // --- Public & Owner-Managed Legal Policies (versioned in DB) ---
+    if (req.method === "GET" && pathname === "/policies") {
+      const policies = await listPublishedPolicies();
+      return sendJson(req, res, 200, {
+        policies: policies.map(({ sections: _sections, ...meta }) => meta),
+      });
+    }
+
+    const publicPolicyMatch = pathname.match(/^\/policies\/([^/]+)$/);
+    if (publicPolicyMatch && req.method === "GET") {
+      const slug = decodeURIComponent(publicPolicyMatch[1]);
+      if (!isValidLegalPolicySlug(slug)) {
+        return sendJson(req, res, 404, { error: "Policy not found." });
+      }
+      const policy = await getPublishedPolicy(slug);
+      if (!policy) {
+        return sendJson(req, res, 404, { error: "Policy not found." });
+      }
+      return sendJson(req, res, 200, { policy });
+    }
+
+    if (req.method === "GET" && pathname === "/admin/policies") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to manage legal policies." });
+      }
+      const policies = await listPoliciesWithHistory();
+      return sendJson(req, res, 200, { policies });
+    }
+
+    const adminPolicyMatch = pathname.match(/^\/admin\/policies\/([^/]+)$/);
+    if (adminPolicyMatch && req.method === "PUT") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required to publish legal policies." });
+      }
+      const slug = decodeURIComponent(adminPolicyMatch[1]);
+      if (!isValidLegalPolicySlug(slug)) {
+        return sendJson(req, res, 404, { error: "Policy slug not supported." });
+      }
+      const body = await readBody(req);
+      const validation = validatePolicyPublishInput(body);
+      if (!validation.ok) {
+        return sendJson(req, res, 400, {
+          error: validation.errors.join(" "),
+          details: validation.errors,
+        });
+      }
+      try {
+        const policy = await publishPolicyVersion({
+          slug,
+          ...validation.value,
+          actorId: auth.user.id,
+        });
+        await appendAuditLog({
+          actor: auth.user,
+          action: "LEGAL_POLICY_PUBLISHED",
+          targetId: `${slug}@${policy.version}`,
+          details: validation.value.changeNote || `effective=${policy.effectiveDate}`,
+        });
+        return sendJson(req, res, 200, { policy });
+      } catch (err) {
+        if (err?.code === "23505") {
+          return sendJson(req, res, 409, {
+            error: `Version ${validation.value.version} already exists for ${slug}. Bump the semantic version to publish changes.`,
+          });
+        }
+        throw err;
+      }
+    }
+
+    if (req.method === "GET" && pathname === "/customer/policy-acceptances") {
+      const customerSession = await getCustomerAuth();
+      if (!customerSession) {
+        return sendJson(req, res, 401, {
+          code: "CUSTOMER_AUTH_REQUIRED",
+          error: "Customer sign-in required.",
+        });
+      }
+      const acceptances = await listCustomerPolicyAcceptances(customerSession.customer.id);
+      return sendJson(req, res, 200, { acceptances });
+    }
+
     if (req.method === "GET" && pathname === "/admin/categories") {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
@@ -5700,6 +5811,14 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 409, {
           error: "An account with this email already exists.",
         });
+      }
+
+      if (body.acceptedTerms === true) {
+        await recordPolicyAcceptances({
+          customerId: result.customer.id,
+          policySlugs: REGISTRATION_POLICY_SLUGS,
+          context: "registration",
+        }).catch(() => {});
       }
 
       const emailDispatch = await sendCustomerAuthEmail({
