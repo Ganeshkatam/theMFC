@@ -515,19 +515,29 @@ export const DEFAULT_LEGAL_POLICIES = [
               "Keeps you signed in securely across pages and validates customer actions.",
             ],
             [
+              "mfc_customer_csrf",
+              "Local Storage",
+              "Shares your CSRF security token across open tabs for authenticated requests.",
+            ],
+            [
               "mfc_cookie_consent_v1",
               "Local Storage",
               "Remembers your choice on the cookies and local storage notice.",
             ],
             [
-              "Cart & checkout draft",
-              "Local Storage",
-              "Preserves selected menu items and non-sensitive checkout preferences.",
+              "mfc_checkout_draft_v1",
+              "Session Storage",
+              "Temporarily preserves non-sensitive checkout form fields (name, phone, address, instructions, coupon code) in the current tab so a page reload does not clear what you typed. Cart items themselves are stored server-side in your MFC account.",
             ],
             [
-              "Selected location / branch",
+              "mfc_customer_location_v1",
               "Local Storage",
-              "Remembers your chosen area or branch for menu pricing and delivery checks.",
+              "Remembers your chosen area or location for branch and delivery eligibility checks.",
+            ],
+            [
+              "mfc_favorites_v1",
+              "Local Storage",
+              "Remembers menu items you saved as favourites on this device.",
             ],
             [
               "Push notification token queue",

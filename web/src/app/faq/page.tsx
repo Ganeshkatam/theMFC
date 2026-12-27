@@ -45,9 +45,9 @@ export default async function FaqPage() {
               <Link href="/menu" className="font-semibold text-[#C2410C] underline-offset-2 hover:underline">
                 menu
               </Link>
-              , add items to your cart, pick Pickup, Home Delivery, or Dine-in (via QR table menu),
-              sign in to your account, and complete checkout. Your cart saves your selected items
-              in your browser while you browse.
+              , sign in to your account, add items to your cart, pick Pickup, Home Delivery, or
+              Dine-in (via QR table menu), and complete checkout. Your cart is saved securely in
+              your account on the MFC server so it stays synced across refreshes and devices.
             </>
           ),
         },
