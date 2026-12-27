@@ -99,7 +99,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-page text-ink">
       <header className="sticky top-0 z-30 border-b border-border/80 bg-card/85 backdrop-blur-md transition-colors">
-        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
+        <div className="mx-auto w-full max-w-[1920px] px-4 sm:px-6 lg:px-7">
           {/* Top bar: Brand + Utilities with generous breathing room */}
           <div className="flex h-14 items-center justify-between gap-4">
             {/* Left: Brand Identity */}
@@ -288,7 +288,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
+      <main className="mx-auto w-full max-w-[1920px] px-4 py-6 sm:px-6 sm:py-8 lg:px-7">
         {children}
       </main>
     </div>

@@ -20,6 +20,7 @@ import { MobileNavDrawer } from "./MobileNavDrawer";
 import {
   filterV1RestaurantCategories,
 } from "@/lib/v1Scope";
+import { getFirstName } from "@/lib/accountCore";
 import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
 
 const NAV_LINKS = [
@@ -184,7 +185,7 @@ export function SiteHeader({
           : "border-b border-transparent bg-transparent shadow-none"
       }`}
     >
-      <div className="mx-auto flex h-[84px] w-full max-w-[1440px] items-center justify-between gap-2 px-4 sm:px-8 lg:px-5 xl:gap-4 xl:px-12">
+      <div className="mx-auto flex h-[84px] w-full max-w-[1920px] items-center justify-between gap-2 px-3 sm:px-5 lg:px-6 xl:gap-4 xl:px-7">
         {/* Left: Brand Identity (Orange chef-hat MFC lockup + vertical divider + Restaurant text) */}
         <Link
           href="/"
@@ -374,7 +375,9 @@ export function SiteHeader({
               }`}
             >
               <User className="h-[17px] w-[17px] shrink-0" aria-hidden="true" />
-              <span className="hidden whitespace-nowrap sm:inline">Account</span>
+              <span className="hidden max-w-[130px] truncate whitespace-nowrap sm:inline">
+                {getFirstName(customer.name) || "Account"}
+              </span>
             </Link>
           ) : (
             <Link
