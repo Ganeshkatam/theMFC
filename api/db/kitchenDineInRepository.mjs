@@ -14,6 +14,10 @@ function mapTableRow(r) {
     tableCode: r.table_code,
     label: r.label,
     capacity: Number(r.capacity),
+    section: r.section || "Main Floor",
+    floorOrder: Number(r.floor_order ?? 0),
+    posX: r.pos_x !== null && r.pos_x !== undefined ? Number(r.pos_x) : null,
+    posY: r.pos_y !== null && r.pos_y !== undefined ? Number(r.pos_y) : null,
     active: Boolean(r.active),
     available: Boolean(r.available),
     createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
@@ -76,7 +80,9 @@ function mapTicketEventRow(r) {
 export async function listDiningTables(branchId) {
   const pool = getPool();
   const { rows } = await pool.query(
-    `SELECT * FROM dining_tables WHERE branch_id = $1 ORDER BY table_code ASC`,
+    `SELECT * FROM dining_tables
+     WHERE branch_id = $1
+     ORDER BY floor_order ASC, table_code ASC`,
     [branchId]
   );
   return rows.map(mapTableRow);
@@ -169,6 +175,10 @@ export async function createDiningTable({
   tableCode,
   label,
   capacity,
+  section = "Main Floor",
+  floorOrder = 0,
+  posX = null,
+  posY = null,
   available = true,
   active = true,
 }) {
@@ -183,10 +193,25 @@ export async function createDiningTable({
   const id = `tbl_${crypto.randomBytes(6).toString("hex")}`;
   try {
     const { rows } = await pool.query(
-      `INSERT INTO dining_tables (id, branch_id, table_code, label, capacity, available, active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO dining_tables (
+        id, branch_id, table_code, label, capacity,
+        section, floor_order, pos_x, pos_y, available, active
+      )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING *`,
-      [id, branchId, tableCode, label, capacity, Boolean(available), Boolean(active)]
+      [
+        id,
+        branchId,
+        tableCode,
+        label,
+        capacity,
+        String(section || "Main Floor").trim().slice(0, 60) || "Main Floor",
+        Number.isInteger(floorOrder) ? floorOrder : 0,
+        posX !== null && posX !== undefined ? Number(posX) : null,
+        posY !== null && posY !== undefined ? Number(posY) : null,
+        Boolean(available),
+        Boolean(active),
+      ]
     );
     return { table: mapTableRow(rows[0]) };
   } catch (err) {
@@ -200,38 +225,95 @@ export async function createDiningTable({
 export async function updateDiningTable({
   branchId,
   tableId,
+  tableCode,
   label,
   capacity,
+  section,
+  floorOrder,
+  posX,
+  posY,
   available,
   active,
 }) {
   const pool = getPool();
-  const curRes = await pool.query(
-    "SELECT * FROM dining_tables WHERE id = $1 AND branch_id = $2 LIMIT 1",
-    [tableId, branchId]
-  );
-  if (curRes.rows.length === 0) return null;
-  const cur = curRes.rows[0];
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const curRes = await client.query(
+      "SELECT * FROM dining_tables WHERE id = $1 AND branch_id = $2 FOR UPDATE",
+      [tableId, branchId]
+    );
+    if (curRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { notFound: true };
+    }
+    const cur = curRes.rows[0];
 
-  const { rows } = await pool.query(
-    `UPDATE dining_tables
-     SET label = $3,
-         capacity = $4,
-         available = $5,
-         active = $6,
-         updated_at = NOW()
-     WHERE id = $1 AND branch_id = $2
-     RETURNING *`,
-    [
-      tableId,
-      branchId,
-      label !== undefined ? label : cur.label,
-      capacity !== undefined ? capacity : cur.capacity,
-      available !== undefined ? Boolean(available) : cur.available,
-      active !== undefined ? Boolean(active) : cur.active,
-    ]
-  );
-  return mapTableRow(rows[0]);
+    const nextActive = active !== undefined ? Boolean(active) : Boolean(cur.active);
+    const nextAvailable =
+      available !== undefined ? Boolean(available) : Boolean(cur.available);
+
+    // Block deactivating or taking a table out of service while a live session is open
+    if (!nextActive || !nextAvailable) {
+      const openSes = await client.query(
+        `SELECT id FROM dine_in_sessions
+         WHERE table_id = $1 AND branch_id = $2 AND status = 'OPEN'
+         LIMIT 1`,
+        [tableId, branchId]
+      );
+      if (openSes.rows.length > 0) {
+        await client.query("ROLLBACK");
+        return {
+          conflict: "TABLE_SESSION_OPEN",
+          error: "Close the active dine-in session before marking this table unavailable or inactive.",
+        };
+      }
+    }
+
+    const { rows } = await client.query(
+      `UPDATE dining_tables
+       SET table_code = $3,
+           label = $4,
+           capacity = $5,
+           section = $6,
+           floor_order = $7,
+           pos_x = $8,
+           pos_y = $9,
+           available = $10,
+           active = $11,
+           updated_at = NOW()
+       WHERE id = $1 AND branch_id = $2
+       RETURNING *`,
+      [
+        tableId,
+        branchId,
+        tableCode !== undefined ? tableCode : cur.table_code,
+        label !== undefined ? label : cur.label,
+        capacity !== undefined ? capacity : cur.capacity,
+        section !== undefined
+          ? String(section || "Main Floor").trim().slice(0, 60) || "Main Floor"
+          : cur.section || "Main Floor",
+        floorOrder !== undefined ? floorOrder : cur.floor_order ?? 0,
+        posX !== undefined ? posX : cur.pos_x ?? null,
+        posY !== undefined ? posY : cur.pos_y ?? null,
+        nextAvailable,
+        nextActive,
+      ]
+    );
+    await client.query("COMMIT");
+    return { table: mapTableRow(rows[0]) };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    if (err?.code === "23505") {
+      return {
+        conflict: "DUPLICATE_TABLE_CODE",
+        error: "A table with this tableCode already exists in this branch.",
+      };
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 // --- B5.3: Dine-In Sessions (at most 1 OPEN session per table) ---

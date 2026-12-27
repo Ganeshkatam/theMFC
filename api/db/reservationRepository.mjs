@@ -18,11 +18,15 @@ function generateReferenceCode() {
 }
 
 function mapReservationRow(r) {
+  const resolvedName = r.customer_name || r.guest_name || null;
   return {
     id: r.id,
     referenceCode: r.reference_code,
-    customerId: r.customer_id,
-    ...(r.customer_name ? { customerName: r.customer_name } : {}),
+    customerId: r.customer_id ?? null,
+    source: r.source || "customer",
+    ...(resolvedName ? { customerName: resolvedName } : {}),
+    ...(r.guest_name ? { guestName: r.guest_name } : {}),
+    ...(r.guest_phone ? { guestPhone: r.guest_phone } : {}),
     ...(r.customer_email ? { customerEmail: r.customer_email } : {}),
     branchId: r.branch_id,
     ...(r.branch_name ? { branchName: r.branch_name } : {}),
@@ -250,6 +254,128 @@ export async function createCustomerReservation({
       newStatus: "PENDING",
       reason: notes,
       metadata: { guestCount, tableId: resolvedTableId, startIso, endIso },
+    });
+
+    const fullRes = await client.query(`${BASE_RESERVATION_SELECT} WHERE r.id = $1`, [
+      rows[0].id,
+    ]);
+    await client.query("COMMIT");
+    return mapReservationRow(fullRes.rows[0]);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    if (err?.code === "23P01") {
+      throw makeResvError(
+        409,
+        "TABLE_ALREADY_RESERVED",
+        "That table is already reserved for the selected time window."
+      );
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function createStaffReservation({
+  actor,
+  branchId,
+  guestName,
+  guestPhone = null,
+  tableId = null,
+  guestCount,
+  startIso,
+  endIso,
+  initialStatus = "CONFIRMED",
+  notes = null,
+}) {
+  if (!isV1ParticipatingBranch(branchId)) {
+    throw makeResvError(409, "BRANCH_EXCLUDED_V1", "This branch is not participating in MFC V1.");
+  }
+  const cleanGuestName = String(guestName || "").trim().slice(0, 100);
+  if (cleanGuestName.length < 2) {
+    throw makeResvError(422, "GUEST_NAME_REQUIRED", "Guest name (at least 2 characters) is required.");
+  }
+  const cleanGuestPhone = guestPhone ? String(guestPhone).trim().slice(0, 20) : null;
+  const status = initialStatus === "PENDING" ? "PENDING" : "CONFIRMED";
+
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const branchRes = await client.query(
+      "SELECT id, active FROM branches WHERE id = $1 LIMIT 1",
+      [branchId]
+    );
+    if (branchRes.rows.length === 0) {
+      throw makeResvError(404, "BRANCH_NOT_FOUND", "Branch not found.");
+    }
+    if (!branchRes.rows[0].active) {
+      throw makeResvError(409, "BRANCH_INACTIVE", "This branch is not currently accepting reservations.");
+    }
+
+    let resolvedTableId = tableId ? String(tableId).trim() : null;
+    if (resolvedTableId) {
+      const tableRes = await client.query(
+        `SELECT id, capacity, active
+         FROM dining_tables
+         WHERE id = $1 AND branch_id = $2
+         FOR UPDATE`,
+        [resolvedTableId, branchId]
+      );
+      if (tableRes.rows.length === 0) {
+        throw makeResvError(404, "TABLE_NOT_FOUND", "Selected table does not belong to this branch.");
+      }
+      if (!tableRes.rows[0].active) {
+        throw makeResvError(409, "TABLE_INACTIVE", "Selected table is inactive.");
+      }
+      if (guestCount > Number(tableRes.rows[0].capacity)) {
+        throw makeResvError(
+          422,
+          "CAPACITY_EXCEEDED",
+          `Guest count (${guestCount}) exceeds table capacity (${tableRes.rows[0].capacity}).`
+        );
+      }
+    }
+
+    const id = `resv_${crypto.randomBytes(8).toString("hex")}`;
+    const refCode = generateReferenceCode();
+    const cleanNotes = notes ? String(notes).trim().slice(0, 500) : null;
+
+    const { rows } = await client.query(
+      `INSERT INTO table_reservations (
+        id, reference_code, customer_id, branch_id, table_id,
+        guest_count, reservation_start, reservation_end, status, notes,
+        guest_name, guest_phone, source, decided_by
+      ) VALUES ($1, $2, NULL, $3, $4, $5, $6::timestamptz, $7::timestamptz, $8, $9, $10, $11, 'staff', $12)
+      RETURNING id`,
+      [
+        id,
+        refCode,
+        branchId,
+        resolvedTableId,
+        guestCount,
+        startIso,
+        endIso,
+        status,
+        cleanNotes,
+        cleanGuestName,
+        cleanGuestPhone,
+        actor?.id ?? null,
+      ]
+    );
+
+    await appendReservationAuditTx(client, {
+      reservationId: rows[0].id,
+      branchId,
+      actorType: "staff",
+      actorId: actor?.id ?? null,
+      actorLabel: actor?.email || actor?.name || "staff",
+      action: status === "CONFIRMED" ? "RESERVATION_CREATED_CONFIRMED" : "RESERVATION_CREATED",
+      previousStatus: null,
+      newStatus: status,
+      reason: cleanNotes,
+      metadata: { source: "staff", guestName: cleanGuestName, guestCount, tableId: resolvedTableId, startIso, endIso },
     });
 
     const fullRes = await client.query(`${BASE_RESERVATION_SELECT} WHERE r.id = $1`, [

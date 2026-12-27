@@ -292,6 +292,76 @@ try {
     /append-only/i
   );
   console.log("  [PASS] 7. Immutable reservation_audit_logs verified (mfc_app_role 42501 + trigger)");
+
+  // 8. Table layout PATCH, active-session deactivation guard, staff walk-in reservation & overlap guard
+  const layoutPatch = await req("PATCH", `/admin/v1/branches/${BRANCH_A}/tables/${tableAId}`, {
+    body: { section: "AC Hall", floorOrder: 2, posX: 20, posY: 40 },
+    headers: ownerHdr,
+  });
+  assert.equal(layoutPatch.status, 200, layoutPatch.text);
+  assert.equal(layoutPatch.json.table.section, "AC Hall");
+  assert.equal(layoutPatch.json.table.floorOrder, 2);
+  assert.equal(layoutPatch.json.table.posX, 20);
+  assert.equal(layoutPatch.json.table.posY, 40);
+
+  // Table still has OPEN session from step 5 -> cannot mark unavailable or inactive
+  const blockedDeactivate = await req("PATCH", `/admin/v1/branches/${BRANCH_A}/tables/${tableAId}`, {
+    body: { active: false },
+    headers: ownerHdr,
+  });
+  assert.equal(blockedDeactivate.status, 409, blockedDeactivate.text);
+  assert.equal(blockedDeactivate.json?.code, "TABLE_SESSION_OPEN");
+
+  // Staff walk-in reservation (no customer account required) + overlap guard
+  const walkInStart = new Date(Date.now() + 72 * 60 * 60_000).toISOString();
+  const walkInOverlap = new Date(Date.parse(walkInStart) + 30 * 60_000).toISOString();
+  const staffResv = await req("POST", `/admin/v1/branches/${BRANCH_A}/reservations`, {
+    body: {
+      guestName: "Walk-in Family",
+      guestPhone: "9876543211",
+      guestCount: 4,
+      tableId: tableAId,
+      reservationStart: walkInStart,
+      durationMinutes: 90,
+      status: "CONFIRMED",
+      notes: "Phone booking",
+    },
+    headers: ownerHdr,
+  });
+  assert.equal(staffResv.status, 201, staffResv.text);
+  assert.equal(staffResv.json.reservation.source, "staff");
+  assert.equal(staffResv.json.reservation.customerId, null);
+  assert.equal(staffResv.json.reservation.customerName, "Walk-in Family");
+
+  const staffOverlap = await req("POST", `/admin/v1/branches/${BRANCH_A}/reservations`, {
+    body: {
+      guestName: "Overlap Guest",
+      guestCount: 4,
+      tableId: tableAId,
+      reservationStart: walkInOverlap,
+      durationMinutes: 60,
+    },
+    headers: ownerHdr,
+  });
+  assert.equal(staffOverlap.status, 409, staffOverlap.text);
+  assert.equal(staffOverlap.json?.code, "TABLE_ALREADY_RESERVED");
+
+  // Close open session -> deactivation now succeeds
+  const closeSes = await req(
+    "POST",
+    `/admin/v1/branches/${BRANCH_A}/dine-in-sessions/${checkIn.json.reservation.dineInSessionId}/close`,
+    { body: { notes: "Bill settled" }, headers: ownerHdr }
+  );
+  assert.equal(closeSes.status, 200, closeSes.text);
+
+  const allowDeactivate = await req("PATCH", `/admin/v1/branches/${BRANCH_A}/tables/${tableAId}`, {
+    body: { available: false },
+    headers: ownerHdr,
+  });
+  assert.equal(allowDeactivate.status, 200, allowDeactivate.text);
+  assert.equal(allowDeactivate.json.table.available, false);
+  console.log("  [PASS] 8. Table layout, active-session guard, and staff walk-in reservation verified");
+
   console.log("\nALL PHASE 3 RESERVATIONS E2E & CONCURRENCY TESTS PASSED.");
 } finally {
   serverProc.kill("SIGTERM");

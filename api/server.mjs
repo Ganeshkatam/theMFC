@@ -73,6 +73,7 @@ import {
   cancelCustomerReservation,
   checkReservationAvailability,
   createCustomerReservation,
+  createStaffReservation,
   getCustomerReservation,
   getReservationAuditLogs,
   listBranchReservations,
@@ -4622,11 +4623,39 @@ const server = http.createServer(async (req, res) => {
           error: "tableCode and integer capacity (1–50) are required.",
         });
       }
+      const section =
+        typeof body.section === "string" && body.section.trim()
+          ? body.section.trim().slice(0, 60)
+          : "Main Floor";
+      const floorOrder =
+        body.floorOrder !== undefined ? Number(body.floorOrder) : 0;
+      if (!Number.isInteger(floorOrder) || floorOrder < 0 || floorOrder > 9999) {
+        return sendJson(req, res, 400, {
+          error: "floorOrder must be an integer between 0 and 9999.",
+        });
+      }
+      const parsePos = (val, name) => {
+        if (val === undefined || val === null || val === "") return { ok: true, value: null };
+        const n = Number(val);
+        if (!Number.isInteger(n) || n < 0 || n > 100) {
+          return { ok: false, error: `${name} must be an integer between 0 and 100.` };
+        }
+        return { ok: true, value: n };
+      };
+      const posXRes = parsePos(body.posX, "posX");
+      if (!posXRes.ok) return sendJson(req, res, 400, { error: posXRes.error });
+      const posYRes = parsePos(body.posY, "posY");
+      if (!posYRes.ok) return sendJson(req, res, 400, { error: posYRes.error });
+
       const resTbl = await createDiningTable({
         branchId,
         tableCode,
         label,
         capacity,
+        section,
+        floorOrder,
+        posX: posXRes.value,
+        posY: posYRes.value,
         available: body.available !== undefined ? Boolean(body.available) : true,
         active: body.active !== undefined ? Boolean(body.active) : true,
       });
@@ -4665,18 +4694,62 @@ const server = http.createServer(async (req, res) => {
       if (body.active !== undefined && typeof body.active !== "boolean") {
         return sendJson(req, res, 400, { error: "active must be a boolean." });
       }
-      const updated = await updateDiningTable({
+      if (
+        body.tableCode !== undefined &&
+        (typeof body.tableCode !== "string" || !body.tableCode.trim() || body.tableCode.trim().length > 32)
+      ) {
+        return sendJson(req, res, 400, {
+          error: "tableCode must be a non-empty string up to 32 characters.",
+        });
+      }
+      if (
+        body.floorOrder !== undefined &&
+        (!Number.isInteger(body.floorOrder) || body.floorOrder < 0 || body.floorOrder > 9999)
+      ) {
+        return sendJson(req, res, 400, {
+          error: "floorOrder must be an integer between 0 and 9999.",
+        });
+      }
+      const parsePatchPos = (val, name) => {
+        if (val === undefined) return { ok: true, value: undefined };
+        if (val === null || val === "") return { ok: true, value: null };
+        const n = Number(val);
+        if (!Number.isInteger(n) || n < 0 || n > 100) {
+          return { ok: false, error: `${name} must be an integer between 0 and 100.` };
+        }
+        return { ok: true, value: n };
+      };
+      const posXRes = parsePatchPos(body.posX, "posX");
+      if (!posXRes.ok) return sendJson(req, res, 400, { error: posXRes.error });
+      const posYRes = parsePatchPos(body.posY, "posY");
+      if (!posYRes.ok) return sendJson(req, res, 400, { error: posYRes.error });
+
+      const result = await updateDiningTable({
         branchId,
         tableId,
+        tableCode: typeof body.tableCode === "string" ? body.tableCode.trim().slice(0, 32) : undefined,
         label: typeof body.label === "string" ? body.label.trim().slice(0, 80) : undefined,
         capacity: body.capacity,
+        section:
+          typeof body.section === "string" && body.section.trim()
+            ? body.section.trim().slice(0, 60)
+            : undefined,
+        floorOrder: body.floorOrder,
+        posX: posXRes.value,
+        posY: posYRes.value,
         available: body.available,
         active: body.active,
       });
-      if (!updated) {
+      if (result.notFound) {
         return sendJson(req, res, 404, { error: "Dining table not found." });
       }
-      return sendJson(req, res, 200, { table: updated });
+      if (result.conflict) {
+        return sendJson(req, res, 409, {
+          code: result.conflict,
+          error: result.error,
+        });
+      }
+      return sendJson(req, res, 200, { table: result.table });
     }
 
     const branchSessionsMatch = pathname.match(
@@ -5902,6 +5975,50 @@ const server = http.createServer(async (req, res) => {
           status: url.searchParams.get("status"),
         });
         return sendJson(req, res, 200, { reservations });
+      } catch (err) {
+        return sendReservationError(err);
+      }
+    }
+    if (req.method === "POST" && adminResvListMatch) {
+      const branchId = decodeURIComponent(adminResvListMatch[1]);
+      const ok = await authorizeBranch(branchId, "tables.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+      const validated = validateCreateReservationInput({
+        ...body,
+        branchId,
+      });
+      if (!validated.ok) {
+        return sendJson(req, res, 422, {
+          code: validated.code,
+          error: validated.error,
+        });
+      }
+      const guestName = String(body.guestName || "").trim();
+      if (guestName.length < 2) {
+        return sendJson(req, res, 422, {
+          code: "GUEST_NAME_REQUIRED",
+          error: "Guest name (at least 2 characters) is required.",
+        });
+      }
+      const initialStatus =
+        String(body.status || "CONFIRMED").toUpperCase() === "PENDING"
+          ? "PENDING"
+          : "CONFIRMED";
+      try {
+        const reservation = await createStaffReservation({
+          actor: ok.auth.user,
+          branchId,
+          guestName,
+          guestPhone: typeof body.guestPhone === "string" ? body.guestPhone.trim() : null,
+          tableId: validated.tableId,
+          guestCount: validated.guestCount,
+          startIso: validated.startIso,
+          endIso: validated.endIso,
+          initialStatus,
+          notes: validated.notes,
+        });
+        return sendJson(req, res, 201, { reservation });
       } catch (err) {
         return sendReservationError(err);
       }
