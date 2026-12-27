@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { MapPin, Save, Shield, UserCheck } from "lucide-react";
+import { MapPin, Pencil, Save, Shield, UserCheck, X } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import {
   DashboardEmptyState,
@@ -22,6 +22,7 @@ import {
 
 export function ProfileView() {
   const { user, setUser, branches, setStatusMsg } = useAdmin();
+  const [editingName, setEditingName] = useState(false);
   const [name, setName] = useState(user.name);
   const [savingName, setSavingName] = useState(false);
 
@@ -76,6 +77,7 @@ export function ProfileView() {
         body: JSON.stringify({ name: trimmed }),
       });
       setUser(data.user);
+      setEditingName(false);
       setStatusMsg("Profile updated.");
       void loadData();
     } catch (err) {
@@ -115,8 +117,26 @@ export function ProfileView() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         {/* 1. Identity */}
         <SurfaceCard className="lg:col-span-2">
-          <WidgetHeader title="Identity" subtitle="Your display name and login email" />
-          <form onSubmit={saveProfile} className="space-y-4">
+          <WidgetHeader
+            title="Identity"
+            subtitle="Your display name and login email"
+            action={
+              !editingName ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setName(user.name);
+                    setEditingName(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-subtle"
+                >
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  Edit Profile
+                </button>
+              ) : null
+            }
+          />
+          <div className="space-y-4">
             <div className="flex items-center gap-4">
               <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand text-lg font-bold text-white">
                 {initials}
@@ -127,42 +147,71 @@ export function ProfileView() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-ink">
-                  Display Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  minLength={2}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-ink">
-                  Email Address
-                </label>
-                <input
-                  type="email"
-                  disabled
-                  value={user.email}
-                  className="w-full rounded-xl border border-border bg-subtle px-3.5 py-2 text-sm text-muted"
-                />
-              </div>
-            </div>
+            {!editingName ? (
+              <dl className="grid grid-cols-1 gap-4 rounded-2xl border border-border bg-subtle/40 p-4 sm:grid-cols-2">
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                    Display Name
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium text-ink">{displayName}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                    Email Address
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium text-ink">{user.email}</dd>
+                </div>
+              </dl>
+            ) : (
+              <form onSubmit={saveProfile} className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-ink">
+                      Display Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      autoFocus
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
+                    />
+                  </div>
+                  <div>
+                    <p className="mb-1.5 text-xs font-semibold text-ink">Email Address</p>
+                    <p className="rounded-xl border border-border bg-subtle px-3.5 py-2 text-sm text-muted">
+                      {user.email}
+                    </p>
+                  </div>
+                </div>
 
-            <button
-              type="submit"
-              disabled={savingName}
-              className="inline-flex items-center gap-1.5 rounded-full bg-brand px-5 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
-            >
-              <Save className="h-3.5 w-3.5" aria-hidden="true" />
-              {savingName ? "Saving…" : "Save Identity"}
-            </button>
-          </form>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={savingName}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-brand px-5 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
+                  >
+                    <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                    {savingName ? "Saving…" : "Save Identity"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setName(user.name);
+                      setEditingName(false);
+                    }}
+                    disabled={savingName}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink hover:bg-subtle disabled:opacity-60"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         </SurfaceCard>
 
         {/* 2. Account & 3. Branch Access */}

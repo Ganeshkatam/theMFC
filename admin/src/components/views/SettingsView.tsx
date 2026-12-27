@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Lock, LogOut, Save } from "lucide-react";
+import { Lock, LogOut, Pencil, Save, X } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import {
   DashboardSkeleton,
@@ -109,8 +109,19 @@ function AccountSettingsTab({
   setUser: React.Dispatch<React.SetStateAction<AuthUser | null>>;
   setStatusMsg: (msg: string) => void;
 }) {
+  const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user.name);
   const [saving, setSaving] = useState(false);
+
+  const startEdit = () => {
+    setName(user.name);
+    setEditing(true);
+  };
+
+  const cancelEdit = () => {
+    setName(user.name);
+    setEditing(false);
+  };
 
   const onSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,6 +133,7 @@ function AccountSettingsTab({
         body: JSON.stringify({ name: name.trim() }),
       });
       setUser(data.user);
+      setEditing(false);
       setStatusMsg("Account display name saved.");
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not save account.");
@@ -132,41 +144,80 @@ function AccountSettingsTab({
 
   return (
     <SurfaceCard>
-      <WidgetHeader title="Account" subtitle="Personal display name and identity" />
-      <form onSubmit={onSave} className="max-w-lg space-y-4">
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-ink">
-            Display Name
-          </label>
-          <input
-            type="text"
-            required
-            minLength={2}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
-          />
-        </div>
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-ink">
-            Email Address
-          </label>
-          <input
-            type="email"
-            disabled
-            value={user.email}
-            className="w-full rounded-xl border border-border bg-subtle px-3.5 py-2 text-sm text-muted"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex items-center gap-1.5 rounded-full bg-brand px-5 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
-        >
-          <Save className="h-3.5 w-3.5" aria-hidden="true" />
-          {saving ? "Saving…" : "Save Changes"}
-        </button>
-      </form>
+      <WidgetHeader
+        title="Account"
+        subtitle="Personal display name and identity"
+        action={
+          !editing ? (
+            <button
+              type="button"
+              onClick={startEdit}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-subtle"
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              Edit
+            </button>
+          ) : null
+        }
+      />
+      {!editing ? (
+        <dl className="grid max-w-lg grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Display Name
+            </dt>
+            <dd className="mt-1 text-sm font-medium text-ink">{user.name}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Email Address
+            </dt>
+            <dd className="mt-1 text-sm font-medium text-ink">{user.email}</dd>
+          </div>
+        </dl>
+      ) : (
+        <form onSubmit={onSave} className="max-w-lg space-y-4">
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-ink">
+              Display Name
+            </label>
+            <input
+              type="text"
+              required
+              minLength={2}
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
+            />
+          </div>
+          <div>
+            <p className="mb-1 text-xs font-semibold text-ink">Email Address</p>
+            <p className="rounded-xl border border-border bg-subtle px-3.5 py-2 text-sm text-muted">
+              {user.email}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-full bg-brand px-5 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
+            >
+              <Save className="h-3.5 w-3.5" aria-hidden="true" />
+              {saving ? "Saving…" : "Save Changes"}
+            </button>
+            <button
+              type="button"
+              onClick={cancelEdit}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink hover:bg-subtle disabled:opacity-60"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
     </SurfaceCard>
   );
 }
@@ -179,7 +230,15 @@ function BusinessSettingsTab({
   setStatusMsg: (msg: string) => void;
 }) {
   const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savedBrand, setSavedBrand] = useState<BrandSettings>({
+    shortName: "",
+    headerSubtitle: "",
+    email: "",
+    fssai: "",
+    gstin: "",
+  });
   const [form, setForm] = useState<BrandSettings>({
     shortName: "",
     headerSubtitle: "",
@@ -191,17 +250,29 @@ function BusinessSettingsTab({
   useEffect(() => {
     apiFetch<{ brand: BrandSettings }>("/admin/settings")
       .then((data) => {
-        setForm({
+        const next: BrandSettings = {
           shortName: data.brand?.shortName || "",
           headerSubtitle: data.brand?.headerSubtitle || "",
           email: data.brand?.email || "",
           fssai: data.brand?.fssai || "",
           gstin: data.brand?.gstin || "",
-        });
+        };
+        setSavedBrand(next);
+        setForm(next);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
+
+  const startEdit = () => {
+    setForm(savedBrand);
+    setEditing(true);
+  };
+
+  const cancelEdit = () => {
+    setForm(savedBrand);
+    setEditing(false);
+  };
 
   const saveBusiness = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -213,6 +284,8 @@ function BusinessSettingsTab({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
+      setSavedBrand(form);
+      setEditing(false);
       setStatusMsg("Business settings saved to brand_settings.");
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not save business settings.");
@@ -226,9 +299,71 @@ function BusinessSettingsTab({
       <WidgetHeader
         title="Business"
         subtitle="Persisted in brand_settings · Reporting timezone: Asia/Kolkata (INR)"
+        action={
+          !loading && isOwner && !editing ? (
+            <button
+              type="button"
+              onClick={startEdit}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-subtle"
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              Edit Business
+            </button>
+          ) : null
+        }
       />
       {loading ? (
         <DashboardSkeleton lines={4} />
+      ) : !editing ? (
+        <div className="space-y-4">
+          <dl className="grid max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Business Short Name
+              </dt>
+              <dd className="mt-1 text-sm font-medium text-ink">
+                {savedBrand.shortName || "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Contact Email
+              </dt>
+              <dd className="mt-1 text-sm font-medium text-ink">
+                {savedBrand.email || "—"}
+              </dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Header Subtitle
+              </dt>
+              <dd className="mt-1 text-sm font-medium text-ink">
+                {savedBrand.headerSubtitle || "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                FSSAI License Number
+              </dt>
+              <dd className="mt-1 font-mono text-sm font-medium text-ink">
+                {savedBrand.fssai || "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                GSTIN
+              </dt>
+              <dd className="mt-1 font-mono text-sm font-medium text-ink">
+                {savedBrand.gstin || "—"}
+              </dd>
+            </div>
+          </dl>
+          {!isOwner && (
+            <p className="text-xs text-muted">
+              Read-only view. Only owner accounts can modify business settings.
+            </p>
+          )}
+        </div>
       ) : (
         <form onSubmit={saveBusiness} className="grid max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -237,10 +372,10 @@ function BusinessSettingsTab({
             </label>
             <input
               type="text"
-              disabled={!isOwner}
+              autoFocus
               value={form.shortName || ""}
               onChange={(e) => setForm((p) => ({ ...p, shortName: e.target.value }))}
-              className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand disabled:bg-subtle"
+              className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
             />
           </div>
           <div>
@@ -249,10 +384,9 @@ function BusinessSettingsTab({
             </label>
             <input
               type="email"
-              disabled={!isOwner}
               value={form.email || ""}
               onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
-              className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand disabled:bg-subtle"
+              className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
             />
           </div>
           <div className="sm:col-span-2">
@@ -261,10 +395,9 @@ function BusinessSettingsTab({
             </label>
             <input
               type="text"
-              disabled={!isOwner}
               value={form.headerSubtitle || ""}
               onChange={(e) => setForm((p) => ({ ...p, headerSubtitle: e.target.value }))}
-              className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand disabled:bg-subtle"
+              className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
             />
           </div>
           <div>
@@ -273,10 +406,9 @@ function BusinessSettingsTab({
             </label>
             <input
               type="text"
-              disabled={!isOwner}
               value={form.fssai || ""}
               onChange={(e) => setForm((p) => ({ ...p, fssai: e.target.value }))}
-              className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand disabled:bg-subtle"
+              className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
             />
           </div>
           <div>
@@ -285,28 +417,30 @@ function BusinessSettingsTab({
             </label>
             <input
               type="text"
-              disabled={!isOwner}
               value={form.gstin || ""}
               onChange={(e) => setForm((p) => ({ ...p, gstin: e.target.value }))}
-              className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand disabled:bg-subtle"
+              className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
             />
           </div>
 
-          <div className="sm:col-span-2">
-            {isOwner ? (
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-full bg-brand px-5 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
-              >
-                <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                {saving ? "Saving…" : "Save Business Settings"}
-              </button>
-            ) : (
-              <p className="text-xs text-muted">
-                Read-only view. Only owner accounts can modify business settings.
-              </p>
-            )}
+          <div className="flex items-center gap-2 sm:col-span-2">
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-full bg-brand px-5 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
+            >
+              <Save className="h-3.5 w-3.5" aria-hidden="true" />
+              {saving ? "Saving…" : "Save Business Settings"}
+            </button>
+            <button
+              type="button"
+              onClick={cancelEdit}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink hover:bg-subtle disabled:opacity-60"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              Cancel
+            </button>
           </div>
         </form>
       )}
@@ -369,6 +503,7 @@ function SecuritySettingsTab({
 }: {
   setStatusMsg: (msg: string) => void;
 }) {
+  const [editingPassword, setEditingPassword] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -414,6 +549,7 @@ function SecuritySettingsTab({
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      setEditingPassword(false);
       setStatusMsg("Password updated.");
       void loadSessions();
     } catch (err) {
@@ -440,66 +576,104 @@ function SecuritySettingsTab({
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <SurfaceCard>
         <WidgetHeader
-          title="Change Password"
+          title="Password"
           subtitle="Minimum 8 characters"
+          action={
+            !editingPassword ? (
+              <button
+                type="button"
+                onClick={() => setEditingPassword(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-subtle"
+              >
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                Change Password
+              </button>
+            ) : null
+          }
         />
-        <form onSubmit={handlePasswordChange} className="space-y-3.5">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-ink">
-              Current Password
-            </label>
-            <input
-              type="password"
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
-            />
+        {!editingPassword ? (
+          <div className="rounded-2xl border border-border bg-subtle/50 p-4 text-xs">
+            <p className="font-semibold text-ink">Password protected</p>
+            <p className="mt-0.5 text-muted">
+              Click <strong className="text-ink">Change Password</strong> to update your sign-in password.
+            </p>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-ink">
-              New Password
+        ) : (
+          <form onSubmit={handlePasswordChange} className="space-y-3.5">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-ink">
+                Current Password
+              </label>
+              <input
+                type="password"
+                required
+                autoFocus
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-ink">
+                New Password
+              </label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-ink">
+                Confirm New Password
+              </label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-xs text-muted">
+              <input
+                type="checkbox"
+                checked={revokeOthers}
+                onChange={(e) => setRevokeOthers(e.target.checked)}
+                className="h-4 w-4 accent-brand"
+              />
+              Sign out all other active sessions
             </label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-ink">
-              Confirm New Password
-            </label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
-            />
-          </div>
-          <label className="flex items-center gap-2 text-xs text-muted">
-            <input
-              type="checkbox"
-              checked={revokeOthers}
-              onChange={(e) => setRevokeOthers(e.target.checked)}
-              className="h-4 w-4 accent-brand"
-            />
-            Sign out all other active sessions
-          </label>
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-1.5 rounded-full bg-brand px-5 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
-          >
-            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            {saving ? "Updating…" : "Update Password"}
-          </button>
-        </form>
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 rounded-full bg-brand px-5 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
+              >
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                {saving ? "Updating…" : "Update Password"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingPassword(false);
+                  setCurrentPassword("");
+                  setNewPassword("");
+                  setConfirmPassword("");
+                }}
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-ink hover:bg-subtle disabled:opacity-60"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
       </SurfaceCard>
 
       <SurfaceCard>

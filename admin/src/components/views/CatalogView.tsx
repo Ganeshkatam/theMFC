@@ -38,11 +38,10 @@ interface CatalogBranch {
 }
 
 function resolvePageSize(width: number): number {
-  if (width < 640) return 6;
-  if (width < 1024) return 8;
-  if (width < 1280) return 9;
-  if (width < 1536) return 12;
-  return 16;
+  if (width < 768) return 6;
+  if (width < 1024) return 9;
+  if (width < 1280) return 12;
+  return 18;
 }
 
 function ProductCardImage({ src, alt }: { src?: string; alt: string }) {
@@ -112,12 +111,12 @@ export function CatalogView() {
   const [newImageUrl, setNewImageUrl] = useState("");
   const [newBranchIds, setNewBranchIds] = useState<string[]>([]);
 
-  // Edit drawer state
+  // Edit modal state
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [editRate, setEditRate] = useState("");
   const [editUnit, setEditUnit] = useState("");
   const [editDescription, setEditDescription] = useState("");
-  const [editAvailable, setEditAvailable] = useState(true);
+  const [togglingIds, setTogglingIds] = useState<Set<string>>(() => new Set());
   const [editImageUrl, setEditImageUrl] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
   const hasLoadedRef = useRef(false);
@@ -158,6 +157,15 @@ export function CatalogView() {
   }, [loadMenu]);
 
   useEffect(() => {
+    if (!editingItem) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setEditingItem(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editingItem]);
+
+  useEffect(() => {
     if (!addOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setAddOpen(false);
@@ -196,12 +204,17 @@ export function CatalogView() {
     setEditRate(item.rate !== null ? String(item.rate) : "");
     setEditUnit(item.unit || "in-store");
     setEditDescription(item.description || "");
-    setEditAvailable(item.available);
     setEditImageUrl(item.imageUrl || "");
   };
 
   const toggleGlobalAvailability = async (item: MenuItem) => {
+    if (togglingIds.has(item.id)) return;
     setOpenMenuId(null);
+    setTogglingIds((prev) => {
+      const next = new Set(prev);
+      next.add(item.id);
+      return next;
+    });
     try {
       const data = await apiFetch<{ item: MenuItem }>("/menu", {
         method: "PATCH",
@@ -223,6 +236,12 @@ export function CatalogView() {
       );
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Could not update availability.");
+    } finally {
+      setTogglingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
     }
   };
 
@@ -239,7 +258,6 @@ export function CatalogView() {
           rate: val !== null && Number.isFinite(val) ? val : null,
           unit: editUnit.trim() || "in-store",
           description: editDescription.trim(),
-          available: editAvailable,
           imageUrl: editImageUrl.trim(),
         }),
       });
@@ -628,7 +646,7 @@ export function CatalogView() {
       ) : viewMode === "grid" ? (
         <div
           ref={menuContainerRef}
-          className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4"
+          className="grid grid-cols-2 gap-2.5 sm:gap-3.5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
         >
           {pagedMenu.map((item) => {
             const avail = isItemAvailableInScope(item);
@@ -679,7 +697,7 @@ export function CatalogView() {
 
                   {/* Branch Pricing Mini-Cards */}
                   {visibleBranches.length > 0 ? (
-                    <div className="mt-2 space-y-1 sm:mt-3 sm:grid sm:grid-cols-2 sm:gap-2 sm:space-y-0">
+                    <div className="mt-2 space-y-1 sm:mt-2.5 sm:space-y-1.5">
                       {visibleBranches.map((b) => {
                         const isOverride = b.priceSource === "branch-item-override";
                         const cardTone = !b.visible
@@ -693,13 +711,13 @@ export function CatalogView() {
                           <div
                             key={b.branchId}
                             title={`${b.branchName}: ${!b.visible ? "Hidden" : b.available ? "Available" : "Sold Out"}${isOverride ? " (custom override)" : ""}`}
-                            className={`flex items-center justify-between gap-1 rounded-lg border px-2 py-1 sm:block sm:rounded-xl sm:px-2.5 sm:py-2 ${cardTone}`}
+                            className={`flex items-center justify-between gap-1 rounded-lg border px-2 py-1 ${cardTone}`}
                           >
                             <p className="flex min-w-0 items-center gap-1 text-[10px] font-semibold">
                               <MapPin className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
                               <span className="truncate">{b.branchName}</span>
                             </p>
-                            <p className="shrink-0 text-[11px] font-extrabold tabular-nums text-ink sm:mt-0.5 sm:text-sm">
+                            <p className="shrink-0 text-[11px] font-extrabold tabular-nums text-ink">
                               {!b.visible
                                 ? "Hidden"
                                 : b.rate !== null
@@ -719,8 +737,52 @@ export function CatalogView() {
                     </div>
                   )}
 
+                  {/* Global Availability Toggle Row */}
+                  <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/70 pt-2 sm:mt-3 sm:pt-2.5">
+                    <span
+                      className={`text-[11px] font-semibold sm:text-xs ${
+                        item.available ? "text-[#14663b]" : "text-[#991B1B]"
+                      }`}
+                    >
+                      {item.available ? "Available" : "Sold Out"}
+                    </span>
+                    <label
+                      title={
+                        item.available
+                          ? `Mark ${item.name} sold out globally`
+                          : `Mark ${item.name} available globally`
+                      }
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center ${
+                        togglingIds.has(item.id) ? "cursor-not-allowed opacity-55" : "cursor-pointer"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={item.available}
+                        aria-checked={item.available}
+                        aria-label={`Toggle global availability for ${item.name}`}
+                        disabled={togglingIds.has(item.id)}
+                        onChange={() => void toggleGlobalAvailability(item)}
+                        className="peer sr-only"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`h-5 w-9 rounded-full transition-colors motion-reduce:transition-none peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand ${
+                          item.available ? "bg-[#16A34A]" : "bg-border-strong"
+                        }`}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute left-0.5 h-4 w-4 rounded-full bg-white shadow-xs transition-transform motion-reduce:transition-none ${
+                          item.available ? "translate-x-4" : "translate-x-0"
+                        }`}
+                      />
+                    </label>
+                  </div>
+
                   {/* Bottom Actions */}
-                  <div className="relative mt-auto flex items-center gap-1 pt-2.5 sm:gap-2 sm:pt-3.5">
+                  <div className="relative mt-auto flex items-center gap-1 pt-2 sm:gap-2 sm:pt-2.5">
                     <button
                       type="button"
                       onClick={() => openEdit(item)}
@@ -847,15 +909,44 @@ export function CatalogView() {
                     <span className="text-xs font-bold tabular-nums text-ink sm:text-sm">
                       {item.rate !== null ? `₹${item.rate}` : "Unlisted"}
                     </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold sm:px-2.5 sm:py-1 sm:text-[11px] ${
+                    <label
+                      title={
                         item.available
-                          ? "bg-[#EAF6EE] text-success"
-                          : "bg-[#FCECED] text-error"
+                          ? `Mark ${item.name} sold out globally`
+                          : `Mark ${item.name} available globally`
+                      }
+                      className={`inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-2.5 py-1 text-[10px] font-semibold sm:text-[11px] ${
+                        togglingIds.has(item.id) ? "cursor-not-allowed opacity-55" : "cursor-pointer"
                       }`}
                     >
-                      {item.available ? "Available" : "Sold Out"}
-                    </span>
+                      <span className={item.available ? "text-success" : "text-[#991B1B]"}>
+                        {item.available ? "Available" : "Sold Out"}
+                      </span>
+                      <span className="relative inline-flex h-4 w-7 shrink-0 items-center">
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          checked={item.available}
+                          aria-checked={item.available}
+                          aria-label={`Toggle global availability for ${item.name}`}
+                          disabled={togglingIds.has(item.id)}
+                          onChange={() => void toggleGlobalAvailability(item)}
+                          className="peer sr-only"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className={`h-4 w-7 rounded-full transition-colors motion-reduce:transition-none peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand ${
+                            item.available ? "bg-[#16A34A]" : "bg-border-strong"
+                          }`}
+                        />
+                        <span
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute left-0.5 h-3 w-3 rounded-full bg-white shadow-xs transition-transform motion-reduce:transition-none ${
+                            item.available ? "translate-x-3" : "translate-x-0"
+                          }`}
+                        />
+                      </span>
+                    </label>
                     <button
                       type="button"
                       onClick={() => openEdit(item)}
@@ -899,63 +990,67 @@ export function CatalogView() {
         </div>
       )}
 
-      {/* Side Drawer: Edit Product */}
+      {/* Modal: Edit Product */}
       {editingItem && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/30 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
           onClick={() => setEditingItem(null)}
         >
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={`Edit ${editingItem.name}`}
+            aria-labelledby="edit-product-modal-title"
             onClick={(e) => e.stopPropagation()}
-            className="flex h-full w-full max-w-md flex-col justify-between border-l border-border bg-card p-6 shadow-2xl"
+            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
           >
-            <div>
-              <div className="flex items-center justify-between border-b border-border pb-4">
-                <div>
-                  <h2 className="text-lg font-bold text-ink">{editingItem.name}</h2>
-                  <p className="text-xs text-muted">
-                    {editingItem.category}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setEditingItem(null)}
-                  aria-label="Close drawer"
-                  className="rounded-full p-1.5 text-muted hover:bg-subtle hover:text-ink"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+            <div className="flex items-center justify-between border-b border-border px-6 py-4">
+              <div>
+                <h2 id="edit-product-modal-title" className="text-lg font-bold text-ink">
+                  {editingItem.name}
+                </h2>
+                <p className="text-xs capitalize text-muted">
+                  {categoryLabelById.get(editingItem.category) || editingItem.category}
+                </p>
               </div>
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                aria-label="Close modal"
+                className="rounded-full p-1.5 text-muted hover:bg-subtle hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-              <form id="edit-product-form" onSubmit={saveEdit} className="mt-5 space-y-4">
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-ink">
-                    Rate (₹, leave blank for unlisted)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={editRate}
-                    onChange={(e) => setEditRate(e.target.value)}
-                    placeholder="In-store rate"
-                    className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm tabular-nums text-ink outline-none focus:border-brand"
-                  />
-                </div>
+            <div className="overflow-y-auto px-6 py-5">
+              <form id="edit-product-form" onSubmit={saveEdit} className="space-y-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-ink">
+                      Rate (₹, leave blank for unlisted)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={editRate}
+                      onChange={(e) => setEditRate(e.target.value)}
+                      placeholder="In-store rate"
+                      className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm tabular-nums text-ink outline-none focus:border-brand"
+                    />
+                  </div>
 
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-ink">
-                    Unit
-                  </label>
-                  <input
-                    type="text"
-                    value={editUnit}
-                    onChange={(e) => setEditUnit(e.target.value)}
-                    placeholder="per kg / per plate"
-                    className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
-                  />
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-ink">
+                      Unit
+                    </label>
+                    <input
+                      type="text"
+                      value={editUnit}
+                      onChange={(e) => setEditUnit(e.target.value)}
+                      placeholder="per kg / per plate"
+                      className="w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
+                    />
+                  </div>
                 </div>
 
                 <div>
@@ -970,34 +1065,6 @@ export function CatalogView() {
                     placeholder="Short appetizing description shown on the product modal"
                     className="w-full resize-none rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
                   />
-                </div>
-
-                <div className="flex items-center justify-between rounded-xl border border-border bg-subtle/40 px-3.5 py-2.5">
-                  <div>
-                    <span className="block text-xs font-semibold text-ink">
-                      Availability
-                    </span>
-                    <span className="block text-[11px] text-muted">
-                      {editAvailable ? "Available for ordering" : "Marked sold out globally"}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={editAvailable}
-                    aria-label={`Toggle global availability for ${editingItem.name}`}
-                    onClick={() => setEditAvailable((prev) => !prev)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
-                      editAvailable ? "bg-[#16A34A]" : "bg-[#D4D4D8]"
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
-                        editAvailable ? "translate-x-5" : "translate-x-0"
-                      }`}
-                    />
-                  </button>
                 </div>
 
                 {Array.isArray(editingItem.branches) && editingItem.branches.length > 0 && (
@@ -1042,7 +1109,7 @@ export function CatalogView() {
               </form>
             </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+            <div className="flex items-center justify-end gap-2 border-t border-border bg-card px-6 py-4">
               <button
                 type="button"
                 onClick={() => setEditingItem(null)}

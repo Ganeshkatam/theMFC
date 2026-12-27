@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw, Search } from "lucide-react";
+import { Pencil, RefreshCw, Search, X } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import {
   DashboardEmptyState,
@@ -44,6 +44,7 @@ export default function BranchPricingPage() {
   const activeBranchObj = branches.find((b) => b.id === branchId) ?? null;
   const [items, setItems] = useState<BranchCatalogueItem[]>([]);
   const [search, setSearch] = useState("");
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [draftRates, setDraftRates] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -110,6 +111,7 @@ export default function BranchPricingPage() {
         }
       );
       if (rateOverride !== undefined) {
+        setEditingItemId((cur) => (cur === item.id ? null : cur));
         setDraftRates((prev) => {
           const next = { ...prev };
           delete next[item.id];
@@ -238,30 +240,71 @@ export default function BranchPricingPage() {
                       {!it.globalAvailable ? " · Sold out globally" : !it.visible ? " · Hidden in branch" : ""}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min={0}
-                      step={1}
-                      placeholder="Override ₹"
-                      aria-label={`Branch override price for ${it.name}`}
-                      value={inputValue}
-                      onChange={(e) =>
-                        setDraftRates((prev) => ({ ...prev, [it.id]: e.target.value }))
-                      }
-                      className="w-24 rounded-lg border border-border bg-page px-2.5 py-1.5 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const raw = (draftVal ?? (savedOverrideRate !== null ? String(savedOverrideRate) : "")).trim();
-                        const parsed = raw === "" ? null : Number(raw);
-                        void saveOverride(it, parsed);
-                      }}
-                      className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-white"
-                    >
-                      Save
-                    </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {editingItemId === it.id ? (
+                      <>
+                        <input
+                          type="number"
+                          min={0}
+                          step={1}
+                          autoFocus
+                          placeholder="Override ₹"
+                          aria-label={`Branch override price for ${it.name}`}
+                          value={inputValue}
+                          onChange={(e) =>
+                            setDraftRates((prev) => ({ ...prev, [it.id]: e.target.value }))
+                          }
+                          className="w-24 rounded-lg border border-border bg-page px-2.5 py-1.5 text-xs outline-none focus:border-brand"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const raw = (draftVal ?? (savedOverrideRate !== null ? String(savedOverrideRate) : "")).trim();
+                            const parsed = raw === "" ? null : Number(raw);
+                            void saveOverride(it, parsed);
+                          }}
+                          className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-white hover:bg-brand-hover"
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Cancel price edit for ${it.name}`}
+                          onClick={() => {
+                            setEditingItemId(null);
+                            setDraftRates((prev) => {
+                              const next = { ...prev };
+                              delete next[it.id];
+                              return next;
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-ink hover:bg-subtle"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="rounded-lg border border-border bg-subtle/60 px-2.5 py-1.5 font-semibold tabular-nums text-ink">
+                          {savedOverrideRate !== null ? `₹${savedOverrideRate}` : it.globalRate !== null ? `₹${it.globalRate}` : "—"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingItemId(it.id);
+                            setDraftRates((prev) => ({
+                              ...prev,
+                              [it.id]: savedOverrideRate !== null ? String(savedOverrideRate) : "",
+                            }));
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold text-ink hover:bg-subtle"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          Edit Price
+                        </button>
+                      </>
+                    )}
                     <div className="flex items-center gap-2 pl-1">
                       <button
                         type="button"
