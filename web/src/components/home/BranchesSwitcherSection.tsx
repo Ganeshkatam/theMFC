@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, MapPin, ShoppingBag, Store, Utensils } from "lucide-react";
+import { ArrowRight, Bike, MapPin, ShoppingBag, Store, Utensils } from "lucide-react";
 import type { Branch } from "@/lib/types";
 
 export function BranchesSwitcherSection({
@@ -55,6 +55,9 @@ export function BranchesSwitcherSection({
             const hasDineIn = branch.floors.some((f) =>
               /restaurant|food court|dining/i.test(f)
             );
+            const hasDelivery = Boolean(
+              typeof branch.deliveryRadiusKm === "number" && branch.deliveryRadiusKm > 0
+            );
             const photoSrc = branch.imageUrl?.trim() || "";
 
             return (
@@ -91,7 +94,7 @@ export function BranchesSwitcherSection({
                   )}
                 </div>
 
-                <div className="flex flex-1 items-start justify-between gap-3 p-4 sm:p-5">
+                <div className="flex flex-1 flex-col gap-3 p-4 sm:p-5">
                   <div className="min-w-0">
                     <div className="flex items-start gap-2">
                       <MapPin
@@ -107,7 +110,7 @@ export function BranchesSwitcherSection({
                     </p>
                   </div>
 
-                  <div className="flex shrink-0 flex-col gap-1.5">
+                  <div className="mt-auto flex flex-wrap items-center gap-1.5 pl-6">
                     {hasDineIn && (
                       <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#FCE7D2]/85 px-2.5 py-1 text-[11px] font-semibold text-charcoal">
                         <Utensils
@@ -124,6 +127,15 @@ export function BranchesSwitcherSection({
                       />
                       Takeaway
                     </span>
+                    {hasDelivery && (
+                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#FCE7D2]/85 px-2.5 py-1 text-[11px] font-semibold text-charcoal">
+                        <Bike
+                          className="h-3 w-3 text-[#D95B16]"
+                          aria-hidden="true"
+                        />
+                        Delivery
+                      </span>
+                    )}
                   </div>
                 </div>
               </Link>
