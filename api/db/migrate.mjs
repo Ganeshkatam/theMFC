@@ -276,7 +276,7 @@ export async function runMigrationsAndSeed() {
         const imageUrl =
           (typeof m.imageUrl === "string" && m.imageUrl.trim()) ||
           DEFAULT_CATEGORY_IMAGES[m.category] ||
-          `${SUPABASE_CATEGORIES_BUCKET}/biryani.webp`;
+          `${categoryBaseUrl}/biryani.webp`;
         const comboSortOrder =
           m.comboSortOrder !== undefined
             ? m.comboSortOrder
