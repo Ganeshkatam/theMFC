@@ -87,6 +87,7 @@ dependencies {
     androidTestImplementation(composeBom)
 
     implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("androidx.activity:activity-compose:1.12.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
@@ -110,4 +111,25 @@ dependencies {
     // Unit testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
+}
+
+base {
+    archivesName.set("MFCrider")
+}
+
+androidComponents {
+    onVariants { variant ->
+        val variantName = variant.name.replaceFirstChar { it.uppercase() }
+        val apkDir = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.APK)
+        val copyNamedApk = tasks.register<Copy>("export${variantName}MfcRiderApk") {
+            from(apkDir) {
+                include("*.apk")
+                rename { "MFCrider.apk" }
+            }
+            into(layout.buildDirectory.dir("outputs/MFCrider/${variant.name}"))
+        }
+        tasks.matching { it.name == "assemble$variantName" }.configureEach {
+            finalizedBy(copyNamedApk)
+        }
+    }
 }

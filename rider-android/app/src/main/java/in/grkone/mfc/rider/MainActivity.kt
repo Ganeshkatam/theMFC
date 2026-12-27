@@ -18,7 +18,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -28,7 +27,6 @@ import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.ReceiptLong
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -44,7 +42,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -52,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -59,7 +57,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import `in`.grkone.mfc.rider.push.MfcFirebaseMessagingService
 import `in`.grkone.mfc.rider.ui.RiderTab
 import `in`.grkone.mfc.rider.ui.RiderViewModel
-import `in`.grkone.mfc.rider.ui.components.MfcRiderWordmark
 import `in`.grkone.mfc.rider.ui.screens.ConfirmDeliveryScreen
 import `in`.grkone.mfc.rider.ui.screens.HomeScreen
 import `in`.grkone.mfc.rider.ui.screens.LoginScreen
@@ -85,7 +82,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        splashScreen.setKeepOnScreenCondition { viewModel.uiState.value.checkingSession }
         enableEdgeToEdge()
         MfcFirebaseMessagingService.ensureChannel(applicationContext)
 
@@ -202,16 +201,7 @@ private fun MfcRiderAppRoot(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MfcColors.Cream),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                MfcRiderWordmark(compact = false)
-                CircularProgressIndicator(
-                    modifier = Modifier.padding(top = 24.dp),
-                    color = MfcColors.Saffron,
-                )
-            }
-        }
+        )
         return
     }
 
