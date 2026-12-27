@@ -549,7 +549,7 @@ export function OrderTrackingClient({
             Explore Menu
           </Link>
           <Link
-            href="/account"
+            href="/orders"
             className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] border border-border-warm bg-white px-5 py-2.5 text-sm font-semibold text-charcoal hover:bg-parchment"
           >
             My Orders

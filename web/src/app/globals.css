@@ -85,6 +85,41 @@ dialog::backdrop {
   display: none;
 }
 
+/* Native <details> accordion animation (Modern Web Guidance progressive enhancement) */
+.mfc-order-accordion > summary {
+  list-style: none;
+}
+
+.mfc-order-accordion > summary::-webkit-details-marker {
+  display: none;
+}
+
+.mfc-order-accordion::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.mfc-order-accordion:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mfc-order-accordion::details-content {
+    transition: block-size 0.26s ease-in-out, content-visibility 0.26s ease-in-out,
+      display 0.26s ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+
+  .mfc-order-accordion > summary .mfc-accordion-chevron {
+    transition: rotate 0.2s ease-out;
+  }
+}
+
+.mfc-order-accordion[open] > summary .mfc-accordion-chevron {
+  rotate: 180deg;
+}
+
 /* Native scroll-snap mobile navigation side drawer (Modern Web Guidance) */
 .mfc-drawer {
   --drawer-width: min(21rem, 84dvw, calc(100dvw - 24px));
