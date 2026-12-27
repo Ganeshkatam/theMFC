@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { MapPin, RefreshCw } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import {
   DashboardEmptyState,
@@ -11,6 +11,13 @@ import {
   WidgetHeader,
 } from "@/components/ui/SurfaceCard";
 import { apiFetch } from "@/lib/api";
+import { resolveAdminAccess } from "@/lib/authz";
+import {
+  formatBranchScopeSubtitle,
+  getBranchLabel,
+  mergeBranchResults,
+  resolveTargetBranchIds,
+} from "@/lib/branchScope";
 
 interface KitchenTicketItem {
   id?: number;
@@ -43,56 +50,97 @@ const NEXT_STAGE: Record<string, "IN_PREPARATION" | "READY" | null> = {
 };
 
 export default function KitchenPage() {
-  const { branches, selectedBranchId, setStatusMsg } = useAdmin();
-  const branchId = selectedBranchId || branches[0]?.id || "";
+  const { user, branches, selectedBranchId, setStatusMsg } = useAdmin();
+  const allowedBranchIds = useMemo(() => resolveAdminAccess(user).allowedBranchIds, [user]);
+  const targetBranchIds = useMemo(
+    () => resolveTargetBranchIds(selectedBranchId, branches, allowedBranchIds),
+    [selectedBranchId, branches, allowedBranchIds]
+  );
+  const isAllBranchesView = targetBranchIds.length > 1;
   const [tickets, setTickets] = useState<KitchenTicket[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [partialWarning, setPartialWarning] = useState("");
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
   const [filter, setFilter] = useState<"ALL" | "QUEUED" | "IN_PREPARATION" | "READY">("ALL");
 
   const loadTickets = useCallback(async () => {
-    if (!branchId) {
+    if (targetBranchIds.length === 0) {
+      setTickets([]);
+      setPartialWarning("");
       setLoading(false);
       return;
     }
     setLoading(true);
     setError("");
+    setPartialWarning("");
     try {
       const qs = filter === "ALL" ? "" : `?status=${filter}`;
-      const data = await apiFetch<{ tickets: KitchenTicket[] }>(
-        `/admin/v1/branches/${encodeURIComponent(branchId)}/kitchen/tickets${qs}`
+      const settled = await Promise.allSettled(
+        targetBranchIds.map(async (bId) => {
+          const data = await apiFetch<{ tickets: KitchenTicket[] }>(
+            `/admin/v1/branches/${encodeURIComponent(bId)}/kitchen/tickets${qs}`
+          );
+          return (data.tickets || []).map((t) => ({ ...t, branchId: t.branchId || bId }));
+        })
       );
-      setTickets(data.tickets || []);
+      const merged = mergeBranchResults(
+        targetBranchIds,
+        settled,
+        "Failed to load kitchen queue."
+      );
+      if (merged.failedBranchIds.length === targetBranchIds.length) {
+        setTickets([]);
+        setError(merged.firstError || "Failed to load kitchen queue.");
+      } else {
+        const sorted = [...merged.items].sort((a, b) => {
+          if ((b.priority || 0) !== (a.priority || 0)) return (b.priority || 0) - (a.priority || 0);
+          return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+        });
+        setTickets(sorted);
+        if (merged.failedBranchIds.length > 0) {
+          const names = merged.failedBranchIds.map((id) => getBranchLabel(branches, id)).join(", ");
+          setPartialWarning(`Could not load tickets for: ${names}.`);
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load kitchen queue.");
     } finally {
       setLoading(false);
     }
-  }, [branchId, filter]);
+  }, [targetBranchIds, filter, branches]);
 
   useEffect(() => {
     void loadTickets();
-    if (!branchId) return;
+    if (targetBranchIds.length === 0) return;
     const id = window.setInterval(() => {
       if (document.visibilityState === "visible") void loadTickets();
     }, 15_000);
     return () => window.clearInterval(id);
-  }, [loadTickets, branchId]);
+  }, [loadTickets, targetBranchIds]);
 
   const advanceTicket = async (ticket: KitchenTicket, nextStatus: "IN_PREPARATION" | "READY") => {
     if (busyTicketId === ticket.id) return;
+    const ticketBranchId = ticket.branchId;
+    if (!ticketBranchId) {
+      setStatusMsg("Unable to determine branch for this ticket.");
+      return;
+    }
     setBusyTicketId(ticket.id);
     try {
       const res = await apiFetch<{ ticket: KitchenTicket }>(
-        `/admin/v1/branches/${encodeURIComponent(branchId)}/kitchen/tickets/${encodeURIComponent(ticket.id)}/transition`,
+        `/admin/v1/branches/${encodeURIComponent(ticketBranchId)}/kitchen/tickets/${encodeURIComponent(ticket.id)}/transition`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: nextStatus, expectedStatus: ticket.status }),
         }
       );
-      setTickets((prev) => prev.map((t) => (t.id === ticket.id ? res.ticket : t)));
+      setTickets((prev) =>
+        prev.map((t) =>
+          t.id === ticket.id ? { ...res.ticket, branchId: res.ticket.branchId || ticketBranchId } : t
+        )
+      );
       setStatusMsg(`Ticket ${ticket.id} moved to ${nextStatus.replaceAll("_", " ")}.`);
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Unable to update ticket.");
@@ -122,8 +170,8 @@ export default function KitchenPage() {
 
       <SurfaceCard>
         <WidgetHeader
-          title={`Branch Tickets (${tickets.length})`}
-          subtitle={branchId ? `Branch: ${branchId}` : "Select a branch in the header"}
+          title={isAllBranchesView ? `Kitchen Tickets (${tickets.length})` : `Branch Tickets (${tickets.length})`}
+          subtitle={formatBranchScopeSubtitle(branches, targetBranchIds)}
           action={
             <div className="flex flex-wrap gap-1.5">
               {(["ALL", "QUEUED", "IN_PREPARATION", "READY"] as const).map((s) => (
@@ -143,6 +191,12 @@ export default function KitchenPage() {
             </div>
           }
         />
+
+        {partialWarning && (
+          <div className="mb-4 rounded-xl border border-[#F3D9B1] bg-[#FDF3E7] px-3.5 py-2 text-xs font-medium text-[#9e5705]">
+            {partialWarning}
+          </div>
+        )}
 
         {loading ? (
           <DashboardSkeleton lines={5} />
@@ -170,6 +224,12 @@ export default function KitchenPage() {
                       </span>
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                      {isAllBranchesView && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 font-semibold text-ink">
+                          <MapPin className="h-2.5 w-2.5 text-brand" aria-hidden="true" />
+                          {getBranchLabel(branches, t.branchId)}
+                        </span>
+                      )}
                       <span className="rounded-full bg-brand-soft px-2 py-0.5 font-semibold uppercase text-brand">
                         {t.fulfillment.replaceAll("_", " ")}
                       </span>

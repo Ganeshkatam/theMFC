@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { Plus, RefreshCw, X } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { MapPin, Plus, RefreshCw, X } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import {
   DashboardEmptyState,
@@ -18,9 +18,17 @@ import {
   PaymentStatus,
   paymentStatusBadgeClass,
 } from "@/lib/api";
+import { resolveAdminAccess } from "@/lib/authz";
+import {
+  formatBranchScopeSubtitle,
+  getBranchLabel,
+  mergeBranchResults,
+  resolveTargetBranchIds,
+} from "@/lib/branchScope";
 
 interface RiderRecord {
   id: string;
+  branchId: string;
   name: string;
   email: string;
   phone: string;
@@ -56,14 +64,21 @@ interface DeliveryRecord {
 }
 
 export default function DeliveriesPage() {
-  const { branches, selectedBranchId, setStatusMsg } = useAdmin();
-  const branchId = selectedBranchId || branches[0]?.id || "";
+  const { user, branches, selectedBranchId, setStatusMsg } = useAdmin();
+  const allowedBranchIds = useMemo(() => resolveAdminAccess(user).allowedBranchIds, [user]);
+  const targetBranchIds = useMemo(
+    () => resolveTargetBranchIds(selectedBranchId, branches, allowedBranchIds),
+    [selectedBranchId, branches, allowedBranchIds]
+  );
+  const isAllBranchesView = targetBranchIds.length > 1;
   const [riders, setRiders] = useState<RiderRecord[]>([]);
   const [deliveries, setDeliveries] = useState<DeliveryRecord[]>([]);
   const [selectedRider, setSelectedRider] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [partialWarning, setPartialWarning] = useState("");
 
+  const [riderBranchId, setRiderBranchId] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -73,7 +88,10 @@ export default function DeliveriesPage() {
   const [creatingRider, setCreatingRider] = useState(false);
   const [riderFormError, setRiderFormError] = useState("");
 
-  const activeBranchObj = branches.find((b) => b.id === branchId) ?? null;
+  const singleBranchId = targetBranchIds.length === 1 ? targetBranchIds[0] : "";
+  const activeBranchObj = singleBranchId
+    ? branches.find((b) => b.id === singleBranchId) ?? null
+    : null;
 
   const closeAddRiderModal = useCallback(() => {
     setAddRiderOpen(false);
@@ -82,6 +100,7 @@ export default function DeliveriesPage() {
   }, []);
 
   const openAddRiderModal = () => {
+    setRiderBranchId(singleBranchId || "");
     setName("");
     setEmail("");
     setPhone("");
@@ -101,46 +120,81 @@ export default function DeliveriesPage() {
   }, [addRiderOpen, closeAddRiderModal]);
 
   const loadAll = useCallback(async () => {
-    if (!branchId) {
+    if (targetBranchIds.length === 0) {
+      setRiders([]);
+      setDeliveries([]);
+      setPartialWarning("");
       setLoading(false);
       return;
     }
     setLoading(true);
     setError("");
+    setPartialWarning("");
     try {
-      const [rRes, dRes] = await Promise.all([
-        apiFetch<{ riders: RiderRecord[] }>(
-          `/admin/v1/branches/${encodeURIComponent(branchId)}/riders`
+      const [rSettled, dSettled] = await Promise.all([
+        Promise.allSettled(
+          targetBranchIds.map(async (bId) => {
+            const rRes = await apiFetch<{ riders: RiderRecord[] }>(
+              `/admin/v1/branches/${encodeURIComponent(bId)}/riders`
+            );
+            return (rRes.riders || []).map((r) => ({ ...r, branchId: r.branchId || bId }));
+          })
         ),
-        apiFetch<{ deliveries: DeliveryRecord[] }>(
-          `/admin/v1/branches/${encodeURIComponent(branchId)}/deliveries`
+        Promise.allSettled(
+          targetBranchIds.map(async (bId) => {
+            const dRes = await apiFetch<{ deliveries: DeliveryRecord[] }>(
+              `/admin/v1/branches/${encodeURIComponent(bId)}/deliveries`
+            );
+            return (dRes.deliveries || []).map((d) => ({ ...d, branchId: d.branchId || bId }));
+          })
         ),
       ]);
-      setRiders(rRes.riders || []);
-      setDeliveries(dRes.deliveries || []);
+      const rMerged = mergeBranchResults(targetBranchIds, rSettled, "Failed to load riders.");
+      const dMerged = mergeBranchResults(targetBranchIds, dSettled, "Failed to load deliveries.");
+      const failedSet = new Set([...rMerged.failedBranchIds, ...dMerged.failedBranchIds]);
+      if (
+        rMerged.failedBranchIds.length === targetBranchIds.length &&
+        dMerged.failedBranchIds.length === targetBranchIds.length
+      ) {
+        setRiders([]);
+        setDeliveries([]);
+        setError(dMerged.firstError || rMerged.firstError || "Failed to load deliveries.");
+      } else {
+        setRiders(rMerged.items);
+        setDeliveries(dMerged.items);
+        if (failedSet.size > 0) {
+          const names = [...failedSet].map((id) => getBranchLabel(branches, id)).join(", ");
+          setPartialWarning(`Could not load full delivery data for: ${names}.`);
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load deliveries.");
     } finally {
       setLoading(false);
     }
-  }, [branchId]);
+  }, [targetBranchIds, branches]);
 
   useEffect(() => {
     void loadAll();
-    if (!branchId) return;
+    if (targetBranchIds.length === 0) return;
     const id = window.setInterval(() => {
       if (document.visibilityState === "visible") void loadAll();
     }, 15_000);
     return () => window.clearInterval(id);
-  }, [loadAll, branchId]);
+  }, [loadAll, targetBranchIds]);
 
   const handleCreateRider = async (e: React.FormEvent) => {
     e.preventDefault();
     if (creatingRider) return;
+    const destinationBranchId = singleBranchId || riderBranchId;
+    if (!destinationBranchId) {
+      setRiderFormError("Select a branch for this rider.");
+      return;
+    }
     setCreatingRider(true);
     setRiderFormError("");
     try {
-      await apiFetch(`/admin/v1/branches/${encodeURIComponent(branchId)}/riders`, {
+      await apiFetch(`/admin/v1/branches/${encodeURIComponent(destinationBranchId)}/riders`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, email, phone, password }),
@@ -168,7 +222,7 @@ export default function DeliveriesPage() {
     const action = delivery.currentRiderId ? "reassign" : "assign";
     try {
       await apiFetch(
-        `/admin/v1/branches/${encodeURIComponent(branchId)}/deliveries/${encodeURIComponent(delivery.id)}/${action}`,
+        `/admin/v1/branches/${encodeURIComponent(delivery.branchId)}/deliveries/${encodeURIComponent(delivery.id)}/${action}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -182,10 +236,10 @@ export default function DeliveriesPage() {
     }
   };
 
-  const handleRiderStatus = async (riderId: string, status: "active" | "suspended" | "revoked") => {
+  const handleRiderStatus = async (rider: RiderRecord, status: "active" | "suspended" | "revoked") => {
     try {
       await apiFetch(
-        `/admin/v1/branches/${encodeURIComponent(branchId)}/riders/${encodeURIComponent(riderId)}`,
+        `/admin/v1/branches/${encodeURIComponent(rider.branchId)}/riders/${encodeURIComponent(rider.id)}`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -222,9 +276,14 @@ export default function DeliveriesPage() {
 
       <SurfaceCard>
         <WidgetHeader
-          title={`Branch Deliveries (${deliveries.length})`}
-          subtitle={branchId ? `Branch: ${branchId}` : "Select a branch"}
+          title={isAllBranchesView ? `Deliveries (${deliveries.length})` : `Branch Deliveries (${deliveries.length})`}
+          subtitle={formatBranchScopeSubtitle(branches, targetBranchIds)}
         />
+        {partialWarning && (
+          <div className="mb-4 rounded-xl border border-[#F3D9B1] bg-[#FDF3E7] px-3.5 py-2 text-xs font-medium text-[#9e5705]">
+            {partialWarning}
+          </div>
+        )}
         {loading ? (
           <DashboardSkeleton lines={4} />
         ) : error ? (
@@ -236,7 +295,11 @@ export default function DeliveriesPage() {
           />
         ) : (
           <div className="divide-y divide-border">
-            {deliveries.map((d) => (
+            {deliveries.map((d) => {
+              const branchEligibleRiders = eligibleRiders.filter(
+                (r) => r.branchId === d.branchId
+              );
+              return (
               <div
                 key={d.id}
                 className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-0 last:pb-0"
@@ -244,6 +307,12 @@ export default function DeliveriesPage() {
                 <div className="space-y-0.5">
                   <p className="text-sm font-bold text-ink">
                     {d.orderId}{" "}
+                    {isAllBranchesView && (
+                      <span className="ml-1 inline-flex items-center gap-1 rounded-full border border-border bg-page px-2 py-0.5 text-[10px] font-semibold text-ink">
+                        <MapPin className="h-2.5 w-2.5 text-brand" aria-hidden="true" />
+                        {getBranchLabel(branches, d.branchId)}
+                      </span>
+                    )}
                     <span className="ml-1 rounded-full bg-subtle px-2 py-0.5 text-[11px] font-semibold">
                       {d.status}
                     </span>
@@ -288,7 +357,7 @@ export default function DeliveriesPage() {
                       className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs"
                     >
                       <option value="">Choose rider…</option>
-                      {eligibleRiders.map((r) => (
+                      {branchEligibleRiders.map((r) => (
                         <option key={r.id} value={r.id}>
                           {r.name} ({r.available ? "Online" : "Active"})
                         </option>
@@ -304,23 +373,26 @@ export default function DeliveriesPage() {
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </SurfaceCard>
 
       <SurfaceCard>
         <WidgetHeader
-          title={`Branch Riders (${riders.length})`}
+          title={isAllBranchesView ? `Riders (${riders.length})` : `Branch Riders (${riders.length})`}
           subtitle={
             activeBranchObj
               ? `Create and manage rider accounts for ${activeBranchObj.shortName || activeBranchObj.name}`
+              : isAllBranchesView
+              ? formatBranchScopeSubtitle(branches, targetBranchIds)
               : "Create and manage rider accounts for this branch"
           }
           action={
             <button
               type="button"
-              disabled={!branchId}
+              disabled={targetBranchIds.length === 0}
               onClick={openAddRiderModal}
               className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-hover disabled:opacity-50"
             >
@@ -342,6 +414,12 @@ export default function DeliveriesPage() {
                 <div>
                   <p className="font-semibold text-ink">
                     {r.name}{" "}
+                    {isAllBranchesView && (
+                      <span className="ml-1 inline-flex items-center gap-1 rounded-full border border-border bg-page px-2 py-0.5 text-[10px] font-semibold text-ink">
+                        <MapPin className="h-2.5 w-2.5 text-brand" aria-hidden="true" />
+                        {getBranchLabel(branches, r.branchId)}
+                      </span>
+                    )}
                     <span className="ml-1 text-muted">
                       ({r.status} · {r.available ? "Online" : "Offline"})
                     </span>
@@ -354,7 +432,7 @@ export default function DeliveriesPage() {
                   {r.status !== "active" && (
                     <button
                       type="button"
-                      onClick={() => void handleRiderStatus(r.id, "active")}
+                      onClick={() => void handleRiderStatus(r, "active")}
                       className="rounded-lg border border-border px-2.5 py-1 font-semibold text-[#14663b]"
                     >
                       Activate
@@ -363,7 +441,7 @@ export default function DeliveriesPage() {
                   {r.status === "active" && (
                     <button
                       type="button"
-                      onClick={() => void handleRiderStatus(r.id, "suspended")}
+                      onClick={() => void handleRiderStatus(r, "suspended")}
                       className="rounded-lg border border-border px-2.5 py-1 font-semibold text-error"
                     >
                       Suspend
@@ -401,7 +479,7 @@ export default function DeliveriesPage() {
                 <p className="text-xs text-muted">
                   {activeBranchObj
                     ? `Branch: ${activeBranchObj.shortName || activeBranchObj.name}`
-                    : branchId}
+                    : "Choose which branch this rider belongs to"}
                 </p>
               </div>
               <button
@@ -421,6 +499,25 @@ export default function DeliveriesPage() {
             )}
 
             <div className="mt-4 space-y-3 text-xs">
+              {!singleBranchId && (
+                <label className="block">
+                  <span className="font-semibold text-ink">Branch *</span>
+                  <select
+                    required
+                    value={riderBranchId}
+                    onChange={(e) => setRiderBranchId(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-border bg-page px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
+                  >
+                    <option value="">Select branch…</option>
+                    {targetBranchIds.map((bId) => (
+                      <option key={bId} value={bId}>
+                        {getBranchLabel(branches, bId)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
               <label className="block">
                 <span className="font-semibold text-ink">Full name *</span>
                 <input

@@ -37,7 +37,13 @@ interface CatalogBranch {
   active: boolean;
 }
 
-const PAGE_SIZE = 16;
+function resolvePageSize(width: number): number {
+  if (width < 640) return 6;
+  if (width < 1024) return 8;
+  if (width < 1280) return 9;
+  if (width < 1536) return 12;
+  return 16;
+}
 
 function ProductCardImage({ src, alt }: { src?: string; alt: string }) {
   const [broken, setBroken] = useState(false);
@@ -81,8 +87,18 @@ export function CatalogView() {
   const [floorFilter, setFloorFilter] = useState<"all" | "ground" | "first">("all");
   const [availabilityFilter, setAvailabilityFilter] = useState<"all" | "available" | "sold_out">("all");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const syncPageSize = () => {
+      setPageSize(resolvePageSize(window.innerWidth));
+    };
+    syncPageSize();
+    window.addEventListener("resize", syncPageSize);
+    return () => window.removeEventListener("resize", syncPageSize);
+  }, []);
 
   // Add modal state
   const [addOpen, setAddOpen] = useState(false);
@@ -353,31 +369,34 @@ export function CatalogView() {
     setPage(1);
   }, [activeBranchFilter, localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
   const pagedMenu = useMemo(() => {
-    const start = (page - 1) * PAGE_SIZE;
-    return filtered.slice(start, start + PAGE_SIZE);
-  }, [filtered, page]);
+    const start = (safePage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, safePage, pageSize]);
+  const rangeStart = filtered.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const rangeEnd = Math.min(safePage * pageSize, filtered.length);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5 sm:space-y-5">
       {/* Warm Catalog Hero Banner with live summary stats */}
-      <section className="relative overflow-hidden rounded-[22px] border border-[#F0DEC9] bg-[linear-gradient(125deg,#FFF4E8_0%,#FFF8F1_55%,#FDECE0_100%)] p-5 shadow-[0_4px_20px_rgba(32,28,29,0.04)] sm:p-6">
+      <section className="relative overflow-hidden rounded-[20px] border border-[#F0DEC9] bg-[linear-gradient(125deg,#FFF4E8_0%,#FFF8F1_55%,#FDECE0_100%)] p-3.5 shadow-[0_4px_20px_rgba(32,28,29,0.04)] sm:rounded-[22px] sm:p-6">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-[#F8D9BD]/40"
         />
-        <div className="relative flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <span aria-hidden="true" className="h-14 w-1.5 shrink-0 rounded-full bg-brand" />
+        <div className="relative flex flex-col justify-between gap-3.5 sm:gap-5 lg:flex-row lg:items-center">
+          <div className="flex min-w-0 items-center gap-3">
+            <span aria-hidden="true" className="h-10 w-1 shrink-0 rounded-full bg-brand sm:h-14 sm:w-1.5" />
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-brand sm:text-[11px]">
                 Catalog Management
               </p>
-              <h1 className="text-[28px] font-extrabold leading-tight tracking-[-0.025em] text-ink sm:text-[32px]">
+              <h1 className="text-[22px] font-extrabold leading-tight tracking-[-0.025em] text-ink sm:text-[32px]">
                 Products
               </h1>
-              <p className="mt-0.5 text-sm text-muted">
+              <p className="mt-0.5 text-xs text-muted sm:text-sm">
                 Manage menu items, pricing and availability across branches.
               </p>
             </div>
@@ -433,7 +452,7 @@ export function CatalogView() {
       {/* Filter & Action Toolbar */}
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         {/* Status Pills */}
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by availability">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar sm:flex-wrap sm:gap-2 sm:overflow-visible sm:pb-0" role="group" aria-label="Filter by availability">
           {(
             [
               { id: "all", label: "All Products", count: scopeCounts.total },
@@ -602,7 +621,7 @@ export function CatalogView() {
       ) : viewMode === "grid" ? (
         <div
           ref={menuContainerRef}
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+          className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4"
         >
           {pagedMenu.map((item) => {
             const avail = isItemAvailableInScope(item);
@@ -611,13 +630,13 @@ export function CatalogView() {
             return (
               <article
                 key={item.id}
-                className="group flex flex-col rounded-[20px] border border-border bg-white shadow-[0_2px_12px_rgba(32,28,29,0.04)] transition-shadow hover:shadow-[0_8px_24px_rgba(32,28,29,0.08)]"
+                className="group flex flex-col rounded-2xl border border-border bg-white shadow-[0_2px_10px_rgba(32,28,29,0.04)] transition-shadow hover:shadow-[0_8px_24px_rgba(32,28,29,0.08)] sm:rounded-[20px] sm:shadow-[0_2px_12px_rgba(32,28,29,0.04)]"
               >
                 {/* Product Image Header */}
-                <div className="relative aspect-[16/10] w-full overflow-hidden rounded-t-[19px] bg-[#F4EBE1]">
+                <div className="relative aspect-[4/3] w-full overflow-hidden rounded-t-[15px] bg-[#F4EBE1] sm:aspect-[16/10] sm:rounded-t-[19px]">
                   <ProductCardImage src={item.imageUrl} alt={item.name} />
                   <span
-                    className={`absolute left-3 top-3 inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide shadow-xs ${
+                    className={`absolute left-1.5 top-1.5 inline-flex items-center rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide shadow-xs sm:left-3 sm:top-3 sm:px-2.5 sm:text-[10px] ${
                       item.dietary === "veg"
                         ? "bg-white/95 text-success"
                         : "bg-white/95 text-[#C22B3B]"
@@ -626,33 +645,34 @@ export function CatalogView() {
                     {item.dietary === "veg" ? "VEG" : "NON-VEG"}
                   </span>
                   <span
-                    className={`absolute right-3 top-3 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-xs ${
+                    className={`absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold shadow-xs sm:right-3 sm:top-3 sm:gap-1 sm:px-2.5 sm:text-[10px] ${
                       avail
                         ? "bg-white/95 text-success"
                         : "bg-[#FCECED]/95 text-[#991B1B]"
                     }`}
                   >
                     {avail ? (
-                      <Check className="h-3 w-3" aria-hidden="true" />
+                      <Check className="h-2.5 w-2.5 sm:h-3 sm:w-3" aria-hidden="true" />
                     ) : (
-                      <Ban className="h-2.5 w-2.5" aria-hidden="true" />
+                      <Ban className="h-2 w-2 sm:h-2.5 sm:w-2.5" aria-hidden="true" />
                     )}
-                    {avail ? "Available" : "Sold Out"}
+                    <span className="hidden sm:inline">{avail ? "Available" : "Sold Out"}</span>
+                    <span className="sm:hidden">{avail ? "In" : "Out"}</span>
                   </span>
                 </div>
 
                 {/* Card Body */}
-                <div className="flex flex-1 flex-col p-4">
-                  <h2 className="truncate text-[15px] font-bold text-ink" title={item.name}>
+                <div className="flex flex-1 flex-col p-2.5 sm:p-4">
+                  <h2 className="truncate text-[13px] font-bold leading-snug text-ink sm:text-[15px]" title={item.name}>
                     {item.name}
                   </h2>
-                  <p className="mt-0.5 truncate text-xs text-muted">
+                  <p className="mt-0.5 truncate text-[10px] text-muted sm:text-xs">
                     {catLabel} · {item.unit}
                   </p>
 
                   {/* Branch Pricing Mini-Cards */}
                   {visibleBranches.length > 0 ? (
-                    <div className="mt-3 grid grid-cols-2 gap-2">
+                    <div className="mt-2 space-y-1 sm:mt-3 sm:grid sm:grid-cols-2 sm:gap-2 sm:space-y-0">
                       {visibleBranches.map((b) => {
                         const isOverride = b.priceSource === "branch-item-override";
                         const cardTone = !b.visible
@@ -666,40 +686,40 @@ export function CatalogView() {
                           <div
                             key={b.branchId}
                             title={`${b.branchName}: ${!b.visible ? "Hidden" : b.available ? "Available" : "Sold Out"}${isOverride ? " (custom override)" : ""}`}
-                            className={`rounded-xl border px-2.5 py-2 ${cardTone}`}
+                            className={`flex items-center justify-between gap-1 rounded-lg border px-2 py-1 sm:block sm:rounded-xl sm:px-2.5 sm:py-2 ${cardTone}`}
                           >
-                            <p className="flex items-center gap-1 truncate text-[10px] font-semibold">
+                            <p className="flex min-w-0 items-center gap-1 text-[10px] font-semibold">
                               <MapPin className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
                               <span className="truncate">{b.branchName}</span>
                             </p>
-                            <p className="mt-0.5 text-sm font-extrabold tabular-nums text-ink">
+                            <p className="shrink-0 text-[11px] font-extrabold tabular-nums text-ink sm:mt-0.5 sm:text-sm">
                               {!b.visible
                                 ? "Hidden"
                                 : b.rate !== null
                                 ? `₹${b.rate}${isOverride ? "*" : ""}`
-                                : "Unlisted"}
+                                : "—"}
                             </p>
                           </div>
                         );
                       })}
                     </div>
                   ) : (
-                    <div className="mt-3 rounded-xl border border-border bg-subtle/40 px-3 py-2">
+                    <div className="mt-2 rounded-lg border border-border bg-subtle/40 px-2.5 py-1.5 sm:mt-3 sm:rounded-xl sm:px-3 sm:py-2">
                       <p className="text-[10px] font-semibold text-muted">Global Rate</p>
-                      <p className="text-sm font-extrabold tabular-nums text-ink">
+                      <p className="text-xs font-extrabold tabular-nums text-ink sm:text-sm">
                         {item.rate !== null ? `₹${item.rate}` : "Unlisted"}
                       </p>
                     </div>
                   )}
 
                   {/* Bottom Actions */}
-                  <div className="relative mt-auto flex items-center gap-2 pt-3.5">
+                  <div className="relative mt-auto flex items-center gap-1 pt-2.5 sm:gap-2 sm:pt-3.5">
                     <button
                       type="button"
                       onClick={() => openEdit(item)}
-                      className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full border border-border bg-white text-xs font-semibold text-ink transition hover:border-brand/50 hover:bg-brand-soft/45 hover:text-brand"
+                      className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-full border border-border bg-white text-[11px] font-semibold text-ink transition hover:border-brand/50 hover:bg-brand-soft/45 hover:text-brand sm:h-9 sm:gap-1.5 sm:text-xs"
                     >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Pencil className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                       Edit
                     </button>
 
@@ -712,15 +732,15 @@ export function CatalogView() {
                         onClick={() =>
                           setOpenMenuId((prev) => (prev === item.id ? null : item.id))
                         }
-                        className="flex h-9 w-9 items-center justify-center rounded-full border border-transparent text-muted transition hover:border-border hover:bg-subtle hover:text-ink"
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-transparent text-muted transition hover:border-border hover:bg-subtle hover:text-ink sm:h-9 sm:w-9"
                       >
-                        <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                        <MoreVertical className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                       </button>
 
                       {openMenuId === item.id && (
                         <div
                           role="menu"
-                          className="absolute bottom-11 right-0 z-20 w-44 rounded-xl border border-border bg-white p-1 shadow-[0_10px_28px_rgba(32,28,29,0.14)]"
+                          className="absolute bottom-10 right-0 z-20 w-40 rounded-xl border border-border bg-white p-1 shadow-[0_10px_28px_rgba(32,28,29,0.14)] sm:bottom-11 sm:w-44"
                         >
                           <button
                             type="button"
@@ -761,17 +781,17 @@ export function CatalogView() {
               return (
                 <div
                   key={item.id}
-                  className="flex flex-col justify-between gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
+                  className="flex flex-col justify-between gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-3 sm:py-3.5"
                 >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="h-14 w-20 shrink-0 overflow-hidden rounded-xl bg-[#F4EBE1]">
+                  <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                    <div className="h-11 w-14 shrink-0 overflow-hidden rounded-lg bg-[#F4EBE1] sm:h-14 sm:w-20 sm:rounded-xl">
                       <ProductCardImage src={item.imageUrl} alt={item.name} />
                     </div>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-semibold text-ink">{item.name}</span>
+                      <div className="flex items-center gap-1.5 sm:gap-2">
+                        <span className="truncate text-[13px] font-semibold text-ink sm:text-sm">{item.name}</span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase sm:px-2 sm:text-[10px] ${
                             item.dietary === "veg"
                               ? "bg-[#EAF6EE] text-success"
                               : "bg-[#FCECED] text-error"
@@ -780,11 +800,11 @@ export function CatalogView() {
                           {item.dietary}
                         </span>
                       </div>
-                      <p className="text-xs text-muted">
+                      <p className="text-[11px] text-muted sm:text-xs">
                         {catLabel} · {item.unit}
                       </p>
                       {Array.isArray(item.branches) && item.branches.length > 0 && (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <div className="mt-1 flex flex-wrap items-center gap-1 sm:mt-1.5 sm:gap-1.5">
                           {item.branches.map((b) => {
                             const isOverride = b.priceSource === "branch-item-override";
                             const pillClass = !b.visible
@@ -797,9 +817,9 @@ export function CatalogView() {
                             return (
                               <span
                                 key={b.branchId}
-                                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${pillClass}`}
+                                className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold sm:px-2 sm:text-[10px] ${pillClass}`}
                               >
-                                <MapPin className="h-2.5 w-2.5" aria-hidden="true" />
+                                <MapPin className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
                                 <span>{b.branchName}</span>
                                 {b.visible && (
                                   <span className="tabular-nums">
@@ -816,12 +836,12 @@ export function CatalogView() {
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-                    <span className="text-sm font-bold tabular-nums text-ink">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2 sm:gap-2.5">
+                    <span className="text-xs font-bold tabular-nums text-ink sm:text-sm">
                       {item.rate !== null ? `₹${item.rate}` : "Unlisted"}
                     </span>
                     <span
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold sm:px-2.5 sm:py-1 sm:text-[11px] ${
                         item.available
                           ? "bg-[#EAF6EE] text-success"
                           : "bg-[#FCECED] text-error"
@@ -832,7 +852,7 @@ export function CatalogView() {
                     <button
                       type="button"
                       onClick={() => openEdit(item)}
-                      className="inline-flex items-center gap-1 rounded-full border border-border bg-white px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-subtle"
+                      className="inline-flex items-center gap-1 rounded-full border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-ink transition hover:bg-subtle sm:px-3 sm:py-1.5 sm:text-xs"
                     >
                       <Pencil className="h-3 w-3" aria-hidden="true" />
                       Edit
@@ -847,24 +867,24 @@ export function CatalogView() {
 
       {/* Pagination */}
       {!loading && !error && totalPages > 1 && (
-        <div className="flex items-center justify-between rounded-2xl border border-border bg-white px-4 py-3 text-xs text-muted shadow-xs">
-          <span>
-            Page {page} of {totalPages} · {filtered.length} product(s)
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-white px-3.5 py-2.5 text-xs text-muted shadow-xs sm:px-4 sm:py-3">
+          <span className="tabular-nums">
+            Showing {rangeStart}–{rangeEnd} of {filtered.length} · Page {safePage}/{totalPages}
           </span>
           <div className="flex gap-2">
             <button
               type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded-full border border-border bg-white px-3.5 py-1.5 font-semibold text-ink transition hover:bg-subtle disabled:opacity-40"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
+              className="rounded-full border border-border bg-white px-3 py-1.5 font-semibold text-ink transition hover:bg-subtle disabled:opacity-40 sm:px-3.5"
             >
-              Previous
+              Prev
             </button>
             <button
               type="button"
-              disabled={page >= totalPages}
+              disabled={safePage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="rounded-full border border-border bg-white px-3.5 py-1.5 font-semibold text-ink transition hover:bg-subtle disabled:opacity-40"
+              className="rounded-full border border-border bg-white px-3 py-1.5 font-semibold text-ink transition hover:bg-subtle disabled:opacity-40 sm:px-3.5"
             >
               Next
             </button>

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { MapPin, RefreshCw } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import {
   DashboardEmptyState,
@@ -11,9 +11,11 @@ import {
   WidgetHeader,
 } from "@/components/ui/SurfaceCard";
 import { apiFetch } from "@/lib/api";
+import { getBranchLabel, mergeBranchResults } from "@/lib/branchScope";
 
 interface ReservationTableRef {
   id: string;
+  branchId: string;
   tableCode: string;
   label: string;
   capacity: number;
@@ -22,6 +24,7 @@ interface ReservationTableRef {
 
 interface AdminReservation {
   id: string;
+  branchId: string;
   referenceCode: string;
   customerName?: string;
   customerEmail?: string;
@@ -37,38 +40,61 @@ interface AdminReservation {
 }
 
 export function ReservationsQueueCard({
-  branchId,
+  branchIds,
   tables,
   onSessionChanged,
 }: {
-  branchId: string;
+  branchIds: string[];
   tables: ReservationTableRef[];
   onSessionChanged: () => Promise<void>;
 }) {
-  const { setStatusMsg } = useAdmin();
+  const { branches, setStatusMsg } = useAdmin();
+  const isAllBranchesView = branchIds.length > 1;
   const [reservations, setReservations] = useState<AdminReservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [partialWarning, setPartialWarning] = useState("");
   const [tablePickById, setTablePickById] = useState<Record<string, string>>({});
 
   const loadReservations = useCallback(async () => {
-    if (!branchId) {
+    if (branchIds.length === 0) {
+      setReservations([]);
+      setPartialWarning("");
       setLoading(false);
       return;
     }
     setLoading(true);
     setError("");
+    setPartialWarning("");
     try {
-      const data = await apiFetch<{ reservations: AdminReservation[] }>(
-        `/admin/v1/branches/${encodeURIComponent(branchId)}/reservations`
+      const settled = await Promise.allSettled(
+        branchIds.map(async (bId) => {
+          const data = await apiFetch<{ reservations: AdminReservation[] }>(
+            `/admin/v1/branches/${encodeURIComponent(bId)}/reservations`
+          );
+          return (data.reservations || []).map((r) => ({ ...r, branchId: r.branchId || bId }));
+        })
       );
-      setReservations(data.reservations || []);
+      const merged = mergeBranchResults(branchIds, settled, "Failed to load reservations.");
+      if (merged.failedBranchIds.length === branchIds.length) {
+        setReservations([]);
+        setError(merged.firstError || "Failed to load reservations.");
+      } else {
+        const sorted = [...merged.items].sort(
+          (a, b) => new Date(a.reservationStart).getTime() - new Date(b.reservationStart).getTime()
+        );
+        setReservations(sorted);
+        if (merged.failedBranchIds.length > 0) {
+          const names = merged.failedBranchIds.map((id) => getBranchLabel(branches, id)).join(", ");
+          setPartialWarning(`Could not load reservations for: ${names}.`);
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load reservations.");
     } finally {
       setLoading(false);
     }
-  }, [branchId]);
+  }, [branchIds, branches]);
 
   useEffect(() => {
     void loadReservations();
@@ -81,7 +107,7 @@ export function ReservationsQueueCard({
   ) => {
     try {
       await apiFetch(
-        `/admin/v1/branches/${encodeURIComponent(branchId)}/reservations/${encodeURIComponent(r.id)}/action`,
+        `/admin/v1/branches/${encodeURIComponent(r.branchId)}/reservations/${encodeURIComponent(r.id)}/action`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -115,6 +141,12 @@ export function ReservationsQueueCard({
         }
       />
 
+      {partialWarning && (
+        <div className="mb-4 rounded-xl border border-[#F3D9B1] bg-[#FDF3E7] px-3.5 py-2 text-xs font-medium text-[#9e5705]">
+          {partialWarning}
+        </div>
+      )}
+
       {loading ? (
         <DashboardSkeleton lines={3} />
       ) : error ? (
@@ -129,14 +161,20 @@ export function ReservationsQueueCard({
           {reservations.map((r) => {
             const chosenTable = tablePickById[r.id] ?? r.tableId ?? "";
             const eligibleTables = tables.filter(
-              (t) => t.active && t.capacity >= r.guestCount
+              (t) => t.branchId === r.branchId && t.active && t.capacity >= r.guestCount
             );
             return (
               <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div>
                   <p className="font-semibold text-ink">
-                    <span className="font-mono">{r.referenceCode}</span> ·{" "}
-                    {r.customerName || r.customerEmail || "Customer"} · {r.guestCount} guests
+                    <span className="font-mono">{r.referenceCode}</span>
+                    {isAllBranchesView && (
+                      <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-border bg-page px-2 py-0.5 text-[10px] font-semibold text-ink">
+                        <MapPin className="h-2.5 w-2.5 text-brand" aria-hidden="true" />
+                        {getBranchLabel(branches, r.branchId)}
+                      </span>
+                    )}{" "}
+                    · {r.customerName || r.customerEmail || "Customer"} · {r.guestCount} guests
                     <span className="ml-2 rounded-full bg-subtle px-2 py-0.5 text-[10px] font-bold">
                       {r.status}
                     </span>

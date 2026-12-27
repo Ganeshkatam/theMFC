@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { MapPin, RefreshCw } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import {
   DashboardEmptyState,
@@ -18,6 +18,13 @@ import {
   PaymentStatus,
   paymentStatusBadgeClass,
 } from "@/lib/api";
+import { resolveAdminAccess } from "@/lib/authz";
+import {
+  formatBranchScopeSubtitle,
+  getBranchLabel,
+  mergeBranchResults,
+  resolveTargetBranchIds,
+} from "@/lib/branchScope";
 
 interface QueueOrderLine {
   productId: string;
@@ -47,59 +54,90 @@ interface PickupItem {
 }
 
 export default function PickupPage() {
-  const { branches, selectedBranchId, setStatusMsg } = useAdmin();
-  const branchId = selectedBranchId || branches[0]?.id || "";
+  const { user, branches, selectedBranchId, setStatusMsg } = useAdmin();
+  const allowedBranchIds = useMemo(() => resolveAdminAccess(user).allowedBranchIds, [user]);
+  const targetBranchIds = useMemo(
+    () => resolveTargetBranchIds(selectedBranchId, branches, allowedBranchIds),
+    [selectedBranchId, branches, allowedBranchIds]
+  );
+  const isAllBranchesView = targetBranchIds.length > 1;
   const [queue, setQueue] = useState<PickupItem[]>([]);
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [collectingOrderId, setCollectingOrderId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [partialWarning, setPartialWarning] = useState("");
 
   const loadQueue = useCallback(async () => {
-    if (!branchId) {
+    if (targetBranchIds.length === 0) {
+      setQueue([]);
+      setPartialWarning("");
       setLoading(false);
       return;
     }
     setLoading(true);
     setError("");
+    setPartialWarning("");
     try {
-      const data = await apiFetch<{ queue: PickupItem[] }>(
-        `/admin/v1/branches/${encodeURIComponent(branchId)}/pickup-queue`
+      const settled = await Promise.allSettled(
+        targetBranchIds.map(async (bId) => {
+          const data = await apiFetch<{ queue: PickupItem[] }>(
+            `/admin/v1/branches/${encodeURIComponent(bId)}/pickup-queue`
+          );
+          return (data.queue || []).map((q) => ({ ...q, branchId: q.branchId || bId }));
+        })
       );
-      setQueue(data.queue || []);
+      const merged = mergeBranchResults(
+        targetBranchIds,
+        settled,
+        "Failed to load pickup queue."
+      );
+      if (merged.failedBranchIds.length === targetBranchIds.length) {
+        setQueue([]);
+        setError(merged.firstError || "Failed to load pickup queue.");
+      } else {
+        const sorted = [...merged.items].sort(
+          (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+        );
+        setQueue(sorted);
+        if (merged.failedBranchIds.length > 0) {
+          const names = merged.failedBranchIds.map((id) => getBranchLabel(branches, id)).join(", ");
+          setPartialWarning(`Could not load pickup queue for: ${names}.`);
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load pickup queue.");
     } finally {
       setLoading(false);
     }
-  }, [branchId]);
+  }, [targetBranchIds, branches]);
 
   useEffect(() => {
     void loadQueue();
-    if (!branchId) return;
+    if (targetBranchIds.length === 0) return;
     const id = window.setInterval(() => {
       if (document.visibilityState === "visible") void loadQueue();
     }, 15_000);
     return () => window.clearInterval(id);
-  }, [loadQueue, branchId]);
+  }, [loadQueue, targetBranchIds]);
 
-  const completeHandover = async (orderId: string) => {
-    const verificationCode = (codes[orderId] || "").trim();
+  const completeHandover = async (item: PickupItem) => {
+    const verificationCode = (codes[item.orderId] || "").trim();
     if (!/^\d{6}$/.test(verificationCode)) {
       setStatusMsg("Enter the customer's 6-digit verification code.");
       return;
     }
     try {
       await apiFetch(
-        `/admin/v1/branches/${encodeURIComponent(branchId)}/pickup/${encodeURIComponent(orderId)}/handover`,
+        `/admin/v1/branches/${encodeURIComponent(item.branchId)}/pickup/${encodeURIComponent(item.orderId)}/handover`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ verificationCode }),
         }
       );
-      setQueue((prev) => prev.filter((q) => q.orderId !== orderId));
-      setStatusMsg(`Pickup order ${orderId} handed over successfully.`);
+      setQueue((prev) => prev.filter((q) => q.orderId !== item.orderId));
+      setStatusMsg(`Pickup order ${item.orderId} handed over successfully.`);
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Handover verification failed.");
     }
@@ -110,7 +148,7 @@ export default function PickupPage() {
     setCollectingOrderId(item.orderId);
     try {
       const res = await apiFetch<{ amountInr: number; paidAt: string }>(
-        `/admin/v1/branches/${encodeURIComponent(branchId)}/orders/${encodeURIComponent(item.orderId)}/payment/collect`,
+        `/admin/v1/branches/${encodeURIComponent(item.branchId)}/orders/${encodeURIComponent(item.orderId)}/payment/collect`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -159,8 +197,13 @@ export default function PickupPage() {
       <SurfaceCard>
         <WidgetHeader
           title={`Ready Pickup Queue (${queue.length})`}
-          subtitle={branchId ? `Branch: ${branchId}` : "Select a branch in the header"}
+          subtitle={formatBranchScopeSubtitle(branches, targetBranchIds)}
         />
+        {partialWarning && (
+          <div className="mb-4 rounded-xl border border-[#F3D9B1] bg-[#FDF3E7] px-3.5 py-2 text-xs font-medium text-[#9e5705]">
+            {partialWarning}
+          </div>
+        )}
         {loading ? (
           <DashboardSkeleton lines={4} />
         ) : error ? (
@@ -180,6 +223,12 @@ export default function PickupPage() {
                 <div className="space-y-0.5">
                   <p className="text-sm font-bold text-ink">
                     {item.orderId}
+                    {isAllBranchesView && (
+                      <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-border bg-page px-2 py-0.5 text-[10px] font-semibold text-ink">
+                        <MapPin className="h-2.5 w-2.5 text-brand" aria-hidden="true" />
+                        {getBranchLabel(branches, item.branchId)}
+                      </span>
+                    )}
                     {item.knownSubtotal !== null && item.knownSubtotal > 0 && (
                       <span className="ml-2 text-xs font-semibold tabular-nums text-brand">
                         ₹{item.knownSubtotal}{item.hasUnlistedRates ? "+" : ""}
@@ -242,7 +291,7 @@ export default function PickupPage() {
                   />
                   <button
                     type="button"
-                    onClick={() => void completeHandover(item.orderId)}
+                    onClick={() => void completeHandover(item)}
                     className="rounded-lg bg-[#14663b] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
                   >
                     Complete Handover
