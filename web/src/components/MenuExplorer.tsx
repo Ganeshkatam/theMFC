@@ -349,6 +349,184 @@ function filterAndPaginateLocal(
   };
 }
 
+function useHorizontalScroll(ref: React.RefObject<HTMLDivElement | null>, depKey: string | number) {
+  const [canLeft, setCanLeft] = useState(false);
+  const [canRight, setCanRight] = useState(false);
+
+  const sync = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const max = el.scrollWidth - el.clientWidth;
+    setCanLeft(el.scrollLeft > 4);
+    setCanRight(max - el.scrollLeft > 4);
+  }, [ref]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let raf = 0;
+    const schedule = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        sync();
+      });
+    };
+    sync();
+    el.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    const ro =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+    ro?.observe(el);
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      el.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      ro?.disconnect();
+    };
+  }, [ref, sync, depKey]);
+
+  return { canLeft, canRight };
+}
+
+function HorizontalScrollBar({
+  children,
+  ariaLabel,
+  className = "",
+  fadeBg = "from-[#FDF7F0]",
+}: {
+  children: React.ReactNode;
+  ariaLabel: string;
+  className?: string;
+  fadeBg?: string;
+}) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const { canLeft, canRight } = useHorizontalScroll(scrollerRef, "chips");
+
+  return (
+    <div className="relative" role="region" aria-label={ariaLabel}>
+      {canLeft && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r ${fadeBg} via-[#FDF7F0]/75 to-transparent`}
+        />
+      )}
+
+      <div
+        ref={scrollerRef}
+        className={`no-scrollbar overflow-x-auto overscroll-x-contain scroll-smooth touch-manipulation motion-reduce:scroll-auto ${className}`}
+      >
+        {children}
+      </div>
+
+      {canRight && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l ${fadeBg} via-[#FDF7F0]/75 to-transparent`}
+        />
+      )}
+    </div>
+  );
+}
+
+function CategoryCarouselRow({
+  category,
+  items,
+  addedId,
+  packIdxById,
+  eagerFirstFive,
+  onSelectVariant,
+  onOpenDetail,
+  onAdd,
+  onViewAll,
+}: {
+  category: MenuCategory;
+  items: MenuItem[];
+  addedId: string | null;
+  packIdxById: Record<string, number>;
+  eagerFirstFive: boolean;
+  onSelectVariant: (itemId: string, vIdx: number) => void;
+  onOpenDetail: (item: MenuItem) => void;
+  onAdd: (item: MenuItem) => void;
+  onViewAll: () => void;
+}) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const { canLeft, canRight } = useHorizontalScroll(trackRef, items.length);
+
+  return (
+    <section
+      aria-roledescription="carousel"
+      aria-label={`${category.label} dishes`}
+      className="space-y-4"
+    >
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <span aria-hidden="true" className="h-7 w-1.5 rounded-full bg-[#D94F04]" />
+          <h2
+            id={`menu-cat-${category.id}`}
+            className="font-serif text-[26px] font-bold leading-none text-[#241309] sm:text-[30px]"
+          >
+            {category.label}
+          </h2>
+          <span className="text-xs font-semibold text-[#6B5A50] tabular-nums">
+            ({items.length})
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={onViewAll}
+          className="inline-flex shrink-0 items-center gap-1.5 text-sm font-bold text-[#C84E10] transition hover:underline"
+        >
+          <span>View All</span>
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="relative">
+        {canLeft && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r from-[#FDF7F0] to-transparent"
+          />
+        )}
+        <div
+          ref={trackRef}
+          role="group"
+          aria-label={`${category.label} items`}
+          className="no-scrollbar flex snap-x snap-mandatory gap-2.5 overflow-x-auto overscroll-x-contain pb-2 touch-manipulation scroll-smooth motion-reduce:scroll-auto sm:gap-4"
+        >
+          {items.map((item, idx) => (
+            <div
+              key={item.id}
+              role="group"
+              aria-roledescription="slide"
+              aria-label={`${idx + 1} of ${items.length}`}
+              className="w-[46%] min-w-[158px] max-w-[205px] shrink-0 snap-start sm:w-[220px] sm:max-w-none lg:w-[calc((100%-64px)/5)]"
+            >
+              <MenuDishCard
+                item={item}
+                isAdded={addedId === item.id}
+                selectedVariantIdx={packIdxById[item.id]}
+                onSelectVariant={(vIdx) => onSelectVariant(item.id, vIdx)}
+                onOpenDetail={() => onOpenDetail(item)}
+                onAdd={() => onAdd(item)}
+                eager={eagerFirstFive && idx < 5}
+              />
+            </div>
+          ))}
+        </div>
+        {canRight && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-[#FDF7F0] to-transparent"
+          />
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function MenuExplorer({
   categories,
   items: rawItems,
@@ -609,50 +787,52 @@ export function MenuExplorer({
     <div className="space-y-6">
       {/* Category Chips + Separate Search / Diet / Sort / Offers Controls */}
       <div className="flex flex-col gap-4 sm:gap-5">
-        {/* Horizontal Database-Driven Category Chips */}
+        {/* Horizontal Database-Driven Category Chips with scroll hints & controls */}
         {!compact && !defaultCategory && scopedCategories.length > 1 && (
-          <div
-            role="tablist"
-            aria-label="Menu categories"
-            className="no-scrollbar flex items-center gap-2.5 overflow-x-auto overscroll-x-contain pb-1"
+          <HorizontalScrollBar
+            ariaLabel="Scroll menu categories"
+            className="flex items-center gap-2.5 pb-1"
+            fadeBg="from-[#FDF7F0]"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={queryState.category === "all"}
-              onClick={() => applyPatch({ category: "all" })}
-              className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-5 text-[13.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] ${
-                queryState.category === "all"
-                  ? "border-[#C6470E] bg-[linear-gradient(90deg,#D95E18_0%,#B83B0B_100%)] text-white shadow-[0_6px_16px_rgba(184,59,11,0.22)]"
-                  : "border-[#E6D5C3] bg-[#FFFCF8] text-[#241309] hover:border-[#D95B16] hover:text-[#C84E10]"
-              }`}
-            >
-              <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden={true} />
-              <span>All</span>
-            </button>
+            <div role="tablist" aria-label="Menu categories" className="flex items-center gap-2.5">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={queryState.category === "all"}
+                onClick={() => applyPatch({ category: "all" })}
+                className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-5 text-[13.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] ${
+                  queryState.category === "all"
+                    ? "border-[#C6470E] bg-[linear-gradient(90deg,#D95E18_0%,#B83B0B_100%)] text-white shadow-[0_6px_16px_rgba(184,59,11,0.22)]"
+                    : "border-[#E6D5C3] bg-[#FFFCF8] text-[#241309] hover:border-[#D95B16] hover:text-[#C84E10]"
+                }`}
+              >
+                <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden={true} />
+                <span>All</span>
+              </button>
 
-            {scopedCategories.map((cat) => {
-              const active = queryState.category === cat.id;
-              const Icon = CATEGORY_ICONS[cat.id] || Utensils;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => applyPatch({ category: cat.id })}
-                  className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-[13.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] ${
-                    active
-                      ? "border-[#C6470E] bg-[linear-gradient(90deg,#D95E18_0%,#B83B0B_100%)] text-white shadow-[0_6px_16px_rgba(184,59,11,0.22)]"
-                      : "border-[#E6D5C3] bg-[#FFFCF8] text-[#241309] hover:border-[#D95B16] hover:text-[#C84E10]"
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden={true} />
-                  <span>{cat.label}</span>
-                </button>
-              );
-            })}
-          </div>
+              {scopedCategories.map((cat) => {
+                const active = queryState.category === cat.id;
+                const Icon = CATEGORY_ICONS[cat.id] || Utensils;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => applyPatch({ category: cat.id })}
+                    className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-[13.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] ${
+                      active
+                        ? "border-[#C6470E] bg-[linear-gradient(90deg,#D95E18_0%,#B83B0B_100%)] text-white shadow-[0_6px_16px_rgba(184,59,11,0.22)]"
+                        : "border-[#E6D5C3] bg-[#FFFCF8] text-[#241309] hover:border-[#D95B16] hover:text-[#C84E10]"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden={true} />
+                    <span>{cat.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </HorizontalScrollBar>
         )}
 
         {/* Second Row: Search + Separate Diet, Sort, Availability & Offers Controls */}
@@ -849,64 +1029,25 @@ export function MenuExplorer({
         />
       ) : showGroupedSections ? (
         <div className="space-y-10">
-          {groupedByCategory.map(({ category, items: catItems }, groupIdx) => {
-            const previewItems = catItems.slice(0, 5);
-            return (
-              <section
-                key={category.id}
-                aria-labelledby={`menu-cat-${category.id}`}
-                className="space-y-4"
-              >
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <span
-                      aria-hidden="true"
-                      className="h-7 w-1.5 rounded-full bg-[#D94F04]"
-                    />
-                    <h2
-                      id={`menu-cat-${category.id}`}
-                      className="font-serif text-[26px] font-bold leading-none text-[#241309] sm:text-[30px]"
-                    >
-                      {category.label}
-                    </h2>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      applyPatch({ category: category.id });
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
-                    className="inline-flex shrink-0 items-center gap-1.5 text-sm font-bold text-[#C84E10] transition hover:underline"
-                  >
-                    <span>View All</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
-
-                <div className="no-scrollbar flex snap-x snap-mandatory gap-2.5 overflow-x-auto overscroll-x-contain pb-1 sm:grid sm:grid-cols-2 sm:gap-3.5 sm:overflow-visible sm:pb-0 md:grid-cols-3 lg:grid-cols-5">
-                  {previewItems.map((item, idx) => (
-                    <div
-                      key={item.id}
-                      className="w-[46%] min-w-[158px] max-w-[196px] shrink-0 snap-start sm:w-auto sm:min-w-0 sm:max-w-none"
-                    >
-                      <MenuDishCard
-                        item={item}
-                        isAdded={addedId === item.id}
-                        selectedVariantIdx={packIdxById[item.id]}
-                        onSelectVariant={(vIdx) =>
-                          setPackIdxById((prev) => ({ ...prev, [item.id]: vIdx }))
-                        }
-                        onOpenDetail={() => setActiveItem(item)}
-                        onAdd={() => handleAdd(item)}
-                        eager={groupIdx === 0 && idx < 5}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
+          {groupedByCategory.map(({ category, items: catItems }, groupIdx) => (
+            <CategoryCarouselRow
+              key={category.id}
+              category={category}
+              items={catItems}
+              addedId={addedId}
+              packIdxById={packIdxById}
+              eagerFirstFive={groupIdx === 0}
+              onSelectVariant={(itemId, vIdx) =>
+                setPackIdxById((prev) => ({ ...prev, [itemId]: vIdx }))
+              }
+              onOpenDetail={(item) => setActiveItem(item)}
+              onAdd={handleAdd}
+              onViewAll={() => {
+                applyPatch({ category: category.id });
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            />
+          ))}
         </div>
       ) : displayedItems.length === 0 ? (
         <EmptyState
