@@ -4,6 +4,7 @@
   "auditAppendOnlyTables": [
     "audit_logs",
     "authorization_audit_logs",
+    "branch_inventory_movements",
     "catalogue_price_audit_logs",
     "customer_review_events",
     "delivery_events",

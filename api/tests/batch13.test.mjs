@@ -15,7 +15,7 @@ test("DEF-020: every SQL table matches privilege-manifest.json and migration 010
   assert.ok(summary.totalTables >= 60);
   assert.equal(summary.operationalCount, 47);
   assert.equal(summary.controlledReversalCount, 1);
-  assert.equal(summary.auditCount, 11);
+  assert.equal(summary.auditCount, 12);
   assert.equal(summary.migrationOnlyCount, 1);
   assert.ok(summary.manifest.auditAppendOnlyTables.includes("audit_logs"));
   assert.ok(summary.manifest.auditAppendOnlyTables.includes("payment_events"));

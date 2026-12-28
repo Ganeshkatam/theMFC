@@ -83,16 +83,26 @@ export function buildUnifiedCustomerMenu({
     const chosen = availableCandidate || visibleCandidates[0];
     const isAvailable = Boolean(availableCandidate);
 
-    // Strip internal branch priceSource from customer catalogue payload
+    // Strip internal branch priceSource & exact branch stock counts from customer catalogue payload
     const {
       priceSource: _ps,
       globalRate: _gr,
       globalAvailable: _ga,
+      stockQty: _sq,
+      lowStockThreshold: _lst,
       ...customerItem
     } = chosen;
 
     const cleanVariants = Array.isArray(customerItem.variants)
-      ? customerItem.variants.map(({ priceSource: _vps, overrideRate: _vor, ...v }) => v)
+      ? customerItem.variants.map(
+          ({
+            priceSource: _vps,
+            overrideRate: _vor,
+            stockQty: _vsq,
+            lowStockThreshold: _vlst,
+            ...v
+          }) => v
+        )
       : undefined;
 
     const normalized = {
@@ -207,6 +217,7 @@ export function allocateUnifiedCartLines({
         itemOverride: ov.itemOverridesById.get(menuItem.id) ?? null,
         variantOverridesById: ov.variantOverridesById,
         packMultiplier: reqItem?.packMultiplier,
+        quantity: qty,
       });
       if (priced.ok) {
         chosenBranch = candidateBranch;

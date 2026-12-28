@@ -5,6 +5,8 @@ import { INITIAL_DELIVERY_STATUS } from "../lib/deliveryWorkflow.mjs";
 import { deriveOverallOrderStatus, isV1ParticipatingBranch } from "../lib/v1BranchScope.mjs";
 import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
 import { reverseOfferRedemptionForOrderTx } from "./offersRepository.mjs";
+import { restoreStockForOrderTx } from "./branchInventoryRepository.mjs";
+import { publicCache } from "../lib/cache.mjs";
 
 function iso(v) {
   if (!v) return null;
@@ -654,6 +656,12 @@ export async function rejectWholeOrderTx(
     reason: cleanReason,
   });
 
+  const restoredStock = await restoreStockForOrderTx(client, {
+    orderId,
+    actor,
+    reason: cleanReason,
+  });
+
   await enqueueOutboxEventTx(client, {
     eventType: "ORDER_REJECTED",
     aggregateType: "order",
@@ -675,6 +683,7 @@ export async function rejectWholeOrderTx(
     to: "REJECTED",
     reason: cleanReason,
     cancelledTickets: ticketsRes.rows.length,
+    restoredStockTouched: restoredStock.touched,
   };
 }
 
@@ -725,6 +734,20 @@ export async function rejectOrderBranchGroup({ branchId, groupId, actor, reason 
     }
 
     await client.query("COMMIT");
+    if (Array.isArray(res.restoredStockTouched) && res.restoredStockTouched.length > 0) {
+      try {
+        await Promise.all(
+          res.restoredStockTouched.map((t) =>
+            publicCache.invalidateBranchOverride(t.branchId, t.productId)
+          )
+        );
+      } catch (cacheErr) {
+        console.warn(
+          "[inventory] Cache invalidation failed after branch group rejection restore:",
+          cacheErr instanceof Error ? cacheErr.message : cacheErr
+        );
+      }
+    }
     return res;
   } catch (err) {
     await client.query("ROLLBACK");

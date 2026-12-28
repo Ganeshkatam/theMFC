@@ -3,6 +3,7 @@ import { getPool } from "./client.mjs";
 import { DOMAIN_TTL_SECONDS, publicCache } from "../lib/cache.mjs";
 import { resolveEffectiveItem } from "../lib/pricingEngine.mjs";
 import { computePriceDelta, sanitizePriceAuditReason } from "../lib/pricingPolicy.mjs";
+import { appendBranchInventoryMovementTx } from "./branchInventoryRepository.mjs";
 
 function mapItemOverrideRow(r) {
   return {
@@ -12,6 +13,11 @@ function mapItemOverrideRow(r) {
     overrideRate: r.override_rate !== null ? Number(r.override_rate) : null,
     available: r.available === null ? null : Boolean(r.available),
     visible: Boolean(r.visible),
+    stockQty: r.stock_qty !== null && r.stock_qty !== undefined ? Number(r.stock_qty) : null,
+    lowStockThreshold:
+      r.low_stock_threshold !== null && r.low_stock_threshold !== undefined
+        ? Number(r.low_stock_threshold)
+        : 5,
     updatedBy: r.updated_by,
     updatedAt: r.updated_at instanceof Date ? r.updated_at.toISOString() : r.updated_at,
   };
@@ -24,6 +30,11 @@ function mapVariantOverrideRow(r) {
     variantId: Number(r.variant_id),
     overrideRate: r.override_rate !== null ? Number(r.override_rate) : null,
     available: r.available === null ? null : Boolean(r.available),
+    stockQty: r.stock_qty !== null && r.stock_qty !== undefined ? Number(r.stock_qty) : null,
+    lowStockThreshold:
+      r.low_stock_threshold !== null && r.low_stock_threshold !== undefined
+        ? Number(r.low_stock_threshold)
+        : 5,
     updatedBy: r.updated_by,
     updatedAt: r.updated_at instanceof Date ? r.updated_at.toISOString() : r.updated_at,
   };
@@ -105,13 +116,15 @@ export async function loadBranchOverrides(branchId) {
   const pool = getPool();
   const [itemRes, varRes] = await Promise.all([
     pool.query(
-      `SELECT id, branch_id, menu_item_id, override_rate, available, visible, updated_by, updated_at
+      `SELECT id, branch_id, menu_item_id, override_rate, available, visible,
+              stock_qty, low_stock_threshold, updated_by, updated_at
        FROM branch_menu_item_overrides
        WHERE branch_id = $1`,
       [branchId]
     ),
     pool.query(
-      `SELECT id, branch_id, variant_id, override_rate, available, updated_by, updated_at
+      `SELECT id, branch_id, variant_id, override_rate, available,
+              stock_qty, low_stock_threshold, updated_by, updated_at
        FROM branch_variant_overrides
        WHERE branch_id = $1`,
       [branchId]
@@ -190,6 +203,9 @@ export async function upsertBranchItemOverride({
   overrideRate,
   available,
   visible,
+  stockQty,
+  stockDelta,
+  lowStockThreshold,
   reason = null,
 }) {
   const pool = getPool();
@@ -217,7 +233,8 @@ export async function upsertBranchItemOverride({
 
     // Lock existing row for concurrent-update serialization
     const curRes = await client.query(
-      `SELECT id, branch_id, menu_item_id, override_rate, available, visible, updated_by, updated_at
+      `SELECT id, branch_id, menu_item_id, override_rate, available, visible,
+              stock_qty, low_stock_threshold, updated_by, updated_at
        FROM branch_menu_item_overrides
        WHERE branch_id = $1 AND menu_item_id = $2
        FOR UPDATE`,
@@ -225,52 +242,94 @@ export async function upsertBranchItemOverride({
     );
     const cur = curRes.rows[0] ?? null;
 
-    const nextOverrideRate =
-      overrideRate !== undefined
-        ? overrideRate
-        : cur
-          ? cur.override_rate !== null
-            ? Number(cur.override_rate)
-            : null
-          : null;
-    const nextAvailable =
-      available !== undefined
-        ? available
-        : cur
-          ? cur.available === null
-            ? null
-            : Boolean(cur.available)
-          : null;
-    const nextVisible =
-      visible !== undefined ? Boolean(visible) : cur ? Boolean(cur.visible) : true;
+    const prevOverrideRate = cur?.override_rate !== null && cur?.override_rate !== undefined ? Number(cur.override_rate) : null;
+    const prevAvailable = cur ? (cur.available === null ? null : Boolean(cur.available)) : null;
+    const prevVisible = cur ? Boolean(cur.visible) : true;
+    const prevStockQty = cur?.stock_qty !== null && cur?.stock_qty !== undefined ? Number(cur.stock_qty) : null;
+    const prevLowThreshold = cur?.low_stock_threshold !== null && cur?.low_stock_threshold !== undefined ? Number(cur.low_stock_threshold) : 5;
+
+    const nextOverrideRate = overrideRate !== undefined ? overrideRate : prevOverrideRate;
+    const nextAvailable = available !== undefined ? available : prevAvailable;
+    const nextVisible = visible !== undefined ? Boolean(visible) : prevVisible;
+    const nextLowThreshold =
+      lowStockThreshold !== undefined && lowStockThreshold !== null
+        ? Number(lowStockThreshold)
+        : prevLowThreshold;
+
+    let nextStockQty = prevStockQty;
+    let appliedDelta = null;
+    let stockMovementType = null;
+    if (stockDelta !== undefined && stockDelta !== null) {
+      if (prevStockQty === null) {
+        await client.query("ROLLBACK");
+        return {
+          invalidStockDelta: true,
+          error: "Set an initial numeric stock quantity before adjusting stock by delta.",
+        };
+      }
+      const computed = prevStockQty + Number(stockDelta);
+      if (computed < 0) {
+        await client.query("ROLLBACK");
+        return {
+          invalidStockDelta: true,
+          error: `Stock cannot go below 0 (current stock: ${prevStockQty}).`,
+        };
+      }
+      nextStockQty = computed;
+      appliedDelta = Number(stockDelta);
+      stockMovementType = "manual_adjust";
+    } else if (stockQty !== undefined) {
+      nextStockQty = stockQty === null ? null : Number(stockQty);
+      if (nextStockQty !== prevStockQty) {
+        appliedDelta =
+          prevStockQty !== null && nextStockQty !== null ? nextStockQty - prevStockQty : null;
+        stockMovementType = "manual_set";
+      }
+    }
 
     const { rows } = await client.query(
       `INSERT INTO branch_menu_item_overrides (
-        branch_id, menu_item_id, override_rate, available, visible, updated_by, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, NOW())
+        branch_id, menu_item_id, override_rate, available, visible,
+        stock_qty, low_stock_threshold, updated_by, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
       ON CONFLICT (branch_id, menu_item_id)
       DO UPDATE SET
         override_rate = EXCLUDED.override_rate,
         available = EXCLUDED.available,
         visible = EXCLUDED.visible,
+        stock_qty = EXCLUDED.stock_qty,
+        low_stock_threshold = EXCLUDED.low_stock_threshold,
         updated_by = EXCLUDED.updated_by,
         updated_at = NOW()
       RETURNING *`,
-      [branchId, itemId, nextOverrideRate, nextAvailable, nextVisible, actor?.id ?? null]
+      [
+        branchId,
+        itemId,
+        nextOverrideRate,
+        nextAvailable,
+        nextVisible,
+        nextStockQty,
+        nextLowThreshold,
+        actor?.id ?? null,
+      ]
     );
 
     const saved = mapItemOverrideRow(rows[0]);
     const previousState = cur
       ? {
-          overrideRate: cur.override_rate !== null ? Number(cur.override_rate) : null,
-          available: cur.available === null ? null : Boolean(cur.available),
-          visible: Boolean(cur.visible),
+          overrideRate: prevOverrideRate,
+          available: prevAvailable,
+          visible: prevVisible,
+          stockQty: prevStockQty,
+          lowStockThreshold: prevLowThreshold,
         }
       : null;
     const newState = {
       overrideRate: saved.overrideRate,
       available: saved.available,
       visible: saved.visible,
+      stockQty: saved.stockQty,
+      lowStockThreshold: saved.lowStockThreshold,
     };
 
     const auditId = await appendCataloguePriceAuditTx(client, {
@@ -283,6 +342,41 @@ export async function upsertBranchItemOverride({
       newState,
       reason,
     });
+
+    if (visible !== undefined && prevVisible !== nextVisible) {
+      await appendBranchInventoryMovementTx(client, {
+        branchId,
+        menuItemId: itemId,
+        movementType: "assortment_changed",
+        previousVisible: prevVisible,
+        newVisible: nextVisible,
+        actor,
+        reason,
+      });
+    }
+    if (available !== undefined && prevAvailable !== nextAvailable) {
+      await appendBranchInventoryMovementTx(client, {
+        branchId,
+        menuItemId: itemId,
+        movementType: "availability_changed",
+        previousAvailable: prevAvailable,
+        newAvailable: nextAvailable,
+        actor,
+        reason,
+      });
+    }
+    if (stockMovementType) {
+      await appendBranchInventoryMovementTx(client, {
+        branchId,
+        menuItemId: itemId,
+        movementType: stockMovementType,
+        delta: appliedDelta,
+        previousQty: prevStockQty,
+        newQty: nextStockQty,
+        actor,
+        reason,
+      });
+    }
 
     await client.query("COMMIT");
 
@@ -303,6 +397,9 @@ export async function upsertBranchVariantOverride({
   variantId,
   overrideRate,
   available,
+  stockQty,
+  stockDelta,
+  lowStockThreshold,
   reason = null,
 }) {
   const numericVariantId = Number(variantId);
@@ -339,7 +436,8 @@ export async function upsertBranchVariantOverride({
 
     // Lock existing row for concurrent-update serialization
     const curRes = await client.query(
-      `SELECT id, branch_id, variant_id, override_rate, available, updated_by, updated_at
+      `SELECT id, branch_id, variant_id, override_rate, available,
+              stock_qty, low_stock_threshold, updated_by, updated_at
        FROM branch_variant_overrides
        WHERE branch_id = $1 AND variant_id = $2
        FOR UPDATE`,
@@ -347,47 +445,88 @@ export async function upsertBranchVariantOverride({
     );
     const cur = curRes.rows[0] ?? null;
 
-    const nextOverrideRate =
-      overrideRate !== undefined
-        ? overrideRate
-        : cur
-          ? cur.override_rate !== null
-            ? Number(cur.override_rate)
-            : null
-          : null;
-    const nextAvailable =
-      available !== undefined
-        ? available
-        : cur
-          ? cur.available === null
-            ? null
-            : Boolean(cur.available)
-          : null;
+    const prevOverrideRate = cur?.override_rate !== null && cur?.override_rate !== undefined ? Number(cur.override_rate) : null;
+    const prevAvailable = cur ? (cur.available === null ? null : Boolean(cur.available)) : null;
+    const prevStockQty = cur?.stock_qty !== null && cur?.stock_qty !== undefined ? Number(cur.stock_qty) : null;
+    const prevLowThreshold = cur?.low_stock_threshold !== null && cur?.low_stock_threshold !== undefined ? Number(cur.low_stock_threshold) : 5;
+
+    const nextOverrideRate = overrideRate !== undefined ? overrideRate : prevOverrideRate;
+    const nextAvailable = available !== undefined ? available : prevAvailable;
+    const nextLowThreshold =
+      lowStockThreshold !== undefined && lowStockThreshold !== null
+        ? Number(lowStockThreshold)
+        : prevLowThreshold;
+
+    let nextStockQty = prevStockQty;
+    let appliedDelta = null;
+    let stockMovementType = null;
+    if (stockDelta !== undefined && stockDelta !== null) {
+      if (prevStockQty === null) {
+        await client.query("ROLLBACK");
+        return {
+          invalidStockDelta: true,
+          error: "Set an initial numeric stock quantity before adjusting stock by delta.",
+        };
+      }
+      const computed = prevStockQty + Number(stockDelta);
+      if (computed < 0) {
+        await client.query("ROLLBACK");
+        return {
+          invalidStockDelta: true,
+          error: `Stock cannot go below 0 (current stock: ${prevStockQty}).`,
+        };
+      }
+      nextStockQty = computed;
+      appliedDelta = Number(stockDelta);
+      stockMovementType = "manual_adjust";
+    } else if (stockQty !== undefined) {
+      nextStockQty = stockQty === null ? null : Number(stockQty);
+      if (nextStockQty !== prevStockQty) {
+        appliedDelta =
+          prevStockQty !== null && nextStockQty !== null ? nextStockQty - prevStockQty : null;
+        stockMovementType = "manual_set";
+      }
+    }
 
     const { rows } = await client.query(
       `INSERT INTO branch_variant_overrides (
-        branch_id, variant_id, override_rate, available, updated_by, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, NOW())
+        branch_id, variant_id, override_rate, available,
+        stock_qty, low_stock_threshold, updated_by, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
       ON CONFLICT (branch_id, variant_id)
       DO UPDATE SET
         override_rate = EXCLUDED.override_rate,
         available = EXCLUDED.available,
+        stock_qty = EXCLUDED.stock_qty,
+        low_stock_threshold = EXCLUDED.low_stock_threshold,
         updated_by = EXCLUDED.updated_by,
         updated_at = NOW()
       RETURNING *`,
-      [branchId, numericVariantId, nextOverrideRate, nextAvailable, actor?.id ?? null]
+      [
+        branchId,
+        numericVariantId,
+        nextOverrideRate,
+        nextAvailable,
+        nextStockQty,
+        nextLowThreshold,
+        actor?.id ?? null,
+      ]
     );
 
     const saved = mapVariantOverrideRow(rows[0]);
     const previousState = cur
       ? {
-          overrideRate: cur.override_rate !== null ? Number(cur.override_rate) : null,
-          available: cur.available === null ? null : Boolean(cur.available),
+          overrideRate: prevOverrideRate,
+          available: prevAvailable,
+          stockQty: prevStockQty,
+          lowStockThreshold: prevLowThreshold,
         }
       : null;
     const newState = {
       overrideRate: saved.overrideRate,
       available: saved.available,
+      stockQty: saved.stockQty,
+      lowStockThreshold: saved.lowStockThreshold,
     };
 
     const auditId = await appendCataloguePriceAuditTx(client, {
@@ -400,6 +539,32 @@ export async function upsertBranchVariantOverride({
       newState,
       reason,
     });
+
+    if (available !== undefined && prevAvailable !== nextAvailable) {
+      await appendBranchInventoryMovementTx(client, {
+        branchId,
+        menuItemId,
+        variantId: numericVariantId,
+        movementType: "availability_changed",
+        previousAvailable: prevAvailable,
+        newAvailable: nextAvailable,
+        actor,
+        reason,
+      });
+    }
+    if (stockMovementType) {
+      await appendBranchInventoryMovementTx(client, {
+        branchId,
+        menuItemId,
+        variantId: numericVariantId,
+        movementType: stockMovementType,
+        delta: appliedDelta,
+        previousQty: prevStockQty,
+        newQty: nextStockQty,
+        actor,
+        reason,
+      });
+    }
 
     await client.query("COMMIT");
 

@@ -9,6 +9,7 @@ import { createKitchenTicketForAcceptedOrderTx } from "./kitchenDineInRepository
 import { initializeFulfillmentRecordTx } from "./pickupDeliveryRepository.mjs";
 import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
 import { rejectWholeOrderTx } from "./multiBranchOrderRepository.mjs";
+import { publicCache } from "../lib/cache.mjs";
 
 function mapLifecycleAuditRow(r) {
   return {
@@ -106,6 +107,20 @@ export async function transitionOrderStatus({
         return rejRes;
       }
       await client.query("COMMIT");
+      if (Array.isArray(rejRes.restoredStockTouched) && rejRes.restoredStockTouched.length > 0) {
+        try {
+          await Promise.all(
+            rejRes.restoredStockTouched.map((t) =>
+              publicCache.invalidateBranchOverride(t.branchId, t.productId)
+            )
+          );
+        } catch (cacheErr) {
+          console.warn(
+            "[inventory] Cache invalidation failed after order rejection restore:",
+            cacheErr instanceof Error ? cacheErr.message : cacheErr
+          );
+        }
+      }
       const updatedOrder = await getOrderById(orderId);
       return {
         ok: true,

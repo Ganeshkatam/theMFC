@@ -272,6 +272,10 @@ import {
   upsertBranchVariantOverride,
 } from "./db/cataloguePricingRepository.mjs";
 import { resolveEffectiveItem, resolveEffectiveLinePrice } from "./lib/pricingEngine.mjs";
+import {
+  bulkUpdateBranchInventory,
+  listBranchInventoryMovements,
+} from "./db/branchInventoryRepository.mjs";
 import { isValidPriceRate, validateBulkPricingRequest } from "./lib/pricingPolicy.mjs";
 import {
   evaluateBranchAuthorization,
@@ -1411,7 +1415,81 @@ const server = http.createServer(async (req, res) => {
         const result = await publicCache.getOrSet(
           "menuList",
           cacheKey,
-          async () => queryMenuCatalog(qState),
+          async () => {
+            const store = await getStore();
+            const allowedCategories = filterV1RestaurantCategories(store.categories);
+            const allowedCatSet = new Set(allowedCategories.map((c) => c.id));
+            if (
+              qState.category !== "all" &&
+              (!isV1RestaurantCategory(qState.category) || !allowedCatSet.has(qState.category))
+            ) {
+              return {
+                ok: false,
+                status: 400,
+                code: "INVALID_CATEGORY",
+                error: "Requested category is unavailable or not found.",
+                categories: allowedCategories,
+              };
+            }
+            const scoped = await resolveBranchScopedMenu(store, "");
+            const rawActiveOffers = Array.isArray(store._rawActiveOffers)
+              ? store._rawActiveOffers
+              : [];
+            let items = filterV1RestaurantMenu(scoped.menu).map((item) => {
+              const activeOffer = resolveBestProductOffer({
+                item,
+                offers: rawActiveOffers,
+              });
+              const { activeOffer: _oldOffer, ...rest } = item;
+              return activeOffer ? { ...rest, activeOffer } : rest;
+            });
+            if (qState.category !== "all") {
+              items = items.filter((i) => i.category === qState.category);
+            }
+            const dbDiet = dietParamToDbValue(qState.diet);
+            if (dbDiet) items = items.filter((i) => i.dietary === dbDiet);
+            if (qState.floor) items = items.filter((i) => i.floor === qState.floor);
+            if (qState.availability === "available") items = items.filter((i) => i.available);
+            if (qState.q) {
+              const lowerQ = qState.q.toLowerCase();
+              items = items.filter(
+                (i) =>
+                  String(i.name || "").toLowerCase().includes(lowerQ) ||
+                  String(i.description || "").toLowerCase().includes(lowerQ) ||
+                  String(i.note || "").toLowerCase().includes(lowerQ)
+              );
+            }
+            if (qState.minPrice !== null) {
+              items = items.filter(
+                (i) => typeof i.rate === "number" && i.rate >= qState.minPrice
+              );
+            }
+            if (qState.maxPrice !== null) {
+              items = items.filter(
+                (i) => typeof i.rate === "number" && i.rate <= qState.maxPrice
+              );
+            }
+            if (qState.offer) {
+              items = items.filter((i) => Boolean(i.activeOffer && i.activeOffer.discountInr > 0));
+            }
+            const sorted = sortMenuItems(items, qState.sort);
+            const total = sorted.length;
+            const totalPages = total === 0 ? 0 : Math.ceil(total / qState.limit);
+            const start = (qState.page - 1) * qState.limit;
+            const paged = sorted.slice(start, start + qState.limit);
+            return {
+              ok: true,
+              categories: allowedCategories,
+              items: paged,
+              pagination: {
+                page: qState.page,
+                limit: qState.limit,
+                total,
+                totalPages,
+              },
+              updatedAt: store.updatedAt,
+            };
+          },
           { ttlSeconds: DOMAIN_TTL_SECONDS.menuList, hotKey: qState.category === "all" && !qState.q }
         );
         if (!result.ok) {
@@ -1996,6 +2074,7 @@ const server = http.createServer(async (req, res) => {
             itemOverride: branchOverrides.itemOverridesById.get(menuItem.id) ?? null,
             variantOverridesById: branchOverrides.variantOverridesById,
             packMultiplier: reqItem?.packMultiplier,
+            quantity: qty,
           });
           if (!priced.ok) {
             if (priced.status === 409) {
@@ -2410,9 +2489,13 @@ const server = http.createServer(async (req, res) => {
             itemOverride: itemBranchOverrides.itemOverridesById.get(menuItem.id) ?? null,
             variantOverridesById: itemBranchOverrides.variantOverridesById,
             packMultiplier: reqItem?.packMultiplier,
+            quantity: qty,
           });
           if (!priced.ok) {
-            return sendJson(req, res, priced.status, { error: priced.error });
+            return sendJson(req, res, priced.status, {
+              ...(priced.code ? { code: priced.code } : {}),
+              error: priced.error,
+            });
           }
           const lineSubtotal =
             priced.unitRate !== null ? priced.unitRate * qty : null;
@@ -2834,9 +2917,34 @@ const server = http.createServer(async (req, res) => {
             branchName: b.shortName || b.name,
             visible: resolved.visible !== false,
             available: Boolean(resolved.available),
+            branchAvailableOverride: itemOv?.available ?? null,
+            stockQty: itemOv?.stockQty ?? null,
+            lowStockThreshold: itemOv?.lowStockThreshold ?? 5,
             rate: resolved.rate ?? null,
             overrideRate: itemOv?.overrideRate ?? null,
             priceSource: resolved.priceSource || "unlisted",
+            ...(Array.isArray(resolved.variants) && resolved.variants.length > 0
+              ? {
+                  variants: resolved.variants.map((v) => {
+                    const vOv =
+                      v.id !== undefined
+                        ? ov.variantOverridesById.get(String(v.id)) ?? null
+                        : null;
+                    return {
+                      id: v.id,
+                      label: v.label,
+                      shortLabel: v.shortLabel,
+                      multiplier: v.multiplier,
+                      available: Boolean(v.available),
+                      branchAvailableOverride: vOv?.available ?? null,
+                      stockQty: vOv?.stockQty ?? null,
+                      lowStockThreshold: vOv?.lowStockThreshold ?? 5,
+                      effectiveRate: v.effectiveRate ?? null,
+                      overrideRate: vOv?.overrideRate ?? null,
+                    };
+                  }),
+                }
+              : {}),
           };
         });
         return {
@@ -3076,9 +3184,34 @@ const server = http.createServer(async (req, res) => {
             branchName: b.shortName || b.name,
             visible: resolved.visible !== false,
             available: Boolean(resolved.available),
+            branchAvailableOverride: itemOv?.available ?? null,
+            stockQty: itemOv?.stockQty ?? null,
+            lowStockThreshold: itemOv?.lowStockThreshold ?? 5,
             rate: resolved.rate ?? null,
             overrideRate: itemOv?.overrideRate ?? null,
             priceSource: resolved.priceSource || "unlisted",
+            ...(Array.isArray(resolved.variants) && resolved.variants.length > 0
+              ? {
+                  variants: resolved.variants.map((v) => {
+                    const vOv =
+                      v.id !== undefined
+                        ? ov.variantOverridesById.get(String(v.id)) ?? null
+                        : null;
+                    return {
+                      id: v.id,
+                      label: v.label,
+                      shortLabel: v.shortLabel,
+                      multiplier: v.multiplier,
+                      available: Boolean(v.available),
+                      branchAvailableOverride: vOv?.available ?? null,
+                      stockQty: vOv?.stockQty ?? null,
+                      lowStockThreshold: vOv?.lowStockThreshold ?? 5,
+                      effectiveRate: v.effectiveRate ?? null,
+                      overrideRate: vOv?.overrideRate ?? null,
+                    };
+                  }),
+                }
+              : {}),
           };
         })
       );
@@ -4418,6 +4551,41 @@ const server = http.createServer(async (req, res) => {
           error: "visible must be a boolean.",
         });
       }
+      if (
+        body.stockQty !== undefined &&
+        body.stockQty !== null &&
+        (typeof body.stockQty !== "number" ||
+          !Number.isInteger(body.stockQty) ||
+          body.stockQty < 0 ||
+          body.stockQty > 100000)
+      ) {
+        return sendJson(req, res, 400, {
+          error: "stockQty must be null or a whole number between 0 and 100000.",
+        });
+      }
+      if (
+        body.stockDelta !== undefined &&
+        body.stockDelta !== null &&
+        (typeof body.stockDelta !== "number" ||
+          !Number.isInteger(body.stockDelta) ||
+          Math.abs(body.stockDelta) > 10000)
+      ) {
+        return sendJson(req, res, 400, {
+          error: "stockDelta must be a whole number between -10000 and 10000.",
+        });
+      }
+      if (
+        body.lowStockThreshold !== undefined &&
+        body.lowStockThreshold !== null &&
+        (typeof body.lowStockThreshold !== "number" ||
+          !Number.isInteger(body.lowStockThreshold) ||
+          body.lowStockThreshold < 0 ||
+          body.lowStockThreshold > 10000)
+      ) {
+        return sendJson(req, res, 400, {
+          error: "lowStockThreshold must be a whole number between 0 and 10000.",
+        });
+      }
 
       const result = await upsertBranchItemOverride({
         actor: ok.auth.user,
@@ -4426,8 +4594,17 @@ const server = http.createServer(async (req, res) => {
         overrideRate: body.overrideRate,
         available: body.available,
         visible: body.visible,
+        stockQty: body.stockQty,
+        stockDelta: body.stockDelta,
+        lowStockThreshold: body.lowStockThreshold,
         reason: typeof body.reason === "string" ? body.reason : null,
       });
+      if (result.invalidStockDelta) {
+        return sendJson(req, res, 409, {
+          code: "INVALID_STOCK_DELTA",
+          error: result.error,
+        });
+      }
       if (result.notFound === "branch") {
         return sendJson(req, res, 404, { error: "Branch not found." });
       }
@@ -4489,6 +4666,41 @@ const server = http.createServer(async (req, res) => {
           error: "available must be a boolean or null.",
         });
       }
+      if (
+        body.stockQty !== undefined &&
+        body.stockQty !== null &&
+        (typeof body.stockQty !== "number" ||
+          !Number.isInteger(body.stockQty) ||
+          body.stockQty < 0 ||
+          body.stockQty > 100000)
+      ) {
+        return sendJson(req, res, 400, {
+          error: "stockQty must be null or a whole number between 0 and 100000.",
+        });
+      }
+      if (
+        body.stockDelta !== undefined &&
+        body.stockDelta !== null &&
+        (typeof body.stockDelta !== "number" ||
+          !Number.isInteger(body.stockDelta) ||
+          Math.abs(body.stockDelta) > 10000)
+      ) {
+        return sendJson(req, res, 400, {
+          error: "stockDelta must be a whole number between -10000 and 10000.",
+        });
+      }
+      if (
+        body.lowStockThreshold !== undefined &&
+        body.lowStockThreshold !== null &&
+        (typeof body.lowStockThreshold !== "number" ||
+          !Number.isInteger(body.lowStockThreshold) ||
+          body.lowStockThreshold < 0 ||
+          body.lowStockThreshold > 10000)
+      ) {
+        return sendJson(req, res, 400, {
+          error: "lowStockThreshold must be a whole number between 0 and 10000.",
+        });
+      }
 
       const result = await upsertBranchVariantOverride({
         actor: ok.auth.user,
@@ -4496,8 +4708,17 @@ const server = http.createServer(async (req, res) => {
         variantId,
         overrideRate: body.overrideRate,
         available: body.available,
+        stockQty: body.stockQty,
+        stockDelta: body.stockDelta,
+        lowStockThreshold: body.lowStockThreshold,
         reason: typeof body.reason === "string" ? body.reason : null,
       });
+      if (result.invalidStockDelta) {
+        return sendJson(req, res, 409, {
+          code: "INVALID_STOCK_DELTA",
+          error: result.error,
+        });
+      }
       if (result.invalidVariantId) {
         return sendJson(req, res, 400, {
           error: "variantId must be a positive integer.",
@@ -4510,6 +4731,56 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 404, { error: "Variant not found." });
       }
       return sendJson(req, res, 200, result);
+    }
+
+    const branchCatalogueBulkInvMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/catalogue\/bulk-inventory$/
+    );
+    if (req.method === "POST" && branchCatalogueBulkInvMatch) {
+      const branchId = decodeURIComponent(branchCatalogueBulkInvMatch[1]);
+      const ok = await authorizeBranch(branchId, "catalogue.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+      if (!Array.isArray(body.itemIds)) {
+        return sendJson(req, res, 400, { error: "itemIds array is required." });
+      }
+      if (body.visible !== undefined && typeof body.visible !== "boolean") {
+        return sendJson(req, res, 400, { error: "visible must be a boolean." });
+      }
+      if (
+        body.available !== undefined &&
+        body.available !== null &&
+        typeof body.available !== "boolean"
+      ) {
+        return sendJson(req, res, 400, { error: "available must be a boolean or null." });
+      }
+      const result = await bulkUpdateBranchInventory({
+        actor: ok.auth.user,
+        branchId,
+        itemIds: body.itemIds,
+        visible: body.visible,
+        available: body.available,
+        reason: typeof body.reason === "string" ? body.reason : null,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status || 400, { error: result.error });
+      }
+      return sendJson(req, res, 200, result);
+    }
+
+    const branchInvMovementsMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/inventory\/movements$/
+    );
+    if (req.method === "GET" && branchInvMovementsMatch) {
+      const branchId = decodeURIComponent(branchInvMovementsMatch[1]);
+      const ok = await authorizeBranch(branchId, "catalogue.view");
+      if (!ok) return;
+      const movements = await listBranchInventoryMovements({
+        branchId,
+        itemId: url.searchParams.get("itemId") || null,
+        limit: url.searchParams.get("limit"),
+      });
+      return sendJson(req, res, 200, { branchId, movements });
     }
 
     const branchCatalogueAuditMatch = pathname.match(

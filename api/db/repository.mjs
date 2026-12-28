@@ -17,6 +17,7 @@ import {
 } from "./offersRepository.mjs";
 import { resolveBestProductOffer, sanitizeOfferForPublic } from "../lib/offersEngine.mjs";
 import { appendCataloguePriceAuditTx } from "./cataloguePricingRepository.mjs";
+import { reserveStockForOrderTx } from "./branchInventoryRepository.mjs";
 import {
   V1_RESTAURANT_CATEGORY_IDS,
   filterV1RestaurantCategories,
@@ -1037,6 +1038,23 @@ export async function createOrder(
       });
     }
 
+    // Atomically lock and decrement branch-level stock when tracked
+    const stockRes = await reserveStockForOrderTx(client, {
+      orderId: order.id,
+      lines: (order.lines || []).map((l) => ({
+        ...l,
+        branchId: l.branchId || order.branchId,
+      })),
+      actor: { id: null, email: `customer:${customerId}` },
+    });
+    if (!stockRes.ok) {
+      await client.query("ROLLBACK");
+      const err = new Error(stockRes.error);
+      err.code = stockRes.code;
+      err.httpStatus = stockRes.status;
+      throw err;
+    }
+
     const insertedItems = [];
     for (const line of order.lines) {
       const itIns = await client.query(
@@ -1107,6 +1125,20 @@ export async function createOrder(
       },
     });
     await client.query("COMMIT");
+    if (Array.isArray(stockRes?.touched) && stockRes.touched.length > 0) {
+      try {
+        await Promise.all(
+          stockRes.touched.map((t) =>
+            publicCache.invalidateBranchOverride(t.branchId, t.productId)
+          )
+        );
+      } catch (cacheErr) {
+        console.warn(
+          "[inventory] Cache invalidation failed after order stock reservation:",
+          cacheErr instanceof Error ? cacheErr.message : cacheErr
+        );
+      }
+    }
     return {
       ...order,
       isMultiBranch,

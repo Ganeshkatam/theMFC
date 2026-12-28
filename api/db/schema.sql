@@ -295,6 +295,8 @@ CREATE TABLE IF NOT EXISTS branch_menu_item_overrides (
   override_rate INTEGER CHECK (override_rate IS NULL OR override_rate >= 0),
   available BOOLEAN,
   visible BOOLEAN NOT NULL DEFAULT TRUE,
+  stock_qty INTEGER CHECK (stock_qty IS NULL OR stock_qty >= 0),
+  low_stock_threshold INTEGER NOT NULL DEFAULT 5 CHECK (low_stock_threshold >= 0),
   updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (branch_id, menu_item_id)
@@ -309,6 +311,8 @@ CREATE TABLE IF NOT EXISTS branch_variant_overrides (
   variant_id BIGINT NOT NULL REFERENCES menu_item_variants(id) ON DELETE CASCADE,
   override_rate INTEGER CHECK (override_rate IS NULL OR override_rate >= 0),
   available BOOLEAN,
+  stock_qty INTEGER CHECK (stock_qty IS NULL OR stock_qty >= 0),
+  low_stock_threshold INTEGER NOT NULL DEFAULT 5 CHECK (low_stock_threshold >= 0),
   updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (branch_id, variant_id)

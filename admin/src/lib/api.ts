@@ -53,14 +53,58 @@ export interface AuthUser {
   memberships?: StaffBranchMembership[];
 }
 
+export interface AdminItemBranchVariantIdentity {
+  id: number;
+  label: string;
+  shortLabel?: string;
+  multiplier: number;
+  available: boolean;
+  branchAvailableOverride?: boolean | null;
+  stockQty?: number | null;
+  lowStockThreshold?: number;
+  effectiveRate: number | null;
+  overrideRate: number | null;
+}
+
 export interface AdminItemBranchIdentity {
   branchId: string;
   branchName: string;
   visible: boolean;
   available: boolean;
+  branchAvailableOverride?: boolean | null;
+  stockQty?: number | null;
+  lowStockThreshold?: number;
   rate: number | null;
   overrideRate: number | null;
   priceSource: "branch-item-override" | "global-item-rate" | "unlisted";
+  variants?: AdminItemBranchVariantIdentity[];
+}
+
+export interface BranchInventoryMovement {
+  id: string;
+  branchId: string;
+  menuItemId: string;
+  itemName: string;
+  variantId: number | null;
+  variantLabel: string | null;
+  orderId: string | null;
+  movementType:
+    | "manual_set"
+    | "manual_adjust"
+    | "order_reserved"
+    | "order_restored"
+    | "assortment_changed"
+    | "availability_changed";
+  delta: number | null;
+  previousQty: number | null;
+  newQty: number | null;
+  previousVisible: boolean | null;
+  newVisible: boolean | null;
+  previousAvailable: boolean | null;
+  newAvailable: boolean | null;
+  actorEmail: string;
+  reason: string | null;
+  createdAt: string;
 }
 
 export interface MenuItem {

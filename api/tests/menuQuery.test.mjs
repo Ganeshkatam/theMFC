@@ -90,12 +90,13 @@ test("dietParamToDbValue, resolveMenuOrderSql, and sortMenuItems behave determin
   assert.deepEqual(sortMenuItems(items, "popular").map((i) => i.id), ["a", "c", "b"]);
 });
 
-test("server GET /menu validates category before caching and uses parameterized SQL queryMenuCatalog", () => {
+test("server GET /menu validates category before caching and applies unified branch overrides", () => {
   const server = fs.readFileSync(path.join(API_ROOT, "server.mjs"), "utf8");
   const repo = fs.readFileSync(path.join(API_ROOT, "db/repository.mjs"), "utf8");
   assert.match(server, /parseMenuApiQuery\(url\.searchParams\)/);
   assert.match(server, /INVALID_CATEGORY/);
-  assert.match(server, /queryMenuCatalog\(qState\)/);
+  assert.match(server, /resolveBranchScopedMenu\(store, ""\)/);
+  assert.match(server, /buildUnifiedCustomerMenu\(/);
   assert.match(repo, /m\.category_id = ANY\(\$1::text\[\]\)/);
   assert.match(repo, /ILIKE/);
   assert.match(repo, /LIMIT .* OFFSET/);

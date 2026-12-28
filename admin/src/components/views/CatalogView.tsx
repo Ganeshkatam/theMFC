@@ -7,6 +7,7 @@ import {
   Box,
   Check,
   CheckCircle2,
+  History,
   LayoutGrid,
   List,
   MapPin,
@@ -19,6 +20,8 @@ import {
   X,
 } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
+import { BranchInventoryHistoryModal } from "@/features/catalog/BranchInventoryHistoryModal";
+import { BranchInventorySection } from "@/features/catalog/BranchInventorySection";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { MediaUpload } from "@/components/ui/MediaUpload";
 import {
@@ -27,7 +30,12 @@ import {
   DashboardSkeleton,
   SurfaceCard,
 } from "@/components/ui/SurfaceCard";
-import { apiFetch, MenuCategory, MenuItem } from "@/lib/api";
+import {
+  apiFetch,
+  type AdminItemBranchIdentity,
+  MenuCategory,
+  MenuItem,
+} from "@/lib/api";
 
 interface CatalogBranch {
   id: string;
@@ -79,12 +87,18 @@ export function CatalogView() {
   const [error, setError] = useState("");
 
   // Filters, view mode & pagination
+  const [localBranchFilter, setLocalBranchFilter] = useState<string>("");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [localSearch, setLocalSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [dietFilter, setDietFilter] = useState<"all" | "veg" | "non-veg">("all");
   const [floorFilter, setFloorFilter] = useState<"all" | "ground" | "first">("all");
-  const [availabilityFilter, setAvailabilityFilter] = useState<"all" | "available" | "sold_out">("all");
+  const [availabilityFilter, setAvailabilityFilter] = useState<
+    "all" | "available" | "sold_out" | "not_sold" | "low_stock"
+  >("all");
+  const [bulkSelectedIds, setBulkSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(12);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -150,7 +164,18 @@ export function CatalogView() {
     }
   }, []);
 
-  const activeBranchFilter = selectedBranchId || "all";
+  const activeBranchFilter = localBranchFilter || selectedBranchId || "all";
+  const activeBranchObj = useMemo(
+    () =>
+      activeBranchFilter !== "all"
+        ? catalogBranches.find((b) => b.id === activeBranchFilter) ?? null
+        : null,
+    [activeBranchFilter, catalogBranches]
+  );
+
+  useEffect(() => {
+    setBulkSelectedIds(new Set());
+  }, [activeBranchFilter]);
 
   useEffect(() => {
     void loadMenu();
@@ -319,11 +344,197 @@ export function CatalogView() {
     }
   };
 
+  const getBranchInfo = useCallback(
+    (m: MenuItem): AdminItemBranchIdentity | null => {
+      if (activeBranchFilter === "all" || !Array.isArray(m.branches)) return null;
+      return m.branches.find((b) => b.branchId === activeBranchFilter) ?? null;
+    },
+    [activeBranchFilter]
+  );
+
+  const isItemLowStock = useCallback((b: AdminItemBranchIdentity | null) => {
+    if (!b || !b.visible) return false;
+    return (
+      b.stockQty !== null &&
+      b.stockQty !== undefined &&
+      b.stockQty > 0 &&
+      b.stockQty <= (b.lowStockThreshold ?? 5)
+    );
+  }, []);
+
+  const handleBranchUpdated = useCallback(
+    (itemId: string, branchId: string, patch: Partial<AdminItemBranchIdentity>) => {
+      setMenu((prev) =>
+        prev.map((m) => {
+          if (m.id !== itemId || !Array.isArray(m.branches)) return m;
+          return {
+            ...m,
+            branches: m.branches.map((b) =>
+              b.branchId === branchId ? { ...b, ...patch } : b
+            ),
+          };
+        })
+      );
+      setEditingItem((prev) => {
+        if (!prev || prev.id !== itemId || !Array.isArray(prev.branches)) return prev;
+        return {
+          ...prev,
+          branches: prev.branches.map((b) =>
+            b.branchId === branchId ? { ...b, ...patch } : b
+          ),
+        };
+      });
+    },
+    []
+  );
+
+  const toggleScopedAvailability = async (item: MenuItem) => {
+    if (togglingIds.has(item.id)) return;
+    if (activeBranchFilter === "all") {
+      await toggleGlobalAvailability(item);
+      return;
+    }
+    const bInfo = getBranchInfo(item);
+    if (!bInfo) return;
+    setOpenMenuId(null);
+    setTogglingIds((prev) => {
+      const next = new Set(prev);
+      next.add(item.id);
+      return next;
+    });
+    try {
+      const nextVisible = bInfo.visible ? true : true;
+      const nextAvailable = bInfo.visible
+        ? !(bInfo.branchAvailableOverride ?? true)
+        : true;
+      const res = await apiFetch<{
+        override: {
+          visible: boolean;
+          available: boolean | null;
+          stockQty: number | null;
+          lowStockThreshold: number;
+        };
+        item?: { available?: boolean };
+      }>(
+        `/admin/v1/branches/${encodeURIComponent(activeBranchFilter)}/catalogue/items/${encodeURIComponent(item.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            bInfo.visible
+              ? { available: nextAvailable }
+              : { visible: nextVisible, available: true }
+          ),
+        }
+      );
+      const effAvail =
+        res.item?.available !== undefined
+          ? Boolean(res.item.available)
+          : item.available &&
+            res.override.visible &&
+            res.override.available !== false &&
+            (res.override.stockQty === null || res.override.stockQty > 0);
+      handleBranchUpdated(item.id, activeBranchFilter, {
+        visible: res.override.visible,
+        branchAvailableOverride: res.override.available,
+        stockQty: res.override.stockQty,
+        lowStockThreshold: res.override.lowStockThreshold,
+        available: effAvail,
+      });
+      setStatusMsg(
+        !bInfo.visible
+          ? `${item.name} added to ${bInfo.branchName}.`
+          : `${item.name} marked ${res.override.available === false ? "sold out" : "available"} at ${bInfo.branchName}.`
+      );
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Could not update branch availability.");
+    } finally {
+      setTogglingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+    }
+  };
+
+  const applyBulkInventory = async (patch: { visible?: boolean; available?: boolean }) => {
+    if (activeBranchFilter === "all" || bulkSelectedIds.size === 0 || bulkSaving) return;
+    setBulkSaving(true);
+    const ids = [...bulkSelectedIds];
+    try {
+      const res = await apiFetch<{
+        updatedCount: number;
+        overrides: Array<{
+          menuItemId: string;
+          visible: boolean;
+          available: boolean | null;
+          stockQty: number | null;
+          lowStockThreshold: number;
+        }>;
+      }>(`/admin/v1/branches/${encodeURIComponent(activeBranchFilter)}/catalogue/bulk-inventory`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemIds: ids, ...patch }),
+      });
+      const byItem = new Map(res.overrides.map((o) => [o.menuItemId, o]));
+      setMenu((prev) =>
+        prev.map((m) => {
+          const ov = byItem.get(m.id);
+          if (!ov || !Array.isArray(m.branches)) return m;
+          return {
+            ...m,
+            branches: m.branches.map((b) =>
+              b.branchId === activeBranchFilter
+                ? {
+                    ...b,
+                    visible: ov.visible,
+                    branchAvailableOverride: ov.available,
+                    stockQty: ov.stockQty,
+                    lowStockThreshold: ov.lowStockThreshold,
+                    available:
+                      m.available &&
+                      ov.visible &&
+                      ov.available !== false &&
+                      (ov.stockQty === null || ov.stockQty > 0),
+                  }
+                : b
+            ),
+          };
+        })
+      );
+      setBulkSelectedIds(new Set());
+      const label =
+        patch.visible === false
+          ? "marked Not Sold"
+          : patch.visible === true
+          ? "marked Sold Here"
+          : patch.available === false
+          ? "marked Sold Out"
+          : "marked Available";
+      setStatusMsg(
+        `${res.updatedCount} item${res.updatedCount === 1 ? "" : "s"} ${label} at ${activeBranchObj?.shortName || activeBranchFilter}.`
+      );
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Bulk branch update failed.");
+    } finally {
+      setBulkSaving(false);
+    }
+  };
+
+  const toggleBulkSelect = (id: string) => {
+    setBulkSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   const isItemAvailableInScope = useCallback(
     (m: MenuItem) => {
       if (activeBranchFilter !== "all" && Array.isArray(m.branches)) {
         const bInfo = m.branches.find((b) => b.branchId === activeBranchFilter);
-        return Boolean(bInfo?.available);
+        return Boolean(bInfo?.visible && bInfo?.available);
       }
       return Boolean(m.available);
     },
@@ -332,30 +543,69 @@ export function CatalogView() {
 
   const scopeCounts = useMemo(() => {
     let total = 0;
+    let sold = 0;
+    let notSold = 0;
     let available = 0;
+    let lowStock = 0;
     for (const m of menu) {
+      total += 1;
       if (activeBranchFilter !== "all" && Array.isArray(m.branches)) {
         const bInfo = m.branches.find((b) => b.branchId === activeBranchFilter);
-        if (!bInfo || !bInfo.visible) continue;
+        if (!bInfo || !bInfo.visible) {
+          notSold += 1;
+          continue;
+        }
+        sold += 1;
+        if (bInfo.available) available += 1;
+        if (isItemLowStock(bInfo)) lowStock += 1;
+      } else {
+        sold += 1;
+        if (m.available) available += 1;
+        if (Array.isArray(m.branches) && m.branches.some((b) => isItemLowStock(b))) {
+          lowStock += 1;
+        }
       }
-      total += 1;
-      if (isItemAvailableInScope(m)) available += 1;
     }
-    return { total, available, unavailable: Math.max(0, total - available) };
-  }, [menu, activeBranchFilter, isItemAvailableInScope]);
+    return {
+      total,
+      sold,
+      notSold,
+      available,
+      unavailable: Math.max(0, sold - available),
+      lowStock,
+    };
+  }, [menu, activeBranchFilter, isItemLowStock]);
 
   const filtered = useMemo(() => {
     const q = (localSearch || searchQuery).trim().toLowerCase();
     return menu.filter((m) => {
-      if (activeBranchFilter !== "all" && Array.isArray(m.branches)) {
-        const bInfo = m.branches.find((b) => b.branchId === activeBranchFilter);
-        if (!bInfo || !bInfo.visible) return false;
+      const bInfo = getBranchInfo(m);
+      if (activeBranchFilter !== "all" && bInfo) {
+        if (availabilityFilter === "not_sold") {
+          if (bInfo.visible) return false;
+        } else if (availabilityFilter === "low_stock") {
+          if (!isItemLowStock(bInfo)) return false;
+        } else if (availabilityFilter === "available") {
+          if (!bInfo.visible || !bInfo.available) return false;
+        } else if (availabilityFilter === "sold_out") {
+          if (!bInfo.visible || bInfo.available) return false;
+        } else if (!bInfo.visible) {
+          // Default branch view shows items this branch sells
+          return false;
+        }
+      } else {
+        if (availabilityFilter === "available" && !m.available) return false;
+        if (availabilityFilter === "sold_out" && m.available) return false;
+        if (availabilityFilter === "not_sold") {
+          if (!Array.isArray(m.branches) || !m.branches.some((b) => !b.visible)) return false;
+        }
+        if (availabilityFilter === "low_stock") {
+          if (!Array.isArray(m.branches) || !m.branches.some((b) => isItemLowStock(b))) return false;
+        }
       }
       if (categoryFilter !== "all" && m.category !== categoryFilter) return false;
       if (dietFilter !== "all" && m.dietary !== dietFilter) return false;
       if (floorFilter !== "all" && m.floor !== floorFilter) return false;
-      if (availabilityFilter === "available" && !isItemAvailableInScope(m)) return false;
-      if (availabilityFilter === "sold_out" && isItemAvailableInScope(m)) return false;
       if (!q) return true;
       return (
         m.name.toLowerCase().includes(q) ||
@@ -366,13 +616,14 @@ export function CatalogView() {
   }, [
     menu,
     activeBranchFilter,
+    getBranchInfo,
+    isItemLowStock,
     localSearch,
     searchQuery,
     categoryFilter,
     dietFilter,
     floorFilter,
     availabilityFilter,
-    isItemAvailableInScope,
   ]);
 
   const hasActiveFilters =
@@ -474,16 +725,132 @@ export function CatalogView() {
         </div>
       </section>
 
+      {/* Local Branch Assortment Switcher */}
+      {catalogBranches.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            role="tablist"
+            aria-label="Filter products by branch"
+            className="no-scrollbar flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full border border-border bg-white p-1 shadow-xs"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBranchFilter === "all"}
+              onClick={() => {
+                setLocalBranchFilter("all");
+                setAvailabilityFilter("all");
+              }}
+              className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                activeBranchFilter === "all"
+                  ? "bg-brand text-white shadow-xs"
+                  : "text-muted hover:bg-subtle hover:text-ink"
+              }`}
+            >
+              All Branches
+            </button>
+            {catalogBranches.map((b) => {
+              const selected = activeBranchFilter === b.id;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => {
+                    setLocalBranchFilter(b.id);
+                    setAvailabilityFilter("all");
+                  }}
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                    selected
+                      ? "bg-brand text-white shadow-xs"
+                      : "text-muted hover:bg-subtle hover:text-ink"
+                  }`}
+                >
+                  <MapPin className="h-3 w-3" aria-hidden="true" />
+                  <span>{b.shortName || b.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {activeBranchObj && (
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-white px-3.5 text-xs font-semibold text-ink shadow-xs transition hover:border-brand/50 hover:text-brand"
+            >
+              <History className="h-3.5 w-3.5" aria-hidden="true" />
+              Inventory History
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Bulk Branch Inventory Action Bar */}
+      {activeBranchObj && bulkSelectedIds.size > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#F4CFB3] bg-[#FFF4EB] px-4 py-2.5 text-xs">
+          <span className="font-semibold text-ink tabular-nums">
+            {bulkSelectedIds.size} selected for {activeBranchObj.shortName || activeBranchObj.name}
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={bulkSaving}
+              onClick={() => void applyBulkInventory({ visible: true, available: true })}
+              className="rounded-full bg-[#16A34A] px-3 py-1 font-semibold text-white hover:brightness-95 disabled:opacity-50"
+            >
+              Mark Sold Here
+            </button>
+            <button
+              type="button"
+              disabled={bulkSaving}
+              onClick={() => void applyBulkInventory({ visible: false })}
+              className="rounded-full border border-border bg-white px-3 py-1 font-semibold text-ink hover:bg-subtle disabled:opacity-50"
+            >
+              Mark Not Sold
+            </button>
+            <button
+              type="button"
+              disabled={bulkSaving}
+              onClick={() => void applyBulkInventory({ available: false })}
+              className="rounded-full border border-[#F3C8CD] bg-white px-3 py-1 font-semibold text-[#991B1B] hover:bg-[#FCECED] disabled:opacity-50"
+            >
+              Mark Sold Out
+            </button>
+            <button
+              type="button"
+              disabled={bulkSaving}
+              onClick={() => setBulkSelectedIds(new Set())}
+              className="rounded-full px-2.5 py-1 font-semibold text-muted hover:text-ink"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Filter & Action Toolbar */}
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         {/* Status Pills */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar sm:flex-wrap sm:gap-2 sm:overflow-visible sm:pb-0" role="group" aria-label="Filter by availability">
           {(
-            [
-              { id: "all", label: "All Products", count: scopeCounts.total },
-              { id: "available", label: "Available", count: scopeCounts.available },
-              { id: "sold_out", label: "Unavailable", count: scopeCounts.unavailable },
-            ] as const
+            activeBranchObj
+              ? ([
+                  { id: "all", label: "Sold Here", count: scopeCounts.sold },
+                  { id: "available", label: "Available", count: scopeCounts.available },
+                  { id: "low_stock", label: "Low Stock", count: scopeCounts.lowStock },
+                  { id: "sold_out", label: "Sold Out", count: scopeCounts.unavailable },
+                  { id: "not_sold", label: "Not Sold", count: scopeCounts.notSold },
+                ] as const)
+              : ([
+                  { id: "all", label: "All Products", count: scopeCounts.total },
+                  { id: "available", label: "Available", count: scopeCounts.available },
+                  { id: "sold_out", label: "Unavailable", count: scopeCounts.unavailable },
+                  ...(scopeCounts.lowStock > 0
+                    ? [{ id: "low_stock" as const, label: "Low Stock", count: scopeCounts.lowStock }]
+                    : []),
+                ] as const)
           ).map((pill) => {
             const active = availabilityFilter === pill.id;
             return (
@@ -649,40 +1016,94 @@ export function CatalogView() {
           className="grid grid-cols-2 gap-2.5 sm:gap-3.5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
         >
           {pagedMenu.map((item) => {
+            const bScope = getBranchInfo(item);
             const avail = isItemAvailableInScope(item);
+            const isNotSoldHere = Boolean(bScope && !bScope.visible);
+            const isLowHere = isItemLowStock(bScope);
             const catLabel = categoryLabelById.get(item.category) || item.category;
             const visibleBranches = Array.isArray(item.branches) ? item.branches : [];
+            const selectedForBulk = bulkSelectedIds.has(item.id);
+            const switchChecked = bScope
+              ? bScope.visible && (bScope.branchAvailableOverride ?? true)
+              : item.available;
             return (
               <article
                 key={item.id}
-                className="group flex flex-col rounded-2xl border border-border bg-white shadow-[0_2px_10px_rgba(32,28,29,0.04)] transition-shadow hover:shadow-[0_8px_24px_rgba(32,28,29,0.08)] sm:rounded-[20px] sm:shadow-[0_2px_12px_rgba(32,28,29,0.04)]"
+                className={`group flex flex-col rounded-2xl border bg-white shadow-[0_2px_10px_rgba(32,28,29,0.04)] transition-shadow hover:shadow-[0_8px_24px_rgba(32,28,29,0.08)] sm:rounded-[20px] sm:shadow-[0_2px_12px_rgba(32,28,29,0.04)] ${
+                  selectedForBulk ? "border-brand ring-2 ring-brand/20" : "border-border"
+                }`}
               >
                 {/* Product Image Header */}
                 <div className="relative aspect-[4/3] w-full overflow-hidden rounded-t-[15px] bg-[#F4EBE1] sm:aspect-[16/10] sm:rounded-t-[19px]">
                   <ProductCardImage src={item.imageUrl} alt={item.name} />
-                  <span
-                    className={`absolute left-1.5 top-1.5 inline-flex items-center rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide shadow-xs sm:left-3 sm:top-3 sm:px-2.5 sm:text-[10px] ${
-                      item.dietary === "veg"
-                        ? "bg-white/95 text-success"
-                        : "bg-white/95 text-[#C22B3B]"
-                    }`}
-                  >
-                    {item.dietary === "veg" ? "VEG" : "NON-VEG"}
-                  </span>
+                  {activeBranchObj ? (
+                    <label
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute left-1.5 top-1.5 inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/95 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide shadow-xs sm:left-3 sm:top-3 sm:px-2 sm:text-[10px]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedForBulk}
+                        onChange={() => toggleBulkSelect(item.id)}
+                        aria-label={`Select ${item.name} for bulk branch update`}
+                        className="h-3 w-3 accent-brand"
+                      />
+                      <span className={item.dietary === "veg" ? "text-success" : "text-[#C22B3B]"}>
+                        {item.dietary === "veg" ? "VEG" : "NON-VEG"}
+                      </span>
+                    </label>
+                  ) : (
+                    <span
+                      className={`absolute left-1.5 top-1.5 inline-flex items-center rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide shadow-xs sm:left-3 sm:top-3 sm:px-2.5 sm:text-[10px] ${
+                        item.dietary === "veg"
+                          ? "bg-white/95 text-success"
+                          : "bg-white/95 text-[#C22B3B]"
+                      }`}
+                    >
+                      {item.dietary === "veg" ? "VEG" : "NON-VEG"}
+                    </span>
+                  )}
                   <span
                     className={`absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold shadow-xs sm:right-3 sm:top-3 sm:gap-1 sm:px-2.5 sm:text-[10px] ${
-                      avail
-                        ? "bg-white/95 text-success"
-                        : "bg-[#FCECED]/95 text-[#991B1B]"
+                      isNotSoldHere
+                        ? "bg-white/95 text-muted"
+                        : !avail
+                        ? "bg-[#FCECED]/95 text-[#991B1B]"
+                        : isLowHere
+                        ? "bg-[#FFF4E5]/95 text-[#9A4D00]"
+                        : "bg-white/95 text-success"
                     }`}
                   >
-                    {avail ? (
-                      <Check className="h-2.5 w-2.5 sm:h-3 sm:w-3" aria-hidden="true" />
+                    {isNotSoldHere ? (
+                      <>
+                        <Ban className="h-2 w-2 sm:h-2.5 sm:w-2.5" aria-hidden="true" />
+                        <span>Not Sold</span>
+                      </>
+                    ) : !avail ? (
+                      <>
+                        <Ban className="h-2 w-2 sm:h-2.5 sm:w-2.5" aria-hidden="true" />
+                        <span className="hidden sm:inline">
+                          {bScope?.stockQty === 0 ? "Out of stock" : "Sold Out"}
+                        </span>
+                        <span className="sm:hidden">Out</span>
+                      </>
+                    ) : isLowHere ? (
+                      <span className="tabular-nums">{bScope?.stockQty} left</span>
                     ) : (
-                      <Ban className="h-2 w-2 sm:h-2.5 sm:w-2.5" aria-hidden="true" />
+                      <>
+                        <Check className="h-2.5 w-2.5 sm:h-3 sm:w-3" aria-hidden="true" />
+                        <span className="hidden sm:inline">
+                          {bScope?.stockQty !== null && bScope?.stockQty !== undefined
+                            ? `${bScope.stockQty} left`
+                            : "Available"}
+                        </span>
+                        <span className="sm:hidden">
+                          {bScope?.stockQty !== null && bScope?.stockQty !== undefined
+                            ? `${bScope.stockQty}`
+                            : "In"}
+                        </span>
+                      </>
                     )}
-                    <span className="hidden sm:inline">{avail ? "Available" : "Sold Out"}</span>
-                    <span className="sm:hidden">{avail ? "In" : "Out"}</span>
                   </span>
                 </div>
 
@@ -695,22 +1116,34 @@ export function CatalogView() {
                     {catLabel} · {item.unit}
                   </p>
 
-                  {/* Branch Pricing Mini-Cards */}
+                  {/* Branch Pricing & Stock Mini-Cards */}
                   {visibleBranches.length > 0 ? (
                     <div className="mt-2 space-y-1 sm:mt-2.5 sm:space-y-1.5">
-                      {visibleBranches.map((b) => {
+                      {(bScope ? [bScope] : visibleBranches).map((b) => {
                         const isOverride = b.priceSource === "branch-item-override";
+                        const isLowB = isItemLowStock(b);
                         const cardTone = !b.visible
                           ? "border-border bg-subtle/60 text-muted"
-                          : b.available
-                          ? isOverride
-                            ? "border-[#F4CFB3] bg-[#FFF4EB] text-brand"
-                            : "border-[#DCEEE2] bg-[#F1F9F3] text-[#176A3E]"
-                          : "border-[#F2D1D5] bg-[#FEF2F3] text-[#991B1B]";
+                          : !b.available
+                          ? "border-[#F2D1D5] bg-[#FEF2F3] text-[#991B1B]"
+                          : isLowB
+                          ? "border-[#F6D5A8] bg-[#FFF4E5] text-[#9A4D00]"
+                          : isOverride
+                          ? "border-[#F4CFB3] bg-[#FFF4EB] text-brand"
+                          : "border-[#DCEEE2] bg-[#F1F9F3] text-[#176A3E]";
+                        const rightText = !b.visible
+                          ? "Not sold"
+                          : b.stockQty === 0
+                          ? "0 left"
+                          : isLowB
+                          ? `${b.stockQty} left`
+                          : b.rate !== null
+                          ? `₹${b.rate}${isOverride ? "*" : ""}`
+                          : "—";
                         return (
                           <div
                             key={b.branchId}
-                            title={`${b.branchName}: ${!b.visible ? "Hidden" : b.available ? "Available" : "Sold Out"}${isOverride ? " (custom override)" : ""}`}
+                            title={`${b.branchName}: ${!b.visible ? "Not sold at branch" : b.stockQty !== null && b.stockQty !== undefined ? `${b.stockQty} left` : b.available ? "Available (unlimited)" : "Sold Out"}${isOverride ? " (custom price)" : ""}`}
                             className={`flex items-center justify-between gap-1 rounded-lg border px-2 py-1 ${cardTone}`}
                           >
                             <p className="flex min-w-0 items-center gap-1 text-[10px] font-semibold">
@@ -718,11 +1151,7 @@ export function CatalogView() {
                               <span className="truncate">{b.branchName}</span>
                             </p>
                             <p className="shrink-0 text-[11px] font-extrabold tabular-nums text-ink">
-                              {!b.visible
-                                ? "Hidden"
-                                : b.rate !== null
-                                ? `₹${b.rate}${isOverride ? "*" : ""}`
-                                : "—"}
+                              {rightText}
                             </p>
                           </div>
                         );
@@ -737,18 +1166,32 @@ export function CatalogView() {
                     </div>
                   )}
 
-                  {/* Global Availability Toggle Row */}
+                  {/* Scoped Availability Toggle Row */}
                   <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/70 pt-2 sm:mt-3 sm:pt-2.5">
                     <span
                       className={`text-[11px] font-semibold sm:text-xs ${
-                        item.available ? "text-[#14663b]" : "text-[#991B1B]"
+                        isNotSoldHere
+                          ? "text-muted"
+                          : switchChecked
+                          ? "text-[#14663b]"
+                          : "text-[#991B1B]"
                       }`}
                     >
-                      {item.available ? "Available" : "Sold Out"}
+                      {isNotSoldHere
+                        ? "Sell here"
+                        : switchChecked
+                        ? bScope
+                          ? "In Stock"
+                          : "Available"
+                        : "Sold Out"}
                     </span>
                     <label
                       title={
-                        item.available
+                        bScope
+                          ? !bScope.visible
+                            ? `Start selling ${item.name} at ${bScope.branchName}`
+                            : `Toggle availability for ${item.name} at ${bScope.branchName}`
+                          : item.available
                           ? `Mark ${item.name} sold out globally`
                           : `Mark ${item.name} available globally`
                       }
@@ -759,23 +1202,27 @@ export function CatalogView() {
                       <input
                         type="checkbox"
                         role="switch"
-                        checked={item.available}
-                        aria-checked={item.available}
-                        aria-label={`Toggle global availability for ${item.name}`}
+                        checked={switchChecked}
+                        aria-checked={switchChecked}
+                        aria-label={
+                          bScope
+                            ? `Toggle availability for ${item.name} at ${bScope.branchName}`
+                            : `Toggle global availability for ${item.name}`
+                        }
                         disabled={togglingIds.has(item.id)}
-                        onChange={() => void toggleGlobalAvailability(item)}
+                        onChange={() => void toggleScopedAvailability(item)}
                         className="peer sr-only"
                       />
                       <span
                         aria-hidden="true"
                         className={`h-5 w-9 rounded-full transition-colors motion-reduce:transition-none peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand ${
-                          item.available ? "bg-[#16A34A]" : "bg-border-strong"
+                          switchChecked ? "bg-[#16A34A]" : "bg-border-strong"
                         }`}
                       />
                       <span
                         aria-hidden="true"
                         className={`pointer-events-none absolute left-0.5 h-4 w-4 rounded-full bg-white shadow-xs transition-transform motion-reduce:transition-none ${
-                          item.available ? "translate-x-4" : "translate-x-0"
+                          switchChecked ? "translate-x-4" : "translate-x-0"
                         }`}
                       />
                     </label>
@@ -846,13 +1293,30 @@ export function CatalogView() {
         <SurfaceCard>
           <div className="divide-y divide-border">
             {pagedMenu.map((item) => {
+              const bScope = getBranchInfo(item);
+              const isNotSoldHere = Boolean(bScope && !bScope.visible);
+              const switchChecked = bScope
+                ? bScope.visible && (bScope.branchAvailableOverride ?? true)
+                : item.available;
+              const selectedForBulk = bulkSelectedIds.has(item.id);
               const catLabel = categoryLabelById.get(item.category) || item.category;
               return (
                 <div
                   key={item.id}
-                  className="flex flex-col justify-between gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-3 sm:py-3.5"
+                  className={`flex flex-col justify-between gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-3 sm:py-3.5 ${
+                    selectedForBulk ? "rounded-xl bg-brand-soft/30 px-2" : ""
+                  }`}
                 >
                   <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                    {activeBranchObj && (
+                      <input
+                        type="checkbox"
+                        checked={selectedForBulk}
+                        onChange={() => toggleBulkSelect(item.id)}
+                        aria-label={`Select ${item.name} for bulk branch update`}
+                        className="h-4 w-4 shrink-0 accent-brand"
+                      />
+                    )}
                     <div className="h-11 w-14 shrink-0 overflow-hidden rounded-lg bg-[#F4EBE1] sm:h-14 sm:w-20 sm:rounded-xl">
                       <ProductCardImage src={item.imageUrl} alt={item.name} />
                     </div>
@@ -874,15 +1338,18 @@ export function CatalogView() {
                       </p>
                       {Array.isArray(item.branches) && item.branches.length > 0 && (
                         <div className="mt-1 flex flex-wrap items-center gap-1 sm:mt-1.5 sm:gap-1.5">
-                          {item.branches.map((b) => {
+                          {(bScope ? [bScope] : item.branches).map((b) => {
                             const isOverride = b.priceSource === "branch-item-override";
+                            const isLowB = isItemLowStock(b);
                             const pillClass = !b.visible
                               ? "border-border bg-subtle text-muted line-through"
-                              : b.available
-                              ? isOverride
-                                ? "border-brand/40 bg-brand-soft text-brand"
-                                : "border-[#C9E7D4] bg-[#EAF6EE] text-[#14663b]"
-                              : "border-[#F3C8CD] bg-[#FCECED] text-[#991B1B]";
+                              : !b.available
+                              ? "border-[#F3C8CD] bg-[#FCECED] text-[#991B1B]"
+                              : isLowB
+                              ? "border-[#F6D5A8] bg-[#FFF4E5] text-[#9A4D00]"
+                              : isOverride
+                              ? "border-brand/40 bg-brand-soft text-brand"
+                              : "border-[#C9E7D4] bg-[#EAF6EE] text-[#14663b]";
                             return (
                               <span
                                 key={b.branchId}
@@ -890,13 +1357,17 @@ export function CatalogView() {
                               >
                                 <MapPin className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
                                 <span>{b.branchName}</span>
-                                {b.visible && (
+                                {!b.visible ? (
+                                  <span>· Not sold</span>
+                                ) : (
                                   <span className="tabular-nums">
                                     · {b.rate !== null ? `₹${b.rate}` : "Unlisted"}
                                     {isOverride ? "*" : ""}
+                                    {b.stockQty !== null && b.stockQty !== undefined
+                                      ? ` · ${b.stockQty} left`
+                                      : ""}
                                   </span>
                                 )}
-                                {!b.visible && <span>· Hidden</span>}
                               </span>
                             );
                           })}
@@ -907,11 +1378,21 @@ export function CatalogView() {
 
                   <div className="flex shrink-0 flex-wrap items-center gap-2 sm:gap-2.5">
                     <span className="text-xs font-bold tabular-nums text-ink sm:text-sm">
-                      {item.rate !== null ? `₹${item.rate}` : "Unlisted"}
+                      {bScope
+                        ? bScope.rate !== null
+                          ? `₹${bScope.rate}`
+                          : "Unlisted"
+                        : item.rate !== null
+                        ? `₹${item.rate}`
+                        : "Unlisted"}
                     </span>
                     <label
                       title={
-                        item.available
+                        bScope
+                          ? !bScope.visible
+                            ? `Start selling ${item.name} at ${bScope.branchName}`
+                            : `Toggle availability for ${item.name} at ${bScope.branchName}`
+                          : item.available
                           ? `Mark ${item.name} sold out globally`
                           : `Mark ${item.name} available globally`
                       }
@@ -919,30 +1400,48 @@ export function CatalogView() {
                         togglingIds.has(item.id) ? "cursor-not-allowed opacity-55" : "cursor-pointer"
                       }`}
                     >
-                      <span className={item.available ? "text-success" : "text-[#991B1B]"}>
-                        {item.available ? "Available" : "Sold Out"}
+                      <span
+                        className={
+                          isNotSoldHere
+                            ? "text-muted"
+                            : switchChecked
+                            ? "text-success"
+                            : "text-[#991B1B]"
+                        }
+                      >
+                        {isNotSoldHere
+                          ? "Sell here"
+                          : switchChecked
+                          ? bScope
+                            ? "In Stock"
+                            : "Available"
+                          : "Sold Out"}
                       </span>
                       <span className="relative inline-flex h-4 w-7 shrink-0 items-center">
                         <input
                           type="checkbox"
                           role="switch"
-                          checked={item.available}
-                          aria-checked={item.available}
-                          aria-label={`Toggle global availability for ${item.name}`}
+                          checked={switchChecked}
+                          aria-checked={switchChecked}
+                          aria-label={
+                            bScope
+                              ? `Toggle availability for ${item.name} at ${bScope.branchName}`
+                              : `Toggle global availability for ${item.name}`
+                          }
                           disabled={togglingIds.has(item.id)}
-                          onChange={() => void toggleGlobalAvailability(item)}
+                          onChange={() => void toggleScopedAvailability(item)}
                           className="peer sr-only"
                         />
                         <span
                           aria-hidden="true"
                           className={`h-4 w-7 rounded-full transition-colors motion-reduce:transition-none peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand ${
-                            item.available ? "bg-[#16A34A]" : "bg-border-strong"
+                            switchChecked ? "bg-[#16A34A]" : "bg-border-strong"
                           }`}
                         />
                         <span
                           aria-hidden="true"
                           className={`pointer-events-none absolute left-0.5 h-3 w-3 rounded-full bg-white shadow-xs transition-transform motion-reduce:transition-none ${
-                            item.available ? "translate-x-3" : "translate-x-0"
+                            switchChecked ? "translate-x-3" : "translate-x-0"
                           }`}
                         />
                       </span>
@@ -1068,32 +1567,16 @@ export function CatalogView() {
                 </div>
 
                 {Array.isArray(editingItem.branches) && editingItem.branches.length > 0 && (
-                  <div className="rounded-xl border border-border bg-subtle/60 p-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-ink">Branch Identity</span>
-                      <Link
-                        href="/branch-pricing"
-                        className="text-[11px] font-semibold text-brand hover:underline"
-                      >
-                        Edit overrides →
-                      </Link>
-                    </div>
-                    <div className="mt-2 space-y-1.5 text-xs">
-                      {editingItem.branches.map((b) => (
-                        <div key={b.branchId} className="flex items-center justify-between">
-                          <span className="inline-flex items-center gap-1 font-medium text-ink">
-                            <MapPin className="h-3 w-3 text-brand" aria-hidden="true" />
-                            {b.branchName}
-                          </span>
-                          <span className="tabular-nums text-muted">
-                            {!b.visible
-                              ? "Hidden"
-                              : `${b.rate !== null ? `₹${b.rate}` : "Unlisted"} · ${b.available ? "Available" : "Sold Out"}${b.priceSource === "branch-item-override" ? " (Override)" : ""}`}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                  <BranchInventorySection
+                    itemId={editingItem.id}
+                    itemName={editingItem.name}
+                    globalAvailable={editingItem.available}
+                    branches={editingItem.branches}
+                    onBranchUpdated={(branchId, patch) =>
+                      handleBranchUpdated(editingItem.id, branchId, patch)
+                    }
+                    onStatusMessage={setStatusMsg}
+                  />
                 )}
 
                 <MediaUpload
@@ -1129,6 +1612,15 @@ export function CatalogView() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modal: Branch Inventory History */}
+      {historyOpen && activeBranchObj && (
+        <BranchInventoryHistoryModal
+          branchId={activeBranchObj.id}
+          branchName={activeBranchObj.shortName || activeBranchObj.name}
+          onClose={() => setHistoryOpen(false)}
+        />
       )}
 
       {/* Modal: Add Product */}
