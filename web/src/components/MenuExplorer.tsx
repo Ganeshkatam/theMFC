@@ -8,8 +8,6 @@ import {
   Beef,
   Check,
   ChefHat,
-  ChevronLeft,
-  ChevronRight,
   Coffee,
   CupSoda,
   Drumstick,
@@ -17,6 +15,7 @@ import {
   GlassWater,
   LayoutGrid,
   Leaf,
+  Loader2,
   Plus,
   Sandwich,
   Search,
@@ -573,15 +572,28 @@ export function MenuExplorer({
   const [addedId, setAddedId] = useState<string | null>(null);
   const [activeItem, setActiveItem] = useState<MenuItem | null>(null);
 
-  const [remoteItems, setRemoteItems] = useState<MenuItem[] | null>(initialPageItems ?? null);
+  const [remoteItems, setRemoteItems] = useState<MenuItem[] | null>(
+    initialPageItems && (!initialState || initialState.page === 1) ? initialPageItems : null
+  );
   const [remotePagination, setRemotePagination] = useState<MenuPaginationMeta | null>(
-    initialPagination ?? null
+    initialPagination && (!initialState || initialState.page === 1) ? initialPagination : null
   );
   const [invalidCategory, setInvalidCategory] = useState(initialInvalidCategory);
   const [isFetching, setIsFetching] = useState(false);
-  const lastFetchedQsRef = useRef<string>(
-    initialPageItems && initialState
-      ? serializeMenuQuery(initialState, { includeDefaults: true }).toString()
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [localVisibleCount, setLocalVisibleCount] = useState(queryState.limit);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const appendAbortRef = useRef<AbortController | null>(null);
+  const loadingMoreGuardRef = useRef(false);
+
+  const filterKey = useMemo(
+    () => serializeMenuQuery({ ...queryState, page: 1 }, { includeDefaults: true }).toString(),
+    [queryState]
+  );
+
+  const lastFetchedFilterRef = useRef<string>(
+    initialPageItems && initialState && initialState.page === 1
+      ? serializeMenuQuery({ ...initialState, page: 1 }, { includeDefaults: true }).toString()
       : ""
   );
 
@@ -633,8 +645,14 @@ export function MenuExplorer({
     };
   }, [searchDraft, queryState.q, syncUrl, applyPatch]);
 
-  // Fetch authoritative server-filtered/paginated results whenever URL state changes
+  // Fetch initial chunk (page 1) whenever category/search/filter/sort URL state changes
   useEffect(() => {
+    setLocalVisibleCount(queryState.limit);
+    appendAbortRef.current?.abort();
+    appendAbortRef.current = null;
+    loadingMoreGuardRef.current = false;
+    setIsLoadingMore(false);
+
     if (!syncUrl) return;
     const categoryInvalid =
       queryState.category !== "all" &&
@@ -648,14 +666,13 @@ export function MenuExplorer({
     }
 
     setInvalidCategory(false);
-    const qs = serializeMenuQuery(queryState, { includeDefaults: true }).toString();
-    if (qs === lastFetchedQsRef.current && remoteItems !== null) {
+    if (filterKey === lastFetchedFilterRef.current && remoteItems !== null) {
       return;
     }
 
     const controller = new AbortController();
     setIsFetching(true);
-    fetch(`${getPublicApiBase()}/menu?${qs}`, {
+    fetch(`${getPublicApiBase()}/menu?${filterKey}`, {
       signal: controller.signal,
       cache: "no-store",
     })
@@ -678,11 +695,10 @@ export function MenuExplorer({
           }
         );
         if (Array.isArray(data.items) && data.pagination) {
-          lastFetchedQsRef.current = qs;
+          lastFetchedFilterRef.current = filterKey;
           setRemoteItems(filterV1RestaurantMenu(data.items));
           setRemotePagination(data.pagination);
         } else {
-          // Older deployed API without pagination metadata: clear remote so local fallback handles paging
           setRemoteItems(null);
           setRemotePagination(null);
         }
@@ -697,7 +713,8 @@ export function MenuExplorer({
       });
 
     return () => controller.abort();
-  }, [syncUrl, queryState, scopedCatIds, remoteItems]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncUrl, filterKey, scopedCatIds, queryState.category, queryState.limit]);
 
   const activeFilters = hasActiveMenuFilters(queryState);
   const showGroupedSections =
@@ -706,7 +723,6 @@ export function MenuExplorer({
     !invalidCategory &&
     queryState.category === "all" &&
     queryState.sort === "popular" &&
-    queryState.page === 1 &&
     !activeFilters;
 
   const groupedByCategory = useMemo(() => {
@@ -732,12 +748,119 @@ export function MenuExplorer({
   }, [showGroupedSections, scopedCategories, items, scopedCatIds, queryState.availability]);
 
   const fallbackPage = useMemo(
-    () => filterAndPaginateLocal(items, scopedCatIds, queryState),
-    [items, scopedCatIds, queryState]
+    () =>
+      filterAndPaginateLocal(items, scopedCatIds, {
+        ...queryState,
+        page: 1,
+        limit: localVisibleCount,
+      }),
+    [items, scopedCatIds, queryState, localVisibleCount]
   );
 
   const displayedItems = remoteItems ?? fallbackPage.items;
   const pagination = remotePagination ?? fallbackPage.pagination;
+  const hasMoreItems =
+    !showGroupedSections &&
+    !invalidCategory &&
+    displayedItems.length > 0 &&
+    displayedItems.length < pagination.total;
+  const remainingCount = Math.max(0, pagination.total - displayedItems.length);
+
+  const loadMoreItems = useCallback(() => {
+    if (showGroupedSections || invalidCategory || isFetching || loadingMoreGuardRef.current) {
+      return;
+    }
+    if (displayedItems.length >= pagination.total) return;
+
+    // Local fallback mode: simply reveal next chunk on demand
+    if (remoteItems === null || !syncUrl) {
+      setLocalVisibleCount((prev) => prev + queryState.limit);
+      return;
+    }
+
+    const nextPage = (remotePagination?.page ?? 1) + 1;
+    if (remotePagination && nextPage > remotePagination.totalPages) return;
+
+    loadingMoreGuardRef.current = true;
+    setIsLoadingMore(true);
+    appendAbortRef.current?.abort();
+    const controller = new AbortController();
+    appendAbortRef.current = controller;
+
+    const nextQs = serializeMenuQuery(
+      { ...queryState, page: nextPage },
+      { includeDefaults: true }
+    ).toString();
+
+    fetch(`${getPublicApiBase()}/menu?${nextQs}`, {
+      signal: controller.signal,
+      cache: "no-store",
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = sanitizeMediaUrlsDeep(
+          (await res.json()) as {
+            items?: MenuItem[];
+            pagination?: MenuPaginationMeta;
+          }
+        );
+        if (!Array.isArray(data.items) || !data.pagination) return;
+        const incoming = filterV1RestaurantMenu(data.items);
+        setRemoteItems((prev) => {
+          const base = prev ?? [];
+          const seen = new Set(base.map((x) => x.id));
+          const merged = [...base];
+          for (const item of incoming) {
+            if (!seen.has(item.id)) {
+              seen.add(item.id);
+              merged.push(item);
+            }
+          }
+          return merged;
+        });
+        setRemotePagination(data.pagination);
+      })
+      .catch((err) => {
+        if (err?.name === "AbortError") return;
+        // Gracefully reveal remaining dishes from the SSR catalogue on transient fetch failure
+        const nextCount = displayedItems.length + queryState.limit;
+        setRemoteItems(null);
+        setRemotePagination(null);
+        setLocalVisibleCount(nextCount);
+      })
+      .finally(() => {
+        if (appendAbortRef.current === controller) appendAbortRef.current = null;
+        loadingMoreGuardRef.current = false;
+        setIsLoadingMore(false);
+      });
+  }, [
+    showGroupedSections,
+    invalidCategory,
+    isFetching,
+    displayedItems.length,
+    pagination.total,
+    remoteItems,
+    remotePagination,
+    syncUrl,
+    queryState,
+  ]);
+
+  // Automatically load next chunk on scroll when the sentinel approaches the viewport
+  useEffect(() => {
+    if (!hasMoreItems || typeof IntersectionObserver === "undefined") return;
+    const node = loadMoreRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          loadMoreItems();
+        }
+      },
+      { rootMargin: "320px 0px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMoreItems, loadMoreItems]);
 
   const activeCategoryLabel =
     queryState.category === "all"
@@ -779,9 +902,6 @@ export function MenuExplorer({
       router.push("/menu", { scroll: false });
     }
   };
-
-  const rangeStart = pagination.total === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1;
-  const rangeEnd = Math.min(pagination.total, pagination.page * pagination.limit);
 
   return (
     <div className="space-y-6">
@@ -1074,7 +1194,7 @@ export function MenuExplorer({
             <p className="text-xs font-medium text-[#6B5A50] tabular-nums">
               {isFetching
                 ? "Updating results…"
-                : `Showing ${rangeStart}–${rangeEnd} of ${pagination.total} items`}
+                : `Showing ${displayedItems.length} of ${pagination.total} items`}
             </p>
           </div>
 
@@ -1083,59 +1203,64 @@ export function MenuExplorer({
               isFetching ? "opacity-65" : "opacity-100"
             }`}
           >
-            {displayedItems.map((item) => (
-              <MenuDishCard
+            {displayedItems.map((item, idx) => (
+              <div
                 key={item.id}
-                item={item}
-                isAdded={addedId === item.id}
-                selectedVariantIdx={packIdxById[item.id]}
-                onSelectVariant={(vIdx) =>
-                  setPackIdxById((prev) => ({ ...prev, [item.id]: vIdx }))
+                style={
+                  idx >= 10
+                    ? {
+                        contentVisibility: "auto",
+                        containIntrinsicSize: "auto none auto 280px",
+                      }
+                    : undefined
                 }
-                onOpenDetail={() => setActiveItem(item)}
-                onAdd={() => handleAdd(item)}
-              />
+              >
+                <MenuDishCard
+                  item={item}
+                  isAdded={addedId === item.id}
+                  selectedVariantIdx={packIdxById[item.id]}
+                  onSelectVariant={(vIdx) =>
+                    setPackIdxById((prev) => ({ ...prev, [item.id]: vIdx }))
+                  }
+                  onOpenDetail={() => setActiveItem(item)}
+                  onAdd={() => handleAdd(item)}
+                  eager={idx < 5}
+                />
+              </div>
             ))}
           </div>
 
-          {/* Server-driven Pagination */}
-          {pagination.totalPages > 1 && (
-            <nav
-              aria-label="Menu pagination"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EFE1D2] bg-[#FFFCF8] px-4 py-3"
+          {/* On-demand infinite reveal sentinel + accessible fallback button */}
+          {hasMoreItems ? (
+            <div
+              ref={loadMoreRef}
+              aria-label="Load more menu items"
+              className="flex flex-col items-center justify-center gap-2 py-4"
             >
-              <p className="text-xs font-semibold text-[#574E45] tabular-nums">
-                Page {pagination.page} of {pagination.totalPages}
+              {isLoadingMore ? (
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#EFE1D2] bg-[#FFFCF8] px-4 py-2 text-xs font-semibold text-[#574E45]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#C84E10]" aria-hidden="true" />
+                  <span>Loading more dishes…</span>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={loadMoreItems}
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#DECBB8] bg-[#FFFCF8] px-5 text-xs font-bold text-[#241309] transition hover:border-[#C84E10] hover:text-[#C84E10] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10]"
+                >
+                  <span>Load more dishes</span>
+                  <span className="font-medium text-[#6B5A50] tabular-nums">
+                    ({remainingCount} left)
+                  </span>
+                </button>
+              )}
+            </div>
+          ) : (
+            pagination.total > 0 && (
+              <p className="py-2 text-center text-xs font-medium text-[#6B5A50] tabular-nums">
+                All {pagination.total} dishes shown
               </p>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={pagination.page <= 1 || isFetching}
-                  onClick={() => {
-                    applyPatch({ page: pagination.page - 1 });
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-full border border-[#DECBB8] bg-white px-3.5 text-xs font-bold text-[#241309] transition hover:border-[#C84E10] hover:text-[#C84E10] disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                  Previous
-                </button>
-
-                <button
-                  type="button"
-                  disabled={pagination.page >= pagination.totalPages || isFetching}
-                  onClick={() => {
-                    applyPatch({ page: pagination.page + 1 });
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-full border border-[#DECBB8] bg-white px-3.5 text-xs font-bold text-[#241309] transition hover:border-[#C84E10] hover:text-[#C84E10] disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  Next
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-            </nav>
+            )
           )}
         </div>
       )}

@@ -148,5 +148,7 @@ test("legacy category route permanently redirects and navigation links use canon
   assert.doesNotMatch(explorer, /<select\b/, "MenuExplorer must use CustomDropdown");
   assert.match(explorer, /useSearchParams/);
   assert.match(explorer, /CustomDropdown/);
-  assert.match(explorer, /Menu pagination/);
+  assert.doesNotMatch(explorer, /aria-label="Menu pagination"/, "MenuExplorer must use on-demand rendering instead of pagination");
+  assert.match(explorer, /IntersectionObserver/);
+  assert.match(explorer, /Load more dishes/);
 });
