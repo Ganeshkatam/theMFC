@@ -510,7 +510,7 @@ export function AssistedOrderBuilder() {
                               type="button"
                               disabled={vOos}
                               onClick={() => addLine(it, v)}
-                              className="flex w-full items-center justify-between rounded-xl border border-border bg-page px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-brand hover:bg-brand-soft disabled:opacity-45"
+                              className="flex min-h-10 w-full items-center justify-between rounded-xl border border-border bg-page px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-brand hover:bg-brand-soft disabled:opacity-45"
                             >
                               <span className="truncate">{v.label}</span>
                               <span className="ml-2 shrink-0 tabular-nums text-brand">

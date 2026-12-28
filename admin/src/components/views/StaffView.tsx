@@ -546,7 +546,7 @@ export function StaffView() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => changeTab(t.id)}
-                className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                className={`inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                   active
                     ? "bg-brand text-white shadow-xs"
                     : "text-muted hover:bg-subtle hover:text-ink"
@@ -568,7 +568,7 @@ export function StaffView() {
             role="tab"
             aria-selected={branchFilter === "all"}
             onClick={() => setBranchFilter("all")}
-            className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition ${
               branchFilter === "all" ? "bg-ink text-white" : "text-muted hover:text-ink"
             }`}
           >
@@ -581,7 +581,7 @@ export function StaffView() {
               role="tab"
               aria-selected={branchFilter === b.id}
               onClick={() => setBranchFilter(b.id)}
-              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                 branchFilter === b.id ? "bg-ink text-white" : "text-muted hover:text-ink"
               }`}
             >

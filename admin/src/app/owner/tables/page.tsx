@@ -1,5 +1,5 @@
-import TablesPage from "@/app/tables/page";
+import { TablesWorkspace } from "@/features/tables/TablesWorkspace";
 
 export default function OwnerTablesPage() {
-  return <TablesPage />;
+  return <TablesWorkspace initialSection="tables" />;
 }

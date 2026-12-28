@@ -66,7 +66,7 @@ export function TodaysReservationsPanel({
           <button
             type="button"
             onClick={onViewAll}
-            className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-brand transition hover:opacity-80"
+            className="inline-flex min-h-9 shrink-0 items-center gap-1 px-1 text-xs font-semibold text-brand transition hover:opacity-80"
           >
             View All
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

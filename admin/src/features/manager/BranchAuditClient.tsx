@@ -49,7 +49,7 @@ export function BranchAuditClient() {
     setError("");
     try {
       const res = await apiFetch<{ logs?: AuditEntry[]; auditLogs?: AuditEntry[] }>(
-        `/admin/v1/branches/${encodeURIComponent(branchId)}/audit-logs`
+        `/admin/v1/branches/${encodeURIComponent(branchId)}/authz-audit-logs`
       );
       setLogs(res.logs || res.auditLogs || []);
     } catch (err) {

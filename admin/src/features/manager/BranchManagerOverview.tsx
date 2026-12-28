@@ -202,7 +202,7 @@ export function BranchManagerOverview() {
                 </div>
                 <Link
                   href="/manager/orders"
-                  className="shrink-0 whitespace-nowrap text-xs font-semibold text-brand hover:underline"
+                  className="inline-flex min-h-9 shrink-0 items-center whitespace-nowrap px-1 text-xs font-semibold text-brand hover:underline"
                 >
                   View all →
                 </Link>

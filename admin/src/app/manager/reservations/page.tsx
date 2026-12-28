@@ -1,5 +1,5 @@
-import TablesPage from "@/app/tables/page";
+import { TablesWorkspace } from "@/features/tables/TablesWorkspace";
 
 export default function ManagerReservationsPage() {
-  return <TablesPage />;
+  return <TablesWorkspace initialSection="reservations" />;
 }

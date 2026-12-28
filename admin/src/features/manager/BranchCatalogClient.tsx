@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { RefreshCw, Search } from "lucide-react";
+import { Pencil, RefreshCw, Search, X } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import {
   DashboardEmptyState,
@@ -22,7 +22,11 @@ interface BranchCatItem {
   effectiveStockQty?: number | null;
   branchAvailableOverride?: boolean | null;
   stockQty?: number | null;
+  lowStockThreshold?: number | null;
+  effectiveLowStockThreshold?: number | null;
 }
+
+type StockFilter = "all" | "available" | "unavailable" | "low_or_out";
 
 export function BranchCatalogClient() {
   const { user, branches, selectedBranchId, setStatusMsg } = useAdmin();
@@ -41,7 +45,17 @@ export function BranchCatalogClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [stockFilter, setStockFilter] = useState<StockFilter>("all");
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  // Stock editor modal state
+  const [editing, setEditing] = useState<BranchCatItem | null>(null);
+  const [trackStock, setTrackStock] = useState(false);
+  const [stockQtyInput, setStockQtyInput] = useState("");
+  const [thresholdInput, setThresholdInput] = useState("5");
+  const [reasonInput, setReasonInput] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     if (!branchId) {
@@ -99,12 +113,144 @@ export function BranchCatalogClient() {
     }
   };
 
+  const openStockModal = (item: BranchCatItem) => {
+    const qty = item.stockQty ?? item.effectiveStockQty ?? null;
+    const threshold = item.lowStockThreshold ?? item.effectiveLowStockThreshold ?? 5;
+    setEditing(item);
+    setTrackStock(qty !== null && qty !== undefined);
+    setStockQtyInput(qty !== null && qty !== undefined ? String(qty) : "0");
+    setThresholdInput(String(threshold ?? 5));
+    setReasonInput("");
+    setSaveError("");
+  };
+
+  const closeStockModal = () => {
+    if (saving) return;
+    setEditing(null);
+    setSaveError("");
+  };
+
+  useEffect(() => {
+    if (!editing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeStockModal();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const handleSaveStock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing || !branchId) return;
+    setSaveError("");
+
+    let nextStockQty: number | null = null;
+    let nextThreshold: number | undefined = undefined;
+
+    if (trackStock) {
+      const parsedQty = Number(stockQtyInput);
+      if (!Number.isInteger(parsedQty) || parsedQty < 0 || parsedQty > 100000) {
+        setSaveError("Stock quantity must be a whole number between 0 and 100,000.");
+        return;
+      }
+      const parsedThreshold = Number(thresholdInput);
+      if (!Number.isInteger(parsedThreshold) || parsedThreshold < 0 || parsedThreshold > 10000) {
+        setSaveError("Low-stock threshold must be a whole number between 0 and 10,000.");
+        return;
+      }
+      nextStockQty = parsedQty;
+      nextThreshold = parsedThreshold;
+    }
+
+    setSaving(true);
+    try {
+      const payload: Record<string, unknown> = {
+        stockQty: nextStockQty,
+        ...(nextThreshold !== undefined ? { lowStockThreshold: nextThreshold } : {}),
+        ...(reasonInput.trim() ? { reason: reasonInput.trim() } : {}),
+      };
+      const res = await apiFetch<{ item?: BranchCatItem }>(
+        `/admin/v1/branches/${encodeURIComponent(branchId)}/catalogue/items/${encodeURIComponent(editing.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }
+      );
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === editing.id
+            ? {
+                ...it,
+                ...(res.item || {}),
+                stockQty: res.item?.stockQty ?? nextStockQty,
+                effectiveStockQty: res.item?.effectiveStockQty ?? nextStockQty,
+                lowStockThreshold:
+                  res.item?.lowStockThreshold ?? nextThreshold ?? it.lowStockThreshold,
+                effectiveLowStockThreshold:
+                  res.item?.effectiveLowStockThreshold ??
+                  nextThreshold ??
+                  it.effectiveLowStockThreshold,
+              }
+            : it
+        )
+      );
+      setStatusMsg(
+        nextStockQty === null
+          ? `${editing.name} set to unlimited stock at ${branchId}.`
+          : `${editing.name} stock updated to ${nextStockQty} at ${branchId}.`
+      );
+      setEditing(null);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Could not update stock settings.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const getStockBadge = (item: BranchCatItem) => {
+    const qty = item.effectiveStockQty ?? null;
+    if (qty === null || qty === undefined) {
+      return { label: "Unlimited", cls: "bg-subtle text-muted", isLowOrOut: false };
+    }
+    const threshold = item.effectiveLowStockThreshold ?? item.lowStockThreshold ?? 5;
+    if (qty <= 0) {
+      return { label: "Out of stock (0)", cls: "bg-[#FCECED] text-error", isLowOrOut: true };
+    }
+    if (qty <= threshold) {
+      return { label: `Low (${qty})`, cls: "bg-[#FDF3E7] text-[#9E5705]", isLowOrOut: true };
+    }
+    return { label: `${qty} in stock`, cls: "bg-[#EAF6EE] text-[#14663b]", isLowOrOut: false };
+  };
+
+  const counts = useMemo(() => {
+    let available = 0;
+    let unavailable = 0;
+    let lowOrOut = 0;
+    for (const i of items) {
+      if (i.effectiveAvailable) available += 1;
+      else unavailable += 1;
+      const qty = i.effectiveStockQty ?? null;
+      const thr = i.effectiveLowStockThreshold ?? i.lowStockThreshold ?? 5;
+      if (qty !== null && qty !== undefined && qty <= thr) lowOrOut += 1;
+    }
+    return { all: items.length, available, unavailable, lowOrOut };
+  }, [items]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items.filter(
-      (i) => !q || i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q)
-    );
-  }, [items, search]);
+    return items.filter((i) => {
+      if (stockFilter === "available" && !i.effectiveAvailable) return false;
+      if (stockFilter === "unavailable" && i.effectiveAvailable) return false;
+      if (stockFilter === "low_or_out") {
+        const qty = i.effectiveStockQty ?? null;
+        const thr = i.effectiveLowStockThreshold ?? i.lowStockThreshold ?? 5;
+        if (qty === null || qty === undefined || qty > thr) return false;
+      }
+      if (!q) return true;
+      return i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q);
+    });
+  }, [items, search, stockFilter]);
 
   const branchName = branches.find((b) => b.id === branchId)?.shortName || branchId;
 
@@ -119,29 +265,61 @@ export function BranchCatalogClient() {
             Stock &amp; Availability · {branchName}
           </h1>
           <p className="text-xs text-muted">
-            Control which dishes are sold at your assigned branch without altering the global catalog.
+            Manage availability, stock counts, and low-stock alerts for your assigned branch.
           </p>
         </div>
         <button
           type="button"
           onClick={() => void load()}
-          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-white px-4 text-xs font-semibold text-ink hover:bg-subtle"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-white px-4 text-xs font-semibold text-ink hover:bg-subtle"
         >
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           Refresh
         </button>
       </div>
 
-      <div className="flex h-10 w-full max-w-sm items-center rounded-xl border border-border bg-white px-3">
-        <Search className="mr-2 h-4 w-4 text-muted" aria-hidden="true" />
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search dishes…"
-          aria-label="Search branch dishes"
-          className="w-full bg-transparent text-xs outline-none"
-        />
+      {/* Filter pills + search */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div
+          role="group"
+          aria-label="Filter branch stock"
+          className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar"
+        >
+          {(
+            [
+              { id: "all", label: `All (${counts.all})` },
+              { id: "available", label: `Available (${counts.available})` },
+              { id: "unavailable", label: `Unavailable (${counts.unavailable})` },
+              { id: "low_or_out", label: `Low / Out (${counts.lowOrOut})` },
+            ] as const
+          ).map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              aria-pressed={stockFilter === pill.id}
+              onClick={() => setStockFilter(pill.id)}
+              className={`inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold transition ${
+                stockFilter === pill.id
+                  ? "border-brand bg-brand text-white"
+                  : "border-border bg-white text-ink hover:bg-subtle"
+              }`}
+            >
+              {pill.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex h-10 w-full items-center rounded-xl border border-border bg-white px-3 lg:w-72">
+          <Search className="mr-2 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search dishes…"
+            aria-label="Search branch dishes"
+            className="w-full bg-transparent text-xs outline-none"
+          />
+        </div>
       </div>
 
       <div className="rounded-2xl border border-border bg-white">
@@ -157,105 +335,268 @@ export function BranchCatalogClient() {
           <div className="p-5">
             <DashboardEmptyState
               title="No matching dishes"
-              description="Try clearing the search query."
+              description="Try clearing the search query or switching the stock filter."
             />
           </div>
         ) : (
           <>
-            {/* Mobile cards — availability toggle stays immediately accessible */}
+            {/* Mobile cards — availability toggle & stock edit stay immediately accessible */}
             <ul className="divide-y divide-border md:hidden">
-              {filtered.map((item) => (
-                <li key={item.id} className="flex items-center justify-between gap-3 p-4">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink">{item.name}</p>
-                    <p className="mt-0.5 text-[11px] capitalize text-muted">
-                      {item.category} ·{" "}
-                      <span className="font-bold tabular-nums text-ink">
-                        {item.effectiveRate !== null ? formatInr(item.effectiveRate) : "Unlisted"}
+              {filtered.map((item) => {
+                const badge = getStockBadge(item);
+                return (
+                  <li key={item.id} className="space-y-3 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-ink">{item.name}</p>
+                        <p className="mt-0.5 text-[11px] capitalize text-muted">
+                          {item.category} ·{" "}
+                          <span className="font-bold tabular-nums text-ink">
+                            {item.effectiveRate !== null ? formatInr(item.effectiveRate) : "Unlisted"}
+                          </span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={item.effectiveAvailable}
+                        aria-label={`Toggle availability for ${item.name}`}
+                        disabled={busyId === item.id || !access.canManageBranchCatalog}
+                        onClick={() => void toggleAvailability(item)}
+                        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
+                          item.effectiveAvailable ? "bg-success" : "bg-border-strong"
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-5 w-5 rounded-full bg-white shadow-xs transition ${
+                            item.effectiveAvailable ? "translate-x-6" : "translate-x-1"
+                          }`}
+                        />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold tabular-nums ${badge.cls}`}
+                      >
+                        {badge.label}
                       </span>
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-muted">
-                      Stock:{" "}
-                      <span className="font-semibold text-ink">
-                        {item.effectiveStockQty !== null && item.effectiveStockQty !== undefined
-                          ? item.effectiveStockQty
-                          : "Unlimited"}
-                      </span>
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={item.effectiveAvailable}
-                    aria-label={`Toggle availability for ${item.name}`}
-                    disabled={busyId === item.id || !access.canManageBranchCatalog}
-                    onClick={() => void toggleAvailability(item)}
-                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
-                      item.effectiveAvailable ? "bg-success" : "bg-border-strong"
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 rounded-full bg-white shadow-xs transition ${
-                        item.effectiveAvailable ? "translate-x-6" : "translate-x-1"
-                      }`}
-                    />
-                  </button>
-                </li>
-              ))}
+                      {access.canManageBranchCatalog && (
+                        <button
+                          type="button"
+                          onClick={() => openStockModal(item)}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-page px-3 text-xs font-semibold text-ink hover:bg-subtle"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          Edit Stock
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
 
             {/* Desktop table */}
             <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[600px] text-left text-xs">
+              <table className="w-full min-w-[680px] text-left text-xs">
                 <thead className="border-b border-border bg-page text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
                   <tr>
                     <th className="px-4 py-3">Dish</th>
                     <th className="px-4 py-3">Category</th>
                     <th className="px-4 py-3">Effective Price</th>
-                    <th className="px-4 py-3">Stock</th>
+                    <th className="px-4 py-3">Stock Status</th>
                     <th className="px-4 py-3 text-right">Available</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {filtered.map((item) => (
-                    <tr key={item.id} className="hover:bg-page/60">
-                      <td className="px-4 py-3 font-semibold text-ink">{item.name}</td>
-                      <td className="px-4 py-3 capitalize text-muted">{item.category}</td>
-                      <td className="px-4 py-3 font-bold tabular-nums text-ink">
-                        {item.effectiveRate !== null ? formatInr(item.effectiveRate) : "Unlisted"}
-                      </td>
-                      <td className="px-4 py-3 tabular-nums text-muted">
-                        {item.effectiveStockQty !== null && item.effectiveStockQty !== undefined
-                          ? item.effectiveStockQty
-                          : "Unlimited"}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={item.effectiveAvailable}
-                          aria-label={`Toggle availability for ${item.name}`}
-                          disabled={busyId === item.id || !access.canManageBranchCatalog}
-                          onClick={() => void toggleAvailability(item)}
-                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
-                            item.effectiveAvailable ? "bg-success" : "bg-border-strong"
-                          }`}
-                        >
+                  {filtered.map((item) => {
+                    const badge = getStockBadge(item);
+                    return (
+                      <tr key={item.id} className="hover:bg-page/60">
+                        <td className="px-4 py-3 font-semibold text-ink">{item.name}</td>
+                        <td className="px-4 py-3 capitalize text-muted">{item.category}</td>
+                        <td className="px-4 py-3 font-bold tabular-nums text-ink">
+                          {item.effectiveRate !== null ? formatInr(item.effectiveRate) : "Unlisted"}
+                        </td>
+                        <td className="px-4 py-3">
                           <span
-                            className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition ${
-                              item.effectiveAvailable ? "translate-x-6" : "translate-x-1"
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${badge.cls}`}
+                          >
+                            {badge.label}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={item.effectiveAvailable}
+                            aria-label={`Toggle availability for ${item.name}`}
+                            disabled={busyId === item.id || !access.canManageBranchCatalog}
+                            onClick={() => void toggleAvailability(item)}
+                            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
+                              item.effectiveAvailable ? "bg-success" : "bg-border-strong"
                             }`}
-                          />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition ${
+                                item.effectiveAvailable ? "translate-x-6" : "translate-x-1"
+                              }`}
+                            />
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {access.canManageBranchCatalog && (
+                            <button
+                              type="button"
+                              onClick={() => openStockModal(item)}
+                              className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-white px-3 text-[11px] font-semibold text-ink hover:bg-subtle"
+                            >
+                              <Pencil className="h-3 w-3" aria-hidden="true" />
+                              Edit Stock
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </>
         )}
       </div>
+
+      {/* Stock Editor Modal */}
+      {editing && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="stock-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+          <div className="fixed inset-0 bg-black/45 backdrop-blur-xs" onClick={closeStockModal} />
+          <form
+            onSubmit={(e) => void handleSaveStock(e)}
+            className="relative z-10 w-full max-w-md space-y-4 rounded-2xl border border-border bg-white p-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
+              <div>
+                <h2 id="stock-modal-title" className="text-base font-bold text-ink">
+                  Edit Stock · {editing.name}
+                </h2>
+                <p className="text-xs text-muted">Scoped strictly to {branchName}</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close stock editor"
+                onClick={closeStockModal}
+                className="rounded-full p-1.5 text-muted hover:bg-subtle"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border bg-page p-3">
+              <div>
+                <p className="text-xs font-semibold text-ink">Track stock count</p>
+                <p className="text-[11px] text-muted">
+                  Disable to allow unlimited orders when available.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={trackStock}
+                aria-label="Track stock count"
+                onClick={() => setTrackStock((v) => !v)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
+                  trackStock ? "bg-brand" : "bg-border-strong"
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition ${
+                    trackStock ? "translate-x-6" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </div>
+
+            {trackStock && (
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label htmlFor="branch-stock-qty" className="mb-1 block font-semibold text-ink">
+                    Current Stock Qty
+                  </label>
+                  <input
+                    id="branch-stock-qty"
+                    type="number"
+                    min={0}
+                    max={100000}
+                    required
+                    value={stockQtyInput}
+                    onChange={(e) => setStockQtyInput(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-border bg-white px-3 text-xs tabular-nums outline-none focus:border-brand"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="branch-low-threshold" className="mb-1 block font-semibold text-ink">
+                    Low-Stock Alert At
+                  </label>
+                  <input
+                    id="branch-low-threshold"
+                    type="number"
+                    min={0}
+                    max={10000}
+                    required
+                    value={thresholdInput}
+                    onChange={(e) => setThresholdInput(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-border bg-white px-3 text-xs tabular-nums outline-none focus:border-brand"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="text-xs">
+              <label htmlFor="branch-stock-reason" className="mb-1 block font-semibold text-ink">
+                Reason (optional audit note)
+              </label>
+              <input
+                id="branch-stock-reason"
+                type="text"
+                value={reasonInput}
+                onChange={(e) => setReasonInput(e.target.value)}
+                placeholder="Morning prep count, restock, wastage…"
+                className="h-10 w-full rounded-xl border border-border bg-white px-3 text-xs outline-none focus:border-brand"
+              />
+            </div>
+
+            {saveError && (
+              <p className="rounded-xl bg-[#FCECED] px-3 py-2 text-xs font-medium text-error">
+                {saveError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={closeStockModal}
+                disabled={saving}
+                className="min-h-10 rounded-xl border border-border bg-white px-4 text-xs font-semibold text-ink hover:bg-subtle disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="min-h-10 rounded-xl bg-brand px-5 text-xs font-bold text-white hover:bg-brand-hover disabled:opacity-50"
+              >
+                {saving ? "Saving…" : "Save Stock"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

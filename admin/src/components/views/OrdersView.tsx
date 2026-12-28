@@ -423,7 +423,7 @@ export function OrdersView({
                           onClick={() =>
                             void updateOrderStatus(order.id, "ACCEPTED", order.status)
                           }
-                          className="rounded-full bg-[#14663b] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                          className="min-h-9 rounded-full bg-[#14663b] px-4 py-1.5 text-xs font-semibold text-white hover:opacity-90"
                         >
                           Accept
                         </button>
@@ -433,7 +433,7 @@ export function OrdersView({
                             setConfirmCancelId(order.id);
                             setRejectReason("");
                           }}
-                          className="rounded-full border border-[#F3C8CD] bg-[#FCECED] px-3.5 py-1.5 text-xs font-semibold text-error hover:opacity-90"
+                          className="min-h-9 rounded-full border border-[#F3C8CD] bg-[#FCECED] px-4 py-1.5 text-xs font-semibold text-error hover:opacity-90"
                         >
                           Reject
                         </button>
@@ -453,7 +453,7 @@ export function OrdersView({
                               type="button"
                               disabled={collectingOrderId === order.id}
                               onClick={() => void collectCounterPayment(order)}
-                              className="rounded-full bg-[#14663b] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                              className="min-h-9 rounded-full bg-[#14663b] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
                             >
                               {collectingOrderId === order.id
                                 ? "Saving…"

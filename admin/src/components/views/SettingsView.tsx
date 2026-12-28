@@ -73,7 +73,7 @@ export function SettingsView() {
               role="tab"
               aria-selected={active}
               onClick={() => selectTab(t.id)}
-              className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex min-h-9 shrink-0 items-center rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                 active
                   ? "bg-brand text-white"
                   : "border border-border bg-card text-ink hover:bg-subtle"
