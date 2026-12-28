@@ -214,7 +214,7 @@ export function OrdersView({
               type="button"
               onClick={() => setStatusFilter(tab.id)}
               aria-pressed={active}
-              className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                 active
                   ? "border-brand bg-brand text-white shadow-xs"
                   : "border-border bg-white text-ink hover:border-border-strong hover:bg-subtle/60"

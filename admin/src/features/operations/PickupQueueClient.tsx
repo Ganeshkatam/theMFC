@@ -302,7 +302,7 @@ export function PickupQueueClient() {
                         type="button"
                         disabled={collectingOrderId === item.orderId}
                         onClick={() => void collectCounterPayment(item)}
-                        className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                        className="min-h-9 rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
                       >
                         {collectingOrderId === item.orderId
                           ? "Saving…"
@@ -314,17 +314,18 @@ export function PickupQueueClient() {
                     type="text"
                     inputMode="numeric"
                     maxLength={6}
+                    aria-label={`6-digit handover code for ${item.orderId}`}
                     placeholder="6-digit code"
                     value={codes[item.orderId] || ""}
                     onChange={(e) =>
                       setCodes((prev) => ({ ...prev, [item.orderId]: e.target.value }))
                     }
-                    className="w-32 rounded-lg border border-border bg-card px-3 py-1.5 text-xs tracking-widest text-ink"
+                    className="h-9 w-32 rounded-lg border border-border bg-card px-3 py-1.5 text-xs tracking-widest text-ink"
                   />
                   <button
                     type="button"
                     onClick={() => void completeHandover(item)}
-                    className="rounded-lg bg-[#14663b] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                    className="min-h-9 rounded-lg bg-[#14663b] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
                   >
                     Complete Handover
                   </button>

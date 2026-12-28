@@ -417,21 +417,27 @@ export function AssistedOrderBuilder() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategoryFilter(cat)}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold capitalize transition ${
-                  categoryFilter === cat
-                    ? "border-brand bg-brand text-white"
-                    : "border-border bg-white text-ink hover:bg-subtle"
-                }`}
-              >
-                {cat === "all" ? "All Items" : cat.replaceAll("-", " ")}
-              </button>
-            ))}
+          <div className="relative">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 pr-6 no-scrollbar">
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat)}
+                  className={`inline-flex min-h-9 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-xs font-semibold capitalize transition ${
+                    categoryFilter === cat
+                      ? "border-brand bg-brand text-white"
+                      : "border-border bg-white text-ink hover:bg-subtle"
+                  }`}
+                >
+                  {cat === "all" ? "All Items" : cat.replaceAll("-", " ")}
+                </button>
+              ))}
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#FAF8F5] to-transparent sm:hidden"
+            />
           </div>
 
           {loading ? (
@@ -610,7 +616,7 @@ export function AssistedOrderBuilder() {
                 key={f}
                 type="button"
                 onClick={() => setFulfillment(f)}
-                className={`rounded-lg py-1.5 text-xs font-semibold capitalize transition ${
+                className={`min-h-9 rounded-lg py-1.5 text-xs font-semibold capitalize transition ${
                   fulfillment === f
                     ? "bg-white text-brand shadow-xs ring-1 ring-border"
                     : "text-muted hover:text-ink"
@@ -623,26 +629,32 @@ export function AssistedOrderBuilder() {
 
           <div className="space-y-2.5 text-xs">
             <div>
-              <label className="mb-1 block font-semibold text-ink">Customer Name</label>
+              <label htmlFor="assisted-customer-name" className="mb-1 block font-semibold text-ink">
+                Customer Name
+              </label>
               <input
+                id="assisted-customer-name"
                 type="text"
                 required
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Walk-in or guest name"
-                className="h-9 w-full rounded-xl border border-border bg-white px-3 text-xs outline-none focus:border-brand"
+                className="h-10 w-full rounded-xl border border-border bg-white px-3 text-xs outline-none focus:border-brand"
               />
             </div>
 
             <div>
-              <label className="mb-1 block font-semibold text-ink">Mobile Number</label>
+              <label htmlFor="assisted-customer-phone" className="mb-1 block font-semibold text-ink">
+                Mobile Number
+              </label>
               <input
+                id="assisted-customer-phone"
                 type="tel"
                 required
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 placeholder="10-digit Indian mobile"
-                className="h-9 w-full rounded-xl border border-border bg-white px-3 text-xs outline-none focus:border-brand"
+                className="h-10 w-full rounded-xl border border-border bg-white px-3 text-xs outline-none focus:border-brand"
               />
             </div>
 
@@ -673,8 +685,11 @@ export function AssistedOrderBuilder() {
 
             {fulfillment === "delivery" && (
               <div>
-                <label className="mb-1 block font-semibold text-ink">Delivery Address</label>
+                <label htmlFor="assisted-delivery-address" className="mb-1 block font-semibold text-ink">
+                  Delivery Address
+                </label>
                 <textarea
+                  id="assisted-delivery-address"
                   rows={2}
                   required
                   value={deliveryAddress}
@@ -687,31 +702,37 @@ export function AssistedOrderBuilder() {
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="mb-1 block font-semibold text-ink">Coupon (optional)</label>
+                <label htmlFor="assisted-coupon-code" className="mb-1 block font-semibold text-ink">
+                  Coupon (optional)
+                </label>
                 <input
+                  id="assisted-coupon-code"
                   type="text"
                   value={couponCode}
                   onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                   placeholder="CODE"
-                  className="h-9 w-full rounded-xl border border-border bg-white px-3 text-xs uppercase outline-none focus:border-brand"
+                  className="h-10 w-full rounded-xl border border-border bg-white px-3 text-xs uppercase outline-none focus:border-brand"
                 />
               </div>
               <div>
-                <label className="mb-1 block font-semibold text-ink">Payment</label>
-                <div className="flex h-9 items-center rounded-xl border border-border bg-page px-3 text-xs font-semibold text-ink">
+                <span className="mb-1 block font-semibold text-ink">Payment</span>
+                <div className="flex h-10 items-center rounded-xl border border-border bg-page px-3 text-xs font-semibold text-ink">
                   {paymentMethod === "cod" ? "COD (Unpaid)" : "Pay at Counter"}
                 </div>
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block font-semibold text-ink">Note (optional)</label>
+              <label htmlFor="assisted-order-note" className="mb-1 block font-semibold text-ink">
+                Note (optional)
+              </label>
               <input
+                id="assisted-order-note"
                 type="text"
                 value={instructions}
                 onChange={(e) => setInstructions(e.target.value)}
                 placeholder="Spice preference, allergy note…"
-                className="h-9 w-full rounded-xl border border-border bg-white px-3 text-xs outline-none focus:border-brand"
+                className="h-10 w-full rounded-xl border border-border bg-white px-3 text-xs outline-none focus:border-brand"
               />
             </div>
           </div>
@@ -733,7 +754,7 @@ export function AssistedOrderBuilder() {
           <button
             type="submit"
             disabled={submitting || cart.length === 0}
-            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-brand px-4 text-sm font-bold text-white transition hover:bg-brand-hover disabled:opacity-50"
+            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-brand px-4 text-sm font-bold text-white transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-subtle disabled:text-muted"
           >
             {submitting ? "Submitting order…" : "Submit Assisted Order"}
           </button>

@@ -105,12 +105,14 @@ export function KitchenBoard({
   mode = "kds",
   defaultFilter = "ALL",
   lockFilter = false,
+  hideInlineFilters = false,
   title,
   subtitle,
 }: {
   mode?: "kds" | "monitor" | "owner";
   defaultFilter?: KitchenStatusFilter;
   lockFilter?: boolean;
+  hideInlineFilters?: boolean;
   title?: string;
   subtitle?: string;
 }) {
@@ -522,7 +524,7 @@ export function KitchenBoard({
 
       {/* Filter Bar (shown when not locked to a dedicated station route) + Search */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        {!lockFilter ? (
+        {!lockFilter && !hideInlineFilters ? (
           <div
             role="group"
             aria-label="Filter tickets by stage"
@@ -576,7 +578,7 @@ export function KitchenBoard({
         </div>
       </div>
 
-      {!lockFilter && (
+      {!lockFilter && !hideInlineFilters && (
         <p className="text-[11px] font-medium text-muted">
           {formatBranchScopeSubtitle(branches, targetBranchIds)}
           {!canTransition && " · Read-only monitor (kitchen staff or owner can transition tickets)"}

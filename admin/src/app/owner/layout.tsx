@@ -104,7 +104,7 @@ export default function OwnerWorkspaceLayout({
             aria-label="Owner console sections"
             className="mx-auto w-full max-w-[1920px] px-4 py-2.5 sm:px-6 lg:px-7"
           >
-            <div className="flex items-center gap-1 overflow-x-auto rounded-full border border-border bg-white p-1.5 shadow-[0_2px_10px_rgba(28,31,38,0.03)] no-scrollbar">
+            <div className="flex items-center gap-0.5 overflow-x-auto rounded-full border border-border bg-white p-1 shadow-[0_2px_10px_rgba(28,31,38,0.03)] no-scrollbar">
               {OWNER_NAV.map((item) => {
                 const Icon = item.icon;
                 const active =
@@ -113,13 +113,13 @@ export default function OwnerWorkspaceLayout({
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition ${
+                    className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-semibold transition 2xl:gap-1.5 2xl:px-3 2xl:text-xs ${
                       active
                         ? "bg-brand text-white shadow-xs"
                         : "text-ink/80 hover:bg-subtle hover:text-ink"
                     }`}
                   >
-                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     {item.label}
                   </Link>
                 );

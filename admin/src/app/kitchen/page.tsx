@@ -7,6 +7,7 @@ export default function KitchenAllPage() {
     <KitchenBoard
       mode="kds"
       defaultFilter="ALL"
+      hideInlineFilters
       title="All Kitchen Tickets"
       subtitle="Full live queue across Queued, In Preparation, and Ready stations."
     />

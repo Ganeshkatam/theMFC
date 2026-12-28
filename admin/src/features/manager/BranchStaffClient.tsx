@@ -205,45 +205,76 @@ export function BranchStaffClient() {
             />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[540px] text-left text-xs">
-              <thead className="border-b border-border bg-page text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
-                <tr>
-                  <th className="px-4 py-3">Staff Member</th>
-                  <th className="px-4 py-3">Role</th>
-                  <th className="px-4 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {memberships.map((m) => (
-                  <tr key={m.id}>
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-ink">{m.userName || m.userId}</p>
-                      {m.userEmail && (
-                        <p className="text-[11px] text-muted">{m.userEmail}</p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 capitalize text-ink">
+          <>
+            {/* Mobile cards */}
+            <ul className="divide-y divide-border md:hidden">
+              {memberships.map((m) => (
+                <li key={m.id} className="flex items-start justify-between gap-3 p-4 text-xs">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-ink">{m.userName || m.userId}</p>
+                    {m.userEmail && (
+                      <p className="truncate text-[11px] text-muted">{m.userEmail}</p>
+                    )}
+                    <p className="mt-1 capitalize text-ink/80">
                       {m.role.replaceAll("_", " ")}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
-                          m.status === "active"
-                            ? "bg-[#EAF6EE] text-[#14663b]"
-                            : m.status === "invited"
-                            ? "bg-[#FDF3E7] text-[#9E5705]"
-                            : "bg-subtle text-muted"
-                        }`}
-                      >
-                        {m.status}
-                      </span>
-                    </td>
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
+                      m.status === "active"
+                        ? "bg-[#EAF6EE] text-[#14663b]"
+                        : m.status === "invited"
+                        ? "bg-[#FDF3E7] text-[#9E5705]"
+                        : "bg-subtle text-muted"
+                    }`}
+                  >
+                    {m.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            {/* Desktop table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[540px] text-left text-xs">
+                <thead className="border-b border-border bg-page text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
+                  <tr>
+                    <th className="px-4 py-3">Staff Member</th>
+                    <th className="px-4 py-3">Role</th>
+                    <th className="px-4 py-3">Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {memberships.map((m) => (
+                    <tr key={m.id}>
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-ink">{m.userName || m.userId}</p>
+                        {m.userEmail && (
+                          <p className="text-[11px] text-muted">{m.userEmail}</p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 capitalize text-ink">
+                        {m.role.replaceAll("_", " ")}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
+                            m.status === "active"
+                              ? "bg-[#EAF6EE] text-[#14663b]"
+                              : m.status === "invited"
+                              ? "bg-[#FDF3E7] text-[#9E5705]"
+                              : "bg-subtle text-muted"
+                          }`}
+                        >
+                          {m.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>

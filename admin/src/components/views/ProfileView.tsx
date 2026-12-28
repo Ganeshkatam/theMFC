@@ -128,7 +128,7 @@ export function ProfileView() {
                     setName(user.name);
                     setEditingName(true);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-subtle"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-subtle"
                 >
                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                   Edit Profile

@@ -54,7 +54,8 @@ export default function OperationsWorkspaceLayout({
               />
               <div className="min-w-0 border-l border-border pl-3">
                 <p className="truncate text-[11px] font-extrabold uppercase tracking-[0.14em] text-brand">
-                  Counter &amp; Handover Desk
+                  <span className="sm:hidden">Counter Desk</span>
+                  <span className="hidden sm:inline">Counter &amp; Handover Desk</span>
                 </p>
                 <p className="flex items-center gap-1 truncate text-[11px] text-muted">
                   <MapPin className="h-3 w-3 shrink-0 text-brand" aria-hidden="true" />
@@ -64,14 +65,10 @@ export default function OperationsWorkspaceLayout({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              {access.canCreateAssistedOrder && (
+              {access.canCreateAssistedOrder && pathname !== "/operations/new-order" && (
                 <Link
                   href="/operations/new-order"
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition ${
-                    pathname === "/operations/new-order"
-                      ? "bg-ink text-white"
-                      : "bg-brand text-white hover:bg-brand-hover"
-                  }`}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-3.5 text-xs font-bold text-white transition hover:bg-brand-hover"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>New Order</span>

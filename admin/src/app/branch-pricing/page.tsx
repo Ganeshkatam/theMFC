@@ -599,6 +599,7 @@ function BranchPricingInner() {
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
+                  aria-label="Search item or category"
                   placeholder="Search item or category…"
                   className="w-full bg-transparent text-xs text-ink outline-none placeholder:text-muted/80"
                 />

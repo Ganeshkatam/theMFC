@@ -60,8 +60,8 @@ export function CustomSelect({
 
   const triggerClasses =
     variant === "field"
-      ? "w-full justify-between rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm"
-      : "justify-between gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs";
+      ? "min-h-10 w-full justify-between rounded-xl border border-border bg-card px-3.5 py-2 text-sm"
+      : "min-h-9 justify-between gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs";
 
   return (
     <div ref={containerRef} className={`relative ${className}`}>

@@ -89,6 +89,18 @@ export function TablesReadOnlyClient() {
 
   const branchName = branches.find((b) => b.id === branchId)?.shortName || branchId;
 
+  const summary = useMemo(() => {
+    let available = 0;
+    let occupied = 0;
+    let outOfService = 0;
+    for (const t of tables) {
+      if (!t.active || !t.available) outOfService += 1;
+      else if (sessionByTableId.has(t.id)) occupied += 1;
+      else available += 1;
+    }
+    return { available, occupied, outOfService };
+  }, [tables, sessionByTableId]);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -113,6 +125,23 @@ export function TablesReadOnlyClient() {
           Refresh
         </button>
       </div>
+
+      {!loading && !error && tables.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBE7D4] bg-[#F2FBF4] px-3 py-1 text-[#14663b]">
+            <span className="h-2 w-2 rounded-full bg-[#22A35A]" aria-hidden="true" />
+            {summary.available} Available
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F3C8CD] bg-[#FFF5F5] px-3 py-1 text-error">
+            <span className="h-2 w-2 rounded-full bg-error" aria-hidden="true" />
+            {summary.occupied} Occupied
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-subtle/70 px-3 py-1 text-muted">
+            <span className="h-2 w-2 rounded-full bg-border-strong" aria-hidden="true" />
+            {summary.outOfService} Out of Service
+          </span>
+        </div>
+      )}
 
       {loading ? (
         <div className="rounded-2xl border border-border bg-white p-5">

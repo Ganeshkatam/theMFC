@@ -172,11 +172,11 @@ export function BranchManagerOverview() {
                   href={card.href}
                   className="group rounded-2xl border border-border bg-white p-4 shadow-[0_1px_4px_rgba(28,31,38,0.03)] transition hover:border-brand/40"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 text-[11px] font-bold uppercase leading-tight tracking-[0.08em] text-muted">
                       {card.label}
                     </span>
-                    <Icon className="h-4 w-4 text-brand/80" aria-hidden="true" />
+                    <Icon className="h-4 w-4 shrink-0 text-brand/80" aria-hidden="true" />
                   </div>
                   <p className={`mt-2 text-2xl font-extrabold tabular-nums ${card.accent}`}>
                     {card.value}
@@ -202,7 +202,7 @@ export function BranchManagerOverview() {
                 </div>
                 <Link
                   href="/manager/orders"
-                  className="text-xs font-semibold text-brand hover:underline"
+                  className="shrink-0 whitespace-nowrap text-xs font-semibold text-brand hover:underline"
                 >
                   View all →
                 </Link>

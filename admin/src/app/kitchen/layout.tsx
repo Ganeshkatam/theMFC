@@ -13,7 +13,7 @@ const KDS_TABS = [
   { href: "/kitchen/queue", label: "Queue", icon: Clock },
   { href: "/kitchen/preparing", label: "Preparing", icon: Flame },
   { href: "/kitchen/ready", label: "Ready", icon: BellRing },
-  { href: "/kitchen", label: "All Tickets", icon: Layers },
+  { href: "/kitchen", label: "All", icon: Layers },
 ];
 
 export default function KitchenWorkspaceLayout({

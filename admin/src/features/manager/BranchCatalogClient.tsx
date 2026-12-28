@@ -161,53 +161,99 @@ export function BranchCatalogClient() {
             />
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[600px] text-left text-xs">
-              <thead className="border-b border-border bg-page text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
-                <tr>
-                  <th className="px-4 py-3">Dish</th>
-                  <th className="px-4 py-3">Category</th>
-                  <th className="px-4 py-3">Effective Price</th>
-                  <th className="px-4 py-3">Stock</th>
-                  <th className="px-4 py-3 text-right">Available</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {filtered.map((item) => (
-                  <tr key={item.id} className="hover:bg-page/60">
-                    <td className="px-4 py-3 font-semibold text-ink">{item.name}</td>
-                    <td className="px-4 py-3 capitalize text-muted">{item.category}</td>
-                    <td className="px-4 py-3 font-bold tabular-nums text-ink">
-                      {item.effectiveRate !== null ? formatInr(item.effectiveRate) : "Unlisted"}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums text-muted">
-                      {item.effectiveStockQty !== null && item.effectiveStockQty !== undefined
-                        ? item.effectiveStockQty
-                        : "Unlimited"}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={item.effectiveAvailable}
-                        disabled={busyId === item.id || !access.canManageBranchCatalog}
-                        onClick={() => void toggleAvailability(item)}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
-                          item.effectiveAvailable ? "bg-success" : "bg-border-strong"
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition ${
-                            item.effectiveAvailable ? "translate-x-6" : "translate-x-1"
-                          }`}
-                        />
-                      </button>
-                    </td>
+          <>
+            {/* Mobile cards — availability toggle stays immediately accessible */}
+            <ul className="divide-y divide-border md:hidden">
+              {filtered.map((item) => (
+                <li key={item.id} className="flex items-center justify-between gap-3 p-4">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-ink">{item.name}</p>
+                    <p className="mt-0.5 text-[11px] capitalize text-muted">
+                      {item.category} ·{" "}
+                      <span className="font-bold tabular-nums text-ink">
+                        {item.effectiveRate !== null ? formatInr(item.effectiveRate) : "Unlisted"}
+                      </span>
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      Stock:{" "}
+                      <span className="font-semibold text-ink">
+                        {item.effectiveStockQty !== null && item.effectiveStockQty !== undefined
+                          ? item.effectiveStockQty
+                          : "Unlimited"}
+                      </span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={item.effectiveAvailable}
+                    aria-label={`Toggle availability for ${item.name}`}
+                    disabled={busyId === item.id || !access.canManageBranchCatalog}
+                    onClick={() => void toggleAvailability(item)}
+                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
+                      item.effectiveAvailable ? "bg-success" : "bg-border-strong"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 rounded-full bg-white shadow-xs transition ${
+                        item.effectiveAvailable ? "translate-x-6" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            {/* Desktop table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[600px] text-left text-xs">
+                <thead className="border-b border-border bg-page text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
+                  <tr>
+                    <th className="px-4 py-3">Dish</th>
+                    <th className="px-4 py-3">Category</th>
+                    <th className="px-4 py-3">Effective Price</th>
+                    <th className="px-4 py-3">Stock</th>
+                    <th className="px-4 py-3 text-right">Available</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {filtered.map((item) => (
+                    <tr key={item.id} className="hover:bg-page/60">
+                      <td className="px-4 py-3 font-semibold text-ink">{item.name}</td>
+                      <td className="px-4 py-3 capitalize text-muted">{item.category}</td>
+                      <td className="px-4 py-3 font-bold tabular-nums text-ink">
+                        {item.effectiveRate !== null ? formatInr(item.effectiveRate) : "Unlisted"}
+                      </td>
+                      <td className="px-4 py-3 tabular-nums text-muted">
+                        {item.effectiveStockQty !== null && item.effectiveStockQty !== undefined
+                          ? item.effectiveStockQty
+                          : "Unlimited"}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={item.effectiveAvailable}
+                          aria-label={`Toggle availability for ${item.name}`}
+                          disabled={busyId === item.id || !access.canManageBranchCatalog}
+                          onClick={() => void toggleAvailability(item)}
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
+                            item.effectiveAvailable ? "bg-success" : "bg-border-strong"
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition ${
+                              item.effectiveAvailable ? "translate-x-6" : "translate-x-1"
+                            }`}
+                          />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>

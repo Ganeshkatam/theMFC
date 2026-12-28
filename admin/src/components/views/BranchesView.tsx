@@ -248,7 +248,7 @@ export function BranchesView() {
                   <button
                     type="button"
                     onClick={() => startEdit(b)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-1.5 text-xs font-semibold text-ink transition hover:bg-subtle"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-card px-4 py-1.5 text-xs font-semibold text-ink transition hover:bg-subtle"
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     Edit Branch
