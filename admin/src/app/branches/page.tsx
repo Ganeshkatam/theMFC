@@ -1,5 +1,5 @@
-import { BranchesView } from "@/components/views/BranchesView";
+import { LegacyWorkspaceRedirect } from "@/components/workspace/LegacyWorkspaceRedirect";
 
-export default function BranchesPage() {
-  return <BranchesView />;
+export default function LegacyBranchesRedirect() {
+  return <LegacyWorkspaceRedirect />;
 }

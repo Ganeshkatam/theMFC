@@ -1,11 +1,5 @@
-import React, { Suspense } from "react";
-import { SettingsView } from "@/components/views/SettingsView";
-import { DashboardSkeleton } from "@/components/ui/SurfaceCard";
+import { LegacyWorkspaceRedirect } from "@/components/workspace/LegacyWorkspaceRedirect";
 
-export default function SettingsPage() {
-  return (
-    <Suspense fallback={<DashboardSkeleton lines={6} />}>
-      <SettingsView />
-    </Suspense>
-  );
+export default function LegacySettingsRedirect() {
+  return <LegacyWorkspaceRedirect />;
 }

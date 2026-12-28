@@ -1,5 +1,5 @@
-import { OrdersView } from "@/components/views/OrdersView";
+import { LegacyWorkspaceRedirect } from "@/components/workspace/LegacyWorkspaceRedirect";
 
-export default function OrdersPage() {
-  return <OrdersView />;
+export default function LegacyOrdersRedirect() {
+  return <LegacyWorkspaceRedirect />;
 }

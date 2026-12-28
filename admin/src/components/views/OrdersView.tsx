@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { RefreshCw, Search } from "lucide-react";
+import Link from "next/link";
+import { Plus, RefreshCw, Search } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
+import { resolveAdminAccess } from "@/lib/authz";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
   DashboardEmptyState,
@@ -24,8 +26,14 @@ import {
 
 const ORDER_STATUSES = ["SUBMITTED", "ACCEPTED", "REJECTED"] as const;
 
-export function OrdersView() {
-  const { selectedBranchId, searchQuery, setStatusMsg } = useAdmin();
+export function OrdersView({
+  newOrderHref,
+}: {
+  newOrderHref?: string;
+} = {}) {
+  const { user, selectedBranchId, searchQuery, setStatusMsg } = useAdmin();
+  const access = useMemo(() => resolveAdminAccess(user), [user]);
+  const canReviewOrders = access.canReviewOrders;
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -168,14 +176,25 @@ export function OrdersView() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadOrders()}
-          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-4 py-2 text-xs font-semibold text-ink shadow-[0_1px_2px_rgba(28,31,38,0.04)] transition hover:border-border-strong hover:bg-subtle"
-        >
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {newOrderHref && access.canCreateAssistedOrder && (
+            <Link
+              href={newOrderHref}
+              className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-hover"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              New Order
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => void loadOrders()}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-4 py-2 text-xs font-semibold text-ink shadow-[0_1px_2px_rgba(28,31,38,0.04)] transition hover:border-border-strong hover:bg-subtle"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Quick workload status tabs */}
@@ -358,7 +377,11 @@ export function OrdersView() {
                   </div>
 
                   {order.status === "SUBMITTED" ? (
-                    confirmCancelId === order.id ? (
+                    !canReviewOrders ? (
+                      <span className="rounded-full bg-[#FDF3E7] px-3 py-1 text-[11px] font-semibold text-[#9E5705]">
+                        Awaiting review
+                      </span>
+                    ) : confirmCancelId === order.id ? (
                       <div className="flex flex-wrap items-center gap-2 rounded-full border border-[#F3C8CD] bg-[#FCECED] px-3 py-1">
                         <input
                           type="text"

@@ -1,8 +1,5 @@
-"use client";
+import { LegacyWorkspaceRedirect } from "@/components/workspace/LegacyWorkspaceRedirect";
 
-import React from "react";
-import { GalleryView } from "@/components/views/GalleryView";
-
-export default function GalleryPage() {
-  return <GalleryView />;
+export default function LegacyGalleryRedirect() {
+  return <LegacyWorkspaceRedirect />;
 }

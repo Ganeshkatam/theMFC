@@ -1,8 +1,5 @@
-"use client";
+import { LegacyWorkspaceRedirect } from "@/components/workspace/LegacyWorkspaceRedirect";
 
-import React from "react";
-import { OffersView } from "@/components/views/OffersView";
-
-export default function OffersPage() {
-  return <OffersView />;
+export default function LegacyOffersRedirect() {
+  return <LegacyWorkspaceRedirect />;
 }

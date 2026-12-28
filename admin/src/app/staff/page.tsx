@@ -1,5 +1,5 @@
-import { StaffView } from "@/components/views/StaffView";
+import { LegacyWorkspaceRedirect } from "@/components/workspace/LegacyWorkspaceRedirect";
 
-export default function StaffPage() {
-  return <StaffView />;
+export default function LegacyStaffRedirect() {
+  return <LegacyWorkspaceRedirect />;
 }

@@ -1021,6 +1021,7 @@ const server = http.createServer(async (req, res) => {
           branchId: m.branchId,
           role: m.role,
           status: m.status,
+          extraPermissions: Array.isArray(m.extraPermissions) ? m.extraPermissions : [],
         }));
       const safeUser = {
         id: user.id,
@@ -1080,6 +1081,7 @@ const server = http.createServer(async (req, res) => {
           branchId: m.branchId,
           role: m.role,
           status: m.status,
+          extraPermissions: Array.isArray(m.extraPermissions) ? m.extraPermissions : [],
         }));
       const safeUser = {
         ...auth.user,
@@ -3977,29 +3979,21 @@ const server = http.createServer(async (req, res) => {
         return { auth, branchId: reqB && reqB !== "all" ? reqB : null };
       }
       const memberships = await listUserMemberships(auth.user.id);
-      if (memberships.length > 0) {
-        const targetBranchId =
-          reqBranchId && String(reqBranchId).trim() !== "all"
-            ? String(reqBranchId).trim()
-            : auth.user.branchId;
-        const decision = evaluateBranchAuthorization({
-          user: auth.user,
-          memberships,
-          targetBranchId,
-          requiredPermission,
-        });
-        if (!decision.allowed) {
-          sendJson(req, res, decision.status, { error: decision.reason });
-          return null;
-        }
-        return { auth, branchId: targetBranchId };
-      }
-      const scope = resolveBranchScope(auth.user, reqBranchId);
-      if (scope.error) {
-        sendJson(req, res, scope.status, { error: scope.error });
+      const targetBranchId =
+        reqBranchId && String(reqBranchId).trim() !== "all"
+          ? String(reqBranchId).trim()
+          : auth.user.branchId;
+      const decision = evaluateBranchAuthorization({
+        user: auth.user,
+        memberships,
+        targetBranchId,
+        requiredPermission,
+      });
+      if (!decision.allowed) {
+        sendJson(req, res, decision.status, { error: decision.reason });
         return null;
       }
-      return { auth, branchId: scope.branchId };
+      return { auth, branchId: targetBranchId };
     };
 
     if (req.method === "PATCH" && pathname === "/branches") {
@@ -5152,6 +5146,311 @@ const server = http.createServer(async (req, res) => {
         url.searchParams.get("limit")
       );
       return sendJson(req, res, 200, { events });
+    }
+
+    // --- Staff-Assisted Order Creation (orders.create_assisted) ---
+    // Reuses the canonical createOrder() lifecycle, server-authoritative pricing,
+    // branch inventory reservation, idempotency, and audit logging without a separate lifecycle.
+    const branchAssistedOrderMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/orders\/assisted$/
+    );
+    if (req.method === "POST" && branchAssistedOrderMatch) {
+      const branchId = decodeURIComponent(branchAssistedOrderMatch[1]);
+      const ok = await authorizeBranch(branchId, "orders.create_assisted");
+      if (!ok) return;
+
+      if (!isV1ParticipatingBranch(branchId)) {
+        return sendJson(req, res, 409, {
+          code: "BRANCH_EXCLUDED_V1",
+          error: "This branch is excluded from MFC V1 ordering.",
+        });
+      }
+
+      const body = await readBody(req);
+      const fulfillment = String(body.fulfillment || "").trim();
+      const customerName = String(body.customerName || "").trim();
+      const customerPhone = String(body.customerPhone || "").replace(/\s+/g, "");
+      const deliveryAddress = String(body.deliveryAddress || "").trim();
+      const instructions = String(body.instructions || "").trim();
+      const rawCustomerId =
+        typeof body.customerId === "string" && body.customerId.trim()
+          ? body.customerId.trim()
+          : null;
+      const dineInSessionId =
+        fulfillment === "dine_in" && typeof body.dineInSessionId === "string" && body.dineInSessionId.trim()
+          ? body.dineInSessionId.trim()
+          : null;
+      const dineInTableId =
+        fulfillment === "dine_in" && typeof body.dineInTableId === "string" && body.dineInTableId.trim()
+          ? body.dineInTableId.trim()
+          : null;
+
+      if (!["pickup", "delivery", "dine_in"].includes(fulfillment)) {
+        return sendJson(req, res, 400, {
+          error: "Fulfillment must be 'pickup', 'delivery', or 'dine_in'.",
+        });
+      }
+      if (fulfillment === "dine_in" && !dineInSessionId) {
+        return sendJson(req, res, 400, {
+          code: "DINE_IN_SESSION_REQUIRED",
+          error: "An active dine-in session is required for dine-in assisted orders.",
+        });
+      }
+      if (customerName.length < 2) {
+        return sendJson(req, res, 400, { error: "Customer name must be at least 2 characters." });
+      }
+      if (!/^(\+91)?[6-9]\d{9}$/.test(customerPhone)) {
+        return sendJson(req, res, 400, {
+          error: "Enter a valid 10-digit Indian mobile number.",
+        });
+      }
+      if (fulfillment === "delivery" && deliveryAddress.length < 6) {
+        return sendJson(req, res, 400, {
+          error: "Delivery address must be at least 6 characters.",
+        });
+      }
+
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+      if (rawItems.length === 0) {
+        return sendJson(req, res, 400, { error: "Select at least one menu item." });
+      }
+
+      const store = await getFreshStore();
+      const branch = store.branches.find((b) => b.id === branchId) ?? null;
+      if (!branch) {
+        return sendJson(req, res, 404, { error: "Branch not found." });
+      }
+      if (branch.active === false) {
+        return sendJson(req, res, 409, {
+          code: "BRANCH_INACTIVE",
+          error: "This branch is currently not accepting orders.",
+        });
+      }
+
+      const rawPaymentMethod =
+        body.paymentMethod !== undefined && body.paymentMethod !== null
+          ? String(body.paymentMethod).trim().toLowerCase()
+          : "";
+      const payment = resolveOrderPayment({
+        fulfillment,
+        requestedPaymentMethod: rawPaymentMethod || undefined,
+      });
+      if (!payment.ok) {
+        return sendJson(req, res, payment.status, {
+          code: payment.code,
+          error: payment.error,
+        });
+      }
+
+      const orderCouponCode = normalizeCouponCode(body.couponCode);
+      const rawIdempotencyKey =
+        req.headers["idempotency-key"] ?? body.idempotencyKey;
+      const trimmedIdempotencyKey =
+        typeof rawIdempotencyKey === "string" && rawIdempotencyKey.trim()
+          ? rawIdempotencyKey.trim().slice(0, 96)
+          : null;
+      const idempotencyKey = trimmedIdempotencyKey
+        ? `assisted:${branchId}:${trimmedIdempotencyKey}`
+        : null;
+
+      const idempotencyFingerprint = computeOrderFingerprint({
+        branchId: branch.id,
+        fulfillment,
+        customerId: rawCustomerId || `staff:${ok.auth.user.id}`,
+        dineInSessionId,
+        dineInTableId,
+        couponCode: orderCouponCode,
+        customerName,
+        customerPhone,
+        deliveryAddress: fulfillment === "delivery" ? deliveryAddress : "",
+        instructions,
+        items: rawItems.map((it) => ({
+          productId: it?.productId,
+          packMultiplier: it?.packMultiplier,
+          quantity: it?.quantity,
+          branchId: branch.id,
+        })),
+      });
+
+      if (idempotencyKey) {
+        const replay = await getOrderByIdempotencyKey(idempotencyKey);
+        if (replay?.order) {
+          if (replay.order.branchId !== branch.id) {
+            return sendJson(req, res, 409, {
+              code: "IDEMPOTENCY_KEY_CONFLICT",
+              error: "Idempotency key cannot be reused across branches.",
+            });
+          }
+          if (
+            replay.idempotencyFingerprint &&
+            replay.idempotencyFingerprint !== idempotencyFingerprint
+          ) {
+            return sendJson(req, res, 409, {
+              code: "IDEMPOTENCY_KEY_CONFLICT",
+              error: "Idempotency key already used with different order details.",
+            });
+          }
+          return sendJson(req, res, 200, {
+            order: replay.order,
+            idempotentReplay: true,
+          });
+        }
+      }
+
+      const branchOverrides = await loadBranchOverrides(branch.id);
+      const lines = [];
+      let knownSubtotal = 0;
+      let hasUnlistedRates = false;
+
+      for (const reqItem of rawItems) {
+        const qty = Number(reqItem?.quantity);
+        if (!Number.isInteger(qty) || qty <= 0 || qty > 50) {
+          return sendJson(req, res, 400, {
+            error: "Every item quantity must be a whole number between 1 and 50.",
+          });
+        }
+        const menuItem = store.menu.find((m) => m.id === reqItem?.productId);
+        if (!menuItem) {
+          return sendJson(req, res, 409, {
+            code: "INVALID_PRODUCT",
+            error: `Menu item '${String(reqItem?.productId || "")}' does not exist.`,
+          });
+        }
+        const priced = resolveEffectiveLinePrice({
+          item: menuItem,
+          itemOverride: branchOverrides.itemOverridesById.get(menuItem.id) ?? null,
+          variantOverridesById: branchOverrides.variantOverridesById,
+          packMultiplier: reqItem?.packMultiplier,
+          quantity: qty,
+        });
+        if (!priced.ok) {
+          return sendJson(req, res, priced.status, {
+            ...(priced.code ? { code: priced.code } : {}),
+            error: priced.error,
+          });
+        }
+        const lineSubtotal = priced.unitRate !== null ? priced.unitRate * qty : null;
+        if (lineSubtotal !== null) {
+          knownSubtotal += lineSubtotal;
+        } else {
+          hasUnlistedRates = true;
+        }
+        lines.push({
+          branchId: branch.id,
+          productId: menuItem.id,
+          name: menuItem.name,
+          quantity: qty,
+          unitRate: priced.unitRate,
+          unit: priced.unit,
+          rateLabel:
+            priced.unitRate !== null
+              ? `₹${priced.unitRate} ${priced.unit}`
+              : formatMenuItemRate(menuItem),
+          lineSubtotal,
+          variantId: priced.variantId ?? null,
+          packMultiplier: priced.multiplier ?? 1,
+          priceSource: priced.priceSource ?? null,
+        });
+      }
+
+      const now = new Date().toISOString();
+      const orderId = generateUniqueOrderId(branch);
+      const order = {
+        id: orderId,
+        branchId: branch.id,
+        branchName: branch.shortName,
+        branchPhone: branch.primaryPhone,
+        fulfillment,
+        paymentMethod: payment.paymentMethod,
+        paymentStatus: payment.paymentStatus,
+        customerName,
+        customerPhone,
+        ...(rawCustomerId ? { customerId: rawCustomerId } : {}),
+        ...(dineInSessionId ? { dineInSessionId } : {}),
+        deliveryAddress: fulfillment === "delivery" ? deliveryAddress : undefined,
+        instructions: instructions || undefined,
+        lines,
+        knownSubtotal,
+        hasUnlistedRates,
+        status: INITIAL_ORDER_STATUS,
+        customerMessage: ORDER_STATUS_MESSAGES.SUBMITTED,
+        events: [
+          {
+            status: INITIAL_ORDER_STATUS,
+            message: `Staff-assisted order created by ${ok.auth.user.name || ok.auth.user.email}.`,
+            reason: "staff_assisted_order",
+            timestamp: now,
+          },
+        ],
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const accessToken = crypto.randomBytes(24).toString("hex");
+      const accessTokenHash = sha256(accessToken);
+      const orderMenuById = new Map((store.menu || []).map((m) => [m.id, m]));
+      const offerLines = lines.map((l) => ({
+        ...l,
+        categoryId: orderMenuById.get(l.productId)?.category ?? null,
+      }));
+      const branchMetaById = new Map([
+        [branch.id, { shortName: branch.shortName, primaryPhone: branch.primaryPhone }],
+      ]);
+
+      try {
+        const savedOrder = await createOrder(order, {
+          idempotencyKey,
+          idempotencyFingerprint,
+          accessTokenHash,
+          customerId: rawCustomerId,
+          allowStaffAssisted: true,
+          staffActor: ok.auth.user,
+          dineInSessionId,
+          dineInTableId,
+          couponCode: orderCouponCode,
+          offerLines,
+          offerBranchIds: [branch.id],
+          branchMetaById,
+        });
+
+        await appendAuditLog({
+          actor: ok.auth.user,
+          action: "ASSISTED_ORDER_CREATED",
+          targetId: savedOrder.id,
+          details: `branch=${branch.id}; fulfillment=${fulfillment}; customerId=${rawCustomerId || "walk_in"}; phone=${customerPhone}; subtotal=${knownSubtotal}; items=${lines.length}`,
+        });
+
+        return sendJson(req, res, 201, {
+          order: savedOrder,
+          branchId: branch.id,
+          createdBy: {
+            id: ok.auth.user.id,
+            email: ok.auth.user.email,
+            role: ok.auth.user.role,
+          },
+        });
+      } catch (err) {
+        if (err?.code === "23505" && idempotencyKey) {
+          const replay = await getOrderByIdempotencyKey(idempotencyKey);
+          if (replay?.order && replay.order.branchId === branch.id) {
+            return sendJson(req, res, 200, {
+              order: replay.order,
+              idempotentReplay: true,
+            });
+          }
+          return sendJson(req, res, 409, {
+            code: "IDEMPOTENCY_KEY_CONFLICT",
+            error: "Order with this idempotency key already exists.",
+          });
+        }
+        if (err?.httpStatus) {
+          return sendJson(req, res, err.httpStatus, {
+            ...(err.code ? { code: err.code } : {}),
+            error: err.message,
+          });
+        }
+        throw err;
+      }
     }
 
     const branchOrderActionMatch = pathname.match(

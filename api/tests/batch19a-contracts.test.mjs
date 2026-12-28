@@ -65,7 +65,7 @@ test("B19-001: GET /orders/:id/tracking does not enforce CSRF while POST /verifi
 
 test("B19-002: Admin Kitchen KDS contract matches kitchenDineInRepository item fields", async () => {
   const repoSrc = await readText("api/db/kitchenDineInRepository.mjs");
-  const uiSrc = await readText("admin/src/app/kitchen/page.tsx");
+  const uiSrc = await readText("admin/src/features/kitchen/KitchenBoard.tsx");
 
   // Backend returns { id, productId, name, quantity, unit, note }
   assert.ok(repoSrc.includes("productId: i.product_id"));

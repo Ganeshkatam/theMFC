@@ -1,5 +1,5 @@
-import { ProfileView } from "@/components/views/ProfileView";
+import { LegacyWorkspaceRedirect } from "@/components/workspace/LegacyWorkspaceRedirect";
 
-export default function ProfilePage() {
-  return <ProfileView />;
+export default function LegacyProfileRedirect() {
+  return <LegacyWorkspaceRedirect />;
 }

@@ -1,5 +1,5 @@
-import { AuditView } from "@/components/views/AuditView";
+import { LegacyWorkspaceRedirect } from "@/components/workspace/LegacyWorkspaceRedirect";
 
-export default function AuditPage() {
-  return <AuditView />;
+export default function LegacyAuditRedirect() {
+  return <LegacyWorkspaceRedirect />;
 }

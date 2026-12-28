@@ -1,5 +1,5 @@
-import { CategoriesView } from "@/components/views/CategoriesView";
+import { LegacyWorkspaceRedirect } from "@/components/workspace/LegacyWorkspaceRedirect";
 
-export default function CategoriesPage() {
-  return <CategoriesView />;
+export default function LegacyCategoriesRedirect() {
+  return <LegacyWorkspaceRedirect />;
 }

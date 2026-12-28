@@ -42,6 +42,7 @@ export interface StaffBranchMembership {
   branchId: string;
   role: OperationalRole;
   status: "active" | "invited" | "suspended" | "revoked";
+  extraPermissions?: string[];
 }
 
 export interface AuthUser {

@@ -162,9 +162,8 @@ export function StaffCreateView() {
                   setMode("invite");
                   setError("");
                 }}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                  mode === "invite" ? "bg-white text-ink shadow-xs" : "text-muted hover:text-ink"
-                }`}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${mode === "invite" ? "bg-white text-ink shadow-xs" : "text-muted hover:text-ink"
+                  }`}
               >
                 <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                 Branch Invite
@@ -177,9 +176,8 @@ export function StaffCreateView() {
                   setMode("direct");
                   setError("");
                 }}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                  mode === "direct" ? "bg-white text-ink shadow-xs" : "text-muted hover:text-ink"
-                }`}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${mode === "direct" ? "bg-white text-ink shadow-xs" : "text-muted hover:text-ink"
+                  }`}
               >
                 <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
                 Direct Account
@@ -281,8 +279,8 @@ export function StaffCreateView() {
                       value={role}
                       onChange={(v) => setRole(v as "manager" | "owner")}
                       options={[
-                        { value: "manager", label: "Manager (with analytics)" },
-                        { value: "owner", label: "Owner (full access)" },
+                        { value: "manager", label: "Manager " },
+                        { value: "owner", label: "Owner " },
                       ]}
                     />
                   </div>

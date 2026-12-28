@@ -1,5 +1,5 @@
-import { CatalogView } from "@/components/views/CatalogView";
+import { LegacyWorkspaceRedirect } from "@/components/workspace/LegacyWorkspaceRedirect";
 
-export default function CatalogPage() {
-  return <CatalogView />;
+export default function LegacyCatalogRedirect() {
+  return <LegacyWorkspaceRedirect />;
 }

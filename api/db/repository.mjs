@@ -906,6 +906,8 @@ export async function createOrder(
     idempotencyFingerprint = null,
     accessTokenHash = null,
     customerId = null,
+    allowStaffAssisted = false,
+    staffActor = null,
     dineInSessionId = null,
     dineInTableId = null,
     couponCode = null,
@@ -914,9 +916,18 @@ export async function createOrder(
     branchMetaById: callerBranchMeta = null,
   } = {}
 ) {
-  if (!customerId || typeof customerId !== "string" || !customerId.trim()) {
+  const hasCustomerId =
+    typeof customerId === "string" && customerId.trim().length > 0;
+  const normalizedCustomerId = hasCustomerId ? customerId.trim() : null;
+  if (!hasCustomerId && !allowStaffAssisted) {
     const err = new Error("Authenticated customer account is required to place an order.");
     err.code = "CUSTOMER_AUTH_REQUIRED";
+    err.httpStatus = 401;
+    throw err;
+  }
+  if (allowStaffAssisted && (!staffActor || !staffActor.id)) {
+    const err = new Error("Authenticated staff actor is required for assisted orders.");
+    err.code = "STAFF_AUTH_REQUIRED";
     err.httpStatus = 401;
     throw err;
   }
@@ -969,12 +980,34 @@ export async function createOrder(
       }
     }
 
+    // Validate linked customer when supplied on staff-assisted orders
+    if (allowStaffAssisted && normalizedCustomerId) {
+      const custRes = await client.query(
+        "SELECT id, active FROM customers WHERE id = $1 LIMIT 1",
+        [normalizedCustomerId]
+      );
+      if (custRes.rows.length === 0) {
+        await client.query("ROLLBACK");
+        const err = new Error("Customer account not found.");
+        err.code = "CUSTOMER_NOT_FOUND";
+        err.httpStatus = 404;
+        throw err;
+      }
+      if (!custRes.rows[0].active) {
+        await client.query("ROLLBACK");
+        const err = new Error("Customer account is inactive.");
+        err.code = "CUSTOMER_INACTIVE";
+        err.httpStatus = 409;
+        throw err;
+      }
+    }
+
     // Atomic offer/coupon validation & usage reservation inside the order transaction
     const offerRes = await validateAndReserveOfferTx(client, {
       couponCode,
       lines: offerLines || order.lines,
       branchIds: offerBranchIds || [order.branchId],
-      customerId,
+      customerId: normalizedCustomerId,
       customerPhone: order.customerPhone,
     });
     if (!offerRes.ok) {
@@ -1015,7 +1048,7 @@ export async function createOrder(
         order.hasUnlistedRates,
         order.status,
         order.customerMessage,
-        customerId,
+        normalizedCustomerId,
         dineInSessionId,
         idempotencyKey,
         idempotencyFingerprint,
@@ -1034,7 +1067,7 @@ export async function createOrder(
       await recordOfferRedemptionTx(client, {
         reservation: offerReservation,
         orderId: order.id,
-        customerId,
+        customerId: normalizedCustomerId,
       });
     }
 
@@ -1045,7 +1078,9 @@ export async function createOrder(
         ...l,
         branchId: l.branchId || order.branchId,
       })),
-      actor: { id: null, email: `customer:${customerId}` },
+      actor: allowStaffAssisted
+        ? { id: staffActor.id, email: staffActor.email }
+        : { id: null, email: `customer:${normalizedCustomerId}` },
     });
     if (!stockRes.ok) {
       await client.query("ROLLBACK");
@@ -1104,9 +1139,19 @@ export async function createOrder(
 
     for (const ev of order.events) {
       await client.query(
-        `INSERT INTO order_status_events (order_id, status, message, created_at)
-         VALUES ($1,$2,$3,$4)`,
-        [order.id, ev.status, ev.message, ev.timestamp]
+        `INSERT INTO order_status_events (
+          order_id, status, message, actor_id, actor_role, actor_email, reason, created_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [
+          order.id,
+          ev.status,
+          ev.message,
+          allowStaffAssisted ? staffActor.id : null,
+          allowStaffAssisted ? staffActor.role : null,
+          allowStaffAssisted ? staffActor.email : null,
+          allowStaffAssisted ? "staff_assisted_order" : ev.reason ?? null,
+          ev.timestamp,
+        ]
       );
     }
     // B7.3: Atomic outbox event inside order-submission transaction
@@ -1115,13 +1160,14 @@ export async function createOrder(
       aggregateType: "order",
       aggregateId: order.id,
       branchId: order.branchId,
-      customerId,
+      customerId: normalizedCustomerId,
       idempotencyKey: `order:${order.id}:submitted`,
       payload: {
         orderId: order.id,
         branchName: order.branchName,
         fulfillment: order.fulfillment,
         status: order.status,
+        ...(allowStaffAssisted ? { source: "staff_assisted", staffActorId: staffActor.id } : {}),
       },
     });
     await client.query("COMMIT");
