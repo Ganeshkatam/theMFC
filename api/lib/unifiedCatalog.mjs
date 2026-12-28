@@ -181,6 +181,7 @@ export function allocateUnifiedCartLines({
   const menuById = new Map(storeMenu.map((m) => [m.id, m]));
   const lines = [];
   const unavailableItems = [];
+  const unavailableReasons = [];
   let knownSubtotal = 0;
   let hasUnlistedRates = false;
 
@@ -232,7 +233,12 @@ export function allocateUnifiedCartLines({
 
     if (!chosenBranch || !chosenPriced) {
       unavailableItems.push(menuItem.name);
-      if (lastError) continue;
+      unavailableReasons.push({
+        productId: menuItem.id,
+        name: menuItem.name,
+        code: lastError?.code || "ITEM_UNAVAILABLE",
+        message: lastError?.error || `${menuItem.name} is currently unavailable.`,
+      });
       continue;
     }
 
@@ -266,9 +272,64 @@ export function allocateUnifiedCartLines({
     ok: true,
     lines,
     unavailableItems,
+    unavailableReasons,
     knownSubtotal,
     hasUnlistedRates,
   };
+}
+
+/**
+ * Compute maximum orderable quantity for a single item (or variant) across
+ * active V1 participating branches. Returns:
+ *   null -> at least one selling, available branch has unlimited stock
+ *   0    -> no branch currently sells / has stock for this item
+ *   > 0  -> highest single-branch remaining stock count
+ */
+export function computeMaxFulfillableStock({
+  item,
+  variantId = null,
+  participatingBranches = [],
+  overridesByBranch = new Map(),
+}) {
+  if (!item || item.available === false) return 0;
+  const activeBranches = filterV1ParticipatingBranches(participatingBranches);
+  if (activeBranches.length === 0) return 0;
+
+  let maxQty = 0;
+  for (const branch of activeBranches) {
+    const ov = overridesByBranch.get(branch.id) || {
+      itemOverridesById: new Map(),
+      variantOverridesById: new Map(),
+    };
+    const itemOv = ov.itemOverridesById.get(item.id) ?? null;
+    if (itemOv?.visible === false) continue;
+    if (itemOv?.available === false) continue;
+
+    const itemStock =
+      itemOv?.stockQty !== undefined && itemOv?.stockQty !== null
+        ? Number(itemOv.stockQty)
+        : null;
+    if (itemStock !== null && itemStock <= 0) continue;
+
+    let branchCap = itemStock;
+    if (variantId !== null && variantId !== undefined) {
+      const vOv = ov.variantOverridesById.get(String(variantId)) ?? null;
+      if (vOv?.available === false) continue;
+      const vStock =
+        vOv?.stockQty !== undefined && vOv?.stockQty !== null
+          ? Number(vOv.stockQty)
+          : null;
+      if (vStock !== null && vStock <= 0) continue;
+      if (vStock !== null) {
+        branchCap = branchCap === null ? vStock : Math.min(branchCap, vStock);
+      }
+    }
+
+    if (branchCap === null) return null;
+    if (branchCap > maxQty) maxQty = branchCap;
+  }
+
+  return maxQty;
 }
 
 export function sanitizeOrderLineForCustomer(line) {

@@ -170,7 +170,7 @@ export async function loadAnalyticsDataset({ prevStartUtc, endUtc, branchId }) {
     branchClause = `AND branch_id = $3`;
   }
 
-  const [ordersRes, branchesRes, categoriesRes, menuRes] = await Promise.all([
+  const [ordersRes, branchesRes, categoriesRes, menuRes, overridesRes] = await Promise.all([
     pool.query(
       `SELECT id, branch_id, branch_name, fulfillment, known_subtotal, has_unlisted_rates, status, created_at
        FROM orders
@@ -183,6 +183,17 @@ export async function loadAnalyticsDataset({ prevStartUtc, endUtc, branchId }) {
       : pool.query("SELECT id, name, short_name FROM branches ORDER BY name ASC"),
     pool.query("SELECT id, label, sort_order FROM categories ORDER BY sort_order ASC"),
     pool.query("SELECT id, name, category_id, available FROM menu_items"),
+    branchId
+      ? pool.query(
+          `SELECT branch_id, menu_item_id, visible, available, stock_qty, low_stock_threshold
+           FROM branch_menu_item_overrides
+           WHERE branch_id = $1`,
+          [branchId]
+        )
+      : pool.query(
+          `SELECT branch_id, menu_item_id, visible, available, stock_qty, low_stock_threshold
+           FROM branch_menu_item_overrides`
+        ),
   ]);
 
   const orderIds = ordersRes.rows.map((r) => r.id);
@@ -233,6 +244,17 @@ export async function loadAnalyticsDataset({ prevStartUtc, endUtc, branchId }) {
       category: m.category_id,
       available: Boolean(m.available),
     })),
+    branchOverrides: (overridesRes?.rows || []).map((ov) => ({
+      branchId: ov.branch_id,
+      menuItemId: ov.menu_item_id,
+      visible: Boolean(ov.visible),
+      available: ov.available === null || ov.available === undefined ? null : Boolean(ov.available),
+      stockQty: ov.stock_qty === null || ov.stock_qty === undefined ? null : Number(ov.stock_qty),
+      lowStockThreshold:
+        ov.low_stock_threshold === null || ov.low_stock_threshold === undefined
+          ? 5
+          : Number(ov.low_stock_threshold),
+    })),
   };
 }
 
@@ -263,7 +285,37 @@ export function computeOverview(dataset, range, branchScope) {
   const unlistedOrderCount = validCurrent.filter((o) => o.hasUnlistedRates).length;
   const rejectedCount = current.filter((o) => isExcludedOrderStatus(o.status)).length;
   const activeOrders = validCurrent.filter((o) => ACTIVE_ORDER_STATUSES.has(o.status)).length;
-  const soldOutItems = dataset.menuItems.filter((m) => !m.available).length;
+  const overrides = Array.isArray(dataset.branchOverrides) ? dataset.branchOverrides : [];
+  let soldOutItems = dataset.menuItems.filter((m) => !m.available).length;
+  let notSoldAtBranchItems = 0;
+  let lowStockItems = 0;
+
+  if (branchScope && overrides.length > 0) {
+    const ovByItem = new Map(overrides.map((o) => [o.menuItemId, o]));
+    let branchSoldOut = 0;
+    for (const m of dataset.menuItems) {
+      const ov = ovByItem.get(m.id) ?? null;
+      if (ov && ov.visible === false) {
+        notSoldAtBranchItems += 1;
+        continue;
+      }
+      const stockZero = ov && ov.stockQty !== null && ov.stockQty <= 0;
+      const effAvail = m.available && (!ov || ov.available !== false) && !stockZero;
+      if (!effAvail) branchSoldOut += 1;
+      else if (ov && ov.stockQty !== null && ov.stockQty > 0 && ov.stockQty <= ov.lowStockThreshold) {
+        lowStockItems += 1;
+      }
+    }
+    soldOutItems = branchSoldOut;
+  } else if (overrides.length > 0) {
+    const lowStockItemIds = new Set();
+    for (const ov of overrides) {
+      if (ov.visible !== false && ov.stockQty !== null && ov.stockQty > 0 && ov.stockQty <= ov.lowStockThreshold) {
+        lowStockItemIds.add(ov.menuItemId);
+      }
+    }
+    lowStockItems = lowStockItemIds.size;
+  }
 
   return {
     currency: "INR",
@@ -287,6 +339,8 @@ export function computeOverview(dataset, range, branchScope) {
     },
     activeOrders,
     soldOutItems,
+    lowStockItems,
+    notSoldAtBranchItems,
     totalMenuItems: dataset.menuItems.length,
     generatedAt: new Date().toISOString(),
   };

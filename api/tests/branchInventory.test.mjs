@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resolveEffectiveItem, resolveEffectiveLinePrice } from "../lib/pricingEngine.mjs";
-import { allocateUnifiedCartLines, buildUnifiedCustomerMenu } from "../lib/unifiedCatalog.mjs";
+import {
+  allocateUnifiedCartLines,
+  buildUnifiedCustomerMenu,
+  computeMaxFulfillableStock,
+} from "../lib/unifiedCatalog.mjs";
+import { computeOverview } from "../db/analytics.mjs";
 import { verifyStaticPrivilegeManifest } from "../scripts/verify-privileges.mjs";
 
 const BIRYANI_ITEM = {
@@ -197,6 +202,73 @@ test("allocateUnifiedCartLines skips branches without assortment or sufficient s
   });
   assert.equal(tooBig.ok, true);
   assert.deepEqual(tooBig.unavailableItems, [BIRYANI_ITEM.name]);
+  assert.equal(tooBig.unavailableReasons.length, 1);
+  assert.equal(tooBig.unavailableReasons[0].code, "INSUFFICIENT_STOCK");
+  assert.match(tooBig.unavailableReasons[0].message, /Only 5 left/);
+});
+
+test("computeMaxFulfillableStock returns highest single-branch stock or null when unlimited", () => {
+  const limited = new Map([
+    ["thagarapuvalasa", { itemOverridesById: new Map([[BIRYANI_ITEM.id, { visible: true, available: true, stockQty: 2 }]]), variantOverridesById: new Map() }],
+    ["sangivalasa", { itemOverridesById: new Map([[BIRYANI_ITEM.id, { visible: true, available: true, stockQty: 7 }]]), variantOverridesById: new Map() }],
+  ]);
+  assert.equal(
+    computeMaxFulfillableStock({ item: BIRYANI_ITEM, participatingBranches: BRANCHES, overridesByBranch: limited }),
+    7
+  );
+
+  const oneUnlimited = new Map([
+    ["thagarapuvalasa", { itemOverridesById: new Map([[BIRYANI_ITEM.id, { visible: true, available: true, stockQty: 2 }]]), variantOverridesById: new Map() }],
+    ["sangivalasa", { itemOverridesById: new Map([[BIRYANI_ITEM.id, { visible: true, available: true, stockQty: null }]]), variantOverridesById: new Map() }],
+  ]);
+  assert.equal(
+    computeMaxFulfillableStock({ item: BIRYANI_ITEM, participatingBranches: BRANCHES, overridesByBranch: oneUnlimited }),
+    null
+  );
+
+  const noneLeft = new Map([
+    ["thagarapuvalasa", { itemOverridesById: new Map([[BIRYANI_ITEM.id, { visible: false }]]), variantOverridesById: new Map() }],
+    ["sangivalasa", { itemOverridesById: new Map([[BIRYANI_ITEM.id, { visible: true, stockQty: 0 }]]), variantOverridesById: new Map() }],
+  ]);
+  assert.equal(
+    computeMaxFulfillableStock({ item: BIRYANI_ITEM, participatingBranches: BRANCHES, overridesByBranch: noneLeft }),
+    0
+  );
+});
+
+test("analytics computeOverview reflects branch-aware soldOut, lowStock, and notSold counts", () => {
+  const now = new Date();
+  const range = {
+    period: "today",
+    timezone: "Asia/Kolkata",
+    startDate: "2026-12-28",
+    endDate: "2026-12-28",
+    startUtc: new Date(now.getTime() - 3600_000),
+    endUtc: new Date(now.getTime() + 3600_000),
+    prevStartUtc: new Date(now.getTime() - 7200_000),
+    prevEndUtc: new Date(now.getTime() - 3600_000),
+  };
+  const overview = computeOverview(
+    {
+      orders: [],
+      menuItems: [
+        { id: "a", name: "A", category: "biryani", available: true },
+        { id: "b", name: "B", category: "biryani", available: true },
+        { id: "c", name: "C", category: "biryani", available: true },
+        { id: "d", name: "D", category: "biryani", available: true },
+      ],
+      branchOverrides: [
+        { branchId: "sangivalasa", menuItemId: "a", visible: false, available: null, stockQty: null, lowStockThreshold: 5 },
+        { branchId: "sangivalasa", menuItemId: "b", visible: true, available: true, stockQty: 0, lowStockThreshold: 5 },
+        { branchId: "sangivalasa", menuItemId: "c", visible: true, available: true, stockQty: 3, lowStockThreshold: 5 },
+      ],
+    },
+    range,
+    "sangivalasa"
+  );
+  assert.equal(overview.notSoldAtBranchItems, 1);
+  assert.equal(overview.soldOutItems, 1);
+  assert.equal(overview.lowStockItems, 1);
 });
 
 test("privilege manifest includes branch_inventory_movements as audit append-only", async () => {

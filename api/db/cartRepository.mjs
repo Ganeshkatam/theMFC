@@ -100,6 +100,7 @@ export async function addCustomerCartItem({
   quantity = 1,
   expectedVersion = null,
   unifiedMenuById = new Map(),
+  resolveMaxStockQty = null,
 }) {
   if (!customerId) {
     throw makeCartError(401, "CUSTOMER_AUTH_REQUIRED", "Authentication required.");
@@ -154,11 +155,25 @@ export async function addCustomerCartItem({
       [cart.id, productId, variantId, effectiveMultiplier]
     );
 
+    const maxStock =
+      typeof resolveMaxStockQty === "function"
+        ? await resolveMaxStockQty({ productId, variantId })
+        : null;
+
     if (existingRes.rows.length > 0) {
       const nextQty = Math.min(
         MAX_CART_LINE_QTY,
         Number(existingRes.rows[0].quantity) + quantity
       );
+      if (maxStock !== null && nextQty > maxStock) {
+        throw makeCartError(
+          409,
+          "INSUFFICIENT_STOCK",
+          maxStock <= 0
+            ? `${product.name} is currently out of stock.`
+            : `Only ${maxStock} left for ${product.name}.`
+        );
+      }
       await client.query(
         `UPDATE cart_items
          SET quantity = $2, updated_at = NOW()
@@ -166,6 +181,15 @@ export async function addCustomerCartItem({
         [existingRes.rows[0].id, nextQty]
       );
     } else {
+      if (maxStock !== null && quantity > maxStock) {
+        throw makeCartError(
+          409,
+          "INSUFFICIENT_STOCK",
+          maxStock <= 0
+            ? `${product.name} is currently out of stock.`
+            : `Only ${maxStock} left for ${product.name}.`
+        );
+      }
       const lineId = `cri_${crypto.randomBytes(8).toString("hex")}`;
       await client.query(
         `INSERT INTO cart_items (id, cart_id, menu_item_id, variant_id, pack_multiplier, quantity)
@@ -202,6 +226,7 @@ export async function updateCustomerCartItem({
   quantity,
   expectedVersion = null,
   unifiedMenuById = new Map(),
+  resolveMaxStockQty = null,
 }) {
   if (!customerId) {
     throw makeCartError(401, "CUSTOMER_AUTH_REQUIRED", "Authentication required.");
@@ -217,7 +242,7 @@ export async function updateCustomerCartItem({
     assertExpectedVersion(cart, expectedVersion);
 
     const existingRes = await client.query(
-      `SELECT id, menu_item_id
+      `SELECT id, menu_item_id, variant_id
        FROM cart_items
        WHERE id = $1 AND cart_id = $2
        FOR UPDATE`,
@@ -233,6 +258,27 @@ export async function updateCustomerCartItem({
         cart.id,
       ]);
     } else {
+      const maxStock =
+        typeof resolveMaxStockQty === "function"
+          ? await resolveMaxStockQty({
+              productId: existingRes.rows[0].menu_item_id,
+              variantId:
+                existingRes.rows[0].variant_id !== null
+                  ? Number(existingRes.rows[0].variant_id)
+                  : null,
+            })
+          : null;
+      if (maxStock !== null && quantity > maxStock) {
+        const prodName =
+          unifiedMenuById.get(existingRes.rows[0].menu_item_id)?.name || "this item";
+        throw makeCartError(
+          409,
+          "INSUFFICIENT_STOCK",
+          maxStock <= 0
+            ? `${prodName} is currently out of stock.`
+            : `Only ${maxStock} left for ${prodName}.`
+        );
+      }
       await client.query(
         `UPDATE cart_items SET quantity = $3, updated_at = NOW() WHERE id = $1 AND cart_id = $2`,
         [itemId, cart.id, quantity]

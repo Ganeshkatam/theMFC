@@ -5,6 +5,8 @@ export interface BranchItemOverride {
   overrideRate: number | null;
   available: boolean | null;
   visible: boolean;
+  stockQty?: number | null;
+  lowStockThreshold?: number;
   updatedBy: string | null;
   updatedAt: string;
 }
@@ -15,6 +17,8 @@ export interface BranchVariantOverride {
   variantId: number;
   overrideRate: number | null;
   available: boolean | null;
+  stockQty?: number | null;
+  lowStockThreshold?: number;
   updatedBy: string | null;
   updatedAt: string;
 }
@@ -38,7 +42,9 @@ export interface BranchCatalogueItem {
   globalRate: number | null;
   globalAvailable: boolean;
   visible: boolean;
-  /** Effective availability (globalAvailable && branchOverride.available !== false && visible). */
+  stockQty?: number | null;
+  lowStockThreshold?: number;
+  /** Effective availability (globalAvailable && branchOverride.available !== false && visible && stockQty !== 0). */
   available: boolean;
   /** Effective rate (branchOverride.overrideRate ?? globalRate). */
   rate: number | null;

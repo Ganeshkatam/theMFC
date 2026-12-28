@@ -250,6 +250,16 @@ export const OrderQuoteSchema = z.object({
     .optional(),
   lines: z.array(OrderLineSchema),
   unavailableItems: z.array(z.string()),
+  unavailableReasons: z
+    .array(
+      z.object({
+        productId: z.string(),
+        name: z.string(),
+        code: z.string(),
+        message: z.string(),
+      })
+    )
+    .optional(),
   knownSubtotal: z.number(),
   originalSubtotalInr: z.number().optional(),
   discountAmountInr: z.number().optional(),

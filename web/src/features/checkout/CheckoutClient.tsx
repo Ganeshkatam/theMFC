@@ -749,12 +749,25 @@ export function CheckoutClient({
             </p>
           )}
           {hasUnavailableItems && (
-            <p
+            <div
               role="alert"
               className="rounded-[10px] border border-error/30 bg-error/10 px-3 py-2 text-xs font-medium text-error"
             >
-              Currently unavailable: {quoteUnavailableItems.join(", ")}. Please remove these items to place your order.
-            </p>
+              {quote?.unavailableReasons && quote.unavailableReasons.length > 0 ? (
+                <ul className="space-y-1">
+                  {quote.unavailableReasons.map((r) => (
+                    <li key={r.productId}>{r.message}</li>
+                  ))}
+                  <li className="pt-0.5 text-[11px] opacity-85">
+                    Please update quantities or remove these items to place your order.
+                  </li>
+                </ul>
+              ) : (
+                <p>
+                  Currently unavailable: {quoteUnavailableItems.join(", ")}. Please remove these items to place your order.
+                </p>
+              )}
+            </div>
           )}
         </div>
 

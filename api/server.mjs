@@ -249,6 +249,7 @@ import {
 import {
   allocateUnifiedCartLines,
   buildUnifiedCustomerMenu,
+  computeMaxFulfillableStock,
   rankParticipatingBranches,
   sanitizeOrderForCustomer,
   sanitizeQuoteForCustomer,
@@ -2005,6 +2006,7 @@ const server = http.createServer(async (req, res) => {
       );
       let lines = [];
       let unavailableItems = [];
+      let unavailableReasons = [];
       let knownSubtotal = 0;
       let hasUnlistedRates = false;
 
@@ -2032,6 +2034,7 @@ const server = http.createServer(async (req, res) => {
         }
         lines = alloc.lines;
         unavailableItems = alloc.unavailableItems;
+        unavailableReasons = alloc.unavailableReasons || [];
         knownSubtotal = alloc.knownSubtotal;
         hasUnlistedRates = alloc.hasUnlistedRates;
       } else {
@@ -2079,6 +2082,12 @@ const server = http.createServer(async (req, res) => {
           if (!priced.ok) {
             if (priced.status === 409) {
               unavailableItems.push(menuItem.name);
+              unavailableReasons.push({
+                productId: menuItem.id,
+                name: menuItem.name,
+                code: priced.code || "ITEM_UNAVAILABLE",
+                message: priced.error || `${menuItem.name} is currently unavailable.`,
+              });
               continue;
             }
             return sendJson(req, res, priced.status, { error: priced.error });
@@ -2159,6 +2168,7 @@ const server = http.createServer(async (req, res) => {
           ...(quoteCod ? { cod: quoteCod } : {}),
           lines,
           unavailableItems,
+          ...(unavailableReasons.length > 0 ? { unavailableReasons } : {}),
           knownSubtotal,
           originalSubtotalInr: knownSubtotal,
           discountAmountInr,
@@ -6098,6 +6108,25 @@ const server = http.createServer(async (req, res) => {
       return map;
     };
 
+    const loadCartStockResolver = async () => {
+      const store = await getFreshStore();
+      const participating = filterV1ParticipatingBranches(store.branches || []);
+      const menuById = new Map((store.menu || []).map((m) => [m.id, m]));
+      const overridesByBranch = new Map();
+      await Promise.all(
+        participating.map(async (b) => {
+          overridesByBranch.set(b.id, await loadBranchOverrides(b.id));
+        })
+      );
+      return ({ productId, variantId }) =>
+        computeMaxFulfillableStock({
+          item: menuById.get(productId) ?? null,
+          variantId,
+          participatingBranches: participating,
+          overridesByBranch,
+        });
+    };
+
     const sendCartError = (err) => {
       if (err?.status && err?.code) {
         return sendJson(req, res, err.status, {
@@ -6155,7 +6184,10 @@ const server = http.createServer(async (req, res) => {
         });
       }
       try {
-        const unifiedMenuById = await loadUnifiedCartMenuMap();
+        const [unifiedMenuById, resolveMaxStockQty] = await Promise.all([
+          loadUnifiedCartMenuMap(),
+          loadCartStockResolver(),
+        ]);
         const cart = await addCustomerCartItem({
           customerId: session.customer.id,
           productId: validated.productId,
@@ -6164,6 +6196,7 @@ const server = http.createServer(async (req, res) => {
           quantity: validated.quantity,
           expectedVersion: validated.expectedVersion,
           unifiedMenuById,
+          resolveMaxStockQty,
         });
         return sendJson(req, res, 200, { cart });
       } catch (err) {
@@ -6193,13 +6226,17 @@ const server = http.createServer(async (req, res) => {
         });
       }
       try {
-        const unifiedMenuById = await loadUnifiedCartMenuMap();
+        const [unifiedMenuById, resolveMaxStockQty] = await Promise.all([
+          loadUnifiedCartMenuMap(),
+          loadCartStockResolver(),
+        ]);
         const cart = await updateCustomerCartItem({
           customerId: session.customer.id,
           itemId,
           quantity: validated.quantity,
           expectedVersion: validated.expectedVersion,
           unifiedMenuById,
+          resolveMaxStockQty,
         });
         return sendJson(req, res, 200, { cart });
       } catch (err) {

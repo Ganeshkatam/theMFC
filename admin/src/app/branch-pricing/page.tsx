@@ -676,7 +676,8 @@ function BranchPricingInner() {
                         const delta = isOverride ? formatDeltaBadge(it.globalRate, it.rate) : null;
                         const branchExplicitlyDisabled = it.branchOverride?.available === false;
                         const toggleTarget = branchExplicitlyDisabled ? true : false;
-                        const locked = !it.globalAvailable || !it.visible;
+                        const isOutOfStock = it.branchOverride?.stockQty === 0;
+                        const locked = !it.globalAvailable || !it.visible || isOutOfStock;
                         const busy = savingIds.has(it.id);
                         const variantCount = Array.isArray(it.variants) ? it.variants.length : 0;
 
@@ -690,8 +691,13 @@ function BranchPricingInner() {
                                 {!it.globalAvailable
                                   ? " · Sold out globally"
                                   : !it.visible
-                                    ? " · Hidden in branch"
-                                    : ""}
+                                    ? " · Not sold here"
+                                    : isOutOfStock
+                                      ? " · Out of stock (0)"
+                                      : it.branchOverride?.stockQty !== null &&
+                                          it.branchOverride?.stockQty !== undefined
+                                        ? ` · ${it.branchOverride.stockQty} left`
+                                        : ""}
                               </p>
                             </td>
                             <td className="px-4 py-3.5 text-right font-medium tabular-nums text-muted">
@@ -748,10 +754,12 @@ function BranchPricingInner() {
                                   {!it.globalAvailable
                                     ? "Global Sold Out"
                                     : !it.visible
-                                      ? "Hidden"
-                                      : it.available
-                                        ? "Available"
-                                        : "Unavailable"}
+                                      ? "Not Sold"
+                                      : isOutOfStock
+                                        ? "Out of stock"
+                                        : it.available
+                                          ? "Available"
+                                          : "Unavailable"}
                                 </span>
                               </div>
                             </td>
@@ -779,7 +787,8 @@ function BranchPricingInner() {
                     const delta = isOverride ? formatDeltaBadge(it.globalRate, it.rate) : null;
                     const branchExplicitlyDisabled = it.branchOverride?.available === false;
                     const toggleTarget = branchExplicitlyDisabled ? true : false;
-                    const locked = !it.globalAvailable || !it.visible;
+                    const isOutOfStock = it.branchOverride?.stockQty === 0;
+                    const locked = !it.globalAvailable || !it.visible || isOutOfStock;
                     const busy = savingIds.has(it.id);
 
                     return (
@@ -856,10 +865,12 @@ function BranchPricingInner() {
                               {!it.globalAvailable
                                 ? "Global Sold Out"
                                 : !it.visible
-                                  ? "Hidden"
-                                  : it.available
-                                    ? "Available"
-                                    : "Unavailable"}
+                                  ? "Not Sold"
+                                  : isOutOfStock
+                                    ? "Out of stock"
+                                    : it.available
+                                      ? "Available"
+                                      : "Unavailable"}
                             </span>
                           </div>
 
