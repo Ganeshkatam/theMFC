@@ -153,6 +153,16 @@ export async function createStaffInvitation({
       [memId, userId, branchId, role, JSON.stringify(cleanExtras)]
     );
 
+    // Revoke any prior unaccepted invitations for the same user + branch so stale links cannot be reused
+    await client.query(
+      `UPDATE staff_invitations
+       SET revoked_at = NOW()
+       WHERE user_id = $1 AND branch_id = $2
+         AND accepted_at IS NULL
+         AND revoked_at IS NULL`,
+      [userId, branchId]
+    );
+
     const invId = `sinv_${crypto.randomBytes(8).toString("hex")}`;
     await client.query(
       `INSERT INTO staff_invitations (id, user_id, branch_id, role, token_hash, invited_by, expires_at)
@@ -386,9 +396,12 @@ export async function listAuthzAuditLogs(branchId, limit = 100) {
   const safeLimit = Math.max(1, Math.min(200, Number(limit) || 100));
   const pool = getPool();
   const { rows } = await pool.query(
-    `SELECT * FROM authorization_audit_logs
-     WHERE branch_id = $1
-     ORDER BY created_at DESC
+    `SELECT l.*, b.short_name AS branch_name, u.email AS target_email, u.name AS target_name
+     FROM authorization_audit_logs l
+     LEFT JOIN branches b ON b.id = l.branch_id
+     LEFT JOIN users u ON u.id = l.target_user_id
+     WHERE l.branch_id = $1
+     ORDER BY l.created_at DESC
      LIMIT $2`,
     [branchId, safeLimit]
   );
@@ -397,11 +410,446 @@ export async function listAuthzAuditLogs(branchId, limit = 100) {
     actorId: r.actor_id,
     actorEmail: r.actor_email,
     targetUserId: r.target_user_id,
+    targetEmail: r.target_email ?? null,
+    targetName: r.target_name ?? null,
     branchId: r.branch_id,
+    branchName: r.branch_name ?? r.branch_id,
     action: r.action,
     previousState: r.previous_state,
     newState: r.new_state,
     reason: r.reason,
     createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
   }));
+}
+
+export async function listAllAuthzAuditLogs({ branchId = null, limit = 120 } = {}) {
+  const safeLimit = Math.max(1, Math.min(250, Number(limit) || 120));
+  const pool = getPool();
+  const params = [];
+  let where = "";
+  if (branchId) {
+    params.push(branchId);
+    where = `WHERE l.branch_id = $${params.length}`;
+  }
+  params.push(safeLimit);
+  const { rows } = await pool.query(
+    `SELECT l.*, b.short_name AS branch_name, u.email AS target_email, u.name AS target_name
+     FROM authorization_audit_logs l
+     LEFT JOIN branches b ON b.id = l.branch_id
+     LEFT JOIN users u ON u.id = l.target_user_id
+     ${where}
+     ORDER BY l.created_at DESC
+     LIMIT $${params.length}`,
+    params
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    actorId: r.actor_id,
+    actorEmail: r.actor_email,
+    targetUserId: r.target_user_id,
+    targetEmail: r.target_email ?? null,
+    targetName: r.target_name ?? null,
+    branchId: r.branch_id,
+    branchName: r.branch_name ?? r.branch_id ?? "Global",
+    action: r.action,
+    previousState: r.previous_state,
+    newState: r.new_state,
+    reason: r.reason,
+    createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+  }));
+}
+
+export async function listStaffWithDetails() {
+  const pool = getPool();
+  const [usersRes, membershipsRes, sessionsRes] = await Promise.all([
+    pool.query(
+      `SELECT id, name, email, role, branch_id, active, created_at
+       FROM users
+       ORDER BY created_at ASC`
+    ),
+    pool.query(
+      `SELECT m.*, b.short_name AS branch_name
+       FROM staff_branch_memberships m
+       LEFT JOIN branches b ON b.id = m.branch_id
+       ORDER BY m.branch_id ASC`
+    ),
+    pool.query(
+      `SELECT user_id, COUNT(*)::int AS active_sessions, MAX(expires_at) AS max_expires_at, MAX(created_at) AS last_login_at
+       FROM sessions
+       WHERE expires_at > NOW()
+       GROUP BY user_id`
+    ),
+  ]);
+
+  const memByUser = new Map();
+  for (const m of membershipsRes.rows) {
+    const list = memByUser.get(m.user_id) || [];
+    list.push({
+      ...mapMembershipRow(m),
+      branchName: m.branch_name ?? m.branch_id,
+    });
+    memByUser.set(m.user_id, list);
+  }
+  const sessByUser = new Map(
+    sessionsRes.rows.map((s) => [
+      s.user_id,
+      {
+        activeSessionCount: Number(s.active_sessions || 0),
+        lastLoginAt:
+          s.last_login_at instanceof Date ? s.last_login_at.toISOString() : s.last_login_at ?? null,
+      },
+    ])
+  );
+
+  return usersRes.rows.map((u) => {
+    const sess = sessByUser.get(u.id) || { activeSessionCount: 0, lastLoginAt: null };
+    return {
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      branchId: u.branch_id,
+      active: Boolean(u.active),
+      createdAt: u.created_at instanceof Date ? u.created_at.toISOString() : u.created_at,
+      activeSessionCount: sess.activeSessionCount,
+      lastLoginAt: sess.lastLoginAt,
+      memberships: memByUser.get(u.id) || [],
+    };
+  });
+}
+
+export async function listAllBranchMemberships({ branchId = null } = {}) {
+  const pool = getPool();
+  const params = [];
+  let where = "";
+  if (branchId) {
+    params.push(branchId);
+    where = `WHERE m.branch_id = $1`;
+  }
+  const { rows } = await pool.query(
+    `SELECT m.*, u.name AS user_name, u.email AS user_email, u.active AS user_active,
+            b.short_name AS branch_name
+     FROM staff_branch_memberships m
+     JOIN users u ON u.id = m.user_id
+     LEFT JOIN branches b ON b.id = m.branch_id
+     ${where}
+     ORDER BY m.branch_id ASC, m.created_at DESC`,
+    params
+  );
+  return rows.map((r) => ({
+    ...mapMembershipRow(r),
+    branchName: r.branch_name ?? r.branch_id,
+    userActive: Boolean(r.user_active),
+  }));
+}
+
+export async function listStaffInvitations({ branchId = null, status = "all" } = {}) {
+  const pool = getPool();
+  const params = [];
+  const clauses = [];
+  if (branchId) {
+    params.push(branchId);
+    clauses.push(`i.branch_id = $${params.length}`);
+  }
+  if (status === "pending") {
+    clauses.push("i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > NOW()");
+  } else if (status === "accepted") {
+    clauses.push("i.accepted_at IS NOT NULL");
+  } else if (status === "revoked") {
+    clauses.push("i.revoked_at IS NOT NULL");
+  } else if (status === "expired") {
+    clauses.push("i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at <= NOW()");
+  }
+  const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+
+  const { rows } = await pool.query(
+    `SELECT i.id, i.user_id, i.branch_id, i.role, i.invited_by,
+            i.expires_at, i.accepted_at, i.revoked_at, i.created_at,
+            u.name AS user_name, u.email AS user_email,
+            b.short_name AS branch_name,
+            inv.email AS invited_by_email
+     FROM staff_invitations i
+     JOIN users u ON u.id = i.user_id
+     LEFT JOIN branches b ON b.id = i.branch_id
+     LEFT JOIN users inv ON inv.id = i.invited_by
+     ${where}
+     ORDER BY i.created_at DESC
+     LIMIT 150`,
+    params
+  );
+
+  return rows.map((r) => {
+    const expiresMs = r.expires_at ? new Date(r.expires_at).getTime() : 0;
+    const derivedStatus = r.accepted_at
+      ? "accepted"
+      : r.revoked_at
+        ? "revoked"
+        : expiresMs <= Date.now()
+          ? "expired"
+          : "pending";
+    return {
+      id: r.id,
+      userId: r.user_id,
+      userName: r.user_name,
+      userEmail: r.user_email,
+      branchId: r.branch_id,
+      branchName: r.branch_name ?? r.branch_id,
+      role: r.role,
+      status: derivedStatus,
+      invitedByEmail: r.invited_by_email ?? "system",
+      expiresAt: r.expires_at instanceof Date ? r.expires_at.toISOString() : r.expires_at,
+      acceptedAt: r.accepted_at instanceof Date ? r.accepted_at.toISOString() : r.accepted_at ?? null,
+      revokedAt: r.revoked_at instanceof Date ? r.revoked_at.toISOString() : r.revoked_at ?? null,
+      createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+    };
+  });
+}
+
+export async function revokeStaffInvitation({
+  actor,
+  branchId,
+  invitationId,
+  reason = "Invitation cancelled by admin",
+}) {
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const curRes = await client.query(
+      `SELECT id, user_id, branch_id, role, accepted_at, revoked_at
+       FROM staff_invitations
+       WHERE id = $1 AND branch_id = $2
+       FOR UPDATE`,
+      [invitationId, branchId]
+    );
+    if (curRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { notFound: true };
+    }
+    const cur = curRes.rows[0];
+    if (cur.accepted_at) {
+      await client.query("ROLLBACK");
+      return { conflict: "already_accepted", error: "Accepted invitations cannot be cancelled." };
+    }
+    if (cur.revoked_at) {
+      await client.query("ROLLBACK");
+      return { conflict: "already_revoked", error: "Invitation is already revoked." };
+    }
+
+    const { rows } = await client.query(
+      `UPDATE staff_invitations
+       SET revoked_at = NOW()
+       WHERE id = $1
+       RETURNING id, revoked_at`,
+      [invitationId]
+    );
+
+    await appendAuthzAuditTx(client, {
+      actor,
+      targetUserId: cur.user_id,
+      branchId,
+      action: "STAFF_INVITATION_REVOKED",
+      previousState: { invitationId, role: cur.role, status: "pending" },
+      newState: { invitationId, role: cur.role, status: "revoked" },
+      reason,
+    });
+
+    await client.query("COMMIT");
+    return {
+      ok: true,
+      invitationId: rows[0].id,
+      revokedAt:
+        rows[0].revoked_at instanceof Date ? rows[0].revoked_at.toISOString() : rows[0].revoked_at,
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function updateStaffAccount({
+  actor,
+  targetUserId,
+  name,
+  role,
+  branchId,
+  active,
+  reason = null,
+}) {
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const curRes = await client.query(
+      "SELECT id, name, email, role, branch_id, active FROM users WHERE id = $1 FOR UPDATE",
+      [targetUserId]
+    );
+    if (curRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { notFound: true };
+    }
+    const cur = curRes.rows[0];
+
+    if (actor?.id === targetUserId) {
+      if (active === false) {
+        await client.query("ROLLBACK");
+        return { badRequest: "You cannot deactivate your own active account." };
+      }
+      if (role !== undefined && role !== cur.role) {
+        await client.query("ROLLBACK");
+        return { badRequest: "You cannot change your own role." };
+      }
+    }
+
+    const nextName = name !== undefined ? String(name).trim() : cur.name;
+    if (!nextName || nextName.length < 2) {
+      await client.query("ROLLBACK");
+      return { badRequest: "Name must be at least 2 characters." };
+    }
+    const nextRole = role !== undefined ? role : cur.role;
+    if (nextRole !== "owner" && nextRole !== "manager") {
+      await client.query("ROLLBACK");
+      return { badRequest: "Role must be owner or manager." };
+    }
+    const nextBranchId =
+      nextRole === "owner"
+        ? null
+        : branchId !== undefined
+          ? branchId
+          : cur.branch_id;
+    const nextActive = active !== undefined ? Boolean(active) : Boolean(cur.active);
+
+    if (nextRole === "manager" && nextBranchId) {
+      const bCheck = await client.query("SELECT id FROM branches WHERE id = $1 LIMIT 1", [
+        nextBranchId,
+      ]);
+      if (bCheck.rows.length === 0) {
+        await client.query("ROLLBACK");
+        return { badRequest: "Selected branch does not exist." };
+      }
+    }
+
+    // Prevent removing the last active owner
+    if (cur.role === "owner" && cur.active && (nextRole !== "owner" || !nextActive)) {
+      const ownersRes = await client.query(
+        "SELECT COUNT(*)::int AS cnt FROM users WHERE role = 'owner' AND active = TRUE AND id <> $1",
+        [targetUserId]
+      );
+      if (Number(ownersRes.rows[0]?.cnt || 0) === 0) {
+        await client.query("ROLLBACK");
+        return { badRequest: "At least one active owner account is required." };
+      }
+    }
+
+    const { rows } = await client.query(
+      `UPDATE users
+       SET name = $2, role = $3, branch_id = $4, active = $5
+       WHERE id = $1
+       RETURNING id, name, email, role, branch_id, active, created_at`,
+      [targetUserId, nextName, nextRole, nextBranchId, nextActive]
+    );
+
+    const securityChanged =
+      nextRole !== cur.role ||
+      nextBranchId !== cur.branch_id ||
+      nextActive !== Boolean(cur.active);
+
+    let revokedSessions = 0;
+    if (securityChanged) {
+      const delRes = await client.query("DELETE FROM sessions WHERE user_id = $1", [targetUserId]);
+      revokedSessions = Number(delRes.rowCount || 0);
+    }
+
+    await appendAuthzAuditTx(client, {
+      actor,
+      targetUserId,
+      branchId: nextBranchId ?? cur.branch_id ?? null,
+      action:
+        nextActive !== Boolean(cur.active)
+          ? nextActive
+            ? "STAFF_REACTIVATED"
+            : "STAFF_DEACTIVATED"
+          : "STAFF_ACCOUNT_UPDATED",
+      previousState: {
+        name: cur.name,
+        role: cur.role,
+        branchId: cur.branch_id,
+        active: Boolean(cur.active),
+      },
+      newState: {
+        name: nextName,
+        role: nextRole,
+        branchId: nextBranchId,
+        active: nextActive,
+      },
+      reason,
+    });
+
+    await client.query("COMMIT");
+    await authSessionCache.invalidateAllStaffSessions(targetUserId);
+
+    const u = rows[0];
+    return {
+      ok: true,
+      staff: {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        branchId: u.branch_id,
+        active: Boolean(u.active),
+        createdAt: u.created_at instanceof Date ? u.created_at.toISOString() : u.created_at,
+      },
+      sessionsInvalidated: securityChanged,
+      revokedSessions,
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function forceRevokeUserSessions({
+  actor,
+  targetUserId,
+  reason = "Force sign-out by owner",
+}) {
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const uRes = await client.query(
+      "SELECT id, email, role, branch_id FROM users WHERE id = $1 LIMIT 1",
+      [targetUserId]
+    );
+    if (uRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { notFound: true };
+    }
+    const target = uRes.rows[0];
+    const delRes = await client.query("DELETE FROM sessions WHERE user_id = $1", [targetUserId]);
+    const count = Number(delRes.rowCount || 0);
+
+    await appendAuthzAuditTx(client, {
+      actor,
+      targetUserId,
+      branchId: target.branch_id ?? null,
+      action: "STAFF_SESSIONS_REVOKED",
+      newState: { revokedSessions: count },
+      reason,
+    });
+
+    await client.query("COMMIT");
+    await authSessionCache.invalidateAllStaffSessions(targetUserId);
+    return { ok: true, revokedSessions: count, targetEmail: target.email };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
 }

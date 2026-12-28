@@ -137,10 +137,17 @@ import {
 import {
   acceptStaffInvitation,
   createStaffInvitation,
+  forceRevokeUserSessions,
+  listAllAuthzAuditLogs,
+  listAllBranchMemberships,
   listAuthzAuditLogs,
   listBranchMemberships,
+  listStaffInvitations,
+  listStaffWithDetails,
   listUserMemberships,
+  revokeStaffInvitation,
   updateBranchMembership,
+  updateStaffAccount,
 } from "./db/staffAuthzRepository.mjs";
 import {
   closeDineInSession,
@@ -4188,7 +4195,7 @@ const server = http.createServer(async (req, res) => {
           error: "Owner permission required to read the global staff directory.",
         });
       }
-      const staff = (await listStaff()).map(({ passwordHash: _, ...safe }) => safe);
+      const staff = await listStaffWithDetails();
       return sendJson(req, res, 200, { staff });
     }
 
@@ -4250,6 +4257,34 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 201, { staff: safeStaff });
     }
 
+    const staffRevokeSessionsMatch = pathname.match(
+      /^\/admin\/staff\/([^/]+)\/revoke-sessions$/
+    );
+    if (req.method === "POST" && staffRevokeSessionsMatch) {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required." });
+      }
+      const staffId = decodeURIComponent(staffRevokeSessionsMatch[1]);
+      const body = await readBody(req).catch(() => ({}));
+      const result = await forceRevokeUserSessions({
+        actor: auth.user,
+        targetUserId: staffId,
+        reason: typeof body.reason === "string" && body.reason.trim() ? body.reason.trim() : "Force sign-out by owner",
+      });
+      if (result.notFound) {
+        return sendJson(req, res, 404, { error: "Staff member not found." });
+      }
+      await appendAuditLog({
+        actor: auth.user,
+        action: "STAFF_SESSIONS_REVOKED",
+        targetId: staffId,
+        details: `${result.targetEmail} (${result.revokedSessions} session(s))`,
+      });
+      return sendJson(req, res, 200, result);
+    }
+
     if (req.method === "PATCH" && pathname.startsWith("/admin/staff/")) {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
@@ -4258,30 +4293,62 @@ const server = http.createServer(async (req, res) => {
       }
 
       const staffId = decodeURIComponent(pathname.slice("/admin/staff/".length));
-      if (staffId === auth.user.id) {
-        return sendJson(req, res, 400, {
-          error: "You cannot deactivate your own active account.",
-        });
-      }
-
       const body = await readBody(req);
-      if (typeof body.active !== "boolean") {
+
+      if (body.active !== undefined && typeof body.active !== "boolean") {
         return sendJson(req, res, 400, {
           error: "Field 'active' must be a boolean (true or false).",
         });
       }
-      const updated = await setStaffActive(staffId, body.active);
-      if (!updated) return sendJson(req, res, 404, { error: "Staff member not found." });
+      if (body.role !== undefined && body.role !== "owner" && body.role !== "manager") {
+        return sendJson(req, res, 400, {
+          error: "Field 'role' must be 'owner' or 'manager'.",
+        });
+      }
+      if (
+        body.active === undefined &&
+        body.name === undefined &&
+        body.role === undefined &&
+        body.branchId === undefined
+      ) {
+        return sendJson(req, res, 400, {
+          error: "Provide name, role, branchId, or active to update.",
+        });
+      }
+
+      const result = await updateStaffAccount({
+        actor: auth.user,
+        targetUserId: staffId,
+        name: body.name,
+        role: body.role,
+        branchId: body.branchId,
+        active: body.active,
+        reason: typeof body.reason === "string" ? body.reason : null,
+      });
+      if (result.notFound) {
+        return sendJson(req, res, 404, { error: "Staff member not found." });
+      }
+      if (result.badRequest) {
+        return sendJson(req, res, 400, { error: result.badRequest });
+      }
 
       await appendAuditLog({
         actor: auth.user,
-        action: updated.active ? "STAFF_REACTIVATED" : "STAFF_DEACTIVATED",
+        action:
+          body.active !== undefined
+            ? result.staff.active
+              ? "STAFF_REACTIVATED"
+              : "STAFF_DEACTIVATED"
+            : "STAFF_ACCOUNT_UPDATED",
         targetId: staffId,
-        details: updated.email,
+        details: `${result.staff.email} (${result.staff.role})`,
       });
 
-      const { passwordHash: _, ...safeStaff } = updated;
-      return sendJson(req, res, 200, { staff: safeStaff });
+      return sendJson(req, res, 200, {
+        staff: result.staff,
+        sessionsInvalidated: result.sessionsInvalidated,
+        revokedSessions: result.revokedSessions,
+      });
     }
 
     if (req.method === "GET" && pathname === "/admin/audit-logs") {
@@ -4500,6 +4567,66 @@ const server = http.createServer(async (req, res) => {
       const ok = await authorizeBranch(branchId, "audit.view");
       if (!ok) return;
       const logs = await listAuthzAuditLogs(branchId, url.searchParams.get("limit"));
+      return sendJson(req, res, 200, { logs });
+    }
+
+    // --- Unified Staff & Access Management Endpoints (Owner only) ---
+    if (req.method === "GET" && pathname === "/admin/v1/staff-memberships") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required." });
+      }
+      const branchId = url.searchParams.get("branchId")?.trim() || null;
+      const memberships = await listAllBranchMemberships({ branchId });
+      return sendJson(req, res, 200, { memberships });
+    }
+
+    if (req.method === "GET" && pathname === "/admin/v1/staff-invitations") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required." });
+      }
+      const branchId = url.searchParams.get("branchId")?.trim() || null;
+      const status = url.searchParams.get("status")?.trim() || "all";
+      const invitations = await listStaffInvitations({ branchId, status });
+      return sendJson(req, res, 200, { invitations });
+    }
+
+    const branchInviteItemMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/staff-invitations\/([^/]+)$/
+    );
+    if (req.method === "DELETE" && branchInviteItemMatch) {
+      const branchId = decodeURIComponent(branchInviteItemMatch[1]);
+      const invitationId = decodeURIComponent(branchInviteItemMatch[2]);
+      const ok = await authorizeBranch(branchId, "staff.manage");
+      if (!ok) return;
+      const result = await revokeStaffInvitation({
+        actor: ok.auth.user,
+        branchId,
+        invitationId,
+      });
+      if (result.notFound) {
+        return sendJson(req, res, 404, { error: "Invitation not found." });
+      }
+      if (result.conflict) {
+        return sendJson(req, res, 409, { error: result.error });
+      }
+      return sendJson(req, res, 200, result);
+    }
+
+    if (req.method === "GET" && pathname === "/admin/v1/authz-audit-logs") {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
+      if (auth.user.role !== "owner") {
+        return sendJson(req, res, 403, { error: "Owner permission required." });
+      }
+      const branchId = url.searchParams.get("branchId")?.trim() || null;
+      const logs = await listAllAuthzAuditLogs({
+        branchId,
+        limit: url.searchParams.get("limit"),
+      });
       return sendJson(req, res, 200, { logs });
     }
 
