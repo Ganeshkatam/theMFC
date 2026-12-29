@@ -101,6 +101,80 @@ dialog .overflow-y-auto::-webkit-scrollbar,
   display: none;
 }
 
+/* Polished Leaflet map chrome matching MFC's warm storefront design */
+.leaflet-container {
+  font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  background-color: #f4efe8;
+}
+
+.leaflet-control-zoom {
+  border: 1px solid #e7dacb !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(36, 19, 9, 0.12) !important;
+  margin-right: 12px !important;
+  margin-bottom: 12px !important;
+}
+
+.leaflet-control-zoom a {
+  width: 34px !important;
+  height: 34px !important;
+  line-height: 34px !important;
+  background-color: rgba(255, 252, 248, 0.96) !important;
+  color: #241309 !important;
+  font-weight: 700 !important;
+  border-bottom-color: #efe3d7 !important;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: #fff3e6 !important;
+  color: #c84e10 !important;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 14px !important;
+  border: 1px solid #efe3d7;
+  box-shadow: 0 10px 26px rgba(36, 19, 9, 0.14) !important;
+  padding: 2px 4px !important;
+}
+
+.leaflet-popup-tip {
+  border: 1px solid #efe3d7;
+  box-shadow: none !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(255, 252, 248, 0.78) !important;
+  backdrop-filter: blur(4px);
+  border-top-left-radius: 8px;
+  font-size: 9.5px !important;
+  padding: 1px 6px !important;
+  color: #6b5a50 !important;
+}
+
+.leaflet-control-attribution a {
+  color: #574e45 !important;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mfc-rider-beacon {
+    animation: mfc-beacon-pulse 2.2s ease-out infinite;
+  }
+}
+
+@keyframes mfc-beacon-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.42), 0 4px 12px rgba(36, 19, 9, 0.3);
+  }
+  70% {
+    box-shadow: 0 0 0 14px rgba(234, 88, 12, 0), 0 4px 12px rgba(36, 19, 9, 0.3);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(234, 88, 12, 0), 0 4px 12px rgba(36, 19, 9, 0.3);
+  }
+}
+
 /* Native <details> accordion animation (Modern Web Guidance progressive enhancement) */
 .mfc-order-accordion > summary {
   list-style: none;

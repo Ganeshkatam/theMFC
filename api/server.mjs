@@ -2868,13 +2868,15 @@ const server = http.createServer(async (req, res) => {
     const orderTrackingMatch = pathname.match(/^\/orders\/([^/]+)\/tracking$/);
     if (req.method === "GET" && orderTrackingMatch) {
       const orderId = decodeURIComponent(orderTrackingMatch[1]);
-      const order = await getOrderById(orderId);
+      const providedToken = String(req.headers["x-order-token"] || "").trim();
+      const [order, storedHash] = await Promise.all([
+        getOrderById(orderId),
+        providedToken ? getOrderAccessHash(orderId) : Promise.resolve(null),
+      ]);
       if (!order) {
         return sendJson(req, res, 404, { error: "Order not found." });
       }
 
-      const providedToken = String(req.headers["x-order-token"] || "").trim();
-      const storedHash = await getOrderAccessHash(orderId);
       let authorizedCustomer = false;
       let authorized = false;
 
@@ -2949,13 +2951,15 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === "GET" && pathname.startsWith("/orders/")) {
       const orderId = decodeURIComponent(pathname.slice("/orders/".length));
-      const order = await getOrderById(orderId);
+      const providedToken = String(req.headers["x-order-token"] || "").trim();
+      const [order, storedHash] = await Promise.all([
+        getOrderById(orderId),
+        providedToken ? getOrderAccessHash(orderId) : Promise.resolve(null),
+      ]);
       if (!order) {
         return sendJson(req, res, 404, { error: "Order not found." });
       }
 
-      const providedToken = String(req.headers["x-order-token"] || "").trim();
-      const storedHash = await getOrderAccessHash(orderId);
       let authorized = false;
       let authorizedStaff = false;
 

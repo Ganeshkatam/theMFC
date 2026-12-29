@@ -7,6 +7,10 @@ import {
   getBranchCoords,
   haversineDistanceKm,
 } from "@/lib/location";
+import {
+  buildTeardropPinHtml,
+  createStreetBasemapLayer,
+} from "@/lib/mapStyle";
 import type { Branch } from "@/lib/types";
 import "leaflet/dist/leaflet.css";
 
@@ -118,18 +122,17 @@ export function AddressMapPicker({
         center: initial,
         zoom: initialCoords ? 16 : 14,
         scrollWheelZoom: true,
+        zoomControl: false,
       });
 
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors",
-        maxZoom: 19,
-      }).addTo(map);
+      L.control.zoom({ position: "bottomright" }).addTo(map);
+      createStreetBasemapLayer(L).addTo(map);
 
       const pinIcon = L.divIcon({
-        className: "",
-        html: `<div style="width:28px;height:28px;border-radius:999px;background:#991b22;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;"><span style="width:8px;height:8px;border-radius:999px;background:#d97706;"></span></div>`,
-        iconSize: [28, 28],
-        iconAnchor: [14, 14],
+        className: "mfc-map-pin",
+        html: buildTeardropPinHtml({ color: "#EA580C", size: 36 }),
+        iconSize: [36, 36],
+        iconAnchor: [18, 34],
       });
 
       const marker = L.marker(initial, {
@@ -339,11 +342,13 @@ export function AddressMapPicker({
         </ul>
       )}
 
-      {/* Map Canvas */}
-      <div
-        ref={mapContainerRef}
-        className="h-56 w-full overflow-hidden rounded-[10px] border border-border-warm bg-gray-200"
-      />
+      {/* Clean 2D Street Map Canvas */}
+      <div className="overflow-hidden rounded-[14px] border border-[#E7DACB] bg-[#F4EFE8] shadow-inner">
+        <div
+          ref={mapContainerRef}
+          className="h-60 w-full sm:h-64"
+        />
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-grey">
         <span>Tap the map or drag the pin to adjust</span>

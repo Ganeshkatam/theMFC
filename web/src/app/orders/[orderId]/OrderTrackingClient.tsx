@@ -48,6 +48,7 @@ import { LiveDeliveryMap } from "./LiveDeliveryMap";
 interface OrderTrackingClientProps {
   initialOrder: OrderRecord;
   initialRedacted: boolean;
+  initialTracking?: TrackingProjection | null;
   menuItems?: OrderMenuLookupItem[];
 }
 
@@ -434,12 +435,13 @@ function TrackingProgressStepper({
 export function OrderTrackingClient({
   initialOrder,
   initialRedacted,
+  initialTracking = null,
   menuItems = [],
 }: OrderTrackingClientProps) {
   const toast = useToast();
   const [order, setOrder] = useState<OrderRecord>(initialOrder);
   const [redacted, setRedacted] = useState<boolean>(initialRedacted);
-  const [tracking, setTracking] = useState<TrackingProjection | null>(null);
+  const [tracking, setTracking] = useState<TrackingProjection | null>(initialTracking);
   const [verifyCode, setVerifyCode] = useState("");
   const [pollWarning, setPollWarning] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -447,7 +449,7 @@ export function OrderTrackingClient({
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [pollErrorCount, setPollErrorCount] = useState(0);
   const [isTerminal, setIsTerminal] = useState<boolean>(() =>
-    isTerminalStatus(initialOrder.status, null)
+    isTerminalStatus(initialOrder.status, initialTracking)
   );
   const [existingReview, setExistingReview] = useState<{
     id: string;
@@ -483,9 +485,9 @@ export function OrderTrackingClient({
   // Refs shared between the polling effect and manual refresh handler
   const orderIdRef = useRef(initialOrder.id);
   const latestOrderStatusRef = useRef(initialOrder.status);
-  const latestTrackingRef = useRef<TrackingProjection | null>(null);
+  const latestTrackingRef = useRef<TrackingProjection | null>(initialTracking);
   const tokenRef = useRef("");
-  const terminalRef = useRef(isTerminalStatus(initialOrder.status, null));
+  const terminalRef = useRef(isTerminalStatus(initialOrder.status, initialTracking));
   const reviewLoadedForTerminalRef = useRef(false);
   const errorCountRef = useRef(0);
   const inFlightRef = useRef(false);
@@ -681,8 +683,8 @@ export function OrderTrackingClient({
     unmountedRef.current = false;
     orderIdRef.current = initialOrder.id;
     latestOrderStatusRef.current = initialOrder.status;
-    latestTrackingRef.current = null;
-    terminalRef.current = isTerminalStatus(initialOrder.status, null);
+    latestTrackingRef.current = initialTracking;
+    terminalRef.current = isTerminalStatus(initialOrder.status, initialTracking);
     reviewLoadedForTerminalRef.current = false;
     errorCountRef.current = 0;
 
@@ -729,7 +731,7 @@ export function OrderTrackingClient({
       window.removeEventListener("focus", triggerImmediateWakePoll);
       window.removeEventListener("online", triggerImmediateWakePoll);
     };
-  }, [initialOrder.id, initialOrder.status, clearPollTimer, scheduleNextPoll]);
+  }, [initialOrder.id, initialOrder.status, initialTracking, clearPollTimer, scheduleNextPoll]);
 
   useEffect(() => {
     if (!lastUpdatedAt || isTerminal) return;

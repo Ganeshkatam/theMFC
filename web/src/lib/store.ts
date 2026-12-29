@@ -22,11 +22,11 @@ export const readStoreSafe = cache(
       ? `?branchId=${encodeURIComponent(trimmedBranch)}`
       : "";
     // Branch-scoped reads stay uncached for live branch pricing; global catalogue
-    // uses a 30s Next.js Data Cache (and StoreSyncPoller handles live updates).
+    // uses a 5-minute Next.js Data Cache (StoreSyncPoller handles live invalidation).
     const result = await apiFetch(
       `/store${query}`,
       StoreDataSchema,
-      trimmedBranch ? { cache: "no-store" } : { next: { revalidate: 30 } }
+      trimmedBranch ? { cache: "no-store" } : { next: { revalidate: 300 } }
     );
     if (!result.ok) {
       return {

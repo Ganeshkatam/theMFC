@@ -12,6 +12,10 @@ const OrderResponseSchema = z.object({
   redacted: z.boolean().optional(),
 });
 
+const TrackingResponseSchema = z.object({
+  tracking: z.unknown(),
+});
+
 export const metadata: Metadata = {
   title: "Track Order",
 };
@@ -22,8 +26,10 @@ export default async function OrderTrackingPage({
   params: Promise<{ orderId: string }>;
 }) {
   const { orderId } = await params;
-  const [result, storeResult] = await Promise.all([
-    apiFetch(`/orders/${encodeURIComponent(orderId)}`, OrderResponseSchema),
+  const encodedId = encodeURIComponent(orderId);
+  const [result, trackingResult, storeResult] = await Promise.all([
+    apiFetch(`/orders/${encodedId}`, OrderResponseSchema),
+    apiFetch(`/orders/${encodedId}/tracking`, TrackingResponseSchema, { timeoutMs: 4000 }),
     readStoreSafe(),
   ]);
 
@@ -47,10 +53,18 @@ export default async function OrderTrackingPage({
         }))
     : [];
 
+  const initialTracking =
+    trackingResult.ok &&
+    trackingResult.data.tracking &&
+    typeof trackingResult.data.tracking === "object"
+      ? (trackingResult.data.tracking as Parameters<typeof OrderTrackingClient>[0]["initialTracking"])
+      : null;
+
   return (
     <OrderTrackingClient
       initialOrder={result.data.order}
       initialRedacted={result.data.redacted ?? true}
+      initialTracking={initialTracking}
       menuItems={menuItems}
     />
   );

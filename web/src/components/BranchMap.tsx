@@ -2,6 +2,10 @@
 
 import React, { useEffect, useRef } from "react";
 import type { Branch } from "@/lib/types";
+import {
+  buildTeardropPinHtml,
+  createStreetBasemapLayer,
+} from "@/lib/mapStyle";
 import "leaflet/dist/leaflet.css";
 
 const DEFAULT_COORDS: Record<string, [number, number]> = {
@@ -60,28 +64,29 @@ export function BranchMap({
 
       mapInstance = L.map(containerRef.current, {
         center: initialCenter,
-        zoom: selected ? 14 : 11,
-        scrollWheelZoom: false,
+        zoom: selected ? 14 : 12,
+        scrollWheelZoom: true,
+        zoomControl: false,
       });
 
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors",
-        maxZoom: 19,
-      }).addTo(mapInstance);
+      L.control.zoom({ position: "bottomright" }).addTo(mapInstance);
+      createStreetBasemapLayer(L).addTo(mapInstance);
 
       const markerList: import("leaflet").Marker[] = [];
 
       for (const { branch, coords } of points) {
         const isActive = !selectedBranchId || branch.id === selectedBranchId;
+        const size = isActive ? 36 : 28;
         const icon = L.divIcon({
           className: "mfc-map-pin",
-          html: `<div style="width:${isActive ? 28 : 22}px;height:${
-            isActive ? 28 : 22
-          }px;border-radius:9999px;background:${
-            isActive ? "#EA580C" : "#78350F"
-          };border:3px solid #FFFFFF;box-shadow:0 2px 8px rgba(0,0,0,0.35);"></div>`,
-          iconSize: [isActive ? 28 : 22, isActive ? 28 : 22],
-          iconAnchor: [isActive ? 14 : 11, isActive ? 14 : 11],
+          html: buildTeardropPinHtml({
+            color: isActive ? "#EA580C" : "#78350F",
+            size,
+            innerHtml:
+              '<span style="color:#FFFFFF;font-size:11px;font-weight:800;font-family:sans-serif;line-height:1;">M</span>',
+          }),
+          iconSize: [size, size],
+          iconAnchor: [size / 2, size - 2],
         });
 
         const mapsHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
@@ -124,7 +129,7 @@ export function BranchMap({
     <div
       ref={containerRef}
       aria-label="Interactive MFC branch map"
-      className={`w-full overflow-hidden rounded-xl border border-border-warm bg-parchment ${heightClass}`}
+      className={`w-full overflow-hidden rounded-2xl border border-[#E7DACB] bg-[#F4EFE8] shadow-[0_6px_20px_rgba(36,19,9,0.06)] ${heightClass}`}
     />
   );
 }

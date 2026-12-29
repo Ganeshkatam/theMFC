@@ -4,6 +4,10 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Crosshair, ExternalLink, MapPin } from "lucide-react";
 import type { GeoPoint, RiderLiveLocation } from "@/lib/orderProgress";
 import { formatLastUpdatedLabel } from "@/lib/orderProgress";
+import {
+  buildTeardropPinHtml,
+  createStreetBasemapLayer,
+} from "@/lib/mapStyle";
 import "leaflet/dist/leaflet.css";
 
 interface LiveDeliveryMapProps {
@@ -43,18 +47,26 @@ function escapeHtml(value: string): string {
 function buildBranchIcon(L: typeof import("leaflet")) {
   return L.divIcon({
     className: "mfc-live-pin",
-    html: `<div style="width:28px;height:28px;border-radius:9999px;background:#78350F;border:3px solid #FFFFFF;box-shadow:0 2px 8px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;color:#FFFFFF;font-size:11px;font-weight:800;font-family:sans-serif;">M</div>`,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
+    html: buildTeardropPinHtml({
+      color: "#78350F",
+      size: 32,
+      innerHtml:
+        '<span style="color:#FFFFFF;font-size:11px;font-weight:800;font-family:sans-serif;line-height:1;">M</span>',
+    }),
+    iconSize: [32, 32],
+    iconAnchor: [16, 30],
   });
 }
 
 function buildDestinationIcon(L: typeof import("leaflet")) {
   return L.divIcon({
     className: "mfc-live-pin",
-    html: `<div style="width:26px;height:26px;border-radius:9999px;background:#166534;border:3px solid #FFFFFF;box-shadow:0 2px 8px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;"><div style="width:8px;height:8px;border-radius:9999px;background:#FFFFFF;"></div></div>`,
-    iconSize: [26, 26],
-    iconAnchor: [13, 13],
+    html: buildTeardropPinHtml({
+      color: "#15803D",
+      size: 30,
+    }),
+    iconSize: [30, 30],
+    iconAnchor: [15, 28],
   });
 }
 
@@ -65,9 +77,9 @@ function buildRiderIcon(L: typeof import("leaflet"), heading?: number | null) {
       : `<div style="width:10px;height:10px;border-radius:9999px;background:#FFFFFF;"></div>`;
   return L.divIcon({
     className: "mfc-live-pin",
-    html: `<div style="width:32px;height:32px;border-radius:9999px;background:#EA580C;border:3px solid #FFFFFF;box-shadow:0 0 0 6px rgba(234,88,12,0.22),0 3px 10px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;">${arrow}</div>`,
-    iconSize: [32, 32],
-    iconAnchor: [16, 16],
+    html: `<div class="mfc-rider-beacon" style="width:34px;height:34px;border-radius:9999px;background:#EA580C;border:3px solid #FFFFFF;box-shadow:0 4px 12px rgba(36,19,9,0.3);display:flex;align-items:center;justify-content:center;">${arrow}</div>`,
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
   });
 }
 
@@ -133,13 +145,12 @@ export function LiveDeliveryMap({
       const map = L.map(containerRef.current, {
         center: fallbackPoint,
         zoom: 14,
-        scrollWheelZoom: false,
+        scrollWheelZoom: true,
+        zoomControl: false,
       });
 
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors",
-        maxZoom: 19,
-      }).addTo(map);
+      L.control.zoom({ position: "bottomright" }).addTo(map);
+      createStreetBasemapLayer(L).addTo(map);
 
       leafletRef.current = L;
       mapRef.current = map;
@@ -374,7 +385,7 @@ export function LiveDeliveryMap({
 
       <div
         ref={containerRef}
-        className="relative z-0 h-[260px] w-full bg-parchment sm:h-[320px]"
+        className="relative z-0 h-[270px] w-full bg-[#F4EFE8] sm:h-[330px]"
       />
 
       <div className="flex flex-wrap items-center gap-4 border-t border-border-warm bg-parchment/40 px-4 py-2 text-[11px] text-grey">
