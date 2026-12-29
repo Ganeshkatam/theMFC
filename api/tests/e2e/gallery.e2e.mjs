@@ -20,7 +20,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 4105;
 const BASE = `http://127.0.0.1:${PORT}`;
 const ORIGIN = "http://localhost:3000";
-const SUPA_BASE = "https://iufrorvgbxundoxeoome.supabase.co/storage/v1/object/public/menu-images";
+const SUPA_BASE = "https://iufrorvgbxundoxeoome.supabase.co/storage/v1/object/public/gallery";
+const WRONG_BUCKET_BASE = "https://iufrorvgbxundoxeoome.supabase.co/storage/v1/object/public/menu-images";
 
 if (
   !process.env.DATABASE_URL ||
@@ -147,13 +148,27 @@ async function main() {
       403
     );
 
-    // 3. Invalid URLs rejected
+    // 3. Invalid URLs and wrong bucket rejected
     const bad = await req("POST", "/admin/gallery", {
       headers: ownerHeaders,
       body: { imageUrl: "https://random-stock.example.com/food.jpg", altText: "External stock" },
     });
     assert.equal(bad.status, 400);
     assert.equal(bad.json.code, "INVALID_GALLERY_IMAGE");
+
+    const wrongBucket = await req("POST", "/admin/gallery", {
+      headers: ownerHeaders,
+      body: { imageUrl: `${WRONG_BUCKET_BASE}/wrong-bucket-${RUN_ID}.webp`, altText: "Wrong bucket" },
+    });
+    assert.equal(wrongBucket.status, 400, wrongBucket.text);
+    assert.equal(wrongBucket.json.code, "INVALID_GALLERY_IMAGE");
+
+    const traversal = await req("POST", "/admin/gallery", {
+      headers: ownerHeaders,
+      body: { imageUrl: `${SUPA_BASE}/../menu-images/traversal-${RUN_ID}.webp`, altText: "Traversal" },
+    });
+    assert.equal(traversal.status, 400, traversal.text);
+    assert.equal(traversal.json.code, "INVALID_GALLERY_IMAGE");
 
     // 4. Owner creates 2 active + 1 inactive photo
     const c1 = await req("POST", "/admin/gallery", {
