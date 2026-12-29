@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useRef } from "react";
 import type { Branch } from "@/lib/types";
+import { getBranchCoords as getDbBranchCoords } from "@/lib/location";
 import {
   loadMapplsSdk,
   removeMapplsOverlay,
@@ -15,13 +16,18 @@ import {
 } from "@/lib/mapStyle";
 import "leaflet/dist/leaflet.css";
 
-const DEFAULT_COORDS: Record<string, [number, number]> = {
-  thagarapuvalasa: [17.9325, 83.4285],
-  sangivalasa: [17.9167, 83.4136],
+const FALLBACK_COORDS: Record<string, [number, number]> = {
+  thagarapuvalasa: [17.9265, 83.4285],
+  sangivalasa: [17.9216, 83.4263],
 };
 
 function getBranchCoords(branch: Branch): [number, number] | null {
-  return DEFAULT_COORDS[branch.id] ?? DEFAULT_COORDS[branch.slug] ?? null;
+  return (
+    getDbBranchCoords(branch) ??
+    FALLBACK_COORDS[branch.id] ??
+    FALLBACK_COORDS[branch.slug] ??
+    null
+  );
 }
 
 function escapeHtml(value: string): string {
