@@ -65,12 +65,22 @@ export function BranchMap({
       mapInstance = L.map(containerRef.current, {
         center: initialCenter,
         zoom: selected ? 14 : 12,
+        minZoom: 3,
+        maxZoom: 20,
         scrollWheelZoom: true,
+        touchZoom: true,
+        doubleClickZoom: true,
+        boxZoom: true,
+        dragging: true,
         zoomControl: false,
       });
 
       L.control.zoom({ position: "bottomright" }).addTo(mapInstance);
       createStreetBasemapLayer(L).addTo(mapInstance);
+      const createdMap = mapInstance;
+      window.setTimeout(() => {
+        if (isMounted) createdMap.invalidateSize();
+      }, 120);
 
       const markerList: import("leaflet").Marker[] = [];
 

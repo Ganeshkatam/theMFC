@@ -40,6 +40,19 @@ interface AvailableTable {
   capacity: number;
 }
 
+interface AvailabilitySummary {
+  statusReason?:
+    | "AVAILABLE"
+    | "NO_TABLES_CONFIGURED"
+    | "EXCEEDS_MAX_CAPACITY"
+    | "ALL_TABLES_RESERVED";
+  totalTableCount?: number;
+  matchingCapacityCount?: number;
+  reservedTableCount?: number;
+  availableTableCount?: number;
+  maxTableCapacity?: number | null;
+}
+
 interface CreatedReservationResult {
   id: string;
   referenceCode: string;
@@ -48,6 +61,20 @@ interface CreatedReservationResult {
   branchName?: string;
   guestCount: number;
   reservationStart: string;
+  reservationEnd?: string;
+}
+
+const ACTIVE_STATUS_SET = new Set(["PENDING", "CONFIRMED", "CHECKED_IN"]);
+
+function formatSlotSummary(iso: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  return dt.toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 const GUEST_OPTIONS = Array.from(
@@ -83,14 +110,59 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
   const [availableTables, setAvailableTables] = useState<AvailableTable[] | null>(
     null
   );
+  const [availabilityMeta, setAvailabilityMeta] =
+    useState<AvailabilitySummary | null>(null);
   const [availabilityError, setAvailabilityError] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [createdReservation, setCreatedReservation] =
     useState<CreatedReservationResult | null>(null);
+  const [activeReservations, setActiveReservations] = useState<
+    CreatedReservationResult[]
+  >([]);
+  const [resvRefreshTick, setResvRefreshTick] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
+
+  // Load customer's active upcoming reservations to warn & prevent duplicates
+  useEffect(() => {
+    if (!customer) {
+      let cancelled = false;
+      queueMicrotask(() => {
+        if (!cancelled) setActiveReservations([]);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const res = await authedFetch("/customer/reservations?limit=20", {
+          signal: controller.signal,
+        });
+        if (!res.ok || controller.signal.aborted) return;
+        const data = (await res.json().catch(() => ({}))) as {
+          reservations?: CreatedReservationResult[];
+        };
+        const nowMs = Date.now();
+        const upcoming = (Array.isArray(data.reservations) ? data.reservations : []).filter(
+          (r) => {
+            if (!ACTIVE_STATUS_SET.has(r.status)) return false;
+            const endMs = r.reservationEnd
+              ? Date.parse(r.reservationEnd)
+              : Date.parse(r.reservationStart) + 90 * 60_000;
+            return Number.isFinite(endMs) && endMs > nowMs;
+          }
+        );
+        if (!controller.signal.aborted) setActiveReservations(upcoming);
+      } catch {
+        // Non-blocking: backend still enforces duplicate checks authoritatively
+      }
+    })();
+    return () => controller.abort();
+  }, [customer, authedFetch, resvRefreshTick]);
 
   const selectedBranch = useMemo(
     () => eligibleBranches.find((b) => b.id === branchId) ?? null,
@@ -116,6 +188,22 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
     [timeSlots, timeVal]
   );
 
+  const overlappingReservation = useMemo(() => {
+    if (!selectedSlot || activeReservations.length === 0) return null;
+    const startMs = Date.parse(selectedSlot.startIso);
+    const endMs = startMs + durationMinutes * 60_000;
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
+    return (
+      activeReservations.find((r) => {
+        const rStart = Date.parse(r.reservationStart);
+        const rEnd = r.reservationEnd
+          ? Date.parse(r.reservationEnd)
+          : rStart + 90 * 60_000;
+        return Number.isFinite(rStart) && Number.isFinite(rEnd) && rStart < endMs && rEnd > startMs;
+      }) ?? null
+    );
+  }, [selectedSlot, durationMinutes, activeReservations]);
+
   // Automatically check real backend table availability once branch, date, time, and guests are chosen
   useEffect(() => {
     abortRef.current?.abort();
@@ -124,6 +212,7 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
 
     if (!selectedBranch || !selectedSlot || guestCount === "") {
       setAvailableTables(null);
+      setAvailabilityMeta(null);
       setChecking(false);
       return;
     }
@@ -145,22 +234,32 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
           `${getPublicApiBase()}/reservations/availability?${qs.toString()}`,
           { cache: "no-store", signal: controller.signal }
         );
-        const data = (await res.json().catch(() => ({}))) as {
+        const data = (await res.json().catch(() => ({}))) as AvailabilitySummary & {
           tables?: AvailableTable[];
           error?: string;
         };
         if (controller.signal.aborted) return;
         if (!res.ok) {
           setAvailableTables(null);
+          setAvailabilityMeta(null);
           setAvailabilityError(
             data.error || "Could not check availability for this slot."
           );
           return;
         }
         setAvailableTables(Array.isArray(data.tables) ? data.tables : []);
+        setAvailabilityMeta({
+          statusReason: data.statusReason,
+          totalTableCount: data.totalTableCount,
+          matchingCapacityCount: data.matchingCapacityCount,
+          reservedTableCount: data.reservedTableCount,
+          availableTableCount: data.availableTableCount,
+          maxTableCapacity: data.maxTableCapacity,
+        });
       } catch (err) {
         if ((err as { name?: string })?.name === "AbortError") return;
         setAvailableTables(null);
+        setAvailabilityMeta(null);
         setAvailabilityError(
           "Could not check live availability right now. Please try again."
         );
@@ -207,6 +306,13 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
       return;
     }
 
+    if (overlappingReservation) {
+      setSubmitError(
+        `You already have an active reservation (${overlappingReservation.referenceCode}) at ${overlappingReservation.branchName || overlappingReservation.branchId} during this time window.`
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await authedFetch("/customer/reservations", {
@@ -232,6 +338,9 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
         return;
       }
       if (!res.ok || !data.reservation) {
+        if (res.status === 409) {
+          setResvRefreshTick((n) => n + 1);
+        }
         setSubmitError(
           data.error || "Unable to submit your reservation request right now."
         );
@@ -239,11 +348,13 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
       }
 
       setCreatedReservation(data.reservation);
+      setResvRefreshTick((n) => n + 1);
       const outcome = describeServerReservationOutcome(data.reservation.status);
       toast.success(outcome.title);
       setNotes("");
       setSelectedTableId("");
       setAvailableTables(null);
+      setAvailabilityMeta(null);
       setTimeVal("");
     } catch {
       setSubmitError("Could not reach the server right now. Please try again.");
@@ -275,6 +386,42 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
         </div>
 
         <form onSubmit={handleSubmit} noValidate className="space-y-5">
+          {activeReservations.length > 0 && (
+            <div className="rounded-2xl border border-[#F4D6B8] bg-[#FFF8F1] p-4 text-xs text-[#6B3B13]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold text-[#241309]">
+                  You have {activeReservations.length} active{" "}
+                  {activeReservations.length === 1 ? "reservation" : "reservations"}
+                </p>
+                <Link
+                  href="/account?tab=reservations"
+                  className="inline-flex items-center gap-1 font-bold text-saffron hover:underline"
+                >
+                  <span>Manage</span>
+                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                </Link>
+              </div>
+              <ul className="mt-2 space-y-1.5">
+                {activeReservations.slice(0, 3).map((r) => (
+                  <li
+                    key={r.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/80 px-3 py-2 ring-1 ring-[#F0DFCE]"
+                  >
+                    <span>
+                      <span className="font-mono font-bold text-[#241309]">
+                        {r.referenceCode}
+                      </span>{" "}
+                      · {r.branchName || r.branchId} · {formatSlotSummary(r.reservationStart)} ·{" "}
+                      {r.guestCount} {r.guestCount === 1 ? "guest" : "guests"}
+                    </span>
+                    <span className="rounded-full bg-[#FFF1E6] px-2 py-0.5 text-[10px] font-bold text-saffron">
+                      {r.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             {/* Select Branch */}
             <div>
@@ -505,9 +652,13 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
               ) : availableTables && availableTables.length > 0 ? (
                 <div className="space-y-2.5">
                   <p className="font-bold">
-                    {availableTables.length}{" "}
-                    {availableTables.length === 1 ? "table matches" : "tables match"}{" "}
-                    your selection (optional preference — final assignment is confirmed by branch staff).
+                    {typeof availabilityMeta?.matchingCapacityCount === "number"
+                      ? `${availableTables.length} of ${availabilityMeta.matchingCapacityCount} suitable ${availabilityMeta.matchingCapacityCount === 1 ? "table" : "tables"} available`
+                      : `${availableTables.length} ${availableTables.length === 1 ? "table matches" : "tables match"} your selection`}
+                    {availabilityMeta?.reservedTableCount
+                      ? ` (${availabilityMeta.reservedTableCount} already reserved)`
+                      : ""}
+                    {" "}— optional preference; final assignment is confirmed by branch staff.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -543,7 +694,17 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
                 <p className="flex items-start gap-2 font-semibold">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>
-                    No tables are currently open for this window. Pick another date or time, or submit a request for staff review.
+                    {availabilityMeta?.statusReason === "NO_TABLES_CONFIGURED"
+                      ? "Table layout isn't configured online for this branch yet. You can still submit your request and branch staff will confirm seating."
+                      : availabilityMeta?.statusReason === "EXCEEDS_MAX_CAPACITY"
+                        ? `No single table fits ${guestCount} guests${
+                            availabilityMeta.maxTableCapacity
+                              ? ` (largest table seats ${availabilityMeta.maxTableCapacity})`
+                              : ""
+                          }. You can still submit a request for group seating.`
+                        : availabilityMeta?.statusReason === "ALL_TABLES_RESERVED"
+                          ? `All ${availabilityMeta.matchingCapacityCount ?? ""} suitable tables are already reserved for this window. Pick another time or submit a request for staff review.`
+                          : "No tables are currently open for this window. Pick another date or time, or submit a request for staff review."}
                   </span>
                 </p>
               )}
@@ -624,10 +785,32 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
             </div>
           )}
 
+          {overlappingReservation && (
+            <p
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-[#F4D6B8] bg-[#FFF6EC] px-4 py-3 text-xs font-semibold text-[#7C2D12]"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-saffron" aria-hidden="true" />
+              <span>
+                This time overlaps with your existing reservation{" "}
+                <span className="font-mono font-bold">
+                  {overlappingReservation.referenceCode}
+                </span>{" "}
+                at {overlappingReservation.branchName || overlappingReservation.branchId} (
+                {formatSlotSummary(overlappingReservation.reservationStart)}). Choose another
+                time or{" "}
+                <Link href="/account?tab=reservations" className="underline">
+                  manage it
+                </Link>
+                .
+              </span>
+            </p>
+          )}
+
           <div className="space-y-2.5 pt-1">
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || Boolean(overlappingReservation)}
               className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-saffron px-6 text-[15px] font-bold text-white shadow-[0_8px_20px_rgba(234,88,12,0.24)] transition hover:bg-saffron-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting ? (

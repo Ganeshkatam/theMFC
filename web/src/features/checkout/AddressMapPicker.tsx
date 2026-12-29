@@ -34,12 +34,16 @@ export function AddressMapPicker({
 }) {
   const selectedBranch = branches.find((b) => b.id === branchId) ?? branches[0];
   const branchCenter = getBranchCoords(selectedBranch);
+  const branchCenterLat = branchCenter?.[0] ?? null;
+  const branchCenterLng = branchCenter?.[1] ?? null;
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
   const markerRef = useRef<import("leaflet").Marker | null>(null);
   const accuracyCircleRef = useRef<import("leaflet").Circle | null>(null);
   const watchIdRef = useRef<number | null>(null);
   const lastGeocodedRef = useRef<[number, number] | null>(null);
+  const hasCenteredTrackingRef = useRef(false);
+  const prevBranchIdRef = useRef<string>(branchId);
   const onSelectRef = useRef(onSelectAddress);
 
   useEffect(() => {
@@ -63,6 +67,7 @@ export function AddressMapPicker({
     }
     setIsTracking(false);
     setLocating(false);
+    hasCenteredTrackingRef.current = false;
     if (accuracyCircleRef.current && mapRef.current) {
       accuracyCircleRef.current.remove();
       accuracyCircleRef.current = null;
@@ -121,12 +126,21 @@ export function AddressMapPicker({
       const map = L.map(mapContainerRef.current, {
         center: initial,
         zoom: initialCoords ? 16 : 14,
+        minZoom: 3,
+        maxZoom: 20,
         scrollWheelZoom: true,
+        touchZoom: true,
+        doubleClickZoom: true,
+        boxZoom: true,
+        dragging: true,
         zoomControl: false,
       });
 
       L.control.zoom({ position: "bottomright" }).addTo(map);
       createStreetBasemapLayer(L).addTo(map);
+      window.setTimeout(() => {
+        if (mounted) map.invalidateSize();
+      }, 120);
 
       const pinIcon = L.divIcon({
         className: "mfc-map-pin",
@@ -168,15 +182,19 @@ export function AddressMapPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Only recenter when the selected branch ID actually changes (never on pan/zoom/re-render)
   useEffect(() => {
+    if (prevBranchIdRef.current === branchId) return;
+    prevBranchIdRef.current = branchId;
     if (isTracking) return;
     if (initialCoords) return;
-    if (branchCenter && mapRef.current && markerRef.current) {
-      mapRef.current.setView(branchCenter, 14);
-      markerRef.current.setLatLng(branchCenter);
-      setCoords(branchCenter);
+    if (branchCenterLat !== null && branchCenterLng !== null && mapRef.current && markerRef.current) {
+      const next: [number, number] = [branchCenterLat, branchCenterLng];
+      mapRef.current.setView(next, mapRef.current.getZoom());
+      markerRef.current.setLatLng(next);
+      setCoords(next);
     }
-  }, [branchCenter, initialCoords, isTracking]);
+  }, [branchId, branchCenterLat, branchCenterLng, initialCoords, isTracking]);
 
   const handleSearch = async () => {
     const q = searchText.trim();
@@ -229,7 +247,12 @@ export function AddressMapPicker({
         const { latitude, longitude, accuracy } = pos.coords;
         setLocating(false);
         setCoords([latitude, longitude]);
-        mapRef.current?.setView([latitude, longitude], 16);
+        if (!hasCenteredTrackingRef.current) {
+          hasCenteredTrackingRef.current = true;
+          mapRef.current?.setView([latitude, longitude], Math.max(mapRef.current.getZoom(), 16));
+        } else {
+          mapRef.current?.panTo([latitude, longitude], { animate: true });
+        }
         markerRef.current?.setLatLng([latitude, longitude]);
         void updateAccuracyCircle(latitude, longitude, accuracy);
 

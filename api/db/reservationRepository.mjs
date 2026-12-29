@@ -6,11 +6,59 @@ import {
 } from "../lib/reservationPolicy.mjs";
 import { isV1ParticipatingBranch } from "../lib/v1BranchScope.mjs";
 
-function makeResvError(status, code, message) {
+function makeResvError(status, code, message, extra = {}) {
   const err = new Error(message);
   err.status = status;
   err.code = code;
+  Object.assign(err, extra);
   return err;
+}
+
+async function findOverlappingCustomerReservationTx(
+  client,
+  { customerId, startIso, endIso, excludeReservationId = null }
+) {
+  if (!customerId) return null;
+  const { rows } = await client.query(
+    `SELECT r.id, r.reference_code, r.branch_id, b.name AS branch_name,
+            r.table_id, r.status, r.reservation_start, r.reservation_end
+     FROM table_reservations r
+     JOIN branches b ON b.id = r.branch_id
+     WHERE r.customer_id = $1
+       AND r.status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')
+       AND ($4::text IS NULL OR r.id <> $4)
+       AND tstzrange(r.reservation_start, r.reservation_end, '[)')
+           && tstzrange($2::timestamptz, $3::timestamptz, '[)')
+     ORDER BY r.reservation_start ASC
+     LIMIT 1`,
+    [customerId, startIso, endIso, excludeReservationId]
+  );
+  return rows[0] ?? null;
+}
+
+function buildExistingReservationConflict(existing) {
+  return makeResvError(
+    409,
+    "RESERVATION_ALREADY_EXISTS",
+    `You already have an active reservation (${existing.reference_code}) at ${existing.branch_name} during this time window.`,
+    {
+      existingReservation: {
+        id: existing.id,
+        referenceCode: existing.reference_code,
+        branchId: existing.branch_id,
+        branchName: existing.branch_name,
+        status: existing.status,
+        reservationStart:
+          existing.reservation_start instanceof Date
+            ? existing.reservation_start.toISOString()
+            : existing.reservation_start,
+        reservationEnd:
+          existing.reservation_end instanceof Date
+            ? existing.reservation_end.toISOString()
+            : existing.reservation_end,
+      },
+    }
+  );
 }
 
 function generateReferenceCode() {
@@ -142,31 +190,63 @@ export async function checkReservationAvailability({
   }
   const pool = getPool();
   const { rows } = await pool.query(
-    `SELECT t.id, t.table_code, t.label, t.capacity
+    `SELECT t.id, t.table_code, t.label, t.capacity,
+            EXISTS (
+              SELECT 1
+              FROM table_reservations r
+              WHERE r.table_id = t.id
+                AND r.status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')
+                AND tstzrange(r.reservation_start, r.reservation_end, '[)')
+                    && tstzrange($3::timestamptz, $4::timestamptz, '[)')
+            ) AS is_reserved
      FROM dining_tables t
      WHERE t.branch_id = $1
        AND t.active = TRUE
-       AND t.capacity >= $2
-       AND NOT EXISTS (
-         SELECT 1
-         FROM table_reservations r
-         WHERE r.table_id = t.id
-           AND r.status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')
-           AND tstzrange(r.reservation_start, r.reservation_end, '[)')
-               && tstzrange($3::timestamptz, $4::timestamptz, '[)')
-       )
      ORDER BY t.capacity ASC, t.table_code ASC`,
     [branchId, guestCount, startIso, endIso]
   );
+
+  const totalTableCount = rows.length;
+  let maxTableCapacity = null;
+  const matching = [];
+  const openTables = [];
+  let reservedTableCount = 0;
+
+  for (const t of rows) {
+    const cap = Number(t.capacity);
+    if (maxTableCapacity === null || cap > maxTableCapacity) maxTableCapacity = cap;
+    if (cap >= guestCount) {
+      matching.push(t);
+      if (t.is_reserved) {
+        reservedTableCount += 1;
+      } else {
+        openTables.push(t);
+      }
+    }
+  }
+
+  let statusReason = "AVAILABLE";
+  if (totalTableCount === 0) {
+    statusReason = "NO_TABLES_CONFIGURED";
+  } else if (matching.length === 0) {
+    statusReason = "EXCEEDS_MAX_CAPACITY";
+  } else if (openTables.length === 0) {
+    statusReason = "ALL_TABLES_RESERVED";
+  }
 
   return {
     branchId,
     startIso,
     endIso,
     guestCount,
-    available: rows.length > 0,
-    availableTableCount: rows.length,
-    tables: rows.map((t) => ({
+    available: openTables.length > 0,
+    statusReason,
+    totalTableCount,
+    matchingCapacityCount: matching.length,
+    reservedTableCount,
+    availableTableCount: openTables.length,
+    maxTableCapacity,
+    tables: openTables.map((t) => ({
       id: t.id,
       tableCode: t.table_code,
       label: t.label,
@@ -196,6 +276,9 @@ export async function createCustomerReservation({
   try {
     await client.query("BEGIN");
 
+    // Serialize concurrent bookings by the same customer even when table_id is NULL
+    await client.query("SELECT id FROM customers WHERE id = $1 FOR UPDATE", [customer.id]);
+
     const branchRes = await client.query(
       "SELECT id, active FROM branches WHERE id = $1 LIMIT 1",
       [branchId]
@@ -205,6 +288,15 @@ export async function createCustomerReservation({
     }
     if (!branchRes.rows[0].active) {
       throw makeResvError(409, "BRANCH_INACTIVE", "This branch is not currently accepting reservations.");
+    }
+
+    const existing = await findOverlappingCustomerReservationTx(client, {
+      customerId: customer.id,
+      startIso,
+      endIso,
+    });
+    if (existing) {
+      throw buildExistingReservationConflict(existing);
     }
 
     let resolvedTableId = tableId;
@@ -619,6 +711,17 @@ export async function performBranchReservationAction({
       });
       if (!win.ok) {
         throw makeResvError(422, win.code, win.error);
+      }
+      if (cur.customer_id) {
+        const existing = await findOverlappingCustomerReservationTx(client, {
+          customerId: cur.customer_id,
+          startIso: win.startIso,
+          endIso: win.endIso,
+          excludeReservationId: reservationId,
+        });
+        if (existing) {
+          throw buildExistingReservationConflict(existing);
+        }
       }
       if (nextTableId) {
         await lockAndValidateTable(nextTableId);

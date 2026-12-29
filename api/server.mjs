@@ -6992,7 +6992,11 @@ const server = http.createServer(async (req, res) => {
     // --- Phase 3: Public & Authenticated Customer Table Reservations ---
     const sendReservationError = (err) => {
       if (err?.status && err?.code) {
-        return sendJson(req, res, err.status, { code: err.code, error: err.message });
+        return sendJson(req, res, err.status, {
+          code: err.code,
+          error: err.message,
+          ...(err.existingReservation ? { existingReservation: err.existingReservation } : {}),
+        });
       }
       console.error("[reservations] unexpected error:", err);
       return sendJson(req, res, 500, {

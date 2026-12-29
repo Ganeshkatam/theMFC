@@ -145,12 +145,21 @@ export function LiveDeliveryMap({
       const map = L.map(containerRef.current, {
         center: fallbackPoint,
         zoom: 14,
+        minZoom: 3,
+        maxZoom: 20,
         scrollWheelZoom: true,
+        touchZoom: true,
+        doubleClickZoom: true,
+        boxZoom: true,
+        dragging: true,
         zoomControl: false,
       });
 
       L.control.zoom({ position: "bottomright" }).addTo(map);
       createStreetBasemapLayer(L).addTo(map);
+      window.setTimeout(() => {
+        if (mounted) map.invalidateSize();
+      }, 120);
 
       leafletRef.current = L;
       mapRef.current = map;
