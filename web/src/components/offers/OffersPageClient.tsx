@@ -243,95 +243,97 @@ export function OffersPageClient({
       {/* Dark Burnt-Orange Editorial Hero */}
       <section
         aria-labelledby="offers-hero-heading"
-        className="relative overflow-hidden bg-[linear-gradient(105deg,#2A0F04_0%,#5B1F06_52%,#9B3D0E_100%)]"
+        className="relative bg-[linear-gradient(105deg,#2A0F04_0%,#5B1F06_52%,#9B3D0E_100%)]"
       >
-        <div className="mx-auto grid max-w-[1360px] grid-cols-1 items-center gap-6 px-5 py-10 sm:px-8 sm:py-12 md:grid-cols-12 lg:px-12 lg:py-14">
-          <div className="md:col-span-7 lg:col-span-7">
-            <h1
-              id="offers-hero-heading"
-              className="font-serif text-[clamp(2rem,1.25rem+2.8vw,3.35rem)] font-bold leading-[1.08] tracking-[-0.02em] text-white"
-            >
-              Offers &amp; <span className="text-[#F59142]">Promotions</span>
-            </h1>
-            <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-[#F3E2D2] sm:text-[16.5px]">
-              Active deals, combos and limited-time savings from Manikanta Food Court.
-              Discounts are verified automatically when you check out.
-            </p>
+        <div className="mx-auto max-w-[1360px] px-5 pt-6 pb-5 sm:px-8 sm:pt-7 sm:pb-6 lg:px-12 lg:pt-8 lg:pb-6">
+          <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-12 md:items-center">
+            <div className="md:col-span-7 md:-mt-3 lg:col-span-7 lg:-mt-4">
+              <h1
+                id="offers-hero-heading"
+                className="font-serif text-[clamp(2rem,1.25rem+2.8vw,3.35rem)] font-bold leading-[1.08] tracking-[-0.02em] text-white"
+              >
+                Offers &amp; <span className="text-[#F59142]">Promotions</span>
+              </h1>
+              <p className="mt-2.5 max-w-lg text-[15px] leading-relaxed text-[#F3E2D2] sm:text-[16.5px]">
+                Active deals, combos and limited-time savings from Manikanta Food Court.
+                Discounts are verified automatically when you check out.
+              </p>
+            </div>
+
+            {/* Single approved MFC food photograph — full uncropped asset */}
+            <div className="hidden justify-end md:col-span-5 md:flex lg:col-span-5">
+              <Image
+                src="/images/auth/verify-biryani.webp"
+                alt="Hyderabadi chicken dum biryani at Manikanta Food Court"
+                width={450}
+                height={301}
+                priority
+                sizes="(max-width: 767px) 0vw, 340px"
+                className="h-auto w-full max-w-[290px] object-contain drop-shadow-[0_18px_32px_rgba(12,5,2,0.55)] lg:max-w-[320px]"
+              />
+            </div>
           </div>
 
-          {/* Single approved MFC food photograph — full uncropped asset */}
-          <div className="hidden justify-end md:col-span-5 md:flex lg:col-span-5">
-            <Image
-              src="/images/auth/verify-biryani.webp"
-              alt="Hyderabadi chicken dum biryani at Manikanta Food Court"
-              width={450}
-              height={301}
-              priority
-              sizes="(max-width: 767px) 0vw, 340px"
-              className="h-auto w-full max-w-[300px] object-contain drop-shadow-[0_18px_32px_rgba(12,5,2,0.55)] lg:max-w-[340px]"
-            />
-          </div>
+          {/* Discovery Controls integrated inside the Hero bottom bar */}
+          {!error && activeOffers.length > 0 && (
+            <div className="relative z-20 mt-4 flex flex-col gap-3.5 border-t border-white/15 pt-4 md:flex-row md:items-center md:justify-between">
+              <div
+                role="group"
+                aria-label="Filter offers"
+                className="no-scrollbar flex items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 lg:flex-wrap lg:overflow-visible lg:pb-0"
+              >
+                {availableFilters.map((key) => {
+                  const Icon = FILTER_ICONS[key];
+                  const isActive = filter === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => handleFilterChange(key)}
+                      className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:px-4 sm:text-[13.5px] ${
+                        isActive
+                          ? "border-[#F59142] bg-[#E0530D] text-white shadow-[0_6px_16px_rgba(12,5,2,0.28)]"
+                          : "border-white/25 bg-white/10 text-[#FFF8F0] backdrop-blur-xs hover:border-white/50 hover:bg-white/20"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden={true} />
+                      <span>{OFFER_FILTER_LABELS[key]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-2.5 self-start md:self-auto">
+                <label
+                  htmlFor="offers-sort"
+                  className="shrink-0 text-xs font-bold uppercase tracking-[0.1em] text-[#F3E2D2]"
+                >
+                  Sort by
+                </label>
+                <CustomDropdown
+                  id="offers-sort"
+                  variant="pill"
+                  align="right"
+                  ariaLabel="Sort offers"
+                  value={sort}
+                  onChange={(val) => {
+                    if (isOfferSortKey(val)) handleSortChange(val);
+                  }}
+                  options={(Object.keys(OFFER_SORT_LABELS) as OfferSortKey[]).map(
+                    (key) => ({
+                      value: key,
+                      label: OFFER_SORT_LABELS[key],
+                    })
+                  )}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
       <div className="mx-auto max-w-[1360px] px-5 py-8 sm:px-8 sm:py-10 lg:px-12">
-        {/* Discovery Controls: Horizontal Filter Rail + Sort Dropdown */}
-        {!error && activeOffers.length > 0 && (
-          <div className="mb-7 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div
-              role="group"
-              aria-label="Filter offers"
-              className="no-scrollbar flex items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 lg:flex-wrap lg:overflow-visible lg:pb-0"
-            >
-              {availableFilters.map((key) => {
-                const Icon = FILTER_ICONS[key];
-                const isActive = filter === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => handleFilterChange(key)}
-                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D94F04] sm:px-4 sm:text-[13.5px] ${
-                      isActive
-                        ? "border-[#C6470E] bg-[#C6470E] text-white shadow-[0_6px_16px_rgba(198,71,14,0.22)]"
-                        : "border-[#E3D0BC] bg-[#FFFCF8] text-[#241309] hover:border-[#D94F04] hover:text-[#D94F04]"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden={true} />
-                    <span>{OFFER_FILTER_LABELS[key]}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-2.5 self-start md:self-auto">
-              <label
-                htmlFor="offers-sort"
-                className="shrink-0 text-xs font-bold uppercase tracking-[0.1em] text-[#5C4B40]"
-              >
-                Sort by
-              </label>
-              <CustomDropdown
-                id="offers-sort"
-                variant="pill"
-                align="right"
-                ariaLabel="Sort offers"
-                value={sort}
-                onChange={(val) => {
-                  if (isOfferSortKey(val)) handleSortChange(val);
-                }}
-                options={(Object.keys(OFFER_SORT_LABELS) as OfferSortKey[]).map(
-                  (key) => ({
-                    value: key,
-                    label: OFFER_SORT_LABELS[key],
-                  })
-                )}
-              />
-            </div>
-          </div>
-        )}
-
         {/* Loading State */}
         {loading && <OffersSkeleton />}
 

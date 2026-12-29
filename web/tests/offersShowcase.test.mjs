@@ -59,7 +59,16 @@ test("resolveOfferHref, formatOfferDiscountBadge, and resolveOfferConditions der
     resolveOfferHref(makeOffer("c1", { scope: "category", categoryIds: ["biryani"] })),
     "/menu?category=biryani"
   );
-  assert.equal(resolveOfferHref(makeOffer("c2", { scope: "cart" })), "/menu?offer=true");
+  assert.equal(
+    resolveOfferHref(makeOffer("c_multi", { scope: "category", categoryIds: ["starters", "kababs", "kababs"] })),
+    "/menu?categories=kababs,starters"
+  );
+  assert.equal(
+    resolveOfferHref(makeOffer("p1", { scope: "product", productIds: ["b-pack", "a-pack", "a-pack", "bad/id"] })),
+    "/menu?ids=a-pack,b-pack"
+  );
+  assert.equal(resolveOfferHref(makeOffer("p_empty", { scope: "product", productIds: [] })), "/menu");
+  assert.equal(resolveOfferHref(makeOffer("c2", { scope: "cart" })), "/menu");
 
   assert.equal(
     formatOfferDiscountBadge(makeOffer("p", { badgeLabel: "", discountType: "percentage", discountValue: 15 })),

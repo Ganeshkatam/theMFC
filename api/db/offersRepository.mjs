@@ -93,11 +93,22 @@ export async function listActiveOffers({ client = null, now = new Date() } = {})
      WHERE status = 'active'
        AND starts_at <= $1
        AND (ends_at IS NULL OR ends_at > $1)
+       AND (total_usage_limit IS NULL OR used_count < total_usage_limit)
      ORDER BY created_at DESC`,
     [now instanceof Date ? now.toISOString() : new Date(now).toISOString()]
   );
   const hydrated = await hydrateOffers(db, rows);
-  return hydrated.filter((o) => isOfferWithinWindow(o, now));
+  return hydrated.filter((o) => {
+    if (!isOfferWithinWindow(o, now)) return false;
+    if (
+      o.totalUsageLimit !== null &&
+      o.totalUsageLimit !== undefined &&
+      Number(o.usedCount ?? 0) >= Number(o.totalUsageLimit)
+    ) {
+      return false;
+    }
+    return true;
+  });
 }
 
 export async function listOffersAdmin() {
@@ -623,6 +634,7 @@ export async function validateAndReserveOfferTx(
          AND coupon_code IS NULL
          AND starts_at <= $1
          AND (ends_at IS NULL OR ends_at > $1)
+         AND (total_usage_limit IS NULL OR used_count < total_usage_limit)
        ORDER BY created_at DESC`,
       [nowIso]
     );

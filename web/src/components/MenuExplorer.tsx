@@ -365,7 +365,13 @@ function filterAndPaginateLocal(
   const q = state.q.trim().toLowerCase();
   const filtered = filterV1RestaurantMenu(items).filter((item) => {
     if (!scopedCatIds.has(item.category)) return false;
-    if (state.category !== "all" && item.category !== state.category) return false;
+    if (state.ids.length > 0) {
+      if (!state.ids.includes(item.id.toLowerCase())) return false;
+    } else if (state.categories.length > 0) {
+      if (!state.categories.includes(item.category)) return false;
+    } else if (state.category !== "all" && item.category !== state.category) {
+      return false;
+    }
     if (state.diet === "veg" && item.dietary !== "veg") return false;
     if (state.diet === "non_veg" && item.dietary !== "non-veg") return false;
     if (state.availability === "available" && !item.available) return false;
@@ -679,7 +685,7 @@ export function MenuExplorer({
   const [addedId, setAddedId] = useState<string | null>(null);
   const [activeItem, setActiveItem] = useState<MenuItem | null>(null);
 
-  const filterKey = `${queryState.category}|${queryState.q}|${queryState.sort}|${queryState.diet}|${queryState.availability}|${queryState.offer ? 1 : 0}|${queryState.minPrice ?? ""}|${queryState.maxPrice ?? ""}|${queryState.limit}`;
+  const filterKey = `${queryState.category}|${queryState.categories.join(",")}|${queryState.ids.join(",")}|${queryState.q}|${queryState.sort}|${queryState.diet}|${queryState.availability}|${queryState.offer ? 1 : 0}|${queryState.minPrice ?? ""}|${queryState.maxPrice ?? ""}|${queryState.limit}`;
   const [visibleState, setVisibleState] = useState<{ key: string; count: number }>({
     key: filterKey,
     count: queryState.limit,
@@ -840,9 +846,15 @@ export function MenuExplorer({
   }, [hasMoreItems, loadMoreItems]);
 
   const activeCategoryLabel =
-    queryState.category === "all"
-      ? "All Items"
-      : scopedCategories.find((c) => c.id === queryState.category)?.label || "Items";
+    queryState.ids.length > 0
+      ? "Selected Offer Items"
+      : queryState.categories.length > 0
+        ? queryState.categories
+            .map((cid) => scopedCategories.find((c) => c.id === cid)?.label || cid)
+            .join(" & ")
+        : queryState.category === "all"
+          ? "All Items"
+          : scopedCategories.find((c) => c.id === queryState.category)?.label || "Items";
 
   const handleUpdateQty = useCallback(
     (item: MenuItem, nextQty: number, packMultiplier?: number) => {
@@ -902,10 +914,16 @@ export function MenuExplorer({
               <button
                 type="button"
                 role="tab"
-                aria-selected={queryState.category === "all"}
-                onClick={() => applyPatch({ category: "all" })}
+                aria-selected={
+                  queryState.category === "all" &&
+                  queryState.categories.length === 0 &&
+                  queryState.ids.length === 0
+                }
+                onClick={() => applyPatch({ category: "all", categories: [], ids: [] })}
                 className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-5 text-[13.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] ${
-                  queryState.category === "all"
+                  queryState.category === "all" &&
+                  queryState.categories.length === 0 &&
+                  queryState.ids.length === 0
                     ? "border-[#C6470E] bg-[linear-gradient(90deg,#D95E18_0%,#B83B0B_100%)] text-white shadow-[0_6px_16px_rgba(184,59,11,0.22)]"
                     : "border-[#E6D5C3] bg-[#FFFCF8] text-[#241309] hover:border-[#D95B16] hover:text-[#C84E10]"
                 }`}
@@ -923,7 +941,7 @@ export function MenuExplorer({
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    onClick={() => applyPatch({ category: cat.id })}
+                    onClick={() => applyPatch({ category: cat.id, categories: [], ids: [] })}
                     className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-[13.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] ${
                       active
                         ? "border-[#C6470E] bg-[linear-gradient(90deg,#D95E18_0%,#B83B0B_100%)] text-white shadow-[0_6px_16px_rgba(184,59,11,0.22)]"
@@ -1046,6 +1064,26 @@ export function MenuExplorer({
         {/* Active Filter Chips */}
         {(activeFilters || queryState.category !== "all" || queryState.sort !== "popular") && (
           <div className="flex flex-wrap items-center gap-2">
+            {queryState.ids.length > 0 && (
+              <button
+                type="button"
+                onClick={() => applyPatch({ ids: [] })}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E5D5C5] bg-white px-3 py-1 text-xs font-semibold text-[#2A1810]"
+              >
+                Selected Offer Items ({queryState.ids.length})
+                <X className="h-3 w-3" aria-hidden="true" />
+              </button>
+            )}
+            {queryState.categories.length > 0 && (
+              <button
+                type="button"
+                onClick={() => applyPatch({ categories: [] })}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E5D5C5] bg-white px-3 py-1 text-xs font-semibold text-[#2A1810]"
+              >
+                {activeCategoryLabel}
+                <X className="h-3 w-3" aria-hidden="true" />
+              </button>
+            )}
             {queryState.category !== "all" && (
               <button
                 type="button"
@@ -1156,14 +1194,31 @@ export function MenuExplorer({
           ))}
         </div>
       ) : displayedItems.length === 0 ? (
-        <EmptyState
-          variant="results"
-          title="No Results Found"
-          description="We couldn't find any dishes matching your selected category or filters. Try adjusting your search."
-          actionLabel="Reset Filters"
-          onAction={clearAllFilters}
-          actionVariant="outline"
-        />
+        <div className="space-y-4">
+          <EmptyState
+            variant="results"
+            title="No Results Found"
+            description={
+              queryState.ids.length > 0 && queryState.availability === "available"
+                ? "None of the selected offer items are currently available. Try checking sold-out items or browse the full menu."
+                : "We couldn't find any dishes matching your selected category or filters. Try adjusting your search."
+            }
+            actionLabel="Reset Filters"
+            onAction={clearAllFilters}
+            actionVariant="outline"
+          />
+          {queryState.ids.length > 0 && queryState.availability === "available" && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => applyPatch({ availability: "all" })}
+                className="inline-flex min-h-[42px] items-center rounded-full border border-[#C84E10] bg-white px-5 text-xs font-bold text-[#C84E10] transition hover:bg-[#FCEBD8]"
+              >
+                Include Sold Out
+              </button>
+            </div>
+          )}
+        </div>
       ) : (
         <div className="space-y-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">

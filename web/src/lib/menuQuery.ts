@@ -17,6 +17,8 @@ export type MenuAvailabilityFilter = "available" | "all";
 
 export interface MenuQueryState {
   category: string;
+  categories: string[];
+  ids: string[];
   q: string;
   sort: MenuSortMode;
   diet: MenuDietFilter;
@@ -53,6 +55,8 @@ export const MENU_AVAILABILITY_OPTIONS: readonly {
 
 export const DEFAULT_MENU_QUERY: MenuQueryState = {
   category: "all",
+  categories: [],
+  ids: [],
   q: "",
   sort: "popular",
   diet: "all",
@@ -65,7 +69,25 @@ export const DEFAULT_MENU_QUERY: MenuQueryState = {
 const VALID_SORTS = new Set<string>(MENU_SORT_OPTIONS.map((o) => o.value));
 const VALID_DIETS = new Set<string>(["all", "veg", "non_veg"]);
 const VALID_AVAIL = new Set<string>(["available", "all"]);
+export const MAX_CATEGORY_LIST = 20;
+export const MAX_PRODUCT_ID_LIST = 25;
+export const MAX_SLUG_LENGTH = 80;
 const CATEGORY_SLUG_RE = /^[a-z0-9-]+$/;
+
+function parseSlugList(raw: string, maxItems: number): string[] {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return [];
+  return [
+    ...new Set(
+      trimmed
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0 && s.length <= MAX_SLUG_LENGTH && CATEGORY_SLUG_RE.test(s))
+    ),
+  ]
+    .sort()
+    .slice(0, maxItems);
+}
 
 function getFirstValue(
   input: URLSearchParams | Record<string, string | string[] | undefined>,
@@ -90,12 +112,24 @@ function parseOptionalPrice(raw: string): number | undefined {
 /**
  * Parses URLSearchParams or Next.js searchParams record into a safe, normalized
  * MenuQueryState. Never throws on malformed user input.
+ * Deterministic filter precedence (matching API): `ids` > `categories` > `category`.
  */
 export function parseMenuQuery(
   input: URLSearchParams | Record<string, string | string[] | undefined>
 ): MenuQueryState {
   const rawCategory = getFirstValue(input, "category").trim().toLowerCase();
-  const category = rawCategory && CATEGORY_SLUG_RE.test(rawCategory) ? rawCategory : "all";
+  let category =
+    rawCategory && rawCategory.length <= MAX_SLUG_LENGTH && CATEGORY_SLUG_RE.test(rawCategory)
+      ? rawCategory
+      : "all";
+  let categories = parseSlugList(getFirstValue(input, "categories"), MAX_CATEGORY_LIST);
+  const ids = parseSlugList(getFirstValue(input, "ids"), MAX_PRODUCT_ID_LIST);
+  if (ids.length > 0) {
+    category = "all";
+    categories = [];
+  } else if (categories.length > 0) {
+    category = "all";
+  }
 
   const q = getFirstValue(input, "q").trim().slice(0, 120);
 
@@ -117,7 +151,7 @@ export function parseMenuQuery(
     ? (rawAvail as MenuAvailabilityFilter)
     : DEFAULT_MENU_QUERY.availability;
 
-  let minPrice = parseOptionalPrice(getFirstValue(input, "minPrice"));
+  const minPrice = parseOptionalPrice(getFirstValue(input, "minPrice"));
   let maxPrice = parseOptionalPrice(getFirstValue(input, "maxPrice"));
   if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
     maxPrice = undefined;
@@ -137,6 +171,8 @@ export function parseMenuQuery(
 
   return {
     category,
+    categories,
+    ids,
     q,
     sort,
     diet,
@@ -162,6 +198,15 @@ export function serializeMenuQuery(
 
   if (includeDefaults || merged.category !== DEFAULT_MENU_QUERY.category) {
     params.set("category", merged.category);
+  }
+  const normalizedIds = [...new Set(merged.ids)].sort().slice(0, MAX_PRODUCT_ID_LIST);
+  const normalizedCats = [...new Set(merged.categories)].sort().slice(0, MAX_CATEGORY_LIST);
+  if (normalizedIds.length > 0) {
+    params.delete("category");
+    params.set("ids", normalizedIds.join(","));
+  } else if (normalizedCats.length > 0) {
+    params.delete("category");
+    params.set("categories", normalizedCats.join(","));
   }
   if (merged.q.trim()) {
     params.set("q", merged.q.trim());
@@ -213,6 +258,8 @@ export function updateMenuQuery(
 ): MenuQueryState {
   const resetsPage =
     (patch.category !== undefined && patch.category !== current.category) ||
+    (patch.categories !== undefined && patch.categories.join(",") !== current.categories.join(",")) ||
+    (patch.ids !== undefined && patch.ids.join(",") !== current.ids.join(",")) ||
     (patch.q !== undefined && patch.q !== current.q) ||
     (patch.sort !== undefined && patch.sort !== current.sort) ||
     (patch.diet !== undefined && patch.diet !== current.diet) ||
@@ -252,6 +299,8 @@ export function buildLegacyCategoryRedirectHref(
 
 export function hasActiveMenuFilters(state: MenuQueryState): boolean {
   return (
+    state.categories.length > 0 ||
+    state.ids.length > 0 ||
     state.q.trim() !== "" ||
     state.diet !== "all" ||
     state.availability !== DEFAULT_MENU_QUERY.availability ||

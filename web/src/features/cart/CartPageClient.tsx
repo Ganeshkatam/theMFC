@@ -21,6 +21,7 @@ import { getMenuItemImage } from "@/lib/images";
 import { formatMenuItemRate } from "@/lib/format";
 import { getCartLineKey } from "@/lib/cartLineCore";
 import { getPublicApiBase } from "@/lib/env";
+import { resolveOfferHref, type OfferLike } from "@/lib/offersShowcaseCore";
 import type { Branch } from "@/lib/types";
 
 function formatCategoryName(categoryId: string): string {
@@ -60,6 +61,8 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
   } | null>(null);
 
   const autoAppliedUrlCouponRef = useRef(false);
+  const [pendingUrlCoupon, setPendingUrlCoupon] = useState("");
+  const [pendingCouponHref, setPendingCouponHref] = useState("/menu");
 
   const handleValidateCoupon = useCallback(
     async (e?: React.FormEvent, codeOverride?: string) => {
@@ -123,26 +126,68 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
   // Pre-fill & auto-validate coupon from /offers -> /cart?coupon=CODE
   useEffect(() => {
     if (autoAppliedUrlCouponRef.current || entries.length === 0) return;
+    let cancelled = false;
     try {
       const code = new URLSearchParams(window.location.search).get("coupon");
       const clean = (code || "").trim().toUpperCase();
       if (clean) {
         autoAppliedUrlCouponRef.current = true;
-        setCouponInput(clean);
-        void handleValidateCoupon(undefined, clean);
+        queueMicrotask(() => {
+          if (cancelled) return;
+          setCouponInput(clean);
+          void handleValidateCoupon(undefined, clean);
+        });
       }
     } catch {
       // Ignore query parse failures
     }
+    return () => {
+      cancelled = true;
+    };
   }, [entries.length, handleValidateCoupon]);
+
+  // Preserve ?coupon=CODE on empty cart and link directly to eligible menu items
+  useEffect(() => {
+    if (entries.length > 0) return;
+    let cancelled = false;
+    try {
+      const raw = new URLSearchParams(window.location.search).get("coupon") || "";
+      const clean = raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 32);
+      if (!clean) return;
+      queueMicrotask(() => {
+        if (!cancelled) setPendingUrlCoupon(clean);
+      });
+      void fetch(`${getPublicApiBase()}/offers`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { offers?: OfferLike[] } | null) => {
+          if (cancelled) return;
+          const match = (data?.offers || []).find(
+            (o) => (o.couponCode || "").trim().toUpperCase() === clean
+          );
+          if (match) setPendingCouponHref(resolveOfferHref(match));
+        })
+        .catch(() => {
+          // Keep fallback /menu link
+        });
+    } catch {
+      // Ignore query parse failures
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [entries.length]);
 
   if (entries.length === 0) {
     return (
       <EmptyState
         title="Your cart is empty"
-        description="Explore our biryanis, curries, starters, noodles, and burgers to start your order."
-        actionLabel="Explore Menu"
-        actionHref="/menu"
+        description={
+          pendingUrlCoupon
+            ? `Coupon ${pendingUrlCoupon} is ready — add eligible items to validate and apply it. Final eligibility is confirmed at checkout.`
+            : "Explore our biryanis, curries, starters, noodles, and burgers to start your order."
+        }
+        actionLabel={pendingUrlCoupon ? "Browse Eligible Items" : "Explore Menu"}
+        actionHref={pendingUrlCoupon ? pendingCouponHref : "/menu"}
       />
     );
   }

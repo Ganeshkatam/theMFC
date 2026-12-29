@@ -437,3 +437,46 @@ test("listEligibleCouponOffers strictly filters out ineligible coupons and order
   assert.equal(noBranch.eligible, false);
   assert.equal(noBranch.code, "OFFER_BRANCH_REQUIRED");
 });
+
+test("listActiveOffers and auto-offer selection exclude exhausted offers while preserving explicit coupon validation", async () => {
+  const fs = await import("node:fs");
+  const repoSrc = fs.readFileSync(
+    new URL("../db/offersRepository.mjs", import.meta.url),
+    "utf8"
+  );
+
+  // listActiveOffers SQL and hydrated filter must exclude exhausted usage limits
+  const listStart = repoSrc.indexOf("export async function listActiveOffers");
+  const listBlock = repoSrc.slice(listStart, listStart + 1200);
+  assert.match(listBlock, /total_usage_limit IS NULL OR used_count < total_usage_limit/);
+  assert.match(listBlock, /Number\(o\.usedCount \?\? 0\) >= Number\(o\.totalUsageLimit\)/);
+
+  // Auto-offer branch inside validateAndReserveOfferTx excludes exhausted offers
+  const reserveStart = repoSrc.indexOf("export async function validateAndReserveOfferTx");
+  const autoBlock = repoSrc.slice(reserveStart, reserveStart + 1800);
+  assert.match(autoBlock, /total_usage_limit IS NULL OR used_count < total_usage_limit/);
+
+  // Explicit coupon lookup queries directly by coupon_code so exhausted codes still return OFFER_USAGE_LIMIT_REACHED
+  assert.match(repoSrc, /SELECT \* FROM offers WHERE UPPER\(coupon_code\) = \$1 LIMIT 1/);
+  assert.match(repoSrc, /SELECT \* FROM offers WHERE UPPER\(coupon_code\) = \$1 FOR UPDATE/);
+
+  const exhaustedCheck = evaluateOfferForCart({
+    offer: {
+      id: "ofr_cap",
+      title: "Capped Promo",
+      couponCode: "CAP10",
+      discountType: "fixed_amount",
+      discountValue: 50,
+      scope: "cart",
+      totalUsageLimit: 5,
+      usedCount: 5,
+      status: "active",
+      startsAt: "2026-12-01T00:00:00Z",
+      endsAt: "2026-12-31T00:00:00Z",
+    },
+    lines: SAMPLE_LINES,
+    now: NOW,
+  });
+  assert.equal(exhaustedCheck.eligible, false);
+  assert.equal(exhaustedCheck.code, "OFFER_USAGE_LIMIT_REACHED");
+});

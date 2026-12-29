@@ -17,29 +17,86 @@ export const MENU_AVAILABILITY_VALUES = Object.freeze(["available", "all"]);
 
 export const DEFAULT_MENU_LIMIT = 20;
 export const MAX_MENU_LIMIT = 100;
+export const MAX_CATEGORY_LIST = 20;
+export const MAX_PRODUCT_ID_LIST = 25;
+export const MAX_SLUG_LENGTH = 80;
+const SLUG_RE = /^[a-z0-9-]+$/;
 
 function firstParam(val) {
   if (Array.isArray(val)) return val[0] ?? "";
   return val == null ? "" : String(val);
 }
 
+function parseSlugListParam(raw, { maxItems, errorCode, label }) {
+  const trimmed = firstParam(raw).trim().toLowerCase();
+  if (!trimmed) return { ok: true, values: [] };
+  const parts = trimmed
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const deduped = [...new Set(parts)].sort();
+  if (deduped.length > maxItems) {
+    return {
+      ok: false,
+      status: 400,
+      code: errorCode,
+      error: `${label} accepts at most ${maxItems} values.`,
+    };
+  }
+  if (deduped.some((s) => s.length > MAX_SLUG_LENGTH || !SLUG_RE.test(s))) {
+    return {
+      ok: false,
+      status: 400,
+      code: errorCode,
+      error: `Invalid ${label} parameter.`,
+    };
+  }
+  return { ok: true, values: deduped };
+}
+
 /**
  * Parses URLSearchParams into a normalized, validated menu query contract.
  * Supports legacy aliases (`dietary=non-veg`, `availableOnly=true`) alongside the
- * canonical query contract (`category`, `q`, `sort`, `diet`, `availability`,
- * `minPrice`, `maxPrice`, `offer`, `page`, `limit`).
+ * canonical query contract (`category`, `categories`, `ids`, `q`, `sort`, `diet`,
+ * `availability`, `minPrice`, `maxPrice`, `offer`, `page`, `limit`).
+ *
+ * Deterministic filter precedence: `ids` > `categories` > `category`.
  */
 export function parseMenuApiQuery(searchParams) {
   const rawCategory = firstParam(searchParams.get("category")).trim().toLowerCase();
-  const category = rawCategory || "all";
+  let category = rawCategory || "all";
 
-  if (category !== "all" && !/^[a-z0-9-]+$/.test(category)) {
+  if (category !== "all" && (category.length > MAX_SLUG_LENGTH || !SLUG_RE.test(category))) {
     return {
       ok: false,
       status: 400,
       code: "INVALID_CATEGORY",
       error: "Invalid category parameter.",
     };
+  }
+
+  const parsedCategories = parseSlugListParam(searchParams.get("categories"), {
+    maxItems: MAX_CATEGORY_LIST,
+    errorCode: "INVALID_CATEGORY",
+    label: "categories",
+  });
+  if (!parsedCategories.ok) return parsedCategories;
+
+  const parsedIds = parseSlugListParam(searchParams.get("ids"), {
+    maxItems: MAX_PRODUCT_ID_LIST,
+    errorCode: "INVALID_PRODUCT_IDS",
+    label: "ids",
+  });
+  if (!parsedIds.ok) return parsedIds;
+
+  // Deterministic precedence: ids > categories > category
+  let categories = parsedCategories.values;
+  const ids = parsedIds.values;
+  if (ids.length > 0) {
+    category = "all";
+    categories = [];
+  } else if (categories.length > 0) {
+    category = "all";
   }
 
   const q = firstParam(searchParams.get("q")).trim().slice(0, 120);
@@ -173,6 +230,8 @@ export function parseMenuApiQuery(searchParams) {
     ok: true,
     value: {
       category,
+      categories,
+      ids,
       q,
       sort,
       diet,

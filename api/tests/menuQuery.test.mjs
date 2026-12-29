@@ -18,6 +18,8 @@ test("parseMenuApiQuery parses canonical defaults and full query contract", () =
   assert.equal(def.ok, true);
   assert.deepEqual(def.value, {
     category: "all",
+    categories: [],
+    ids: [],
     q: "",
     sort: "popular",
     diet: "all",
@@ -39,6 +41,8 @@ test("parseMenuApiQuery parses canonical defaults and full query contract", () =
   assert.equal(full.ok, true);
   assert.deepEqual(full.value, {
     category: "biryani",
+    categories: [],
+    ids: [],
     q: "chicken",
     sort: "price_asc",
     diet: "non_veg",
@@ -100,4 +104,45 @@ test("server GET /menu validates category before caching and applies unified bra
   assert.match(repo, /m\.category_id = ANY\(\$1::text\[\]\)/);
   assert.match(repo, /ILIKE/);
   assert.match(repo, /LIMIT .* OFFSET/);
+});
+
+test("parseMenuApiQuery validates categories & ids, enforces deterministic precedence (ids > categories > category), and isolates cache keys", () => {
+  // Multi-category deduped & sorted
+  const multiCat = parseMenuApiQuery(new URLSearchParams("categories=Starters,kababs,kababs&category=biryani"));
+  assert.equal(multiCat.ok, true);
+  assert.deepEqual(multiCat.value.categories, ["kababs", "starters"]);
+  assert.equal(multiCat.value.category, "all");
+
+  // ids takes precedence over categories & category
+  const withIds = parseMenuApiQuery(
+    new URLSearchParams("ids=b-pack,a-pack,a-pack&categories=kababs&category=biryani")
+  );
+  assert.equal(withIds.ok, true);
+  assert.deepEqual(withIds.value.ids, ["a-pack", "b-pack"]);
+  assert.deepEqual(withIds.value.categories, []);
+  assert.equal(withIds.value.category, "all");
+
+  // Invalid slugs & limits rejected with 400
+  const badCat = parseMenuApiQuery(new URLSearchParams("categories=kababs,bad$id"));
+  assert.equal(badCat.ok, false);
+  assert.equal(badCat.code, "INVALID_CATEGORY");
+
+  const badIds = parseMenuApiQuery(new URLSearchParams("ids=a-pack,../secret"));
+  assert.equal(badIds.ok, false);
+  assert.equal(badIds.code, "INVALID_PRODUCT_IDS");
+
+  const tooManyCats = Array.from({ length: 21 }, (_, i) => `cat-${i}`).join(",");
+  assert.equal(parseMenuApiQuery(new URLSearchParams(`categories=${tooManyCats}`)).ok, false);
+
+  const tooManyIds = Array.from({ length: 26 }, (_, i) => `item-${i}`).join(",");
+  assert.equal(parseMenuApiQuery(new URLSearchParams(`ids=${tooManyIds}`)).ok, false);
+
+  const tooLongSlug = "a".repeat(81);
+  assert.equal(parseMenuApiQuery(new URLSearchParams(`ids=${tooLongSlug}`)).ok, false);
+
+  // Cache key includes categories & ids and preserves V1 category restriction
+  const server = fs.readFileSync(path.join(API_ROOT, "server.mjs"), "utf8");
+  assert.match(server, /cs:\s*qState\.categories/);
+  assert.match(server, /ids:\s*qState\.ids/);
+  assert.match(server, /isV1RestaurantCategory\(cid\)\s*&&\s*allowedCatSet\.has\(cid\)/);
 });

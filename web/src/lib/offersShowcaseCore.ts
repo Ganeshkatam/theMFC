@@ -66,16 +66,52 @@ export function filterActiveEligibleOffers(
   return out;
 }
 
+const SAFE_OFFER_SLUG_RE = /^[a-z0-9-]+$/;
+
+function normalizeOfferSlugList(raw: unknown, maxItems: number): string[] {
+  if (!Array.isArray(raw)) return [];
+  return [
+    ...new Set(
+      raw
+        .map((v) => String(v ?? "").trim().toLowerCase())
+        .filter((s) => s.length > 0 && s.length <= 80 && SAFE_OFFER_SLUG_RE.test(s))
+    ),
+  ]
+    .sort()
+    .slice(0, maxItems);
+}
+
+/**
+ * Resolves an offer CTA destination using ONLY supported `/menu` query params:
+ *   - product scope: `/menu?ids=<sorted,deduped>`
+ *   - single category: `/menu?category=<id>`
+ *   - multi-category: `/menu?categories=<sorted,deduped>`
+ *   - cart-wide or empty scope: `/menu`
+ *
+ * Intentionally avoids `/menu?offer=true` because coupon-gated offers do not
+ * populate `item.activeOffer` on menu sticker prices.
+ */
 export function resolveOfferHref(offer: OfferLike): string {
-  if (
-    offer.scope === "category" &&
-    Array.isArray(offer.categoryIds) &&
-    offer.categoryIds.length === 1 &&
-    offer.categoryIds[0]
-  ) {
-    return `/menu?category=${encodeURIComponent(offer.categoryIds[0])}`;
+  if (offer.scope === "product") {
+    const ids = normalizeOfferSlugList(offer.productIds, 25);
+    if (ids.length > 0) {
+      return `/menu?ids=${ids.map(encodeURIComponent).join(",")}`;
+    }
+    return "/menu";
   }
-  return "/menu?offer=true";
+
+  if (offer.scope === "category") {
+    const cats = normalizeOfferSlugList(offer.categoryIds, 20);
+    if (cats.length === 1) {
+      return `/menu?category=${encodeURIComponent(cats[0])}`;
+    }
+    if (cats.length > 1) {
+      return `/menu?categories=${cats.map(encodeURIComponent).join(",")}`;
+    }
+    return "/menu";
+  }
+
+  return "/menu";
 }
 
 export function formatOfferDiscountBadge(offer: OfferLike): string {

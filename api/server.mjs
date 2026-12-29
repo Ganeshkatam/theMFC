@@ -1439,6 +1439,8 @@ const server = http.createServer(async (req, res) => {
         }
         const cacheKey = JSON.stringify({
           c: qState.category,
+          cs: qState.categories,
+          ids: qState.ids,
           q: qState.q.toLowerCase(),
           s: qState.sort,
           d: qState.diet,
@@ -1481,7 +1483,17 @@ const server = http.createServer(async (req, res) => {
               const { activeOffer: _oldOffer, ...rest } = item;
               return activeOffer ? { ...rest, activeOffer } : rest;
             });
-            if (qState.category !== "all") {
+            if (qState.ids.length > 0) {
+              const idFilter = new Set(qState.ids);
+              items = items.filter((i) => idFilter.has(String(i.id || "").toLowerCase()));
+            } else if (qState.categories.length > 0) {
+              const catFilter = new Set(
+                qState.categories.filter(
+                  (cid) => isV1RestaurantCategory(cid) && allowedCatSet.has(cid)
+                )
+              );
+              items = items.filter((i) => catFilter.has(i.category));
+            } else if (qState.category !== "all") {
               items = items.filter((i) => i.category === qState.category);
             }
             const dbDiet = dietParamToDbValue(qState.diet);
@@ -1536,7 +1548,14 @@ const server = http.createServer(async (req, res) => {
               updatedAt: store.updatedAt,
             };
           },
-          { ttlSeconds: DOMAIN_TTL_SECONDS.menuList, hotKey: qState.category === "all" && !qState.q }
+          {
+            ttlSeconds: DOMAIN_TTL_SECONDS.menuList,
+            hotKey:
+              qState.category === "all" &&
+              qState.categories.length === 0 &&
+              qState.ids.length === 0 &&
+              !qState.q,
+          }
         );
         if (!result.ok) {
           return sendJson(req, res, result.status || 400, {
@@ -1559,6 +1578,8 @@ const server = http.createServer(async (req, res) => {
             pagination: result.pagination,
             appliedFilters: {
               category: qState.category,
+              categories: qState.categories,
+              ids: qState.ids,
               q: qState.q,
               sort: qState.sort,
               diet: qState.diet,
@@ -1597,7 +1618,19 @@ const server = http.createServer(async (req, res) => {
         });
       }
       let items = filterV1RestaurantMenu(scoped.menu);
-      if (qState.category !== "all") items = items.filter((i) => i.category === qState.category);
+      if (qState.ids.length > 0) {
+        const idFilter = new Set(qState.ids);
+        items = items.filter((i) => idFilter.has(String(i.id || "").toLowerCase()));
+      } else if (qState.categories.length > 0) {
+        const catFilter = new Set(
+          qState.categories.filter(
+            (cid) => isV1RestaurantCategory(cid) && allowedCatSet.has(cid)
+          )
+        );
+        items = items.filter((i) => catFilter.has(i.category));
+      } else if (qState.category !== "all") {
+        items = items.filter((i) => i.category === qState.category);
+      }
       const dbDiet = dietParamToDbValue(qState.diet);
       if (dbDiet) items = items.filter((i) => i.dietary === dbDiet);
       if (qState.floor) items = items.filter((i) => i.floor === qState.floor);
@@ -1647,6 +1680,8 @@ const server = http.createServer(async (req, res) => {
           },
           appliedFilters: {
             category: qState.category,
+            categories: qState.categories,
+            ids: qState.ids,
             q: qState.q,
             sort: qState.sort,
             diet: qState.diet,

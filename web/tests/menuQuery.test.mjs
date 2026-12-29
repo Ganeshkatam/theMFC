@@ -19,6 +19,8 @@ test("parseMenuQuery normalizes values and rejects malformed parameters safely",
   const def = parseMenuQuery({});
   assert.deepEqual(def, {
     category: "all",
+    categories: [],
+    ids: [],
     q: "",
     sort: "popular",
     diet: "all",
@@ -42,6 +44,8 @@ test("parseMenuQuery normalizes values and rejects malformed parameters safely",
   });
   assert.deepEqual(parsed, {
     category: "biryani",
+    categories: [],
+    ids: [],
     q: "chicken",
     sort: "price_desc",
     diet: "non_veg",
@@ -151,4 +155,32 @@ test("legacy category route permanently redirects and navigation links use canon
   assert.doesNotMatch(explorer, /aria-label="Menu pagination"/, "MenuExplorer must use on-demand rendering instead of pagination");
   assert.match(explorer, /IntersectionObserver/);
   assert.match(explorer, /Load more dishes/);
+});
+
+test("parseMenuQuery & buildMenuHref enforce categories/ids caps, sanitization, and ids > categories > category precedence", () => {
+  const multiCat = parseMenuQuery({ categories: "starters,kababs,kababs,bad$id", category: "biryani" });
+  assert.deepEqual(multiCat.categories, ["kababs", "starters"]);
+  assert.equal(multiCat.category, "all");
+  assert.equal(hasActiveMenuFilters(multiCat), true);
+
+  const withIds = parseMenuQuery({
+    ids: "b-item,a-item,a-item,../evil",
+    categories: "kababs,starters",
+    category: "biryani",
+  });
+  assert.deepEqual(withIds.ids, ["a-item", "b-item"]);
+  assert.deepEqual(withIds.categories, []);
+  assert.equal(withIds.category, "all");
+  assert.equal(hasActiveMenuFilters(withIds), true);
+
+  const overCats = Array.from({ length: 24 }, (_, i) => `cat-${i}`).join(",");
+  assert.equal(parseMenuQuery({ categories: overCats }).categories.length, 20);
+
+  const overIds = Array.from({ length: 30 }, (_, i) => `item-${i}`).join(",");
+  assert.equal(parseMenuQuery({ ids: overIds }).ids.length, 25);
+
+  assert.equal(buildMenuHref({ ids: ["b", "a", "a"], category: "biryani" }), "/menu?ids=a%2Cb");
+  assert.equal(buildMenuHref({ categories: ["starters", "kababs"] }), "/menu?categories=kababs%2Cstarters");
+  const reset = updateMenuQuery(parseMenuQuery({ ids: "a-item", page: "3" }), { ids: ["b-item"] });
+  assert.equal(reset.page, 1);
 });
