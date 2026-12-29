@@ -8,6 +8,13 @@ import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { useToast } from "@/components/feedback/ToastProvider";
 import { formatAccountDateTime } from "@/lib/accountCore";
+import { WEB_CACHE_TTLS } from "@/lib/cacheConfig";
+import {
+  clearTtlCachePrefix,
+  getTtlCacheEntry,
+  loadWithTtlCache,
+  setTtlCacheEntry,
+} from "@/lib/ttlCache";
 
 interface HeaderNotification {
   id: string;
@@ -19,7 +26,7 @@ interface HeaderNotification {
   createdAt: string;
 }
 
-const POLL_INTERVAL_MS = 60_000;
+const NOTIFICATIONS_CACHE_PREFIX = "notifications:";
 
 export function HeaderNotifications({ isElevated }: { isElevated: boolean }) {
   const pathname = usePathname();
@@ -34,54 +41,60 @@ export function HeaderNotifications({ isElevated }: { isElevated: boolean }) {
 
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const hasLoadedOnceRef = useRef(false);
+  const cacheKey = customer ? `${NOTIFICATIONS_CACHE_PREFIX}${customer.id}` : null;
 
   const fetchNotifications = useCallback(
-    async ({ silent = false }: { silent?: boolean } = {}) => {
-      if (!customer) return;
-      if (!silent) setLoading(true);
+    async ({ force = false }: { force?: boolean } = {}) => {
+      if (!customer || !cacheKey) return;
+      const existing = !force
+        ? getTtlCacheEntry<HeaderNotification[]>(cacheKey)
+        : null;
+      if (existing) {
+        setItems(existing.value);
+        setLoadError(null);
+        return;
+      }
+
+      setLoading(true);
       setLoadError(null);
       try {
-        const res = await authedFetch("/customer/notifications?limit=20");
-        if (!res.ok) {
-          if (!silent || !hasLoadedOnceRef.current) {
-            setLoadError("We couldn't load your notifications right now.");
-          }
-          return;
-        }
-        const data = (await res.json()) as { notifications?: HeaderNotification[] };
-        setItems(Array.isArray(data.notifications) ? data.notifications : []);
-        hasLoadedOnceRef.current = true;
+        const result = await loadWithTtlCache<HeaderNotification[]>({
+          key: cacheKey,
+          ttlMs: WEB_CACHE_TTLS.notificationsTtlMs,
+          force,
+          fetcher: async () => {
+            const res = await authedFetch("/customer/notifications?limit=20");
+            if (!res.ok) {
+              throw new Error("NOTIFICATIONS_FETCH_FAILED");
+            }
+            const data = (await res.json()) as { notifications?: HeaderNotification[] };
+            return Array.isArray(data.notifications) ? data.notifications : [];
+          },
+        });
+        setItems(result.value);
       } catch {
-        if (!silent || !hasLoadedOnceRef.current) {
-          setLoadError("Couldn't connect to MFC right now.");
-        }
+        setLoadError("We couldn't load your notifications right now.");
       } finally {
-        if (!silent) setLoading(false);
+        setLoading(false);
       }
     },
-    [authedFetch, customer]
+    [authedFetch, cacheKey, customer]
   );
 
-  // Clear state immediately on sign-out or customer switch
+  // Hydrate badge strictly from unexpired cache (zero eager network call on mount)
   useEffect(() => {
-    setItems([]);
     setLoadError(null);
     setOpen(false);
-    hasLoadedOnceRef.current = false;
+    if (!customer?.id) {
+      clearTtlCachePrefix(NOTIFICATIONS_CACHE_PREFIX);
+      setItems([]);
+      return;
+    }
+    const cached = getTtlCacheEntry<HeaderNotification[]>(
+      `${NOTIFICATIONS_CACHE_PREFIX}${customer.id}`
+    );
+    setItems(cached ? cached.value : []);
   }, [customer?.id]);
-
-  // Initial fetch + gentle background refresh when tab is visible
-  useEffect(() => {
-    if (!customer) return;
-    void fetchNotifications({ silent: false });
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void fetchNotifications({ silent: true });
-      }
-    }, POLL_INTERVAL_MS);
-    return () => window.clearInterval(interval);
-  }, [customer, fetchNotifications]);
 
   // Close popover on route navigation
   useEffect(() => {
@@ -120,7 +133,7 @@ export function HeaderNotifications({ isElevated }: { isElevated: boolean }) {
     setOpen((prev) => {
       const next = !prev;
       if (next) {
-        void fetchNotifications({ silent: hasLoadedOnceRef.current });
+        void fetchNotifications({ force: false });
       }
       return next;
     });
@@ -135,9 +148,15 @@ export function HeaderNotifications({ isElevated }: { isElevated: boolean }) {
       );
       if (res.ok) {
         const nowIso = new Date().toISOString();
-        setItems((prev) =>
-          prev.map((n) => (n.id === id ? { ...n, readAt: n.readAt || nowIso } : n))
-        );
+        setItems((prev) => {
+          const next = prev.map((n) =>
+            n.id === id ? { ...n, readAt: n.readAt || nowIso } : n
+          );
+          if (cacheKey) {
+            setTtlCacheEntry(cacheKey, next, WEB_CACHE_TTLS.notificationsTtlMs);
+          }
+          return next;
+        });
       }
     } catch {
       toast.error("Couldn't update notification.");
@@ -163,9 +182,15 @@ export function HeaderNotifications({ isElevated }: { isElevated: boolean }) {
       });
       if (readIds.size > 0) {
         const nowIso = new Date().toISOString();
-        setItems((prev) =>
-          prev.map((n) => (readIds.has(n.id) ? { ...n, readAt: n.readAt || nowIso } : n))
-        );
+        setItems((prev) => {
+          const next = prev.map((n) =>
+            readIds.has(n.id) ? { ...n, readAt: n.readAt || nowIso } : n
+          );
+          if (cacheKey) {
+            setTtlCacheEntry(cacheKey, next, WEB_CACHE_TTLS.notificationsTtlMs);
+          }
+          return next;
+        });
         toast.success(
           readIds.size === unreadCount
             ? "All notifications marked as read."
@@ -231,17 +256,32 @@ export function HeaderNotifications({ isElevated }: { isElevated: boolean }) {
                 </span>
               )}
             </div>
-            {unreadCount > 0 && csrfToken && (
+            <div className="flex items-center gap-1">
               <button
                 type="button"
-                disabled={markingAll}
-                onClick={() => void handleMarkAllRead()}
-                className="inline-flex min-h-[30px] items-center gap-1 rounded-full px-2.5 text-[11px] font-bold text-[#C2410C] transition hover:bg-[#FCE8D5] disabled:opacity-50"
+                disabled={loading}
+                onClick={() => void fetchNotifications({ force: true })}
+                aria-label="Refresh notifications"
+                title="Refresh notifications"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#6B4A32] transition hover:bg-[#FCE8D5] hover:text-[#C2410C] disabled:opacity-50"
               >
-                <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                {markingAll ? "Marking…" : "Mark all read"}
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
               </button>
-            )}
+              {unreadCount > 0 && csrfToken && (
+                <button
+                  type="button"
+                  disabled={markingAll}
+                  onClick={() => void handleMarkAllRead()}
+                  className="inline-flex min-h-[30px] items-center gap-1 rounded-full px-2.5 text-[11px] font-bold text-[#C2410C] transition hover:bg-[#FCE8D5] disabled:opacity-50"
+                >
+                  <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  {markingAll ? "Marking…" : "Mark all read"}
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Panel Body */}
@@ -264,7 +304,7 @@ export function HeaderNotifications({ isElevated }: { isElevated: boolean }) {
                 <p className="mt-2 text-xs font-medium text-[#7F1D1D]">{loadError}</p>
                 <button
                   type="button"
-                  onClick={() => void fetchNotifications({ silent: false })}
+                  onClick={() => void fetchNotifications({ force: true })}
                   className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#E5B4BA] bg-white px-4 text-xs font-bold text-[#991B1B] hover:bg-[#FCECED]"
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />

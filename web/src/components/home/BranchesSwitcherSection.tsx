@@ -14,6 +14,7 @@ export function BranchesSwitcherSection({
     <section
       id="branches-panel"
       aria-label="Our Branches"
+      style={{ contentVisibility: "auto", containIntrinsicSize: "auto none auto 520px" }}
       className="relative scroll-mt-[74px] overflow-hidden bg-[radial-gradient(circle_at_50%_20%,#FFFDF9_0%,#FDF5EA_62%,#F8E9D6_100%)] py-11 sm:py-16 lg:py-20"
     >
       <div className="relative z-10 mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-12">

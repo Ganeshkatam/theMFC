@@ -1,10 +1,14 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { AlertCircle, ArrowRight, Camera } from "lucide-react";
+import { AlertCircle, ArrowRight, Camera, RefreshCw } from "lucide-react";
 import type { GalleryImage } from "@/lib/types";
+import { getPublicApiBase } from "@/lib/env";
+import { WEB_CACHE_TTLS } from "@/lib/cacheConfig";
+import { sanitizeMediaUrlsDeep } from "@/lib/mediaUrl";
+import { getTtlCacheEntry, loadWithTtlCache } from "@/lib/ttlCache";
 import {
   buildGalleryHomepageSlots,
   normalizeGalleryImages,
@@ -12,11 +16,15 @@ import {
 } from "@/lib/galleryCore";
 import { GalleryLightbox } from "@/components/gallery/GalleryLightbox";
 
+const HOMEPAGE_GALLERY_CACHE_KEY = "gallery:5";
+
 interface FoodGallerySectionProps {
-  images: GalleryImage[];
+  images?: GalleryImage[];
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
+  /** When true, loads gallery photos on demand when scrolled near view using a TTL cache. */
+  deferred?: boolean;
 }
 
 function SlantedGalleryTile({
@@ -80,12 +88,86 @@ function GallerySkeleton() {
 }
 
 export function FoodGallerySection({
-  images: rawImages,
-  loading = false,
-  error = null,
+  images: propImages = [],
+  loading: propLoading = false,
+  error: propError = null,
   onRetry,
+  deferred = false,
 }: FoodGallerySectionProps) {
+  const sectionRef = useRef<HTMLElement>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [deferredImages, setDeferredImages] = useState<GalleryImage[]>(propImages);
+  const [deferredLoading, setDeferredLoading] = useState<boolean>(deferred);
+  const [deferredError, setDeferredError] = useState<string | null>(null);
+  const hasTriggeredRef = useRef(false);
+
+  const loadGallery = useCallback(async ({ force = false }: { force?: boolean } = {}) => {
+    setDeferredLoading(true);
+    setDeferredError(null);
+    try {
+      const result = await loadWithTtlCache<GalleryImage[]>({
+        key: HOMEPAGE_GALLERY_CACHE_KEY,
+        ttlMs: WEB_CACHE_TTLS.galleryTtlMs,
+        force,
+        fetcher: async () => {
+          const res = await fetch(`${getPublicApiBase()}/gallery?limit=5`, {
+            cache: "no-store",
+            signal: AbortSignal.timeout(WEB_CACHE_TTLS.apiRequestTimeoutMs),
+          });
+          if (!res.ok) throw new Error("GALLERY_FETCH_FAILED");
+          const data = sanitizeMediaUrlsDeep(
+            (await res.json()) as { images?: GalleryImage[] }
+          );
+          return Array.isArray(data.images) ? data.images : [];
+        },
+      });
+      setDeferredImages(result.value);
+    } catch {
+      setDeferredError("Unable to load gallery photographs right now.");
+    } finally {
+      setDeferredLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!deferred) return;
+    // Serve immediately if unexpired cache entry already exists
+    const cached = getTtlCacheEntry<GalleryImage[]>(HOMEPAGE_GALLERY_CACHE_KEY);
+    if (cached) {
+      hasTriggeredRef.current = true;
+      setDeferredImages(cached.value);
+      setDeferredLoading(false);
+      return;
+    }
+
+    const trigger = () => {
+      if (hasTriggeredRef.current) return;
+      hasTriggeredRef.current = true;
+      void loadGallery();
+    };
+
+    if (typeof IntersectionObserver === "undefined" || !sectionRef.current) {
+      trigger();
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          observer.disconnect();
+          trigger();
+        }
+      },
+      { rootMargin: "300px 0px" }
+    );
+    observer.observe(sectionRef.current);
+    return () => observer.disconnect();
+  }, [deferred, loadGallery]);
+
+  const rawImages = deferred ? deferredImages : propImages;
+  const loading = deferred ? deferredLoading : propLoading;
+  const error = deferred ? deferredError : propError;
+  const retryHandler = deferred ? () => void loadGallery({ force: true }) : onRetry;
 
   const normalized = useMemo(() => normalizeGalleryImages(rawImages), [rawImages]);
   const { primary, secondary } = useMemo(
@@ -103,8 +185,10 @@ export function FoodGallerySection({
 
   return (
     <section
+      ref={sectionRef}
       id="gallery"
       aria-label="Food Gallery — Inside MFC"
+      style={{ contentVisibility: "auto", containIntrinsicSize: "auto none auto 560px" }}
       className="relative overflow-x-clip bg-[#FFF9F3] py-10 sm:py-16 lg:py-20"
     >
       {/* Subtle top-left & bottom-right corner accents from approved mockup */}
@@ -140,7 +224,7 @@ export function FoodGallerySection({
               The MFC experience in pictures.
             </p>
 
-            <div className="mt-7">
+            <div className="mt-7 flex flex-wrap items-center gap-2.5">
               <Link
                 href="/gallery"
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-saffron bg-transparent px-5 py-2.5 text-sm font-bold text-saffron transition-colors hover:bg-saffron hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
@@ -148,6 +232,18 @@ export function FoodGallerySection({
                 <span>View Gallery</span>
                 <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
               </Link>
+              {deferred && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void loadGallery({ force: true })}
+                  aria-label="Refresh gallery photos"
+                  title="Refresh gallery photos"
+                  className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-lg border border-[#E5D4C3] bg-white text-charcoal transition-colors hover:border-saffron hover:text-saffron focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+                </button>
+              )}
             </div>
           </div>
 
@@ -162,10 +258,10 @@ export function FoodGallerySection({
               >
                 <AlertCircle className="h-6 w-6 text-error" aria-hidden="true" />
                 <p className="mt-2 text-sm font-semibold text-charcoal">{error}</p>
-                {onRetry && (
+                {retryHandler && (
                   <button
                     type="button"
-                    onClick={onRetry}
+                    onClick={retryHandler}
                     className="mt-4 inline-flex min-h-[40px] items-center rounded-lg bg-saffron px-4 py-2 text-xs font-bold text-white hover:bg-saffron-deep"
                   >
                     Try Again

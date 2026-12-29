@@ -101,23 +101,15 @@ export function DeploymentNotifier() {
 
     void checkDeployments();
 
-    const timer = window.setInterval(() => {
-      void checkDeployments();
-    }, WEB_CACHE_TTLS.deploymentVersionPollMs);
-
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
         void checkDeployments();
       }
     };
-    const onFocus = () => {
-      void checkDeployments();
-    };
     const onOnline = () => {
       void checkDeployments(true);
     };
     document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("focus", onFocus);
     window.addEventListener("online", onOnline);
 
     // Smooth full-page update on next internal link click (never interrupts /checkout)
@@ -158,9 +150,7 @@ export function DeploymentNotifier() {
     window.addEventListener("unhandledrejection", onRejection);
 
     return () => {
-      window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("focus", onFocus);
       window.removeEventListener("online", onOnline);
       document.removeEventListener("click", onLinkClick, true);
       window.removeEventListener("error", onError);

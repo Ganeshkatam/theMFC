@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   fetchMenuItemsByIds,
   fetchStoreVersion,
@@ -16,7 +16,14 @@ import {
 } from "@/lib/cataloguePatchCore";
 import { useCataloguePatch } from "@/components/CataloguePatchContext";
 import { WEB_CACHE_TTLS } from "@/lib/cacheConfig";
+import { loadWithTtlCache } from "@/lib/ttlCache";
 
+const STORE_VERSION_CACHE_KEY = "store_version_check";
+
+/**
+ * Expiry-checked catalogue sync (no background polling interval).
+ * Checks `/store/version` only on route transitions when the TTL cache entry has expired.
+ */
 export function StoreSyncPoller({
   initialUpdatedAt,
 }: {
@@ -46,76 +53,82 @@ export function StoreSyncPoller({
     }
   }, [initialUpdatedAt]);
 
-  const { data } = useQuery({
-    queryKey: queryKeys.storeVersion,
-    queryFn: () => fetchStoreVersion(cursorRef.current.lastItemVersion),
-    enabled: !isCheckout,
-    initialData: initialUpdatedAt ? { updatedAt: initialUpdatedAt } : undefined,
-    staleTime: WEB_CACHE_TTLS.storeVersionStaleMs,
-    refetchInterval: isCheckout ? false : WEB_CACHE_TTLS.storeVersionPollMs,
-    refetchIntervalInBackground: false,
-    refetchOnWindowFocus: false,
-    refetchOnMount: false,
-    retry: 1,
-  });
-
+  // Check store version only on navigation and only if the cached check has expired
   useEffect(() => {
-    if (!data?.updatedAt || isCheckout) return;
-
-    // Seed baseline entity versions on the very first full version response
-    const currentSnapshot = cursorRef.current.lastSnapshot;
-    if (!currentSnapshot?.versions && data.versions) {
-      const nextItemVersion = maxIsoVersion(data.versions.menu, data.versions.overrides);
-      const changedSinceSsr =
-        Boolean(currentSnapshot?.updatedAt) &&
-        currentSnapshot!.updatedAt !== data.updatedAt;
-      if (!changedSinceSsr) {
-        cursorRef.current.lastSnapshot = data;
-        if (nextItemVersion) cursorRef.current.lastItemVersion = nextItemVersion;
-        return;
-      }
-      // If SSR was already stale on first poll, fall through to diff classification
-      const baselineUpdatedAt = currentSnapshot!.updatedAt;
-      cursorRef.current.lastSnapshot = {
-        updatedAt: baselineUpdatedAt,
-        versions: {
-          brand: data.versions.brand,
-          branches: data.versions.branches,
-          offers: data.versions.offers,
-          menu: baselineUpdatedAt,
-          overrides: baselineUpdatedAt,
-        },
-      };
-    }
-
+    if (isCheckout) return;
     let cancelled = false;
-    void processStoreSyncUpdate(cursorRef.current, data, {
-      fetchItemsByIds: fetchMenuItemsByIds,
-      applyPatch,
-      setCachedItem: (item) => {
-        queryClient.setQueryData(queryKeys.menuItem(item.id), item);
-      },
-      removeCachedItem: (id) => {
-        queryClient.removeQueries({ queryKey: queryKeys.menuItem(id) });
-      },
-      invalidateMenuQueries: () => {
-        void queryClient.invalidateQueries({ queryKey: ["menu"] });
-      },
-      invalidateStoreQueries: () => {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.store });
-      },
-      invalidateBranchQueries: () => {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.branches });
-      },
-      clearPatches,
-      refreshRoute: () => router.refresh(),
-      isCancelled: () => cancelled,
-    });
+
+    void (async () => {
+      try {
+        const result = await loadWithTtlCache<StoreVersionPayload>({
+          key: STORE_VERSION_CACHE_KEY,
+          ttlMs: WEB_CACHE_TTLS.storeVersionStaleMs,
+          fetcher: () => fetchStoreVersion(cursorRef.current.lastItemVersion),
+        });
+        const data = result.value;
+        if (cancelled || !data?.updatedAt) return;
+
+        // Seed baseline entity versions on the very first full version response
+        const currentSnapshot = cursorRef.current.lastSnapshot;
+        if (!currentSnapshot?.versions && data.versions) {
+          const nextItemVersion = maxIsoVersion(
+            data.versions.menu,
+            data.versions.overrides
+          );
+          const changedSinceSsr =
+            Boolean(currentSnapshot?.updatedAt) &&
+            currentSnapshot!.updatedAt !== data.updatedAt;
+          if (!changedSinceSsr) {
+            cursorRef.current.lastSnapshot = data;
+            if (nextItemVersion) cursorRef.current.lastItemVersion = nextItemVersion;
+            return;
+          }
+          const baselineUpdatedAt = currentSnapshot!.updatedAt;
+          cursorRef.current.lastSnapshot = {
+            updatedAt: baselineUpdatedAt,
+            versions: {
+              brand: data.versions.brand,
+              branches: data.versions.branches,
+              offers: data.versions.offers,
+              menu: baselineUpdatedAt,
+              overrides: baselineUpdatedAt,
+            },
+          };
+        }
+
+        if (result.fromCache) return;
+
+        await processStoreSyncUpdate(cursorRef.current, data, {
+          fetchItemsByIds: fetchMenuItemsByIds,
+          applyPatch,
+          setCachedItem: (item) => {
+            queryClient.setQueryData(queryKeys.menuItem(item.id), item);
+          },
+          removeCachedItem: (id) => {
+            queryClient.removeQueries({ queryKey: queryKeys.menuItem(id) });
+          },
+          invalidateMenuQueries: () => {
+            void queryClient.invalidateQueries({ queryKey: ["menu"] });
+          },
+          invalidateStoreQueries: () => {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.store });
+          },
+          invalidateBranchQueries: () => {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.branches });
+          },
+          clearPatches,
+          refreshRoute: () => router.refresh(),
+          isCancelled: () => cancelled,
+        });
+      } catch {
+        // Non-fatal: keep cached storefront data intact
+      }
+    })();
 
     return () => {
       cancelled = true;
     };
-  }, [applyPatch, clearPatches, data, isCheckout, queryClient, router]);
+  }, [applyPatch, clearPatches, isCheckout, pathname, queryClient, router]);
 
   return null;
 }

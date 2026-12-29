@@ -8,6 +8,12 @@ export interface WebCacheTtlConfig {
   cataloguePatchTtlMs: number;
   chunkReloadCooldownMs: number;
   apiRequestTimeoutMs: number;
+  staticMetaTtlMs: number;
+  galleryTtlMs: number;
+  reviewsTtlMs: number;
+  megaMenuTtlMs: number;
+  notificationsTtlMs: number;
+  offersTtlMs: number;
 }
 
 export const WEB_CACHE_TTL_BOUNDS = {
@@ -20,6 +26,13 @@ export const WEB_CACHE_TTL_BOUNDS = {
   cataloguePatchTtlMs: { min: 30_000, max: 30 * 60_000, fallback: 5 * 60_000 },
   chunkReloadCooldownMs: { min: 10_000, max: 180_000, fallback: 30_000 },
   apiRequestTimeoutMs: { min: 2_000, max: 15_000, fallback: 5_000 },
+  // Tiered expiry-only cache TTLs (checked on demand / navigation, never background-polled)
+  staticMetaTtlMs: { min: 60_000, max: 60 * 60_000, fallback: 15 * 60_000 },
+  galleryTtlMs: { min: 60_000, max: 30 * 60_000, fallback: 10 * 60_000 },
+  reviewsTtlMs: { min: 60_000, max: 30 * 60_000, fallback: 5 * 60_000 },
+  megaMenuTtlMs: { min: 60_000, max: 30 * 60_000, fallback: 10 * 60_000 },
+  notificationsTtlMs: { min: 30_000, max: 15 * 60_000, fallback: 2 * 60_000 },
+  offersTtlMs: { min: 60_000, max: 30 * 60_000, fallback: 5 * 60_000 },
 } as const;
 
 function parseBoundedMs(
@@ -79,6 +92,30 @@ export function resolveWebCacheTtlConfig(
     apiRequestTimeoutMs: parseBoundedMs(
       env.NEXT_PUBLIC_API_TIMEOUT_MS,
       WEB_CACHE_TTL_BOUNDS.apiRequestTimeoutMs
+    ),
+    staticMetaTtlMs: parseBoundedMs(
+      env.NEXT_PUBLIC_STATIC_META_TTL_MS,
+      WEB_CACHE_TTL_BOUNDS.staticMetaTtlMs
+    ),
+    galleryTtlMs: parseBoundedMs(
+      env.NEXT_PUBLIC_GALLERY_TTL_MS,
+      WEB_CACHE_TTL_BOUNDS.galleryTtlMs
+    ),
+    reviewsTtlMs: parseBoundedMs(
+      env.NEXT_PUBLIC_REVIEWS_TTL_MS,
+      WEB_CACHE_TTL_BOUNDS.reviewsTtlMs
+    ),
+    megaMenuTtlMs: parseBoundedMs(
+      env.NEXT_PUBLIC_MEGA_MENU_TTL_MS,
+      WEB_CACHE_TTL_BOUNDS.megaMenuTtlMs
+    ),
+    notificationsTtlMs: parseBoundedMs(
+      env.NEXT_PUBLIC_NOTIFICATIONS_TTL_MS,
+      WEB_CACHE_TTL_BOUNDS.notificationsTtlMs
+    ),
+    offersTtlMs: parseBoundedMs(
+      env.NEXT_PUBLIC_OFFERS_TTL_MS,
+      WEB_CACHE_TTL_BOUNDS.offersTtlMs
     ),
   };
 }

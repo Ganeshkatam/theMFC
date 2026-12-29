@@ -20,7 +20,12 @@ import {
   filterV1RestaurantCategories,
 } from "@/lib/v1Scope";
 import { getFirstName } from "@/lib/accountCore";
-import type { Branch, BrandInfo, MenuCategory } from "@/lib/types";
+import { getPublicApiBase } from "@/lib/env";
+import { WEB_CACHE_TTLS } from "@/lib/cacheConfig";
+import { getTtlCacheEntry, loadWithTtlCache } from "@/lib/ttlCache";
+import type { Branch, BrandInfo, MenuCategory, MenuItem } from "@/lib/types";
+
+const MEGA_MENU_CACHE_KEY = "mega_menu_items";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
@@ -52,9 +57,50 @@ export function SiteHeader({
   const [activeHash, setActiveHash] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [lazyMenuItems, setLazyMenuItems] = useState<MegaMenuItem[]>(() => menuItems);
   const headerRef = useRef<HTMLElement>(null);
   const hamburgerRef = useRef<HTMLButtonElement>(null);
   const menuCloseTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (menuItems.length > 0) {
+      setLazyMenuItems(menuItems);
+      return;
+    }
+    const cached = getTtlCacheEntry<MegaMenuItem[]>(MEGA_MENU_CACHE_KEY);
+    if (cached) setLazyMenuItems(cached.value);
+  }, [menuItems]);
+
+  const loadMegaMenuOnDemand = () => {
+    if (menuItems.length > 0) return;
+    void loadWithTtlCache<MegaMenuItem[]>({
+      key: MEGA_MENU_CACHE_KEY,
+      ttlMs: WEB_CACHE_TTLS.megaMenuTtlMs,
+      fetcher: async () => {
+        const res = await fetch(
+          `${getPublicApiBase()}/menu?limit=60&sort=popular&availableOnly=true`,
+          {
+            cache: "no-store",
+            signal: AbortSignal.timeout(WEB_CACHE_TTLS.apiRequestTimeoutMs),
+          }
+        );
+        if (!res.ok) throw new Error("Failed to load menu preview");
+        const data = (await res.json()) as { items?: MenuItem[] };
+        const list = Array.isArray(data.items) ? data.items : [];
+        return list.map((item) => ({
+          id: item.id,
+          name: item.name,
+          category: item.category,
+          available: item.available,
+          featured: item.featured,
+        }));
+      },
+    })
+      .then((res) => setLazyMenuItems(res.value))
+      .catch(() => {
+        // Non-fatal: category links still render in the mega dropdown
+      });
+  };
 
   useEffect(() => {
     const onScroll = () => {
@@ -158,6 +204,7 @@ export function SiteHeader({
       window.clearTimeout(menuCloseTimerRef.current);
       menuCloseTimerRef.current = null;
     }
+    loadMegaMenuOnDemand();
     setMenuOpen(true);
   };
 
@@ -380,7 +427,7 @@ export function SiteHeader({
         >
           <MenuMegaDropdown
             categories={categories}
-            menuItems={menuItems}
+            menuItems={lazyMenuItems}
             onNavigate={() => setMenuOpen(false)}
           />
         </div>

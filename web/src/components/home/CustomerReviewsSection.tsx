@@ -16,6 +16,8 @@ import {
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { ReviewSubmissionModal } from "@/components/home/ReviewSubmissionModal";
 import { getPublicApiBase } from "@/lib/env";
+import { WEB_CACHE_TTLS } from "@/lib/cacheConfig";
+import { getTtlCacheEntry, loadWithTtlCache } from "@/lib/ttlCache";
 import {
   formatRelativeReviewDate,
   getDistributionPercentage,
@@ -25,6 +27,8 @@ import {
   type PublicReviewsPayload,
   type ReviewsFetchResult,
 } from "@/lib/reviewsCore";
+
+const HOMEPAGE_REVIEWS_CACHE_KEY = "reviews:12";
 
 function StarDisplay({ rating }: { rating: number }) {
   const safe = Math.max(0, Math.min(5, Math.round(rating)));
@@ -139,36 +143,46 @@ function ReviewsSkeleton() {
 
 export function CustomerReviewsSection({
   initialResult,
+  deferred = false,
 }: {
-  initialResult: ReviewsFetchResult;
+  initialResult?: ReviewsFetchResult;
+  /** When true, loads reviews on demand when scrolled near view using a TTL cache. */
+  deferred?: boolean;
 }) {
   const router = useRouter();
   const { customer, loading: authLoading } = useCustomerAuth();
+  const sectionRef = useRef<HTMLElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
+  const hasTriggeredRef = useRef(false);
 
   const [payload, setPayload] = useState<PublicReviewsPayload | null>(
-    initialResult.ok ? initialResult.data : null
+    initialResult && initialResult.ok ? initialResult.data : null
   );
   const [error, setError] = useState<string | null>(
-    initialResult.ok ? null : initialResult.error
+    initialResult && !initialResult.ok ? initialResult.error : null
   );
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<boolean>(deferred && !initialResult);
   const [modalOpen, setModalOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
 
-  const fetchReviews = useCallback(async () => {
+  const fetchReviews = useCallback(async ({ force = false }: { force?: boolean } = {}) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${getPublicApiBase()}/reviews?limit=12`, {
-        cache: "no-store",
+      const result = await loadWithTtlCache<PublicReviewsPayload>({
+        key: HOMEPAGE_REVIEWS_CACHE_KEY,
+        ttlMs: WEB_CACHE_TTLS.reviewsTtlMs,
+        force,
+        fetcher: async () => {
+          const res = await fetch(`${getPublicApiBase()}/reviews?limit=12`, {
+            cache: "no-store",
+            signal: AbortSignal.timeout(WEB_CACHE_TTLS.apiRequestTimeoutMs),
+          });
+          if (!res.ok) throw new Error("REVIEWS_FETCH_FAILED");
+          return (await res.json()) as PublicReviewsPayload;
+        },
       });
-      if (!res.ok) {
-        setError("We couldn't load customer reviews right now.");
-        return;
-      }
-      const data = (await res.json()) as PublicReviewsPayload;
-      setPayload(data);
+      setPayload(result.value);
       setActiveIndex(0);
     } catch {
       setError("We couldn't load customer reviews right now.");
@@ -176,6 +190,47 @@ export function CustomerReviewsSection({
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!deferred || initialResult) return;
+
+    const cached = getTtlCacheEntry<PublicReviewsPayload>(HOMEPAGE_REVIEWS_CACHE_KEY);
+    if (cached) {
+      hasTriggeredRef.current = true;
+      setPayload(cached.value);
+      setLoading(false);
+      return;
+    }
+
+    const trigger = () => {
+      if (hasTriggeredRef.current) return;
+      hasTriggeredRef.current = true;
+      void fetchReviews();
+    };
+
+    // Load immediately when user navigated directly to reviews / writeReview flow
+    if (
+      window.location.hash === "#customer-reviews" ||
+      new URLSearchParams(window.location.search).get("writeReview") === "1" ||
+      typeof IntersectionObserver === "undefined" ||
+      !sectionRef.current
+    ) {
+      trigger();
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          observer.disconnect();
+          trigger();
+        }
+      },
+      { rootMargin: "300px 0px" }
+    );
+    observer.observe(sectionRef.current);
+    return () => observer.disconnect();
+  }, [deferred, fetchReviews, initialResult]);
 
   // Re-open the review modal automatically after returning from sign-in
   useEffect(() => {
@@ -234,8 +289,10 @@ export function CustomerReviewsSection({
 
   return (
     <section
+      ref={sectionRef}
       id="customer-reviews"
       aria-labelledby="customer-reviews-heading"
+      style={{ contentVisibility: "auto", containIntrinsicSize: "auto none auto 520px" }}
       className="relative scroll-mt-[74px] overflow-x-clip bg-[#A73B0B] pt-12 pb-20 sm:pt-16 sm:pb-24 lg:pt-20 lg:pb-28"
     >
       {/* Full-bleed user-supplied textured terracotta background with bottom cream wave */}
@@ -257,6 +314,21 @@ export function CustomerReviewsSection({
               Customer Reviews
             </span>
             <span className="h-[1.5px] w-10 bg-[#F7C699]/80 sm:w-12" aria-hidden="true" />
+            {deferred && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void fetchReviews({ force: true })}
+                aria-label="Refresh customer reviews"
+                title="Refresh customer reviews"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/35 bg-white/10 text-[#FFF3E6] transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+              </button>
+            )}
           </div>
 
           {viewState === "multiple" && (
@@ -300,7 +372,7 @@ export function CustomerReviewsSection({
               </p>
               <button
                 type="button"
-                onClick={() => void fetchReviews()}
+                onClick={() => void fetchReviews({ force: true })}
                 className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[#D94F04] bg-white px-5 text-sm font-bold text-[#D94F04] transition hover:bg-[#FCEBD8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D94F04]"
               >
                 <RefreshCw className="h-4 w-4" aria-hidden="true" />
@@ -528,7 +600,7 @@ export function CustomerReviewsSection({
       <ReviewSubmissionModal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        onPublicRefreshNeeded={() => void fetchReviews()}
+        onPublicRefreshNeeded={() => void fetchReviews({ force: true })}
       />
     </section>
   );
