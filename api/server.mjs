@@ -68,6 +68,18 @@ import {
   deactivateRiderDeviceToken,
 } from "./db/riderAuthRepository.mjs";
 import {
+  createRiderIssueReport,
+  getRiderPaymentSummary,
+  listBranchCashHandovers,
+  listRiderIssueReports,
+  listRiderNotifications,
+  markAllRiderNotificationsRead,
+  markRiderNotificationRead,
+  resendDeliveryOtpReminder,
+  reviewBranchCashHandover,
+  submitRiderCashHandover,
+} from "./db/riderOpsRepository.mjs";
+import {
   assignRiderToDelivery,
   completePickupHandover,
   getOrderDeliverySummary,
@@ -144,6 +156,7 @@ import {
   verifyCsrfToken,
 } from "./db/customerRepository.mjs";
 import {
+  normalizeOptionalGender,
   validateCustomerAddressInput,
   validateCustomerPreferencesPatch,
   validateCustomerProfilePatch,
@@ -1127,7 +1140,11 @@ const server = http.createServer(async (req, res) => {
       if (name.length < 2) {
         return sendJson(req, res, 400, { error: "Name must be at least 2 characters." });
       }
-      const updated = await updateUserProfile(auth.user.id, name);
+      const genderCheck = normalizeOptionalGender(body.gender);
+      if (!genderCheck.ok) {
+        return sendJson(req, res, genderCheck.status, { code: genderCheck.code, error: genderCheck.error });
+      }
+      const updated = await updateUserProfile(auth.user.id, name, genderCheck.value);
       if (!updated) return sendJson(req, res, 404, { error: "User not found." });
       const safeUser = {
         id: updated.id,
@@ -1135,6 +1152,7 @@ const server = http.createServer(async (req, res) => {
         email: updated.email,
         role: updated.role,
         branchId: updated.branchId,
+        gender: updated.gender ?? null,
       };
       await appendAuditLog({
         actor: safeUser,
@@ -4502,6 +4520,10 @@ const server = http.createServer(async (req, res) => {
       const password = String(body.password || "");
       const role = body.role === "owner" ? "owner" : "manager";
       const branchId = role === "manager" ? String(body.branchId || "") : null;
+      const genderCheck = normalizeOptionalGender(body.gender);
+      if (!genderCheck.ok) {
+        return sendJson(req, res, genderCheck.status, { code: genderCheck.code, error: genderCheck.error });
+      }
 
       if (!name || !email.includes("@") || password.length < 8) {
         return sendJson(req, res, 400, {
@@ -4521,6 +4543,7 @@ const server = http.createServer(async (req, res) => {
         passwordHash: hashPassword(password),
         role,
         branchId,
+        gender: genderCheck.value ?? null,
       });
 
       if (!created) {
@@ -4533,6 +4556,7 @@ const server = http.createServer(async (req, res) => {
         email: created.email,
         role: created.role,
         branchId: created.branchId,
+        gender: created.gender ?? null,
         active: created.active,
         createdAt: created.createdAt,
       };
@@ -4595,14 +4619,19 @@ const server = http.createServer(async (req, res) => {
           error: "Field 'role' must be 'owner' or 'manager'.",
         });
       }
+      const genderCheck = normalizeOptionalGender(body.gender);
+      if (!genderCheck.ok) {
+        return sendJson(req, res, genderCheck.status, { code: genderCheck.code, error: genderCheck.error });
+      }
       if (
         body.active === undefined &&
         body.name === undefined &&
         body.role === undefined &&
-        body.branchId === undefined
+        body.branchId === undefined &&
+        body.gender === undefined
       ) {
         return sendJson(req, res, 400, {
-          error: "Provide name, role, branchId, or active to update.",
+          error: "Provide name, role, branchId, gender, or active to update.",
         });
       }
 
@@ -4612,6 +4641,7 @@ const server = http.createServer(async (req, res) => {
         name: body.name,
         role: body.role,
         branchId: body.branchId,
+        gender: genderCheck.value,
         active: body.active,
         reason: typeof body.reason === "string" ? body.reason : null,
       });
@@ -4760,6 +4790,10 @@ const server = http.createServer(async (req, res) => {
       const email = String(body.email || "").trim().toLowerCase();
       const name = String(body.name || "").trim();
       const role = String(body.role || "").trim();
+      const genderCheck = normalizeOptionalGender(body.gender);
+      if (!genderCheck.ok) {
+        return sendJson(req, res, genderCheck.status, { code: genderCheck.code, error: genderCheck.error });
+      }
       if (!isValidEmail(email)) {
         return sendJson(req, res, 400, { error: "Valid email address is required." });
       }
@@ -4774,6 +4808,7 @@ const server = http.createServer(async (req, res) => {
         email,
         branchId,
         role,
+        gender: genderCheck.value ?? null,
         extraPermissions: body.extraPermissions,
         tempPasswordHash: hashPassword(crypto.randomBytes(24).toString("hex")),
       });
@@ -6189,6 +6224,10 @@ const server = http.createServer(async (req, res) => {
       const email = String(body.email || "").trim().toLowerCase();
       const phone = String(body.phone || "").replace(/\s+/g, "");
       const password = String(body.password || "");
+      const genderCheck = normalizeOptionalGender(body.gender);
+      if (!genderCheck.ok) {
+        return sendJson(req, res, genderCheck.status, { code: genderCheck.code, error: genderCheck.error });
+      }
       if (name.length < 2 || !isValidEmail(email) || !/^(\+91)?[6-9]\d{9}$/.test(phone) || !isStrongPassword(password)) {
         return sendJson(req, res, 400, {
           error: "Valid name, email, 10-digit Indian phone, and password (8+ chars) are required.",
@@ -6198,6 +6237,7 @@ const server = http.createServer(async (req, res) => {
         name,
         email,
         phone,
+        gender: genderCheck.value ?? null,
         passwordHash: hashPassword(password),
         branchId,
       });
@@ -6221,7 +6261,16 @@ const server = http.createServer(async (req, res) => {
       const ok = await authorizeBranch(branchId, "deliveries.manage");
       if (!ok) return;
       const body = await readBody(req);
-      if (!isValidRiderStatus(body.status)) {
+      const genderCheck = normalizeOptionalGender(body.gender);
+      if (!genderCheck.ok) {
+        return sendJson(req, res, genderCheck.status, { code: genderCheck.code, error: genderCheck.error });
+      }
+      if (body.status === undefined && body.gender === undefined) {
+        return sendJson(req, res, 400, {
+          error: "Provide status or gender to update.",
+        });
+      }
+      if (body.status !== undefined && !isValidRiderStatus(body.status)) {
         return sendJson(req, res, 400, {
           error: "status must be active, suspended, or revoked.",
         });
@@ -6230,9 +6279,47 @@ const server = http.createServer(async (req, res) => {
         branchId,
         riderId,
         status: body.status,
+        gender: genderCheck.value,
       });
       if (!updated) return sendJson(req, res, 404, { error: "Rider not found in this branch." });
       return sendJson(req, res, 200, updated);
+    }
+
+    const branchHandoversMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/rider-handovers$/
+    );
+    if (req.method === "GET" && branchHandoversMatch) {
+      const branchId = decodeURIComponent(branchHandoversMatch[1]);
+      const ok = await authorizeBranch(branchId, "deliveries.view");
+      if (!ok) return;
+      const statusFilter = url.searchParams.get("status");
+      const handovers = await listBranchCashHandovers(branchId, { status: statusFilter });
+      return sendJson(req, res, 200, { handovers });
+    }
+
+    const branchHandoverReviewMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/rider-handovers\/([^/]+)\/review$/
+    );
+    if (req.method === "POST" && branchHandoverReviewMatch) {
+      const branchId = decodeURIComponent(branchHandoverReviewMatch[1]);
+      const handoverId = decodeURIComponent(branchHandoverReviewMatch[2]);
+      const ok = await authorizeBranch(branchId, "deliveries.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+      const result = await reviewBranchCashHandover({
+        branchId,
+        handoverId,
+        actor: ok.auth.user,
+        action: String(body.action || "").trim().toLowerCase(),
+        note: typeof body.note === "string" ? body.note : null,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      return sendJson(req, res, 200, { ok: true, handover: result.handover });
     }
 
     const branchDeliveriesMatch = pathname.match(
@@ -6679,6 +6766,111 @@ const server = http.createServer(async (req, res) => {
         historyLimit,
       });
       return sendJson(req, res, 200, { deliveries });
+    }
+
+    if (req.method === "GET" && pathname === "/rider/payments/summary") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const summary = await getRiderPaymentSummary(session.rider.id);
+      return sendJson(req, res, 200, summary);
+    }
+
+    if (req.method === "POST" && pathname === "/rider/payments/handover") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const body = await readBody(req);
+      const branchId = typeof body.branchId === "string" && body.branchId.trim()
+        ? body.branchId.trim()
+        : null;
+      const result = await submitRiderCashHandover({
+        riderId: session.rider.id,
+        branchId,
+        note: typeof body.note === "string" ? body.note : null,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      return sendJson(req, res, 201, { ok: true, handover: result.handover });
+    }
+
+    if (req.method === "GET" && pathname === "/rider/notifications") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const category = url.searchParams.get("category") || "all";
+      const limit = url.searchParams.get("limit");
+      const data = await listRiderNotifications(session.rider.id, { category, limit });
+      return sendJson(req, res, 200, data);
+    }
+
+    if (req.method === "POST" && pathname === "/rider/notifications/read-all") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const updated = await markAllRiderNotificationsRead(session.rider.id);
+      return sendJson(req, res, 200, { ok: true, updated });
+    }
+
+    const riderNotifReadMatch = pathname.match(
+      /^\/rider\/notifications\/([^/]+)\/read$/
+    );
+    if (req.method === "PATCH" && riderNotifReadMatch) {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const notificationId = decodeURIComponent(riderNotifReadMatch[1]);
+      const notification = await markRiderNotificationRead(session.rider.id, notificationId);
+      if (!notification) {
+        return sendJson(req, res, 404, { error: "Notification not found." });
+      }
+      return sendJson(req, res, 200, { ok: true, notification });
+    }
+
+    if (req.method === "GET" && pathname === "/rider/issues") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const issues = await listRiderIssueReports(session.rider.id);
+      return sendJson(req, res, 200, { issues });
+    }
+
+    if (req.method === "POST" && pathname === "/rider/issues") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const body = await readBody(req);
+      const result = await createRiderIssueReport({
+        riderId: session.rider.id,
+        branchId: typeof body.branchId === "string" ? body.branchId : null,
+        orderId: typeof body.orderId === "string" ? body.orderId : null,
+        category: typeof body.category === "string" ? body.category : "delivery",
+        description: body.description,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      return sendJson(req, res, 201, { ok: true, issue: result.issue });
+    }
+
+    const riderResendOtpMatch = pathname.match(
+      /^\/rider\/deliveries\/([^/]+)\/resend-otp$/
+    );
+    if (req.method === "POST" && riderResendOtpMatch) {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const deliveryId = decodeURIComponent(riderResendOtpMatch[1]);
+      const result = await resendDeliveryOtpReminder({
+        rider: session.rider,
+        deliveryId,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      return sendJson(req, res, 200, { ok: true, message: result.message });
     }
 
     const riderPaymentCollectMatch = pathname.match(

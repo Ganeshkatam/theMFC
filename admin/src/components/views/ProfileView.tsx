@@ -16,6 +16,9 @@ import {
   AuditLogEntry,
   AuthUser,
   formatDisplayName,
+  formatGenderLabel,
+  GENDER_OPTIONS,
+  GenderValue,
   getInitials,
   UserSession,
 } from "@/lib/api";
@@ -24,6 +27,7 @@ export function ProfileView() {
   const { user, setUser, branches, setStatusMsg } = useAdmin();
   const [editingName, setEditingName] = useState(false);
   const [name, setName] = useState(user.name);
+  const [gender, setGender] = useState<"" | GenderValue>(user.gender || "");
   const [savingName, setSavingName] = useState(false);
 
   const [activity, setActivity] = useState<AuditLogEntry[]>([]);
@@ -35,7 +39,8 @@ export function ProfileView() {
 
   useEffect(() => {
     setName(user.name);
-  }, [user.name]);
+    setGender(user.gender || "");
+  }, [user.name, user.gender]);
 
   const loadData = useCallback(async () => {
     setActivityLoading(true);
@@ -74,7 +79,10 @@ export function ProfileView() {
       const data = await apiFetch<{ user: AuthUser }>("/auth/me", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: trimmed }),
+        body: JSON.stringify({
+          name: trimmed,
+          gender: gender || null,
+        }),
       });
       setUser(data.user);
       setEditingName(false);
@@ -126,6 +134,7 @@ export function ProfileView() {
                   type="button"
                   onClick={() => {
                     setName(user.name);
+                    setGender(user.gender || "");
                     setEditingName(true);
                   }}
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-subtle"
@@ -148,7 +157,7 @@ export function ProfileView() {
             </div>
 
             {!editingName ? (
-              <dl className="grid grid-cols-1 gap-4 rounded-2xl border border-border bg-subtle/40 p-4 sm:grid-cols-2">
+              <dl className="grid grid-cols-1 gap-4 rounded-2xl border border-border bg-subtle/40 p-4 sm:grid-cols-3">
                 <div>
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">
                     Display Name
@@ -161,10 +170,18 @@ export function ProfileView() {
                   </dt>
                   <dd className="mt-1 text-sm font-medium text-ink">{user.email}</dd>
                 </div>
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                    Gender
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium text-ink">
+                    {formatGenderLabel(user.gender)}
+                  </dd>
+                </div>
               </dl>
             ) : (
               <form onSubmit={saveProfile} className="space-y-4">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold text-ink">
                       Display Name
@@ -178,6 +195,22 @@ export function ProfileView() {
                       onChange={(e) => setName(e.target.value)}
                       className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
                     />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-ink">
+                      Gender
+                    </label>
+                    <select
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value as "" | GenderValue)}
+                      className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
+                    >
+                      {GENDER_OPTIONS.map((opt) => (
+                        <option key={opt.value || "none"} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div>
                     <p className="mb-1.5 text-xs font-semibold text-ink">Email Address</p>
@@ -200,6 +233,7 @@ export function ProfileView() {
                     type="button"
                     onClick={() => {
                       setName(user.name);
+                      setGender(user.gender || "");
                       setEditingName(false);
                     }}
                     disabled={savingName}

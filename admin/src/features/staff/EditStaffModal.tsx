@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { LogOut, MapPin, Plus, Save, Shield, X } from "lucide-react";
 import { CustomSelect } from "@/components/ui/CustomSelect";
-import { apiFetch, type Branch, type OperationalRole } from "@/lib/api";
+import { apiFetch, GENDER_OPTIONS, type Branch, type GenderValue, type OperationalRole } from "@/lib/api";
 import {
   OPERATIONAL_ROLE_META,
   STATUS_BADGE_CLASS,
@@ -34,6 +34,7 @@ export function EditStaffModal({
 }: EditStaffModalProps) {
   const isSelf = member.id === currentUserId;
   const [name, setName] = useState(member.name);
+  const [gender, setGender] = useState<"" | GenderValue>(member.gender || "");
   const [role, setRole] = useState<"owner" | "manager">(member.role);
   const [branchId, setBranchId] = useState(member.branchId || branches[0]?.id || "");
   const [active, setActive] = useState(member.active);
@@ -73,6 +74,7 @@ export function EditStaffModal({
           name: name.trim(),
           role,
           branchId: role === "manager" ? branchId || null : null,
+          gender: gender || null,
           active,
         }),
       });
@@ -201,6 +203,17 @@ export function EditStaffModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-ink">Gender</label>
+              <CustomSelect
+                variant="field"
+                ariaLabel="Gender"
+                value={gender}
+                onChange={(v) => setGender(v as "" | GenderValue)}
+                options={GENDER_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
               />
             </div>
 

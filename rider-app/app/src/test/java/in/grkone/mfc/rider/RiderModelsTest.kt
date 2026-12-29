@@ -2,6 +2,7 @@ package `in`.grkone.mfc.rider
 
 import `in`.grkone.mfc.rider.data.DeliveryStatus
 import `in`.grkone.mfc.rider.data.RiderJson
+import `in`.grkone.mfc.rider.data.displayGender
 import `in`.grkone.mfc.rider.data.firstName
 import `in`.grkone.mfc.rider.data.initials
 import org.json.JSONArray
@@ -18,13 +19,17 @@ class RiderModelsTest {
         val profile = RiderJson.parseProfile(
             JSONObject()
                 .put("id", "rid_1")
+                .put("riderCode", "MFC-THG-26-7K4M")
                 .put("name", "Ganesh Katam")
                 .put("email", "ganesh@mfc.grkone.in")
                 .put("phone", "+919876543210")
+                .put("gender", "male")
                 .put("available", true)
         )
         assertEquals("Ganesh", profile.firstName())
         assertEquals("GK", profile.initials())
+        assertEquals("MFC-THG-26-7K4M", profile.displayId)
+        assertEquals("Male", profile.displayGender())
         assertTrue(profile.available)
     }
 

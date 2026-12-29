@@ -76,6 +76,10 @@ const CUSTOMER_PUSH_COPY = {
     title: "Order Delivered",
     body: (id) => `Your order ${id} has been delivered. Enjoy your meal!`,
   },
+  DELIVERY_OTP_REMINDER: {
+    title: "Delivery OTP Ready",
+    body: (id) => `Your delivery partner is ready to hand over order ${id}. Open your order page to share the 6-digit OTP.`,
+  },
   PICKUP_COMPLETED: {
     title: "Order Picked Up",
     body: (id) => `Your pickup order ${id} has been handed over. Thank you!`,

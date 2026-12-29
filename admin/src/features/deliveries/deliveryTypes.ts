@@ -1,4 +1,4 @@
-import type { AuthUser, PaymentMethod, PaymentStatus } from "@/lib/api";
+import type { AuthUser, GenderValue, PaymentMethod, PaymentStatus } from "@/lib/api";
 
 export type DeliverySectionId =
   | "overview"
@@ -53,10 +53,12 @@ export interface RiderPresence {
 
 export interface RiderRecord {
   id: string;
+  riderCode?: string | null;
   branchId: string;
   name: string;
   email: string;
   phone: string;
+  gender?: GenderValue | null;
   status: RiderStatus;
   available?: boolean;
   membershipStatus?: string;

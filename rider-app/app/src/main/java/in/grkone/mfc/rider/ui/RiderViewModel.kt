@@ -14,6 +14,9 @@ import `in`.grkone.mfc.rider.data.BranchContact
 import `in`.grkone.mfc.rider.data.DeliveryStatus
 import `in`.grkone.mfc.rider.data.RiderApiClient
 import `in`.grkone.mfc.rider.data.RiderDelivery
+import `in`.grkone.mfc.rider.data.RiderIssueReport
+import `in`.grkone.mfc.rider.data.RiderNotification
+import `in`.grkone.mfc.rider.data.RiderPaymentSummary
 import `in`.grkone.mfc.rider.data.RiderProfile
 import `in`.grkone.mfc.rider.data.SessionStore
 import `in`.grkone.mfc.rider.location.RiderLocationFix
@@ -32,6 +35,14 @@ import java.time.format.DateTimeFormatter
 
 enum class RiderTab { HOME, ORDERS, PROFILE }
 enum class OrderFilter { ASSIGNED, PICKED_UP, COMPLETED }
+enum class SecondaryScreen {
+    CASH_HANDOVER,
+    PAYMENT_COLLECTION,
+    NOTIFICATIONS,
+    HELP_SUPPORT,
+    REPORT_ISSUE,
+    SETTINGS,
+}
 
 data class RiderUiState(
     val checkingSession: Boolean = true,
@@ -39,13 +50,23 @@ data class RiderUiState(
     val activeBranches: List<String> = emptyList(),
     val branchContacts: List<BranchContact> = emptyList(),
     val deliveries: List<RiderDelivery> = emptyList(),
+    val paymentSummary: RiderPaymentSummary = RiderPaymentSummary(),
+    val notifications: List<RiderNotification> = emptyList(),
+    val unreadNotificationCount: Int = 0,
+    val issues: List<RiderIssueReport> = emptyList(),
     val tab: RiderTab = RiderTab.HOME,
     val orderFilter: OrderFilter = OrderFilter.ASSIGNED,
     val selectedDeliveryId: String? = null,
+    val navigatingDeliveryId: String? = null,
     val confirmingOtpDeliveryId: String? = null,
+    val collectingPaymentDeliveryId: String? = null,
+    val secondaryScreen: SecondaryScreen? = null,
+    val completedOrderId: String? = null,
+    val completedPaymentAmount: String? = null,
     val isOnline: Boolean = true,
     val isSyncing: Boolean = false,
     val isActionBusy: Boolean = false,
+    val isResendingOtp: Boolean = false,
     val locationPermissionGranted: Boolean = false,
     val locationSharingActive: Boolean = false,
     val riderLatitude: Double? = null,
@@ -56,6 +77,16 @@ data class RiderUiState(
     val notice: String? = null,
     val otpError: String? = null,
 ) {
+    val newDeliveries: List<RiderDelivery>
+        get() = deliveries.filter {
+            it.status == DeliveryStatus.ASSIGNED || it.status == DeliveryStatus.UNASSIGNED
+        }
+
+    val ongoingDeliveries: List<RiderDelivery>
+        get() = deliveries.filter {
+            it.status == DeliveryStatus.ACCEPTED || it.status == DeliveryStatus.PICKED_UP
+        }
+
     val assignedDeliveries: List<RiderDelivery>
         get() = deliveries.filter {
             it.status == DeliveryStatus.ASSIGNED ||
@@ -78,8 +109,14 @@ data class RiderUiState(
     val selectedDelivery: RiderDelivery?
         get() = deliveries.firstOrNull { it.id == selectedDeliveryId }
 
+    val navigatingDelivery: RiderDelivery?
+        get() = deliveries.firstOrNull { it.id == navigatingDeliveryId }
+
     val confirmingDelivery: RiderDelivery?
         get() = deliveries.firstOrNull { it.id == confirmingOtpDeliveryId }
+
+    val collectingPaymentDelivery: RiderDelivery?
+        get() = deliveries.firstOrNull { it.id == collectingPaymentDeliveryId }
 
     val primarySupportPhone: String
         get() = branchContacts.firstOrNull()?.phone?.takeIf { it.isNotBlank() } ?: ""
@@ -360,19 +397,179 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
             if (!silent) _uiState.update { it.copy(isSyncing = true) }
             try {
                 val deliveries = api.fetchDeliveries()
+                val notifPair = runCatching { api.fetchNotifications("all") }.getOrNull()
                 _uiState.update {
                     it.copy(
                         isSyncing = false,
                         deliveries = deliveries,
+                        notifications = notifPair?.first ?: it.notifications,
+                        unreadNotificationCount = notifPair?.second ?: it.unreadNotificationCount,
                         lastSyncedLabel = LocalTime.now().format(timeFormatter),
                     )
                 }
                 syncLocationTracking()
             } catch (err: Exception) {
+                if (handleSessionExpiryIfNeeded(err)) return@launch
                 _uiState.update {
                     it.copy(
                         isSyncing = false,
                         notice = if (silent) it.notice else (err.message ?: "Could not sync deliveries."),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun handleSessionExpiryIfNeeded(err: Throwable): Boolean {
+        if (err is ApiException && err.statusCode == 401) {
+            sessionStore.saveToken(null)
+            stopForegroundPolling()
+            _uiState.update {
+                RiderUiState(
+                    checkingSession = false,
+                    isOnline = it.isOnline,
+                    branchContacts = it.branchContacts,
+                    themeMode = it.themeMode,
+                    loginError = "Your session expired. Please sign in again.",
+                )
+            }
+            return true
+        }
+        return false
+    }
+
+    fun loadPaymentSummary() {
+        if (_uiState.value.rider == null) return
+        viewModelScope.launch {
+            try {
+                val summary = api.fetchPaymentSummary()
+                _uiState.update { it.copy(paymentSummary = summary) }
+            } catch (err: Exception) {
+                if (handleSessionExpiryIfNeeded(err)) return@launch
+                _uiState.update { it.copy(notice = err.message ?: "Could not load payment summary.") }
+            }
+        }
+    }
+
+    fun submitCashHandover(branchId: String? = null, note: String? = null) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isActionBusy = true) }
+            try {
+                val handover = api.submitCashHandover(branchId = branchId, note = note)
+                val summary = runCatching { api.fetchPaymentSummary() }.getOrNull()
+                val notifPair = runCatching { api.fetchNotifications("all") }.getOrNull()
+                _uiState.update {
+                    it.copy(
+                        isActionBusy = false,
+                        paymentSummary = summary ?: it.paymentSummary,
+                        notifications = notifPair?.first ?: it.notifications,
+                        unreadNotificationCount = notifPair?.second ?: it.unreadNotificationCount,
+                        secondaryScreen = SecondaryScreen.PAYMENT_COLLECTION,
+                        notice = "Cash handover submitted to ${handover.branchName}. Awaiting branch acceptance.",
+                    )
+                }
+            } catch (err: Exception) {
+                if (handleSessionExpiryIfNeeded(err)) return@launch
+                _uiState.update {
+                    it.copy(
+                        isActionBusy = false,
+                        notice = err.message ?: "Could not submit cash handover.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadNotifications() {
+        if (_uiState.value.rider == null) return
+        viewModelScope.launch {
+            try {
+                val (list, unread) = api.fetchNotifications("all")
+                _uiState.update { it.copy(notifications = list, unreadNotificationCount = unread) }
+            } catch (err: Exception) {
+                handleSessionExpiryIfNeeded(err)
+            }
+        }
+    }
+
+    fun markNotificationRead(notificationId: String) {
+        viewModelScope.launch {
+            runCatching { api.markNotificationRead(notificationId) }
+            loadNotifications()
+        }
+    }
+
+    fun markAllNotificationsRead() {
+        viewModelScope.launch {
+            try {
+                api.markAllNotificationsRead()
+                loadNotifications()
+            } catch (err: Exception) {
+                handleSessionExpiryIfNeeded(err)
+            }
+        }
+    }
+
+    fun loadIssues() {
+        if (_uiState.value.rider == null) return
+        viewModelScope.launch {
+            try {
+                val issues = api.fetchIssues()
+                _uiState.update { it.copy(issues = issues) }
+            } catch (err: Exception) {
+                handleSessionExpiryIfNeeded(err)
+            }
+        }
+    }
+
+    fun submitIssueReport(
+        category: String,
+        description: String,
+        branchId: String? = null,
+        orderId: String? = null,
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isActionBusy = true) }
+            try {
+                api.submitIssue(
+                    category = category,
+                    description = description,
+                    branchId = branchId,
+                    orderId = orderId,
+                )
+                val issues = runCatching { api.fetchIssues() }.getOrDefault(_uiState.value.issues)
+                _uiState.update {
+                    it.copy(
+                        isActionBusy = false,
+                        issues = issues,
+                        secondaryScreen = SecondaryScreen.HELP_SUPPORT,
+                        notice = "Issue reported. Branch support will review it shortly.",
+                    )
+                }
+            } catch (err: Exception) {
+                if (handleSessionExpiryIfNeeded(err)) return@launch
+                _uiState.update {
+                    it.copy(
+                        isActionBusy = false,
+                        notice = err.message ?: "Could not submit issue report.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun resendOtp(deliveryId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isResendingOtp = true, otpError = null) }
+            try {
+                val msg = api.resendDeliveryOtp(deliveryId)
+                _uiState.update { it.copy(isResendingOtp = false, notice = msg) }
+            } catch (err: Exception) {
+                if (handleSessionExpiryIfNeeded(err)) return@launch
+                _uiState.update {
+                    it.copy(
+                        isResendingOtp = false,
+                        otpError = err.message ?: "Could not resend OTP right now.",
                     )
                 }
             }
@@ -414,12 +611,33 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         successMessage = "Order picked up. Deliver safely!",
     ) { api.pickupDelivery(deliveryId) }
 
-    fun collectCod(delivery: RiderDelivery) {
-        val amount = delivery.knownSubtotal ?: return
-        performDeliveryAction(
-            deliveryId = delivery.id,
-            successMessage = "COD payment recorded.",
-        ) { api.collectCodPayment(delivery.id, amount) }
+    fun collectCod(delivery: RiderDelivery, closeSheetOnSuccess: Boolean = false) {
+        val amount = delivery.collectibleAmountInr ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isActionBusy = true) }
+            try {
+                api.collectCodPayment(delivery.id, amount)
+                val deliveries = api.fetchDeliveries()
+                _uiState.update {
+                    it.copy(
+                        isActionBusy = false,
+                        deliveries = deliveries,
+                        collectingPaymentDeliveryId = if (closeSheetOnSuccess) null else it.collectingPaymentDeliveryId,
+                        notice = "COD payment recorded.",
+                        lastSyncedLabel = LocalTime.now().format(timeFormatter),
+                    )
+                }
+                syncLocationTracking()
+            } catch (err: Exception) {
+                if (handleSessionExpiryIfNeeded(err)) return@launch
+                _uiState.update {
+                    it.copy(
+                        isActionBusy = false,
+                        notice = err.message ?: "Action failed. Please try again.",
+                    )
+                }
+            }
+        }
     }
 
     fun submitDeliveryOtp(deliveryId: String, otp: String) {
@@ -428,25 +646,39 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(otpError = "Enter the 6-digit delivery OTP from the customer.") }
             return
         }
+        val matching = _uiState.value.deliveries.firstOrNull { it.id == deliveryId }
+        val orderRef = matching?.orderId ?: deliveryId
+        val paidLabel = matching?.let {
+            if (it.paymentStatus == "paid" || it.paymentCollectedAmountInr != null) it.displayAmount else null
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isActionBusy = true, otpError = null) }
             try {
                 api.deliverOrder(deliveryId, clean)
                 val deliveries = api.fetchDeliveries()
+                val updated = deliveries.firstOrNull { it.id == deliveryId }
+                val finalPaidLabel = updated?.let {
+                    if (it.paymentStatus == "paid" || it.paymentCollectedAmountInr != null) it.displayAmount else null
+                } ?: paidLabel
                 _uiState.update {
                     it.copy(
                         isActionBusy = false,
                         deliveries = deliveries,
                         confirmingOtpDeliveryId = null,
+                        collectingPaymentDeliveryId = null,
+                        navigatingDeliveryId = null,
                         selectedDeliveryId = null,
+                        completedOrderId = orderRef,
+                        completedPaymentAmount = finalPaidLabel,
                         orderFilter = OrderFilter.COMPLETED,
-                        tab = RiderTab.ORDERS,
-                        notice = "Delivery completed!",
+                        tab = RiderTab.HOME,
+                        notice = null,
                         lastSyncedLabel = LocalTime.now().format(timeFormatter),
                     )
                 }
                 syncLocationTracking()
             } catch (err: Exception) {
+                if (handleSessionExpiryIfNeeded(err)) return@launch
                 _uiState.update {
                     it.copy(
                         isActionBusy = false,
@@ -477,6 +709,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 syncLocationTracking()
             } catch (err: Exception) {
+                if (handleSessionExpiryIfNeeded(err)) return@launch
                 _uiState.update {
                     it.copy(
                         isActionBusy = false,
@@ -498,8 +731,27 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openSecondary(screen: SecondaryScreen) {
+        _uiState.update { it.copy(secondaryScreen = screen) }
+        when (screen) {
+            SecondaryScreen.CASH_HANDOVER, SecondaryScreen.PAYMENT_COLLECTION -> loadPaymentSummary()
+            SecondaryScreen.NOTIFICATIONS -> loadNotifications()
+            SecondaryScreen.HELP_SUPPORT, SecondaryScreen.REPORT_ISSUE -> loadIssues()
+            SecondaryScreen.SETTINGS -> Unit
+        }
+    }
+
     fun selectTab(tab: RiderTab) = _uiState.update {
-        it.copy(tab = tab, selectedDeliveryId = null, confirmingOtpDeliveryId = null)
+        it.copy(
+            tab = tab,
+            selectedDeliveryId = null,
+            navigatingDeliveryId = null,
+            confirmingOtpDeliveryId = null,
+            collectingPaymentDeliveryId = null,
+            secondaryScreen = null,
+            completedOrderId = null,
+            completedPaymentAmount = null,
+        )
     }
 
     fun selectOrderFilter(filter: OrderFilter) = _uiState.update {
@@ -511,23 +763,83 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
             tab = RiderTab.ORDERS,
             orderFilter = filter,
             selectedDeliveryId = null,
+            navigatingDeliveryId = null,
             confirmingOtpDeliveryId = null,
+            collectingPaymentDeliveryId = null,
+            secondaryScreen = null,
+            completedOrderId = null,
+            completedPaymentAmount = null,
         )
     }
 
     fun openDelivery(deliveryId: String) = _uiState.update {
-        it.copy(selectedDeliveryId = deliveryId, confirmingOtpDeliveryId = null, otpError = null)
+        it.copy(
+            selectedDeliveryId = deliveryId,
+            navigatingDeliveryId = null,
+            confirmingOtpDeliveryId = null,
+            collectingPaymentDeliveryId = null,
+            secondaryScreen = null,
+            completedOrderId = null,
+            completedPaymentAmount = null,
+            otpError = null,
+        )
+    }
+
+    fun openNavigation(deliveryId: String) = _uiState.update {
+        it.copy(navigatingDeliveryId = deliveryId)
     }
 
     fun openOtpConfirmation(deliveryId: String) = _uiState.update {
-        it.copy(confirmingOtpDeliveryId = deliveryId, otpError = null)
+        it.copy(
+            confirmingOtpDeliveryId = deliveryId,
+            collectingPaymentDeliveryId = null,
+            navigatingDeliveryId = null,
+            otpError = null,
+        )
+    }
+
+    fun openCollectPayment(deliveryId: String) = _uiState.update {
+        it.copy(collectingPaymentDeliveryId = deliveryId)
+    }
+
+    fun dismissCompletedToHome() = _uiState.update {
+        it.copy(
+            completedOrderId = null,
+            completedPaymentAmount = null,
+            selectedDeliveryId = null,
+            navigatingDeliveryId = null,
+            confirmingOtpDeliveryId = null,
+            collectingPaymentDeliveryId = null,
+            secondaryScreen = null,
+            tab = RiderTab.HOME,
+        )
     }
 
     fun navigateBack(): Boolean {
         val s = _uiState.value
         return when {
+            s.completedOrderId != null -> {
+                dismissCompletedToHome()
+                true
+            }
+            s.secondaryScreen == SecondaryScreen.REPORT_ISSUE -> {
+                _uiState.update { it.copy(secondaryScreen = SecondaryScreen.HELP_SUPPORT) }
+                true
+            }
+            s.secondaryScreen != null -> {
+                _uiState.update { it.copy(secondaryScreen = null) }
+                true
+            }
+            s.collectingPaymentDeliveryId != null -> {
+                _uiState.update { it.copy(collectingPaymentDeliveryId = null) }
+                true
+            }
             s.confirmingOtpDeliveryId != null -> {
                 _uiState.update { it.copy(confirmingOtpDeliveryId = null, otpError = null) }
+                true
+            }
+            s.navigatingDeliveryId != null -> {
+                _uiState.update { it.copy(navigatingDeliveryId = null) }
                 true
             }
             s.selectedDeliveryId != null -> {

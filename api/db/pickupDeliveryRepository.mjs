@@ -11,6 +11,7 @@ import {
   verifySecretCodeConstantTime,
 } from "../lib/deliveryWorkflow.mjs";
 import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
+import { appendRiderNotificationTx } from "./riderOpsRepository.mjs";
 import { loadStopsByDeliveryIds } from "./multiBranchOrderRepository.mjs";
 import { isV1ParticipatingBranch } from "../lib/v1BranchScope.mjs";
 import {
@@ -449,6 +450,13 @@ export async function assignRiderToDelivery({
         branchName: ordAssign.branch_name || branchId,
       },
     });
+    await appendRiderNotificationTx(client, {
+      riderId,
+      category: "orders",
+      title: isReassign ? "Order reassigned to you" : "New order assigned",
+      body: `Order #${delivery.order_id} · ${ordAssign.branch_name || branchId}`,
+      orderId: delivery.order_id,
+    });
 
     await client.query("COMMIT");
     if (isReassign) {
@@ -496,7 +504,7 @@ export async function listRiderDeliveries(
               d.created_at, d.updated_at,
               o.customer_name, o.customer_phone, o.delivery_address,
               o.delivery_latitude, o.delivery_longitude,
-              o.known_subtotal, o.has_unlisted_rates, o.instructions,
+              o.known_subtotal, o.payable_total_inr, o.has_unlisted_rates, o.instructions,
               o.payment_method, o.payment_status, o.paid_at, o.payment_collected_amount_inr,
               0 AS bucket_rank
        FROM deliveries d
@@ -510,7 +518,7 @@ export async function listRiderDeliveries(
               d.created_at, d.updated_at,
               o.customer_name, o.customer_phone, o.delivery_address,
               o.delivery_latitude, o.delivery_longitude,
-              o.known_subtotal, o.has_unlisted_rates, o.instructions,
+              o.known_subtotal, o.payable_total_inr, o.has_unlisted_rates, o.instructions,
               o.payment_method, o.payment_status, o.paid_at, o.payment_collected_amount_inr,
               1 AS bucket_rank
        FROM deliveries d
@@ -531,7 +539,7 @@ export async function listRiderDeliveries(
             c.created_at, c.updated_at,
             c.customer_name, c.customer_phone, c.delivery_address,
             c.delivery_latitude, c.delivery_longitude,
-            c.known_subtotal, c.has_unlisted_rates, c.instructions,
+            c.known_subtotal, c.payable_total_inr, c.has_unlisted_rates, c.instructions,
             c.payment_method, c.payment_status, c.paid_at, c.payment_collected_amount_inr,
             COALESCE(
               (
@@ -584,6 +592,10 @@ export async function listRiderDeliveries(
     knownSubtotal:
       r.known_subtotal !== null && r.known_subtotal !== undefined
         ? Number(r.known_subtotal)
+        : null,
+    payableTotalInr:
+      r.payable_total_inr !== null && r.payable_total_inr !== undefined
+        ? Number(r.payable_total_inr)
         : null,
     hasUnlistedRates: Boolean(r.has_unlisted_rates),
     instructions: r.instructions ?? null,
@@ -911,6 +923,15 @@ export async function transitionRiderDelivery({
         toStatus: check.to,
       },
     });
+    if (check.to === "DELIVERED") {
+      await appendRiderNotificationTx(client, {
+        riderId: rider.id,
+        category: "orders",
+        title: "Delivery completed",
+        body: `Order #${delivery.order_id} has been delivered successfully.`,
+        orderId: delivery.order_id,
+      });
+    }
 
     await client.query("COMMIT");
     if (check.to === "DELIVERED" || check.to === "UNASSIGNED") {
@@ -1084,6 +1105,10 @@ export async function listPickupReadyQueue(branchId) {
     knownSubtotal:
       r.known_subtotal !== null && r.known_subtotal !== undefined
         ? Number(r.known_subtotal)
+        : null,
+    payableTotalInr:
+      r.payable_total_inr !== null && r.payable_total_inr !== undefined
+        ? Number(r.payable_total_inr)
         : null,
     hasUnlistedRates: Boolean(r.has_unlisted_rates),
     instructions: r.instructions ?? null,

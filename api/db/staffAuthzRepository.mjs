@@ -84,6 +84,7 @@ export async function createStaffInvitation({
   email,
   branchId,
   role,
+  gender = null,
   extraPermissions = [],
   tempPasswordHash,
 }) {
@@ -135,9 +136,9 @@ export async function createStaffInvitation({
     } else {
       userId = `usr_${crypto.randomBytes(8).toString("hex")}`;
       await client.query(
-        `INSERT INTO users (id, name, email, password_hash, role, branch_id, active)
-         VALUES ($1, $2, $3, $4, 'manager', $5, FALSE)`,
-        [userId, String(name || normalizedEmail).trim(), normalizedEmail, tempPasswordHash, branchId]
+        `INSERT INTO users (id, name, email, password_hash, role, branch_id, gender, active)
+         VALUES ($1, $2, $3, $4, 'manager', $5, $6, FALSE)`,
+        [userId, String(name || normalizedEmail).trim(), normalizedEmail, tempPasswordHash, branchId, gender ?? null]
       );
     }
 
@@ -463,7 +464,7 @@ export async function listStaffWithDetails() {
   const pool = getPool();
   const [usersRes, membershipsRes, sessionsRes] = await Promise.all([
     pool.query(
-      `SELECT id, name, email, role, branch_id, active, created_at
+      `SELECT id, name, email, role, branch_id, gender, active, created_at
        FROM users
        ORDER BY created_at ASC`
     ),
@@ -509,6 +510,7 @@ export async function listStaffWithDetails() {
       email: u.email,
       role: u.role,
       branchId: u.branch_id,
+      gender: u.gender ?? null,
       active: Boolean(u.active),
       createdAt: u.created_at instanceof Date ? u.created_at.toISOString() : u.created_at,
       activeSessionCount: sess.activeSessionCount,
@@ -675,6 +677,7 @@ export async function updateStaffAccount({
   name,
   role,
   branchId,
+  gender = undefined,
   active,
   reason = null,
 }) {
@@ -683,7 +686,7 @@ export async function updateStaffAccount({
   try {
     await client.query("BEGIN");
     const curRes = await client.query(
-      "SELECT id, name, email, role, branch_id, active FROM users WHERE id = $1 FOR UPDATE",
+      "SELECT id, name, email, role, branch_id, gender, active FROM users WHERE id = $1 FOR UPDATE",
       [targetUserId]
     );
     if (curRes.rows.length === 0) {
@@ -720,6 +723,7 @@ export async function updateStaffAccount({
           ? branchId
           : cur.branch_id;
     const nextActive = active !== undefined ? Boolean(active) : Boolean(cur.active);
+    const nextGender = gender !== undefined ? gender : (cur.gender ?? null);
 
     if (nextRole === "manager" && nextBranchId) {
       const bCheck = await client.query("SELECT id FROM branches WHERE id = $1 LIMIT 1", [
@@ -745,10 +749,10 @@ export async function updateStaffAccount({
 
     const { rows } = await client.query(
       `UPDATE users
-       SET name = $2, role = $3, branch_id = $4, active = $5
+       SET name = $2, role = $3, branch_id = $4, gender = $5, active = $6
        WHERE id = $1
-       RETURNING id, name, email, role, branch_id, active, created_at`,
-      [targetUserId, nextName, nextRole, nextBranchId, nextActive]
+       RETURNING id, name, email, role, branch_id, gender, active, created_at`,
+      [targetUserId, nextName, nextRole, nextBranchId, nextGender, nextActive]
     );
 
     const securityChanged =
@@ -776,12 +780,14 @@ export async function updateStaffAccount({
         name: cur.name,
         role: cur.role,
         branchId: cur.branch_id,
+        gender: cur.gender ?? null,
         active: Boolean(cur.active),
       },
       newState: {
         name: nextName,
         role: nextRole,
         branchId: nextBranchId,
+        gender: nextGender,
         active: nextActive,
       },
       reason,
@@ -799,6 +805,7 @@ export async function updateStaffAccount({
         email: u.email,
         role: u.role,
         branchId: u.branch_id,
+        gender: u.gender ?? null,
         active: Boolean(u.active),
         createdAt: u.created_at instanceof Date ? u.created_at.toISOString() : u.created_at,
       },

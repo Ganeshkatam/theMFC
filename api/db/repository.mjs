@@ -137,6 +137,7 @@ function mapUserRow(r) {
     passwordHash: r.password_hash,
     role: r.role,
     branchId: r.branch_id,
+    gender: r.gender ?? null,
     active: r.active,
     createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
   };
@@ -1471,8 +1472,8 @@ export async function createStaffUser(newUser) {
   ]);
   if (existing.rows.length > 0) return null;
   const { rows } = await pool.query(
-    `INSERT INTO users (id, name, email, password_hash, role, branch_id, active)
-     VALUES ($1, $2, $3, $4, $5, $6, TRUE)
+    `INSERT INTO users (id, name, email, password_hash, role, branch_id, gender, active)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
      RETURNING *`,
     [
       newUser.id,
@@ -1481,6 +1482,7 @@ export async function createStaffUser(newUser) {
       newUser.passwordHash,
       newUser.role,
       newUser.branchId,
+      newUser.gender ?? null,
     ]
   );
   return mapUserRow(rows[0]);
@@ -1529,12 +1531,18 @@ export async function setStaffActive(staffId, active) {
   return mapUserRow(rows[0]);
 }
 
-export async function updateUserProfile(userId, name) {
+export async function updateUserProfile(userId, name, gender = undefined) {
   const pool = getPool();
-  const { rows } = await pool.query(
-    "UPDATE users SET name = $2 WHERE id = $1 AND active = TRUE RETURNING *",
-    [userId, name]
-  );
+  const hasGender = gender !== undefined;
+  const { rows } = hasGender
+    ? await pool.query(
+        "UPDATE users SET name = $2, gender = $3 WHERE id = $1 AND active = TRUE RETURNING *",
+        [userId, name, gender]
+      )
+    : await pool.query(
+        "UPDATE users SET name = $2 WHERE id = $1 AND active = TRUE RETURNING *",
+        [userId, name]
+      );
   if (rows[0]) {
     await authSessionCache.invalidateAllStaffSessions(userId);
   }

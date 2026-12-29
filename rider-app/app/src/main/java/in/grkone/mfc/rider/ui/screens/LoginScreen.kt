@@ -11,7 +11,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,7 +45,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,12 +56,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -72,11 +67,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import `in`.grkone.mfc.rider.R
 import `in`.grkone.mfc.rider.ui.components.MfcRiderWordmark
 import `in`.grkone.mfc.rider.ui.components.OfflineBanner
+import `in`.grkone.mfc.rider.ui.components.StorefrontLineArt
 import `in`.grkone.mfc.rider.ui.components.mfcEntrance
-import `in`.grkone.mfc.rider.ui.components.mfcGentleFloat
 import `in`.grkone.mfc.rider.ui.components.mfcPressScale
 import `in`.grkone.mfc.rider.ui.theme.MfcAppBackground
 import `in`.grkone.mfc.rider.ui.theme.MfcColors
@@ -102,14 +96,12 @@ fun LoginScreen(
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val isKeyboardOpen = imeBottomPx > 0
 
-    // Smoothly shrink top spacing & hide hero image when keyboard is open so fields stay front-and-center
     val topSpacerHeight by animateDpAsState(
-        targetValue = if (isKeyboardOpen) 8.dp else 22.dp,
+        targetValue = if (isKeyboardOpen) 16.dp else 56.dp,
         animationSpec = tween(220),
         label = "login_top_spacer",
     )
 
-    // Scroll login fields & button cleanly above the keyboard whenever IME opens
     LaunchedEffect(isKeyboardOpen) {
         if (isKeyboardOpen) {
             delay(120L)
@@ -117,7 +109,7 @@ fun LoginScreen(
         }
     }
 
-    MfcAppBackground(heroIntensity = 1.45f) {
+    MfcAppBackground(heroIntensity = 0.8f) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -128,80 +120,59 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(topSpacerHeight))
+
             Box(modifier = Modifier.mfcEntrance(delayMs = 40, offsetYDp = 14f)) {
                 MfcRiderWordmark(compact = isKeyboardOpen)
             }
-            Spacer(Modifier.height(if (isKeyboardOpen) 10.dp else 12.dp))
 
-            AnimatedVisibility(
-                visible = !isKeyboardOpen,
-                enter = expandVertically(tween(220)) + fadeIn(tween(200)),
-                exit = shrinkVertically(tween(200)) + fadeOut(tween(140)),
-            ) {
-                Column {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp)
-                            .mfcEntrance(delayMs = 120, offsetYDp = 18f)
-                            .mfcGentleFloat(amplitudeDp = 4f, durationMs = 2800),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.rider_login_scooter),
-                            contentDescription = "MFC delivery rider on scooter",
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(206.dp)
-                                .clip(RoundedCornerShape(24.dp)),
-                            contentScale = ContentScale.Crop,
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                }
-            }
+            Spacer(Modifier.height(if (isKeyboardOpen) 20.dp else 32.dp))
 
-            Surface(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (isKeyboardOpen) Modifier else Modifier.weight(1f, fill = true))
-                    .mfcEntrance(delayMs = 200, offsetYDp = 28f),
-                color = MfcColors.Card,
-                shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-                shadowElevation = 10.dp,
+                    .bringIntoViewRequester(formBringIntoView)
+                    .padding(horizontal = 24.dp)
+                    .mfcEntrance(delayMs = 120, offsetYDp = 18f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .bringIntoViewRequester(formBringIntoView)
-                        .padding(horizontal = 24.dp, vertical = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Rider Login",
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 27.sp,
+                        color = MfcColors.Espresso,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Access your delivery account",
+                        fontSize = 14.sp,
+                        color = MfcColors.Muted,
+                    )
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                AnimatedVisibility(
+                    visible = !isOnline,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "Rider Login",
-                            fontFamily = FontFamily.Serif,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 24.sp,
-                            color = MfcColors.Espresso,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "Access your MFC delivery dashboard",
-                            fontSize = 13.5.sp,
-                            color = MfcColors.Muted,
-                        )
-                    }
+                    OfflineBanner()
+                }
 
-                    AnimatedVisibility(
-                        visible = !isOnline,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut(),
-                    ) {
-                        OfflineBanner()
-                    }
-
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "Email Address",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MfcColors.Ink,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
                     OutlinedTextField(
                         value = email,
                         onValueChange = {
@@ -219,7 +190,7 @@ fun LoginScreen(
                                 }
                             },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         placeholder = { Text("Enter email address", color = MfcColors.Muted) },
                         leadingIcon = {
                             Icon(Icons.Outlined.Email, contentDescription = null, tint = MfcColors.Ink)
@@ -231,13 +202,25 @@ fun LoginScreen(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = MfcColors.Saffron,
                             unfocusedBorderColor = MfcColors.BorderWarm,
-                            focusedContainerColor = MfcColors.InputBg,
-                            unfocusedContainerColor = MfcColors.InputBg,
+                            focusedContainerColor = MfcColors.Card,
+                            unfocusedContainerColor = MfcColors.Card,
                             focusedTextColor = MfcColors.Espresso,
                             unfocusedTextColor = MfcColors.Espresso,
                         ),
                     )
+                }
 
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "Password",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MfcColors.Ink,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
                     OutlinedTextField(
                         value = password,
                         onValueChange = {
@@ -255,7 +238,7 @@ fun LoginScreen(
                                 }
                             },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         placeholder = { Text("Enter password", color = MfcColors.Muted) },
                         leadingIcon = {
                             Icon(Icons.Outlined.Lock, contentDescription = null, tint = MfcColors.Ink)
@@ -290,69 +273,78 @@ fun LoginScreen(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = MfcColors.Saffron,
                             unfocusedBorderColor = MfcColors.BorderWarm,
-                            focusedContainerColor = MfcColors.InputBg,
-                            unfocusedContainerColor = MfcColors.InputBg,
+                            focusedContainerColor = MfcColors.Card,
+                            unfocusedContainerColor = MfcColors.Card,
                             focusedTextColor = MfcColors.Espresso,
                             unfocusedTextColor = MfcColors.Espresso,
                         ),
                     )
+                }
 
-                    AnimatedVisibility(
-                        visible = !errorMessage.isNullOrBlank(),
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut(),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(MfcColors.DangerBg, RoundedCornerShape(12.dp))
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                        ) {
-                            Text(
-                                text = errorMessage.orEmpty(),
-                                color = MfcColors.Danger,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(2.dp))
-
-                    Button(
-                        onClick = { onLogin(email, password) },
-                        enabled = !isBusy,
+                AnimatedVisibility(
+                    visible = !errorMessage.isNullOrBlank(),
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
-                            .mfcPressScale(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MfcColors.Saffron,
-                            contentColor = Color.White,
-                        ),
+                            .background(MfcColors.DangerBg, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                     ) {
-                        AnimatedContent(
-                            targetState = isBusy,
-                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-                            label = "login_btn_state",
-                        ) { busy ->
-                            if (busy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = Color.White,
-                                    strokeWidth = 2.dp,
-                                )
-                            } else {
-                                Text("Log In", fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-
-                    if (isKeyboardOpen) {
-                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = errorMessage.orEmpty(),
+                            color = MfcColors.Danger,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 }
+
+                Spacer(Modifier.height(6.dp))
+
+                Button(
+                    onClick = { onLogin(email, password) },
+                    enabled = !isBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .mfcPressScale(),
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MfcColors.Saffron,
+                        contentColor = Color.White,
+                    ),
+                ) {
+                    AnimatedContent(
+                        targetState = isBusy,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                        label = "login_btn_state",
+                    ) { busy ->
+                        if (busy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Text("Login", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                if (isKeyboardOpen) {
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+
+            if (!isKeyboardOpen) {
+                Spacer(Modifier.weight(1f))
+                StorefrontLineArt(
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp, vertical = 12.dp)
+                        .mfcEntrance(delayMs = 220, offsetYDp = 16f),
+                )
             }
         }
     }

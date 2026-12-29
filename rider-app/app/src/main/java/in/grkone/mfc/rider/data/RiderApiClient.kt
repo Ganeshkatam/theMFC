@@ -118,6 +118,60 @@ class RiderApiClient(
         request("POST", "/rider/deliveries/$encoded/payment/collect", payload)
     }
 
+    suspend fun resendDeliveryOtp(deliveryId: String): String {
+        val encoded = encodeSegment(deliveryId)
+        val obj = request("POST", "/rider/deliveries/$encoded/resend-otp", JSONObject())
+        return obj.optString("message").ifBlank { "OTP reminder sent to the customer." }
+    }
+
+    suspend fun fetchPaymentSummary(): RiderPaymentSummary {
+        val obj = request("GET", "/rider/payments/summary")
+        return RiderJson.parsePaymentSummary(obj)
+    }
+
+    suspend fun submitCashHandover(branchId: String? = null, note: String? = null): CashHandoverRecord {
+        val payload = JSONObject()
+        if (!branchId.isNullOrBlank()) payload.put("branchId", branchId)
+        if (!note.isNullOrBlank()) payload.put("note", note.trim())
+        val obj = request("POST", "/rider/payments/handover", payload)
+        return RiderJson.parseHandover(obj.getJSONObject("handover"))
+    }
+
+    suspend fun fetchNotifications(category: String = "all"): Pair<List<RiderNotification>, Int> {
+        val q = encodeSegment(category)
+        val obj = request("GET", "/rider/notifications?category=$q")
+        return RiderJson.parseNotifications(obj)
+    }
+
+    suspend fun markNotificationRead(notificationId: String) {
+        val encoded = encodeSegment(notificationId)
+        request("PATCH", "/rider/notifications/$encoded/read", JSONObject())
+    }
+
+    suspend fun markAllNotificationsRead() {
+        request("POST", "/rider/notifications/read-all", JSONObject())
+    }
+
+    suspend fun fetchIssues(): List<RiderIssueReport> {
+        val obj = request("GET", "/rider/issues")
+        return RiderJson.parseIssues(obj.optJSONArray("issues"))
+    }
+
+    suspend fun submitIssue(
+        category: String,
+        description: String,
+        branchId: String? = null,
+        orderId: String? = null,
+    ): RiderIssueReport {
+        val payload = JSONObject()
+            .put("category", category)
+            .put("description", description.trim())
+        if (!branchId.isNullOrBlank()) payload.put("branchId", branchId)
+        if (!orderId.isNullOrBlank()) payload.put("orderId", orderId)
+        val obj = request("POST", "/rider/issues", payload)
+        return RiderJson.parseIssue(obj.getJSONObject("issue"))
+    }
+
     suspend fun updateDeliveryLocation(
         deliveryId: String,
         latitude: Double,

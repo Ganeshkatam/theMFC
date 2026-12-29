@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import { apiFetch, type Branch } from "@/lib/api";
+import { apiFetch, GENDER_OPTIONS, type Branch, type GenderValue } from "@/lib/api";
 import { getBranchLabel } from "@/lib/branchScope";
 import type { RiderRecord } from "./deliveryTypes";
 
@@ -29,6 +29,7 @@ export function AddRiderModal({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [gender, setGender] = useState<"" | GenderValue>("");
   const [password, setPassword] = useState("");
   const [unlockAutofill, setUnlockAutofill] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -40,6 +41,7 @@ export function AddRiderModal({
     setName("");
     setEmail("");
     setPhone("");
+    setGender("");
     setPassword("");
     setFormError("");
     setUnlockAutofill(false);
@@ -72,7 +74,13 @@ export function AddRiderModal({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, email, phone, password }),
+          body: JSON.stringify({
+            name,
+            email,
+            phone,
+            password,
+            ...(gender ? { gender } : {}),
+          }),
         }
       );
       onClose();
@@ -195,6 +203,22 @@ export function AddRiderModal({
               onChange={(e) => setPhone(e.target.value)}
               className="mt-1 w-full rounded-xl border border-border bg-page px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
             />
+          </label>
+
+          <label className="block">
+            <span className="font-semibold text-ink">Gender (optional)</span>
+            <select
+              name="new_rider_gender"
+              value={gender}
+              onChange={(e) => setGender(e.target.value as "" | GenderValue)}
+              className="mt-1 w-full rounded-xl border border-border bg-page px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand"
+            >
+              {GENDER_OPTIONS.map((opt) => (
+                <option key={opt.value || "none"} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </label>
 
           <label className="block">

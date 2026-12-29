@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Copy, Check, Mail, UserPlus, X } from "lucide-react";
 import { CustomSelect } from "@/components/ui/CustomSelect";
-import { apiFetch, type Branch, type OperationalRole } from "@/lib/api";
+import { apiFetch, GENDER_OPTIONS, type Branch, type GenderValue, type OperationalRole } from "@/lib/api";
 import {
   OPERATIONAL_ROLE_META,
   type StaffDirectoryMember,
@@ -37,6 +37,7 @@ export function AddOrInviteStaffModal({
   const [mode, setMode] = useState<"invite" | "direct">("invite");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [gender, setGender] = useState<"" | GenderValue>("");
   const [branchId, setBranchId] = useState(defaultBranchId || branches[0]?.id || "");
   const [opRole, setOpRole] = useState<OperationalRole>("order_handover_staff");
   const [globalRole, setGlobalRole] = useState<"manager" | "owner">("manager");
@@ -81,6 +82,7 @@ export function AddOrInviteStaffModal({
             name: name.trim(),
             email: email.trim().toLowerCase(),
             role: opRole,
+            ...(gender ? { gender } : {}),
           }),
         });
         onInvited({
@@ -126,6 +128,7 @@ export function AddOrInviteStaffModal({
           password,
           role: globalRole,
           branchId: globalRole === "manager" ? branchId || null : null,
+          ...(gender ? { gender } : {}),
         }),
       });
       onCreatedDirect({
@@ -293,6 +296,19 @@ export function AddOrInviteStaffModal({
                     className="w-full rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-ink outline-none focus:border-brand"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-ink">
+                  Gender (optional)
+                </label>
+                <CustomSelect
+                  variant="field"
+                  ariaLabel="Gender"
+                  value={gender}
+                  onChange={(v) => setGender(v as "" | GenderValue)}
+                  options={GENDER_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                />
               </div>
 
               {mode === "invite" ? (

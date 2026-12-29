@@ -12,6 +12,7 @@ import { DeliveryMetricsStrip } from "@/features/deliveries/DeliveryMetricsStrip
 import { DeliveryQueueCard } from "@/features/deliveries/DeliveryQueueCard";
 import { DeliverySettingsPanel } from "@/features/deliveries/DeliverySettingsPanel";
 import { RiderAvailabilityCard } from "@/features/deliveries/RiderAvailabilityCard";
+import { RiderCashHandoversCard } from "@/features/deliveries/RiderCashHandoversCard";
 import {
   computeDeliveryMetrics,
   countAssignedActiveDeliveries,
@@ -426,6 +427,12 @@ export default function DeliveriesPage() {
               onUpdateRiderStatus={handleRiderStatus}
               statusFilter={riderStatusFilter}
               onStatusFilterChange={setRiderStatusFilter}
+            />
+            <RiderCashHandoversCard
+              branches={branches}
+              targetBranchIds={targetBranchIds}
+              canReview={permissions.canManageRiders}
+              onNotify={setStatusMsg}
             />
           </div>
         )}

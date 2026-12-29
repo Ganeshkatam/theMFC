@@ -1,4 +1,4 @@
-import type { OperationalRole } from "@/lib/api";
+import type { GenderValue, OperationalRole } from "@/lib/api";
 
 export interface StaffMembershipSummary {
   id: string;
@@ -21,6 +21,7 @@ export interface StaffDirectoryMember {
   email: string;
   role: "owner" | "manager";
   branchId: string | null;
+  gender?: GenderValue | null;
   active: boolean;
   createdAt: string;
   activeSessionCount?: number;

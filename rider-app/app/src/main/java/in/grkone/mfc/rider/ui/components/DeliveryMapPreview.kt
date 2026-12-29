@@ -12,6 +12,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.view.MotionEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -155,6 +157,9 @@ fun DeliveryMapPreview(
     riderLatitude: Double?,
     riderLongitude: Double?,
     modifier: Modifier = Modifier,
+    height: Dp? = 210.dp,
+    cornerRadius: Dp = 14.dp,
+    onTapPreview: (() -> Unit)? = null,
 ) {
     val branchPoint = if (isValidLatLng(branchLatitude, branchLongitude)) {
         GeoPoint(branchLatitude!!, branchLongitude!!)
@@ -177,19 +182,21 @@ fun DeliveryMapPreview(
         ensureMapConfig(context)
         MapView(context).apply {
             setTileSource(TileSourceFactory.MAPNIK)
-            setMultiTouchControls(true)
+            setMultiTouchControls(onTapPreview == null)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             minZoomLevel = 4.0
             maxZoomLevel = 19.0
             isTilesScaledToDpi = true
             setOnTouchListener { v, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
-                        v.parent?.requestDisallowInterceptTouchEvent(true)
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                        v.parent?.requestDisallowInterceptTouchEvent(false)
+                if (onTapPreview == null) {
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                            v.parent?.requestDisallowInterceptTouchEvent(true)
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                    }
                 }
-                false
+                onTapPreview != null
             }
         }
     }
@@ -214,11 +221,17 @@ fun DeliveryMapPreview(
         }
     }
 
-    Box(
-        modifier = modifier
+    val sizeModifier = if (height != null) {
+        modifier
             .fillMaxWidth()
-            .height(210.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .height(height)
+    } else {
+        modifier.fillMaxSize()
+    }
+
+    Box(
+        modifier = sizeModifier
+            .clip(RoundedCornerShape(cornerRadius))
             .background(Color(0xFFF4EFE8)),
     ) {
         AndroidView(
@@ -285,26 +298,34 @@ fun DeliveryMapPreview(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Subtle recenter button
-        Surface(
-            onClick = { fitMapToPoints(mapView, currentPoints, animate = true) },
-            shape = CircleShape,
-            color = MfcColors.Card.copy(alpha = 0.94f),
-            border = BorderStroke(1.dp, MfcColors.BorderWarm),
-            shadowElevation = 2.dp,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(10.dp)
-                .size(36.dp)
-                .mfcPressScale(0.9f),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.MyLocation,
-                    contentDescription = "Recenter map",
-                    tint = MfcColors.Espresso,
-                    modifier = Modifier.size(18.dp),
-                )
+        if (onTapPreview != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(onClick = onTapPreview),
+            )
+        } else {
+            // Subtle recenter button
+            Surface(
+                onClick = { fitMapToPoints(mapView, currentPoints, animate = true) },
+                shape = CircleShape,
+                color = MfcColors.Card.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, MfcColors.BorderWarm),
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp)
+                    .size(40.dp)
+                    .mfcPressScale(0.9f),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.MyLocation,
+                        contentDescription = "Recenter map",
+                        tint = MfcColors.Espresso,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
         }
     }

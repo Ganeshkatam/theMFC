@@ -73,13 +73,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import `in`.grkone.mfc.rider.push.MfcFirebaseMessagingService
 import `in`.grkone.mfc.rider.ui.RiderTab
 import `in`.grkone.mfc.rider.ui.RiderViewModel
+import `in`.grkone.mfc.rider.ui.SecondaryScreen
+import `in`.grkone.mfc.rider.ui.screens.CashHandoverScreen
+import `in`.grkone.mfc.rider.ui.screens.CollectPaymentScreen
 import `in`.grkone.mfc.rider.ui.screens.ConfirmDeliveryScreen
+import `in`.grkone.mfc.rider.ui.screens.DeliveryCompletedScreen
+import `in`.grkone.mfc.rider.ui.screens.HelpSupportScreen
 import `in`.grkone.mfc.rider.ui.screens.HomeScreen
 import `in`.grkone.mfc.rider.ui.screens.LaunchSplashScreen
 import `in`.grkone.mfc.rider.ui.screens.LoginScreen
+import `in`.grkone.mfc.rider.ui.screens.NavigateScreen
+import `in`.grkone.mfc.rider.ui.screens.NotificationsScreen
 import `in`.grkone.mfc.rider.ui.screens.OrderDetailScreen
 import `in`.grkone.mfc.rider.ui.screens.OrdersScreen
+import `in`.grkone.mfc.rider.ui.screens.PaymentCollectionScreen
 import `in`.grkone.mfc.rider.ui.screens.ProfileScreen
+import `in`.grkone.mfc.rider.ui.screens.ReportIssueScreen
+import `in`.grkone.mfc.rider.ui.screens.SettingsScreen
 import `in`.grkone.mfc.rider.ui.components.mfcPressScale
 import `in`.grkone.mfc.rider.ui.theme.MfcAppBackground
 import `in`.grkone.mfc.rider.ui.theme.MfcColors
@@ -274,7 +284,11 @@ private sealed interface AppScreenKey {
     data object Login : AppScreenKey
     data class Tab(val tab: RiderTab) : AppScreenKey
     data class Detail(val deliveryId: String) : AppScreenKey
+    data class Navigate(val deliveryId: String) : AppScreenKey
     data class Otp(val deliveryId: String) : AppScreenKey
+    data class CollectPayment(val deliveryId: String) : AppScreenKey
+    data class Completed(val orderId: String) : AppScreenKey
+    data class Secondary(val screen: SecondaryScreen) : AppScreenKey
 }
 
 @Composable
@@ -350,9 +364,19 @@ private fun MfcRiderAppRoot(
                 onClearError = viewModel::clearLoginError,
             )
             else -> {
-                val showBottomBar = state.selectedDeliveryId == null && state.confirmingOtpDeliveryId == null
+                val showBottomBar =
+                    state.selectedDeliveryId == null &&
+                        state.navigatingDeliveryId == null &&
+                        state.confirmingOtpDeliveryId == null &&
+                        state.collectingPaymentDeliveryId == null &&
+                        state.secondaryScreen == null &&
+                        state.completedOrderId == null
                 val innerKey: AppScreenKey = when {
+                    state.completedOrderId != null -> AppScreenKey.Completed(state.completedOrderId!!)
+                    state.secondaryScreen != null -> AppScreenKey.Secondary(state.secondaryScreen!!)
+                    state.collectingPaymentDelivery != null -> AppScreenKey.CollectPayment(state.collectingPaymentDelivery!!.id)
                     state.confirmingDelivery != null -> AppScreenKey.Otp(state.confirmingDelivery!!.id)
+                    state.navigatingDelivery != null -> AppScreenKey.Navigate(state.navigatingDelivery!!.id)
                     state.selectedDelivery != null -> AppScreenKey.Detail(state.selectedDelivery!!.id)
                     else -> AppScreenKey.Tab(state.tab)
                 }
@@ -423,12 +447,17 @@ private fun MfcRiderAppRoot(
                                 transitionSpec = {
                                     val isDrillIn =
                                         (targetState is AppScreenKey.Detail && initialState is AppScreenKey.Tab) ||
-                                            (targetState is AppScreenKey.Otp && initialState is AppScreenKey.Detail)
+                                            (targetState is AppScreenKey.Navigate && initialState is AppScreenKey.Detail) ||
+                                            (targetState is AppScreenKey.Otp && initialState is AppScreenKey.Detail) ||
+                                            (targetState is AppScreenKey.CollectPayment && (initialState is AppScreenKey.Otp || initialState is AppScreenKey.Detail))
                                     val isDrillOut =
                                         (initialState is AppScreenKey.Detail && targetState is AppScreenKey.Tab) ||
-                                            (initialState is AppScreenKey.Otp && targetState is AppScreenKey.Detail)
+                                            (initialState is AppScreenKey.Navigate && targetState is AppScreenKey.Detail) ||
+                                            (initialState is AppScreenKey.Otp && targetState is AppScreenKey.Detail) ||
+                                            (initialState is AppScreenKey.CollectPayment && (targetState is AppScreenKey.Otp || targetState is AppScreenKey.Detail))
 
                                     when {
+                                        targetState is AppScreenKey.Completed -> (scaleIn(initialScale = 0.94f, animationSpec = tween(280)) + fadeIn(tween(260))) togetherWith fadeOut(tween(180))
                                         isDrillIn -> (slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(220))) togetherWith
                                             (slideOutHorizontally(tween(220)) { -it / 6 } + fadeOut(tween(180)))
                                         isDrillOut -> (slideInHorizontally(tween(260)) { -it / 6 } + fadeIn(tween(220))) togetherWith
@@ -439,16 +468,119 @@ private fun MfcRiderAppRoot(
                                 label = "inner_screen_transition",
                             ) { key ->
                                 when (key) {
+                                    is AppScreenKey.Completed -> {
+                                        DeliveryCompletedScreen(
+                                            orderId = key.orderId,
+                                            paymentCollectedAmount = state.completedPaymentAmount,
+                                            onBackToHome = { viewModel.dismissCompletedToHome() },
+                                        )
+                                    }
+                                    is AppScreenKey.Secondary -> when (key.screen) {
+                                        SecondaryScreen.CASH_HANDOVER -> CashHandoverScreen(
+                                            pending = state.paymentSummary.pendingHandover,
+                                            isBusy = state.isActionBusy,
+                                            isOnline = state.isOnline,
+                                            onBack = { viewModel.navigateBack() },
+                                            onConfirmHandover = { branchId, note ->
+                                                viewModel.submitCashHandover(branchId = branchId, note = note)
+                                            },
+                                        )
+                                        SecondaryScreen.PAYMENT_COLLECTION -> PaymentCollectionScreen(
+                                            summary = state.paymentSummary,
+                                            onBack = { viewModel.navigateBack() },
+                                            onOpenCashHandover = { viewModel.openSecondary(SecondaryScreen.CASH_HANDOVER) },
+                                        )
+                                        SecondaryScreen.NOTIFICATIONS -> NotificationsScreen(
+                                            notifications = state.notifications,
+                                            unreadCount = state.unreadNotificationCount,
+                                            onBack = { viewModel.navigateBack() },
+                                            onMarkRead = viewModel::markNotificationRead,
+                                            onMarkAllRead = viewModel::markAllNotificationsRead,
+                                        )
+                                        SecondaryScreen.HELP_SUPPORT -> HelpSupportScreen(
+                                            supportPhone = state.primarySupportPhone,
+                                            issues = state.issues,
+                                            onBack = { viewModel.navigateBack() },
+                                            onCallSupport = {
+                                                if (state.primarySupportPhone.isNotBlank()) {
+                                                    onOpenDialer(state.primarySupportPhone)
+                                                }
+                                            },
+                                            onOpenReportIssue = { viewModel.openSecondary(SecondaryScreen.REPORT_ISSUE) },
+                                        )
+                                        SecondaryScreen.REPORT_ISSUE -> ReportIssueScreen(
+                                            activeBranches = state.activeBranches,
+                                            isBusy = state.isActionBusy,
+                                            isOnline = state.isOnline,
+                                            onBack = { viewModel.navigateBack() },
+                                            onSubmit = { category, description, branchId, orderId ->
+                                                viewModel.submitIssueReport(
+                                                    category = category,
+                                                    description = description,
+                                                    branchId = branchId,
+                                                    orderId = orderId,
+                                                )
+                                            },
+                                        )
+                                        SecondaryScreen.SETTINGS -> SettingsScreen(
+                                            notificationsEnabled = notificationsEnabled,
+                                            locationEnabled = state.locationPermissionGranted,
+                                            themeMode = state.themeMode,
+                                            onBack = { viewModel.navigateBack() },
+                                            onOpenNotificationSettings = onRequestNotificationSettings,
+                                            onRequestLocationPermission = onRequestLocationPermission,
+                                            onSelectTheme = viewModel::setThemeMode,
+                                            onOpenHelp = { viewModel.openSecondary(SecondaryScreen.HELP_SUPPORT) },
+                                            onOpenReportIssue = { viewModel.openSecondary(SecondaryScreen.REPORT_ISSUE) },
+                                            onLogout = viewModel::logout,
+                                        )
+                                    }
+                                    is AppScreenKey.CollectPayment -> {
+                                        val collecting = state.collectingPaymentDelivery ?: return@AnimatedContent
+                                        CollectPaymentScreen(
+                                            delivery = collecting,
+                                            isBusy = state.isActionBusy,
+                                            isOnline = state.isOnline,
+                                            onBack = { viewModel.navigateBack() },
+                                            onConfirmCollection = {
+                                                viewModel.collectCod(collecting, closeSheetOnSuccess = true)
+                                            },
+                                        )
+                                    }
                                     is AppScreenKey.Otp -> {
                                         val confirming = state.confirmingDelivery ?: return@AnimatedContent
                                         ConfirmDeliveryScreen(
                                             delivery = confirming,
                                             isBusy = state.isActionBusy,
+                                            isResendingOtp = state.isResendingOtp,
                                             isOnline = state.isOnline,
                                             otpError = state.otpError,
                                             onBack = { viewModel.navigateBack() },
+                                            onOpenCollectPayment = { viewModel.openCollectPayment(confirming.id) },
+                                            onResendOtp = { viewModel.resendOtp(confirming.id) },
                                             onSubmitOtp = { otp -> viewModel.submitDeliveryOtp(confirming.id, otp) },
                                             onClearError = viewModel::clearOtpError,
+                                        )
+                                    }
+                                    is AppScreenKey.Navigate -> {
+                                        val navDelivery = state.navigatingDelivery ?: return@AnimatedContent
+                                        val branchInfo = state.branchContacts.firstOrNull {
+                                            it.id.equals(navDelivery.branchId, ignoreCase = true)
+                                        }
+                                        val fallbackBranchCoords = when (navDelivery.branchId.lowercase()) {
+                                            "thagarapuvalasa" -> 17.9265 to 83.4285
+                                            "sangivalasa" -> 17.9216 to 83.4263
+                                            else -> null
+                                        }
+                                        NavigateScreen(
+                                            delivery = navDelivery,
+                                            branchLatitude = branchInfo?.latitude ?: fallbackBranchCoords?.first,
+                                            branchLongitude = branchInfo?.longitude ?: fallbackBranchCoords?.second,
+                                            riderLatitude = state.riderLatitude,
+                                            riderLongitude = state.riderLongitude,
+                                            onBack = { viewModel.navigateBack() },
+                                            onLaunchDirections = onOpenMaps,
+                                            onCallCustomer = onOpenDialer,
                                         )
                                     }
                                     is AppScreenKey.Detail -> {
@@ -476,7 +608,8 @@ private fun MfcRiderAppRoot(
                                             onAccept = { viewModel.acceptDelivery(selected.id) },
                                             onPickup = { viewModel.pickupDelivery(selected.id) },
                                             onOpenOtp = { viewModel.openOtpConfirmation(selected.id) },
-                                            onCollectCod = { viewModel.collectCod(selected) },
+                                            onCollectCod = { viewModel.openCollectPayment(selected.id) },
+                                            onOpenNavigate = { viewModel.openNavigation(selected.id) },
                                             onNavigate = {
                                                 selected.navigationTarget?.let(onOpenMaps)
                                             },
@@ -490,7 +623,9 @@ private fun MfcRiderAppRoot(
                                             onRefresh = { viewModel.refreshDeliveries(silent = false) },
                                             onOpenOrders = viewModel::openOrdersWithFilter,
                                             onOpenDelivery = { d -> viewModel.openDelivery(d.id) },
+                                            onAcceptDelivery = { id -> viewModel.acceptDelivery(id) },
                                             onOpenTab = viewModel::selectTab,
+                                            onOpenNotifications = { viewModel.openSecondary(SecondaryScreen.NOTIFICATIONS) },
                                             onCallSupport = {
                                                 if (state.primarySupportPhone.isNotBlank()) {
                                                     onOpenDialer(state.primarySupportPhone)
@@ -511,6 +646,7 @@ private fun MfcRiderAppRoot(
                                             onToggleAvailability = viewModel::toggleAvailability,
                                             onSelectTheme = viewModel::setThemeMode,
                                             onOpenOrders = viewModel::openOrdersWithFilter,
+                                            onOpenSecondary = viewModel::openSecondary,
                                             onOpenNotificationSettings = onRequestNotificationSettings,
                                             onRequestLocationPermission = onRequestLocationPermission,
                                             onCallSupport = {

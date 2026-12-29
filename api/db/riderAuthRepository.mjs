@@ -18,9 +18,11 @@ function sha256(value) {
 function mapRiderRow(r) {
   return {
     id: r.id,
+    riderCode: r.rider_code ?? null,
     name: r.name,
     email: r.email,
     phone: r.phone,
+    gender: r.gender ?? null,
     status: r.status,
     available: Boolean(r.available),
     createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
@@ -28,7 +30,35 @@ function mapRiderRow(r) {
   };
 }
 
-export async function createRider({ name, email, phone, passwordHash, branchId }) {
+const RIDER_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+
+function formatRiderBranchCode(branchId) {
+  const slug = String(branchId || "").trim().toLowerCase();
+  if (slug === "thagarapuvalasa") return "THG";
+  if (slug === "sangivalasa") return "SNG";
+  const letters = slug.replace(/[^a-z]/g, "").toUpperCase();
+  return (letters.slice(0, 3) || "GEN").padEnd(3, "X");
+}
+
+function getIstTwoDigitYear(now = new Date()) {
+  const yearStr = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    year: "2-digit",
+  }).format(now);
+  return yearStr.padStart(2, "0").slice(-2);
+}
+
+export function generateRiderCode(branchId, now = new Date()) {
+  const branchCode = formatRiderBranchCode(branchId);
+  const yy = getIstTwoDigitYear(now);
+  let suffix = "";
+  for (let i = 0; i < 4; i += 1) {
+    suffix += RIDER_CODE_ALPHABET[crypto.randomInt(RIDER_CODE_ALPHABET.length)];
+  }
+  return `MFC-${branchCode}-${yy}-${suffix}`;
+}
+
+export async function createRider({ name, email, phone, gender = null, passwordHash, branchId }) {
   const normalizedEmail = String(email || "").trim().toLowerCase();
   const normalizedPhone = String(phone || "").replace(/\s+/g, "");
   const pool = getPool();
@@ -45,12 +75,35 @@ export async function createRider({ name, email, phone, passwordHash, branchId }
     }
 
     const riderId = `rdr_${crypto.randomBytes(8).toString("hex")}`;
-    const { rows } = await client.query(
-      `INSERT INTO riders (id, name, email, phone, password_hash, status, available)
-       VALUES ($1, $2, $3, $4, $5, 'active', FALSE)
-       RETURNING *`,
-      [riderId, String(name).trim(), normalizedEmail, normalizedPhone, passwordHash]
-    );
+    let rows = null;
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const riderCode = generateRiderCode(branchId);
+      await client.query("SAVEPOINT sp_rider_insert");
+      try {
+        const res = await client.query(
+          `INSERT INTO riders (id, rider_code, name, email, phone, gender, password_hash, status, available)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'active', FALSE)
+           RETURNING *`,
+          [riderId, riderCode, String(name).trim(), normalizedEmail, normalizedPhone, gender ?? null, passwordHash]
+        );
+        await client.query("RELEASE SAVEPOINT sp_rider_insert");
+        rows = res.rows;
+        break;
+      } catch (insertErr) {
+        await client.query("ROLLBACK TO SAVEPOINT sp_rider_insert");
+        await client.query("RELEASE SAVEPOINT sp_rider_insert");
+        const isCodeCollision =
+          insertErr?.code === "23505" &&
+          String(insertErr?.constraint || "").includes("rider_code");
+        if (isCodeCollision && attempt < 9) {
+          continue;
+        }
+        throw insertErr;
+      }
+    }
+    if (!rows) {
+      throw new Error("Could not generate a unique rider code.");
+    }
 
     const memId = `rmem_${crypto.randomBytes(8).toString("hex")}`;
     await client.query(
@@ -118,8 +171,8 @@ export async function listBranchRiders(branchId) {
   });
 }
 
-export async function updateRiderAccountStatus({ branchId, riderId, status }) {
-  if (!isValidRiderStatus(status)) {
+export async function updateRiderAccountStatus({ branchId, riderId, status = undefined, gender = undefined }) {
+  if (status !== undefined && !isValidRiderStatus(status)) {
     return { invalid: true };
   }
   const pool = getPool();
@@ -137,26 +190,30 @@ export async function updateRiderAccountStatus({ branchId, riderId, status }) {
       return null;
     }
 
-    await client.query(
-      `UPDATE rider_branch_memberships
-       SET status = $3, updated_at = NOW()
-       WHERE rider_id = $1 AND branch_id = $2`,
-      [riderId, branchId, status]
-    );
+    const nextStatus = status !== undefined ? status : memRes.rows[0].status;
+    if (status !== undefined) {
+      await client.query(
+        `UPDATE rider_branch_memberships
+         SET status = $3, updated_at = NOW()
+         WHERE rider_id = $1 AND branch_id = $2`,
+        [riderId, branchId, nextStatus]
+      );
+    }
 
     const riderRes = await client.query(
       `UPDATE riders
-       SET status = $2,
-           available = CASE WHEN $2 = 'active' THEN available ELSE FALSE END,
+       SET status = CASE WHEN $2::text IS NULL THEN status ELSE $2::text END,
+           available = CASE WHEN $2::text IS NULL OR $2::text = 'active' THEN available ELSE FALSE END,
+           gender = CASE WHEN $3::boolean THEN $4::text ELSE gender END,
            updated_at = NOW()
        WHERE id = $1
        RETURNING *`,
-      [riderId, status]
+      [riderId, status ?? null, gender !== undefined, gender ?? null]
     );
 
     // Immediately revoke all rider sessions and deactivate push tokens on suspend/revoke
     let sessionsRevoked = false;
-    if (status !== "active") {
+    if (status !== undefined && status !== "active") {
       await client.query(
         `UPDATE rider_sessions SET revoked_at = NOW() WHERE rider_id = $1 AND revoked_at IS NULL`,
         [riderId]
@@ -174,8 +231,14 @@ export async function updateRiderAccountStatus({ branchId, riderId, status }) {
         authSessionCache.invalidateAllRiderSessions(riderId),
         clearRiderPresence(riderId),
       ]);
+    } else if (gender !== undefined) {
+      await authSessionCache.invalidateAllRiderSessions(riderId);
     }
-    return { rider: mapRiderRow(riderRes.rows[0]), membershipStatus: status, sessionsRevoked };
+    return {
+      rider: mapRiderRow(riderRes.rows[0]),
+      membershipStatus: nextStatus,
+      sessionsRevoked,
+    };
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;

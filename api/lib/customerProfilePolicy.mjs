@@ -68,6 +68,21 @@ export function validateOptionalDob(raw, nowMs = Date.now()) {
   return { ok: true, value: str };
 }
 
+export function normalizeOptionalGender(raw) {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (raw === null || String(raw).trim() === "") return { ok: true, value: null };
+  const g = String(raw).trim().toLowerCase();
+  if (!ALLOWED_GENDERS.includes(g)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_GENDER",
+      error: "Invalid gender value.",
+    };
+  }
+  return { ok: true, value: g };
+}
+
 export function validateCustomerProfilePatch(body = {}, { nowMs = Date.now() } = {}) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { ok: false, status: 400, code: "INVALID_PAYLOAD", error: "Invalid profile payload." };
@@ -105,20 +120,16 @@ export function validateCustomerProfilePatch(body = {}, { nowMs = Date.now() } =
   }
 
   if (body.gender !== undefined) {
-    if (body.gender === null || String(body.gender).trim() === "") {
-      patch.gender = null;
-    } else {
-      const g = String(body.gender).trim().toLowerCase();
-      if (!ALLOWED_GENDERS.includes(g)) {
-        return {
-          ok: false,
-          status: 400,
-          code: "INVALID_GENDER",
-          error: "Invalid gender value.",
-        };
-      }
-      patch.gender = g;
+    const genderCheck = normalizeOptionalGender(body.gender);
+    if (!genderCheck.ok) {
+      return {
+        ok: false,
+        status: genderCheck.status,
+        code: genderCheck.code,
+        error: genderCheck.error,
+      };
     }
+    patch.gender = genderCheck.value;
   }
 
   if (body.city !== undefined) {

@@ -10,7 +10,7 @@ import {
   Plus,
   Users,
 } from "lucide-react";
-import type { Branch } from "@/lib/api";
+import { formatGenderLabel, type Branch } from "@/lib/api";
 import { getBranchLabel } from "@/lib/branchScope";
 import {
   formatAgeSeconds,
@@ -329,7 +329,13 @@ export function BranchRidersTable({
                           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
                             {getRiderInitials(r.name)}
                           </span>
-                          <span className="font-semibold text-ink">{r.name}</span>
+                          <div className="min-w-0">
+                            <span className="block font-semibold text-ink">{r.name}</span>
+                            <span className="block font-mono text-[10.5px] text-muted">
+                              {r.riderCode || r.id}
+                              {r.gender ? ` · ${formatGenderLabel(r.gender)}` : ""}
+                            </span>
+                          </div>
                         </div>
                       </td>
                       <td className="py-3 pr-4">
@@ -417,6 +423,10 @@ export function BranchRidersTable({
                       </span>
                       <div className="min-w-0">
                         <p className="truncate font-semibold text-ink">{r.name}</p>
+                        <p className="font-mono text-[10.5px] text-muted">
+                          {r.riderCode || r.id}
+                          {r.gender ? ` · ${formatGenderLabel(r.gender)}` : ""}
+                        </p>
                         <p className="flex items-center gap-1 text-[11px] text-muted">
                           <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
                           {getBranchLabel(branches, r.branchId)}

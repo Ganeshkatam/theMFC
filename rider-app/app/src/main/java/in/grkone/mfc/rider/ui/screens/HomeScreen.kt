@@ -8,11 +8,10 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,58 +23,54 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.ListAlt
-import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SupportAgent
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import `in`.grkone.mfc.rider.data.DeliveryStatus
 import `in`.grkone.mfc.rider.data.RiderDelivery
 import `in`.grkone.mfc.rider.data.firstName
+import `in`.grkone.mfc.rider.data.initials
 import `in`.grkone.mfc.rider.ui.OrderFilter
 import `in`.grkone.mfc.rider.ui.RiderTab
 import `in`.grkone.mfc.rider.ui.RiderUiState
 import `in`.grkone.mfc.rider.ui.components.AnimatedPulseDot
-import `in`.grkone.mfc.rider.ui.components.MfcRiderWordmark
 import `in`.grkone.mfc.rider.ui.components.OfflineBanner
+import `in`.grkone.mfc.rider.ui.components.RiderScooterIllustration
+import `in`.grkone.mfc.rider.ui.components.deliveryItemCount
+import `in`.grkone.mfc.rider.ui.components.formatDistanceKm
 import `in`.grkone.mfc.rider.ui.components.mfcEntrance
+import `in`.grkone.mfc.rider.ui.components.mfcGentleFloat
 import `in`.grkone.mfc.rider.ui.components.mfcPressScale
 import `in`.grkone.mfc.rider.ui.components.mfcSpin
 import `in`.grkone.mfc.rider.ui.theme.MfcColors
-import java.time.LocalTime
-
-private fun timeGreeting(): String = when (LocalTime.now().hour) {
-    in 4..11 -> "Good Morning,"
-    in 12..16 -> "Good Afternoon,"
-    else -> "Good Evening,"
-}
 
 @Composable
 fun HomeScreen(
@@ -84,11 +79,16 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onOpenOrders: (OrderFilter) -> Unit,
     onOpenDelivery: (RiderDelivery) -> Unit,
+    onAcceptDelivery: (String) -> Unit = {},
     onOpenTab: (RiderTab) -> Unit,
+    onOpenNotifications: () -> Unit = {},
     onCallSupport: () -> Unit,
 ) {
     val rider = state.rider ?: return
-    val featuredOrder = state.activeDeliveries.firstOrNull()
+    val newOrders = state.newDeliveries
+    val ongoingOrders = state.ongoingDeliveries
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+
     val statusBg by animateColorAsState(
         targetValue = if (rider.available) MfcColors.OnlineGreenBg else MfcColors.OfflineBg,
         animationSpec = tween(260),
@@ -105,37 +105,146 @@ fun HomeScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Top Brand Bar
+        // Greeting Header matching mockup: Avatar + Hello, <Name> + Online pill + Refresh / Support
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .mfcEntrance(delayMs = 0, offsetYDp = 10f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            MfcRiderWordmark(compact = true)
-            Surface(
-                modifier = Modifier.mfcPressScale(0.90f),
-                shape = CircleShape,
-                color = MfcColors.Card,
-                border = BorderStroke(1.dp, MfcColors.BorderWarm),
-                shadowElevation = 2.dp,
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .mfcPressScale(0.92f)
+                    .clip(CircleShape)
+                    .background(MfcColors.SaffronTint)
+                    .border(1.5.dp, MfcColors.Saffron.copy(alpha = 0.45f), CircleShape)
+                    .clickable { onOpenTab(RiderTab.PROFILE) },
+                contentAlignment = Alignment.Center,
             ) {
-                IconButton(
-                    onClick = onRefresh,
-                    enabled = !state.isSyncing,
-                    modifier = Modifier.size(40.dp),
+                Text(
+                    text = rider.initials(),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = MfcColors.SaffronDeep,
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "Hello, ${rider.firstName()} 👋",
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
+                    color = MfcColors.Espresso,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .mfcPressScale(0.94f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(statusBg)
+                        .clickable(enabled = !state.isActionBusy && state.isOnline) { onToggleAvailability() }
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Refresh deliveries",
-                        tint = if (state.isSyncing) MfcColors.Saffron else MfcColors.Espresso,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .mfcSpin(spinning = state.isSyncing),
+                    AnimatedPulseDot(
+                        color = statusFg,
+                        size = 6.5.dp,
+                        active = rider.available && state.isOnline,
                     )
+                    Text(
+                        text = if (rider.available) "Online" else "Offline",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = statusFg,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "Toggle status",
+                        tint = statusFg,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                    modifier = Modifier.mfcPressScale(0.90f),
+                    shape = CircleShape,
+                    color = MfcColors.Card,
+                    border = BorderStroke(1.dp, MfcColors.BorderWarm),
+                ) {
+                    IconButton(
+                        onClick = onRefresh,
+                        enabled = !state.isSyncing,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh orders",
+                            tint = if (state.isSyncing) MfcColors.Saffron else MfcColors.Espresso,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .mfcSpin(spinning = state.isSyncing),
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier.mfcPressScale(0.90f),
+                    shape = CircleShape,
+                    color = MfcColors.Card,
+                    border = BorderStroke(1.dp, MfcColors.BorderWarm),
+                ) {
+                    Box {
+                        IconButton(
+                            onClick = onOpenNotifications,
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Notifications,
+                                contentDescription = "Notifications",
+                                tint = MfcColors.Espresso,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        if (state.unreadNotificationCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 7.dp, end = 7.dp)
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(MfcColors.Saffron)
+                            )
+                        }
+                    }
+                }
+                if (state.primarySupportPhone.isNotBlank()) {
+                    Surface(
+                        modifier = Modifier.mfcPressScale(0.90f),
+                        shape = CircleShape,
+                        color = MfcColors.Card,
+                        border = BorderStroke(1.dp, MfcColors.BorderWarm),
+                    ) {
+                        IconButton(
+                            onClick = onCallSupport,
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SupportAgent,
+                                contentDescription = "Call branch support",
+                                tint = MfcColors.Espresso,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -148,368 +257,305 @@ fun HomeScreen(
             OfflineBanner()
         }
 
-        // Greeting + Animated Online Switch Pill
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .mfcEntrance(delayMs = 50, offsetYDp = 12f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = timeGreeting(),
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MfcColors.Muted,
+        // Tabbed underline bar: New Orders (N) | Ongoing (N)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                HomeUnderlineTab(
+                    label = "New Orders (${newOrders.size})",
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = rider.firstName(),
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 27.sp,
-                    color = MfcColors.Espresso,
+                HomeUnderlineTab(
+                    label = "Ongoing (${ongoingOrders.size})",
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    modifier = Modifier.weight(1f),
                 )
             }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Box(
                 modifier = Modifier
-                    .mfcPressScale(0.95f)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(statusBg)
-                    .padding(start = 10.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
-            ) {
-                AnimatedPulseDot(
-                    color = statusFg,
-                    size = 7.dp,
-                    active = rider.available && state.isOnline,
-                )
-                Text(
-                    text = if (rider.available) "Online" else "Offline",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = statusFg,
-                )
-                Switch(
-                    checked = rider.available,
-                    onCheckedChange = { onToggleAvailability() },
-                    enabled = !state.isActionBusy && state.isOnline,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = MfcColors.OnlineGreen,
-                        uncheckedThumbColor = Color.White,
-                        uncheckedTrackColor = MfcColors.OfflineGray,
-                    ),
-                )
-            }
-        }
-
-        // Real KPI Row (animated number roll)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .mfcEntrance(delayMs = 100, offsetYDp = 14f),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            KpiTile(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.Inventory2,
-                iconTint = MfcColors.Saffron,
-                iconBg = MfcColors.SaffronTint,
-                count = state.activeDeliveries.size,
-                label = "Active Orders",
-                onClick = { onOpenOrders(OrderFilter.ASSIGNED) },
-            )
-            KpiTile(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.CheckCircle,
-                iconTint = MfcColors.OnlineGreen,
-                iconBg = MfcColors.OnlineGreenBg,
-                count = state.completedDeliveries.size,
-                label = "Delivered",
-                onClick = { onOpenOrders(OrderFilter.COMPLETED) },
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(MfcColors.BorderWarm)
             )
         }
 
-        // Featured Next Assignment Banner
-        Box(modifier = Modifier.mfcEntrance(delayMs = 150, offsetYDp = 16f)) {
-            if (featuredOrder != null) {
-                Box(
+        // Orders List or Empty State
+        AnimatedContent(
+            targetState = selectedTab,
+            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+            label = "home_tab_orders",
+        ) { tabIdx ->
+            val list = if (tabIdx == 0) newOrders else ongoingOrders
+            if (list.isEmpty()) {
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .mfcPressScale()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(MfcColors.Saffron, MfcColors.SaffronDeep)
-                            )
-                        )
-                        .clickable { onOpenDelivery(featuredOrder) }
-                        .padding(18.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ShoppingBag,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(23.dp),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                AnimatedPulseDot(
-                                    color = Color.White,
-                                    size = 6.dp,
-                                    active = true,
-                                )
-                                Text(
-                                    text = if (featuredOrder.status.name == "PICKED_UP") {
-                                        "DELIVERY IN PROGRESS"
-                                    } else {
-                                        "ACTIVE ORDER ASSIGNED"
-                                    },
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
-                                    letterSpacing = 0.8.sp,
-                                    color = Color.White.copy(alpha = 0.9f),
-                                )
-                            }
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "Order #${featuredOrder.orderId}",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                            )
-                            Text(
-                                text = "${featuredOrder.displayBranch} · ${featuredOrder.displayAmount}",
-                                fontSize = 12.5.sp,
-                                color = Color.White.copy(alpha = 0.86f),
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = Color.White,
-                        )
-                    }
-                }
-            } else {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                        .mfcEntrance(delayMs = 40, offsetYDp = 12f),
                     color = MfcColors.Card,
                     shape = RoundedCornerShape(20.dp),
                     border = BorderStroke(1.dp, MfcColors.BorderWarm),
-                    shadowElevation = 2.dp,
                 ) {
                     Column(
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         AnimatedPulseDot(
                             color = if (rider.available) MfcColors.OnlineGreen else MfcColors.OfflineGray,
                             size = 9.dp,
                             active = rider.available && state.isOnline,
                         )
-                        Spacer(Modifier.height(8.dp))
                         Text(
-                            text = if (rider.available) "Ready for Orders" else "You're Currently Offline",
+                            text = when {
+                                !rider.available -> "You're Currently Offline"
+                                tabIdx == 0 -> "No New Orders Right Now"
+                                else -> "No Ongoing Deliveries"
+                            },
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.5.sp,
                             color = MfcColors.Espresso,
                         )
-                        Spacer(Modifier.height(4.dp))
                         Text(
-                            text = if (rider.available) {
-                                "New MFC delivery assignments will alert you right away."
-                            } else {
-                                "Switch Online above to start receiving delivery assignments."
+                            text = when {
+                                !rider.available -> "Tap Offline above to switch Online and receive orders."
+                                tabIdx == 0 -> "New MFC delivery requests will show up here automatically."
+                                else -> "Accepted and picked-up orders appear here."
                             },
                             fontSize = 12.5.sp,
                             color = MfcColors.Muted,
+                        )
+                        if (state.completedDeliveries.isNotEmpty()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "View ${state.completedDeliveries.size} completed",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MfcColors.Saffron,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { onOpenOrders(OrderFilter.COMPLETED) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    list.forEachIndexed { idx, delivery ->
+                        val branchInfo = state.branchContacts.firstOrNull {
+                            it.id.equals(delivery.branchId, ignoreCase = true)
+                        }
+                        val distance = formatDistanceKm(
+                            fromLat = state.riderLatitude ?: branchInfo?.latitude,
+                            fromLng = state.riderLongitude ?: branchInfo?.longitude,
+                            toLat = delivery.deliveryLatitude,
+                            toLng = delivery.deliveryLongitude,
+                        )
+                        HomeOrderCard(
+                            delivery = delivery,
+                            distanceLabel = distance,
+                            isNewOrder = delivery.status == DeliveryStatus.ASSIGNED || delivery.status == DeliveryStatus.UNASSIGNED,
+                            isBusy = state.isActionBusy,
+                            isOnline = state.isOnline,
+                            modifier = Modifier.mfcEntrance(
+                                delayMs = (idx * 45).coerceAtMost(180),
+                                offsetYDp = 12f,
+                            ),
+                            onOpen = { onOpenDelivery(delivery) },
+                            onAccept = { onAcceptDelivery(delivery.id) },
                         )
                     }
                 }
             }
         }
 
-        // 2x2 Quick Actions Grid with elevated white tiles & spring press
-        Column(
-            modifier = Modifier.mfcEntrance(delayMs = 200, offsetYDp = 16f),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                QuickActionTile(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Rounded.ListAlt,
-                    label = "My Orders",
-                    subtitle = "Assigned & active",
-                    onClick = { onOpenOrders(OrderFilter.ASSIGNED) },
-                )
-                QuickActionTile(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Rounded.History,
-                    label = "Order History",
-                    subtitle = "Completed drops",
-                    onClick = { onOpenOrders(OrderFilter.COMPLETED) },
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                QuickActionTile(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Rounded.Person,
-                    label = "Profile",
-                    subtitle = "Theme & settings",
-                    onClick = { onOpenTab(RiderTab.PROFILE) },
-                )
-                QuickActionTile(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Rounded.SupportAgent,
-                    label = "Support",
-                    subtitle = "Call branch desk",
-                    onClick = onCallSupport,
-                )
-            }
-        }
+        // Subtle scooter illustration accent matching the mockup bottom feel
+        RiderScooterIllustration(
+            subtle = true,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .mfcGentleFloat(amplitudeDp = 2.5f, durationMs = 3000),
+        )
 
         if (!state.lastSyncedLabel.isNullOrBlank()) {
             Text(
-                text = "Last synced at ${state.lastSyncedLabel}",
+                text = "Synced at ${state.lastSyncedLabel}",
                 fontSize = 11.5.sp,
                 color = MfcColors.Muted,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
     }
 }
 
 @Composable
-private fun KpiTile(
-    modifier: Modifier = Modifier,
-    icon: ImageVector,
-    iconTint: Color,
-    iconBg: Color,
-    count: Int,
+private fun HomeUnderlineTab(
     label: String,
+    selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Surface(
+    val textColor by animateColorAsState(
+        targetValue = if (selected) MfcColors.Espresso else MfcColors.Muted,
+        animationSpec = tween(200),
+        label = "home_tab_txt",
+    )
+    val barColor by animateColorAsState(
+        targetValue = if (selected) MfcColors.Saffron else Color.Transparent,
+        animationSpec = tween(220),
+        label = "home_tab_bar",
+    )
+    Column(
         modifier = modifier
-            .mfcPressScale()
-            .clickable(onClick = onClick),
-        color = MfcColors.Card,
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, MfcColors.BorderWarm),
-        shadowElevation = 2.dp,
+            .clickable(onClick = onClick)
+            .padding(top = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = 18.dp, horizontal = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(iconBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(21.dp))
-            }
-            AnimatedContent(
-                targetState = count,
-                transitionSpec = {
-                    (slideInVertically { -it / 2 } + fadeIn(tween(220))) togetherWith
-                        (slideOutVertically { it / 2 } + fadeOut(tween(180)))
-                },
-                label = "kpi_count_$label",
-            ) { value ->
-                Text(
-                    text = value.toString(),
-                    fontSize = 27.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MfcColors.Espresso,
-                )
-            }
-            Text(
-                text = label,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = MfcColors.Muted,
-            )
-        }
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = textColor,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(10.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                .background(barColor)
+        )
     }
 }
 
 @Composable
-private fun QuickActionTile(
+private fun HomeOrderCard(
+    delivery: RiderDelivery,
+    distanceLabel: String?,
+    isNewOrder: Boolean,
+    isBusy: Boolean,
+    isOnline: Boolean,
     modifier: Modifier = Modifier,
-    icon: ImageVector,
-    label: String,
-    subtitle: String,
-    onClick: () -> Unit,
+    onOpen: () -> Unit,
+    onAccept: () -> Unit,
 ) {
+    val items = deliveryItemCount(delivery)
+    val itemsLabel = if (items == 1) "1 item" else "$items items"
+
     Surface(
         modifier = modifier
-            .mfcPressScale()
-            .clickable(onClick = onClick),
+            .fillMaxWidth()
+            .mfcPressScale(0.985f)
+            .clickable(onClick = onOpen),
         color = MfcColors.Card,
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, MfcColors.BorderWarm),
         shadowElevation = 2.dp,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MfcColors.SaffronTint),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MfcColors.Saffron,
-                    modifier = Modifier.size(20.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MfcColors.SaffronTint),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ShoppingBag,
+                        contentDescription = null,
+                        tint = MfcColors.Saffron,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "Order #${delivery.orderId}",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = MfcColors.Espresso,
+                    )
+                    Text(
+                        text = delivery.displayBranch,
+                        fontSize = 12.5.sp,
+                        color = MfcColors.Muted,
+                    )
+                }
+
+                if (!distanceLabel.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(MfcColors.SaffronTint)
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LocationOn,
+                            contentDescription = null,
+                            tint = MfcColors.SaffronDeep,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = distanceLabel,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MfcColors.SaffronDeep,
+                        )
+                    }
+                }
             }
-            Column {
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Text(
-                    text = label,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MfcColors.Espresso,
+                    text = "$itemsLabel · ${delivery.displayAmount}",
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MfcColors.Ink,
                 )
-                Text(
-                    text = subtitle,
-                    fontSize = 11.5.sp,
-                    color = MfcColors.Muted,
-                )
+
+                Button(
+                    onClick = if (isNewOrder) onAccept else onOpen,
+                    enabled = if (isNewOrder) (!isBusy && isOnline) else true,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MfcColors.Saffron,
+                        contentColor = Color.White,
+                    ),
+                    modifier = Modifier
+                        .height(36.dp)
+                        .width(96.dp)
+                        .mfcPressScale(0.94f),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                ) {
+                    Text(
+                        text = if (isNewOrder) "Accept" else "View",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
     }

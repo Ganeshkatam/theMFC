@@ -45,12 +45,38 @@ export interface StaffBranchMembership {
   extraPermissions?: string[];
 }
 
+export type GenderValue = "male" | "female" | "other" | "prefer_not_to_say";
+
+export const GENDER_OPTIONS: { value: "" | GenderValue; label: string }[] = [
+  { value: "", label: "Not specified" },
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+  { value: "other", label: "Other" },
+  { value: "prefer_not_to_say", label: "Prefer not to say" },
+];
+
+export function formatGenderLabel(value?: string | null): string {
+  switch (value) {
+    case "male":
+      return "Male";
+    case "female":
+      return "Female";
+    case "other":
+      return "Other";
+    case "prefer_not_to_say":
+      return "Prefer not to say";
+    default:
+      return "Not specified";
+  }
+}
+
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
   role: "owner" | "manager" | "branch_manager" | "kitchen_staff" | "order_handover_staff";
   branchId: string | null;
+  gender?: GenderValue | null;
   memberships?: StaffBranchMembership[];
 }
 

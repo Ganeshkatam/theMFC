@@ -38,17 +38,17 @@ enum class MfcRiderThemeMode(
     LIGHT(
         id = "light",
         label = "Light",
-        subtitle = "Warm saffron",
-        previewBg = Color(0xFFF8F7F4),
-        previewCard = Color(0xFFFFFFFF),
+        subtitle = "Clean white",
+        previewBg = Color(0xFFFFFFFF),
+        previewCard = Color(0xFFF6F6F6),
         previewAccent = Color(0xFFEA580C),
     ),
     DARK(
         id = "dark",
         label = "Dark",
-        subtitle = "Warm night",
-        previewBg = Color(0xFF12100E),
-        previewCard = Color(0xFF1D1815),
+        subtitle = "Pure black",
+        previewBg = Color(0xFF000000),
+        previewCard = Color(0xFF121212),
         previewAccent = Color(0xFFF97316),
     ),
     MIDNIGHT(
@@ -95,10 +95,10 @@ data class MfcPalette(
 
 val SaffronLightPalette = MfcPalette(
     isDark = false,
-    cream = Color(0xFFF8F7F4),
-    creamSoft = Color(0xFFFFF3E8),
-    canvasTop = Color(0xFFFFF9F3),
-    canvasBottom = Color(0xFFF1EFEA),
+    cream = Color(0xFFFFFFFF),
+    creamSoft = Color(0xFFFFF5EC),
+    canvasTop = Color(0xFFFFFFFF),
+    canvasBottom = Color(0xFFFFFFFF),
     card = Color(0xFFFFFFFF),
     inputBg = Color(0xFFFFFFFF),
     saffron = Color(0xFFEA580C),
@@ -108,41 +108,41 @@ val SaffronLightPalette = MfcPalette(
     espresso = Color(0xFF1C130E),
     ink = Color(0xFF3E3129),
     muted = Color(0xFF6F635A),
-    borderWarm = Color(0xFFEBE6DF),
-    dividerWarm = Color(0xFFF1ECE6),
+    borderWarm = Color(0xFFEAEAEA),
+    dividerWarm = Color(0xFFF0F0F0),
     onlineGreen = Color(0xFF15803D),
     onlineGreenBg = Color(0xFFE9F8EF),
     danger = Color(0xFF991B1B),
     dangerBg = Color(0xFFFEECEC),
     dangerBorder = Color(0xFFF5C9CE),
     offlineGray = Color(0xFF57534E),
-    offlineBg = Color(0xFFECEAE6),
+    offlineBg = Color(0xFFF1F1F1),
 )
 
 val NightDarkPalette = MfcPalette(
     isDark = true,
-    cream = Color(0xFF12100E),
-    creamSoft = Color(0xFF261D17),
-    canvasTop = Color(0xFF1B1512),
-    canvasBottom = Color(0xFF0D0B0A),
-    card = Color(0xFF1D1815),
-    inputBg = Color(0xFF251F1B),
+    cream = Color(0xFF000000),
+    creamSoft = Color(0xFF1C1714),
+    canvasTop = Color(0xFF000000),
+    canvasBottom = Color(0xFF000000),
+    card = Color(0xFF121212),
+    inputBg = Color(0xFF1A1A1A),
     saffron = Color(0xFFF97316),
     saffronLight = Color(0xFFFB923C),
     saffronDeep = Color(0xFFFDBA74),
-    saffronTint = Color(0xFF332116),
-    espresso = Color(0xFFF7F2EC),
-    ink = Color(0xFFD6CEC6),
-    muted = Color(0xFF9E9287),
-    borderWarm = Color(0xFF2E2621),
-    dividerWarm = Color(0xFF29221E),
+    saffronTint = Color(0xFF2B1C12),
+    espresso = Color(0xFFFFFFFF),
+    ink = Color(0xFFE0E0E0),
+    muted = Color(0xFF9E9E9E),
+    borderWarm = Color(0xFF262626),
+    dividerWarm = Color(0xFF202020),
     onlineGreen = Color(0xFF4ADE80),
-    onlineGreenBg = Color(0xFF132A1D),
+    onlineGreenBg = Color(0xFF11261A),
     danger = Color(0xFFFCA5A5),
-    dangerBg = Color(0xFF311618),
-    dangerBorder = Color(0xFF572226),
-    offlineGray = Color(0xFFA8A29E),
-    offlineBg = Color(0xFF24201E),
+    dangerBg = Color(0xFF2B1214),
+    dangerBorder = Color(0xFF522024),
+    offlineGray = Color(0xFFA3A3A3),
+    offlineBg = Color(0xFF1E1E1E),
 )
 
 val MidnightPalette = MfcPalette(
@@ -389,9 +389,9 @@ fun MfcAppBackground(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val baseBoost = if (palette.isDark) 1.35f else 1f
-            val topAlpha = (0.15f * heroIntensity * baseBoost).coerceIn(0.05f, 0.30f)
-            val cornerAlpha = (0.09f * heroIntensity * baseBoost).coerceIn(0.04f, 0.22f)
+            val baseBoost = if (palette.isDark) 0.55f else 0.45f
+            val topAlpha = (0.10f * heroIntensity * baseBoost).coerceIn(0.02f, 0.14f)
+            val cornerAlpha = (0.06f * heroIntensity * baseBoost).coerceIn(0.01f, 0.10f)
 
             drawCircle(
                 brush = Brush.radialGradient(
