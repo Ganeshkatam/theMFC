@@ -120,6 +120,50 @@ dialog::backdrop {
   rotate: 180deg;
 }
 
+/* Order tracking progress line & copy-feedback transitions */
+.mfc-track-line-x,
+.mfc-track-line-y {
+  transform-origin: left center;
+}
+
+.mfc-track-line-y {
+  transform-origin: center top;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mfc-track-line-x,
+  .mfc-track-line-y {
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .mfc-track-step-dot {
+    transition: background-color 0.28s ease-out, border-color 0.28s ease-out,
+      box-shadow 0.28s ease-out, scale 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .mfc-copy-tip {
+    transition: opacity 0.18s ease-out, transform 0.18s ease-out;
+  }
+}
+
+.mfc-copy-tip {
+  opacity: 0;
+  transform: translateY(2px);
+  pointer-events: none;
+}
+
+.mfc-copy-tip[data-visible="true"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mfc-copy-tip {
+    transform: none;
+    transition: opacity 0.15s ease-out;
+  }
+}
+
 /* Warm cream route-loading shimmer (respects prefers-reduced-motion) */
 .mfc-shimmer {
   background-color: #f3e6d6;

@@ -46,7 +46,7 @@ export function ProductDetailModal({
   category?: MenuCategory;
   onClose: () => void;
 }) {
-  const { addItem } = useCart();
+  const { entries, addItem } = useCart();
   const [quantity, setQuantity] = useState(1);
   const [weightIdx, setWeightIdx] = useState<number>(0);
   const [tab, setTab] = useState<ModalTab>("about");
@@ -68,6 +68,16 @@ export function ProductDetailModal({
   }, [item?.id, item?.variants]);
 
   const activeWeight = supportsWeight ? variants[weightIdx] ?? variants[0] : null;
+  const activePackMultiplier = activeWeight?.multiplier ?? 1;
+  const inCartQty = item
+    ? entries.reduce(
+        (sum, e) =>
+          e.item.id === item.id && (e.packMultiplier ?? 1) === activePackMultiplier
+            ? sum + e.quantity
+            : sum,
+        0
+      )
+    : 0;
   const unitPrice = item
     ? activeWeight
       ? getVariantPrice(item, activeWeight)
@@ -238,6 +248,11 @@ export function ProductDetailModal({
                         {formatMenuItemRate(item)}
                       </span>
                     )}
+                    {inCartQty > 0 && (
+                      <span className="ml-auto inline-flex items-center rounded-full border border-[#D96A2C]/40 bg-[#FFF5EC] px-2.5 py-1 text-xs font-bold text-[#C84E10] tabular-nums">
+                        {inCartQty} in bag
+                      </span>
+                    )}
                   </div>
 
                   {/* Portion / Variant Selection */}
@@ -353,7 +368,7 @@ export function ProductDetailModal({
                     ) : (
                       <>
                         <ShoppingCart className="h-4 w-4" />
-                        Add to Cart
+                        {inCartQty > 0 ? `Add ${quantity} More` : "Add to Cart"}
                       </>
                     )}
                   </button>

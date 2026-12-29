@@ -16,6 +16,7 @@ import {
   LayoutGrid,
   Leaf,
   Loader2,
+  Minus,
   Plus,
   Sandwich,
   Search,
@@ -109,21 +110,29 @@ const CATEGORY_ICONS: Record<
   beverages: Coffee,
 };
 
+function getCartLineKey(productId: string, packMultiplier?: number): string {
+  return `${productId}::${packMultiplier ?? 1}`;
+}
+
 function MenuDishCard({
   item,
   isAdded,
   selectedVariantIdx,
+  cartQtyMap,
   onSelectVariant,
   onOpenDetail,
   onAdd,
+  onUpdateQty,
   eager = false,
 }: {
   item: MenuItem;
   isAdded: boolean;
   selectedVariantIdx: number | undefined;
+  cartQtyMap: Map<string, number>;
   onSelectVariant: (idx: number) => void;
   onOpenDetail: () => void;
   onAdd: () => void;
+  onUpdateQty: (item: MenuItem, nextQty: number, packMultiplier?: number) => void;
   eager?: boolean;
 }) {
   const variants = getItemVariants(item);
@@ -135,6 +144,15 @@ function MenuDishCard({
     variants.length > 0
       ? variants[selectedVariantIdx ?? defaultIdx] ?? variants[0]
       : null;
+  const activePackMultiplier = activeVariant?.multiplier;
+  const activeCartQty = cartQtyMap.get(getCartLineKey(item.id, activePackMultiplier)) ?? 0;
+  const totalInCartQty =
+    variants.length > 0
+      ? variants.reduce(
+          (sum, v) => sum + (cartQtyMap.get(getCartLineKey(item.id, v.multiplier)) ?? 0),
+          0
+        )
+      : activeCartQty;
   const displayRate = activeVariant
     ? getVariantPrice(item, activeVariant)
     : item.activeOffer && item.activeOffer.discountInr > 0
@@ -145,7 +163,13 @@ function MenuDishCard({
     Boolean(item.activeOffer && item.activeOffer.discountInr > 0);
 
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-[16px] border border-[#EFE1D2] bg-[#FFFCF8] p-1.5 shadow-[0_6px_20px_rgba(42,24,16,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-[#D95B16]/45 hover:shadow-[0_12px_28px_rgba(42,24,16,0.08)] sm:rounded-[20px] sm:p-2.5">
+    <article
+      className={`group flex h-full flex-col overflow-hidden rounded-[16px] border bg-[#FFFCF8] p-1.5 shadow-[0_6px_20px_rgba(42,24,16,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-[#D95B16]/45 hover:shadow-[0_12px_28px_rgba(42,24,16,0.08)] sm:rounded-[20px] sm:p-2.5 ${
+        totalInCartQty > 0
+          ? "border-[#D95B16]/55 ring-1 ring-[#D95B16]/15"
+          : "border-[#EFE1D2]"
+      }`}
+    >
       <button
         type="button"
         onClick={onOpenDetail}
@@ -171,11 +195,18 @@ function MenuDishCard({
           </span>
         ) : null}
 
-        {!item.available && (
+        {!item.available ? (
           <span className="absolute right-2 top-2 rounded-full bg-[#2A1810]/85 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
             Sold Out
           </span>
-        )}
+        ) : totalInCartQty > 0 ? (
+          <span
+            aria-label={`${totalInCartQty} in bag`}
+            className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-[#C84E10] px-2 py-0.5 text-[10px] font-bold text-white shadow-sm tabular-nums"
+          >
+            {totalInCartQty} in bag
+          </span>
+        ) : null}
 
         <span
           aria-label={item.dietary === "veg" ? "Vegetarian" : "Non-vegetarian"}
@@ -210,6 +241,8 @@ function MenuDishCard({
             >
               {variants.map((variant, idx) => {
                 const selected = (selectedVariantIdx ?? defaultIdx) === idx;
+                const variantQty =
+                  cartQtyMap.get(getCartLineKey(item.id, variant.multiplier)) ?? 0;
                 return (
                   <button
                     key={variant.label}
@@ -218,10 +251,13 @@ function MenuDishCard({
                     className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold transition ${
                       selected
                         ? "border-[#C84E10] bg-[#FDEEE2] text-[#C84E10]"
-                        : "border-[#E5D5C5] bg-white text-[#6B5A50] hover:border-[#C84E10]/50"
+                        : variantQty > 0
+                          ? "border-[#D96A2C]/60 bg-[#FFF5EC] text-[#C84E10]"
+                          : "border-[#E5D5C5] bg-white text-[#6B5A50] hover:border-[#C84E10]/50"
                     }`}
                   >
                     {variant.shortLabel}
+                    {variantQty > 0 ? ` (${variantQty})` : ""}
                   </button>
                 );
               })}
@@ -249,30 +285,63 @@ function MenuDishCard({
             )}
           </div>
 
-          <button
-            type="button"
-            disabled={!item.available}
-            onClick={onAdd}
-            className={`inline-flex min-h-[30px] shrink-0 items-center justify-center gap-0.5 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-[34px] sm:gap-1 sm:px-3.5 sm:text-[12.5px] ${
-              isAdded
-                ? "border border-leaf bg-leaf text-white"
-                : "border-[1.5px] border-[#D96A2C] bg-[#FFFCF8] text-[#C84E10] hover:bg-[#C84E10] hover:text-white"
-            }`}
-          >
-            {isAdded ? (
-              <>
-                <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                Added
-              </>
-            ) : !item.available ? (
-              "Unavailable"
-            ) : (
-              <>
-                Add
+          {activeCartQty > 0 ? (
+            <div
+              role="group"
+              aria-label={`Quantity in bag for ${item.name}`}
+              className="inline-flex min-h-[30px] shrink-0 items-center gap-0.5 rounded-full border-[1.5px] border-[#C84E10] bg-[#FFF5EC] px-1 text-[11.5px] font-bold text-[#C84E10] shadow-2xs sm:min-h-[34px] sm:gap-1 sm:px-1.5 sm:text-[12.5px]"
+            >
+              <button
+                type="button"
+                aria-label={`Decrease quantity of ${item.name}`}
+                onClick={() =>
+                  onUpdateQty(item, activeCartQty - 1, activePackMultiplier)
+                }
+                className="flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-[#C84E10] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#C84E10] sm:h-[26px] sm:w-[26px]"
+              >
+                <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <span className="min-w-[16px] text-center tabular-nums">
+                {activeCartQty}
+              </span>
+              <button
+                type="button"
+                disabled={!item.available || activeCartQty >= 50}
+                aria-label={`Increase quantity of ${item.name}`}
+                onClick={() =>
+                  onUpdateQty(item, activeCartQty + 1, activePackMultiplier)
+                }
+                className="flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-[#C84E10] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#C84E10] disabled:opacity-40 sm:h-[26px] sm:w-[26px]"
+              >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              </>
-            )}
-          </button>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={!item.available}
+              onClick={onAdd}
+              className={`inline-flex min-h-[30px] shrink-0 items-center justify-center gap-0.5 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-[34px] sm:gap-1 sm:px-3.5 sm:text-[12.5px] ${
+                isAdded
+                  ? "border border-leaf bg-leaf text-white"
+                  : "border-[1.5px] border-[#D96A2C] bg-[#FFFCF8] text-[#C84E10] hover:bg-[#C84E10] hover:text-white"
+              }`}
+            >
+              {isAdded ? (
+                <>
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  Added
+                </>
+              ) : !item.available ? (
+                "Unavailable"
+              ) : (
+                <>
+                  Add
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
     </article>
@@ -433,20 +502,24 @@ function CategoryCarouselRow({
   items,
   addedId,
   packIdxById,
+  cartQtyMap,
   eagerFirstFive,
   onSelectVariant,
   onOpenDetail,
   onAdd,
+  onUpdateQty,
   onViewAll,
 }: {
   category: MenuCategory;
   items: MenuItem[];
   addedId: string | null;
   packIdxById: Record<string, number>;
+  cartQtyMap: Map<string, number>;
   eagerFirstFive: boolean;
   onSelectVariant: (itemId: string, vIdx: number) => void;
   onOpenDetail: (item: MenuItem) => void;
   onAdd: (item: MenuItem) => void;
+  onUpdateQty: (item: MenuItem, nextQty: number, packMultiplier?: number) => void;
   onViewAll: () => void;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -507,9 +580,11 @@ function CategoryCarouselRow({
                 item={item}
                 isAdded={addedId === item.id}
                 selectedVariantIdx={packIdxById[item.id]}
+                cartQtyMap={cartQtyMap}
                 onSelectVariant={(vIdx) => onSelectVariant(item.id, vIdx)}
                 onOpenDetail={() => onOpenDetail(item)}
                 onAdd={() => onAdd(item)}
+                onUpdateQty={onUpdateQty}
                 eager={eagerFirstFive && idx < 5}
               />
             </div>
@@ -551,7 +626,17 @@ export function MenuExplorer({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const items = usePatchedMenuItems(rawItems);
-  const { addItem } = useCart();
+  const { entries, addItem, updateQty } = useCart();
+
+  // O(1) lookup map for reflecting live cart quantities across menu cards & variants
+  const cartQtyMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const entry of entries) {
+      const key = getCartLineKey(entry.item.id, entry.packMultiplier);
+      map.set(key, (map.get(key) ?? 0) + entry.quantity);
+    }
+    return map;
+  }, [entries]);
 
   // Derive URL query state as the single source of truth on `/menu`
   const syncUrl = pathname === "/menu" && !compact;
@@ -867,6 +952,13 @@ export function MenuExplorer({
       ? "All Items"
       : scopedCategories.find((c) => c.id === queryState.category)?.label || "Items";
 
+  const handleUpdateQty = useCallback(
+    (item: MenuItem, nextQty: number, packMultiplier?: number) => {
+      updateQty(item.id, nextQty, packMultiplier);
+    },
+    [updateQty]
+  );
+
   const handleAdd = (item: MenuItem) => {
     const variants = getItemVariants(item);
     let added = false;
@@ -1156,12 +1248,14 @@ export function MenuExplorer({
               items={catItems}
               addedId={addedId}
               packIdxById={packIdxById}
+              cartQtyMap={cartQtyMap}
               eagerFirstFive={groupIdx === 0}
               onSelectVariant={(itemId, vIdx) =>
                 setPackIdxById((prev) => ({ ...prev, [itemId]: vIdx }))
               }
               onOpenDetail={(item) => setActiveItem(item)}
               onAdd={handleAdd}
+              onUpdateQty={handleUpdateQty}
               onViewAll={() => {
                 applyPatch({ category: category.id });
                 window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1219,11 +1313,13 @@ export function MenuExplorer({
                   item={item}
                   isAdded={addedId === item.id}
                   selectedVariantIdx={packIdxById[item.id]}
+                  cartQtyMap={cartQtyMap}
                   onSelectVariant={(vIdx) =>
                     setPackIdxById((prev) => ({ ...prev, [item.id]: vIdx }))
                   }
                   onOpenDetail={() => setActiveItem(item)}
                   onAdd={() => handleAdd(item)}
+                  onUpdateQty={handleUpdateQty}
                   eager={idx < 5}
                 />
               </div>

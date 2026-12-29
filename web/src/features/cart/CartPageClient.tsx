@@ -47,7 +47,7 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
     setFulfillmentMode,
     buildWhatsAppUrl,
   } = useCart();
-  const { activeLocation, serviceability, openPicker } = useLocation();
+  const { activeLocation, openPicker } = useLocation();
   const [note, setNote] = useState("");
   const [couponInput, setCouponInput] = useState("");
   const [couponChecking, setCouponChecking] = useState(false);
@@ -567,31 +567,6 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
           <ShieldCheck className="h-4 w-4 shrink-0 text-[#C84E10]" aria-hidden="true" />
           Totals verified by server at checkout
         </p>
-
-        {/* Serviceability Summary */}
-        <div className="mt-4 flex items-start gap-3 rounded-xl border border-[#F0D5C2] bg-[#FDF7F0] p-3.5">
-          {fulfillmentMode === "delivery" ? (
-            <Truck className="mt-0.5 h-5 w-5 shrink-0 text-[#C84E10]" aria-hidden="true" />
-          ) : (
-            <Store className="mt-0.5 h-5 w-5 shrink-0 text-[#C84E10]" aria-hidden="true" />
-          )}
-          <div className="min-w-0 text-xs">
-            <p className="font-bold text-[#2A1810]">
-              {fulfillmentMode === "delivery"
-                ? "Automatic Kitchen Assignment"
-                : "Pickup Order"}
-            </p>
-            <p className="mt-0.5 text-[#6B5A50]">
-              {activeLocation && serviceability
-                ? fulfillmentMode === "delivery"
-                  ? serviceability.delivery
-                    ? "Delivery is available for your location."
-                    : "Delivery isn't available here — switch to Pickup or update location."
-                  : "We'll assign the best available MFC kitchen at checkout."
-                : "Set your location to confirm delivery eligibility. Availability is verified at checkout."}
-            </p>
-          </div>
-        </div>
       </aside>
     </div>
   );
