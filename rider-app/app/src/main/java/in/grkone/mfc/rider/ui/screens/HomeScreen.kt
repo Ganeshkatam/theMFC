@@ -63,6 +63,7 @@ import `in`.grkone.mfc.rider.ui.RiderTab
 import `in`.grkone.mfc.rider.ui.RiderUiState
 import `in`.grkone.mfc.rider.ui.components.AnimatedPulseDot
 import `in`.grkone.mfc.rider.ui.components.OfflineBanner
+import `in`.grkone.mfc.rider.ui.components.RiderAvatarImage
 import `in`.grkone.mfc.rider.ui.components.RiderScooterIllustration
 import `in`.grkone.mfc.rider.ui.components.deliveryItemCount
 import `in`.grkone.mfc.rider.ui.components.formatDistanceKm
@@ -120,16 +121,15 @@ fun HomeScreen(
                     .size(48.dp)
                     .mfcPressScale(0.92f)
                     .clip(CircleShape)
-                    .background(MfcColors.SaffronTint)
                     .border(1.5.dp, MfcColors.Saffron.copy(alpha = 0.45f), CircleShape)
                     .clickable { onOpenTab(RiderTab.PROFILE) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = rider.initials(),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = MfcColors.SaffronDeep,
+                RiderAvatarImage(
+                    avatarUrl = rider.avatarUrl,
+                    initials = rider.initials(),
+                    initialsSize = 16.sp,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
 

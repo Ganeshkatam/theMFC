@@ -64,6 +64,7 @@ import {
   revokeRiderSessionByToken,
   setRiderAvailability,
   updateRiderAccountStatus,
+  updateRiderAvatar,
   upsertRiderDeviceToken,
   deactivateRiderDeviceToken,
 } from "./db/riderAuthRepository.mjs";
@@ -6743,6 +6744,93 @@ const server = http.createServer(async (req, res) => {
         rider: session.rider,
         activeBranches: session.activeBranches,
       });
+    }
+
+    if (req.method === "POST" && pathname === "/rider/me/avatar") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+      const supabaseUrl = resolveExplicitSupabaseOrigin();
+      if (!serviceKey || !supabaseUrl) {
+        return sendJson(req, res, 503, { error: "Image upload is temporarily unavailable." });
+      }
+      const body = await readBody(req);
+      const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+      const contentType = String(body.contentType || "image/jpeg").toLowerCase();
+      if (!allowedTypes.includes(contentType)) {
+        return sendJson(req, res, 400, { error: "Only JPEG, PNG, and WebP photos are supported." });
+      }
+      const b64 = String(body.base64 || "").replace(/^data:[^;]+;base64,/, "");
+      const rawBuffer = Buffer.from(b64, "base64");
+      if (!rawBuffer.length || rawBuffer.length > 8 * 1024 * 1024) {
+        return sendJson(req, res, 400, { error: "Photo must be non-empty and under 8 MB." });
+      }
+      let optimized;
+      try {
+        optimized = await optimizeImageToWebp(rawBuffer, {
+          maxRawBytes: 8 * 1024 * 1024,
+        });
+      } catch (err) {
+        return sendJson(req, res, 400, {
+          error: err instanceof Error ? err.message : "Invalid image file.",
+        });
+      }
+      const safeId = String(session.rider.id).replace(/[^a-zA-Z0-9_-]/g, "");
+      const objectPath = `${safeId}-${Date.now().toString(36)}.${optimized.ext}`;
+      const uploadRes = await fetch(
+        `${supabaseUrl}/storage/v1/object/riders/${objectPath}`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${serviceKey}`,
+            apikey: serviceKey,
+            "Content-Type": optimized.contentType,
+            "x-upsert": "true",
+          },
+          body: optimized.buffer,
+        }
+      );
+      if (!uploadRes.ok) {
+        return sendJson(req, res, 502, { error: "Failed to upload rider photo." });
+      }
+      const publicApiOrigin = resolvePublicApiOrigin(req);
+      const avatarUrl = `${publicApiOrigin}/media/riders/${objectPath}`;
+      const updated = await updateRiderAvatar(session.rider.id, avatarUrl);
+      if (!updated) {
+        return sendJson(req, res, 404, { error: "Rider not found." });
+      }
+      // Best-effort cleanup of prior avatar object
+      if (updated.previousAvatarUrl) {
+        const oldMatch = updated.previousAvatarUrl.match(/\/media\/riders\/([a-zA-Z0-9._-]+)$/);
+        if (oldMatch && oldMatch[1] !== objectPath) {
+          fetch(`${supabaseUrl}/storage/v1/object/riders/${oldMatch[1]}`, {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey },
+          }).catch(() => {});
+        }
+      }
+      return sendJson(req, res, 200, { ok: true, rider: updated.rider, avatarUrl });
+    }
+
+    if (req.method === "DELETE" && pathname === "/rider/me/avatar") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const updated = await updateRiderAvatar(session.rider.id, null);
+      if (!updated) {
+        return sendJson(req, res, 404, { error: "Rider not found." });
+      }
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+      const supabaseUrl = resolveExplicitSupabaseOrigin();
+      if (serviceKey && supabaseUrl && updated.previousAvatarUrl) {
+        const oldMatch = updated.previousAvatarUrl.match(/\/media\/riders\/([a-zA-Z0-9._-]+)$/);
+        if (oldMatch) {
+          fetch(`${supabaseUrl}/storage/v1/object/riders/${oldMatch[1]}`, {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey },
+          }).catch(() => {});
+        }
+      }
+      return sendJson(req, res, 200, { ok: true, rider: updated.rider });
     }
 
     if (req.method === "PATCH" && pathname === "/rider/me/availability") {

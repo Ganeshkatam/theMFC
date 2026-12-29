@@ -65,6 +65,19 @@ class RiderApiClient(
         return RiderJson.parseProfile(obj.getJSONObject("rider"))
     }
 
+    suspend fun uploadAvatar(base64: String, contentType: String = "image/jpeg"): RiderProfile {
+        val payload = JSONObject()
+            .put("base64", base64)
+            .put("contentType", contentType)
+        val obj = request("POST", "/rider/me/avatar", payload)
+        return RiderJson.parseProfile(obj.getJSONObject("rider"))
+    }
+
+    suspend fun deleteAvatar(): RiderProfile {
+        val obj = request("DELETE", "/rider/me/avatar")
+        return RiderJson.parseProfile(obj.getJSONObject("rider"))
+    }
+
     suspend fun sendHeartbeat(
         appState: String = "foreground",
         latitude: Double? = null,

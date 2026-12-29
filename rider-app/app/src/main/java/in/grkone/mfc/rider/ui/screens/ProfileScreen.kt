@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,6 +83,7 @@ import `in`.grkone.mfc.rider.ui.OrderFilter
 import `in`.grkone.mfc.rider.ui.RiderUiState
 import `in`.grkone.mfc.rider.ui.SecondaryScreen
 import `in`.grkone.mfc.rider.ui.components.MfcChefHatIcon
+import `in`.grkone.mfc.rider.ui.components.RiderAvatarImage
 import `in`.grkone.mfc.rider.ui.components.StorefrontLineArt
 import `in`.grkone.mfc.rider.ui.components.mfcEntrance
 import `in`.grkone.mfc.rider.ui.components.mfcPressScale
@@ -99,6 +102,8 @@ fun ProfileScreen(
     onOpenSecondary: (SecondaryScreen) -> Unit = {},
     onOpenNotificationSettings: () -> Unit,
     onRequestLocationPermission: () -> Unit = {},
+    onPickAvatar: () -> Unit = {},
+    onRemoveAvatar: () -> Unit = {},
     onCallSupport: () -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -246,25 +251,58 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        // Circular initials avatar with overlapping Online/Offline pill
+                        // Circular avatar with camera badge + overlapping Online/Offline pill
                         Box(
-                            modifier = Modifier.size(width = 82.dp, height = 88.dp),
+                            modifier = Modifier.size(width = 86.dp, height = 92.dp),
                             contentAlignment = Alignment.TopCenter,
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(76.dp)
                                     .clip(CircleShape)
-                                    .background(MfcColors.SaffronTint)
                                     .border(2.5.dp, MfcColors.Card, CircleShape)
-                                    .border(1.5.dp, MfcColors.Saffron.copy(alpha = 0.45f), CircleShape),
+                                    .border(1.5.dp, MfcColors.Saffron.copy(alpha = 0.45f), CircleShape)
+                                    .clickable(enabled = !state.isUploadingAvatar && state.isOnline) { onPickAvatar() },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = rider.initials(),
-                                    fontSize = 27.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MfcColors.SaffronDeep,
+                                RiderAvatarImage(
+                                    avatarUrl = rider.avatarUrl,
+                                    initials = rider.initials(),
+                                    initialsSize = 27.sp,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                if (state.isUploadingAvatar) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Black.copy(alpha = 0.45f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(22.dp),
+                                            color = Color.White,
+                                            strokeWidth = 2.dp,
+                                        )
+                                    }
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 2.dp, end = 2.dp)
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(MfcColors.Saffron)
+                                    .border(1.5.dp, MfcColors.Card, CircleShape)
+                                    .clickable(enabled = !state.isUploadingAvatar && state.isOnline) { onPickAvatar() },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CameraAlt,
+                                    contentDescription = "Change profile photo",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(13.dp),
                                 )
                             }
 
@@ -360,6 +398,18 @@ fun ProfileScreen(
                                         color = MfcColors.Ink,
                                     )
                                 }
+                            }
+
+                            if (!rider.avatarUrl.isNullOrBlank()) {
+                                Text(
+                                    text = "Remove photo",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MfcColors.SaffronDeep,
+                                    modifier = Modifier
+                                        .clickable(enabled = !state.isUploadingAvatar && state.isOnline) { onRemoveAvatar() }
+                                        .padding(top = 2.dp),
+                                )
                             }
                         }
                     }

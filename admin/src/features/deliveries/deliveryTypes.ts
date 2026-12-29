@@ -59,6 +59,7 @@ export interface RiderRecord {
   email: string;
   phone: string;
   gender?: GenderValue | null;
+  avatarUrl?: string | null;
   status: RiderStatus;
   available?: boolean;
   membershipStatus?: string;

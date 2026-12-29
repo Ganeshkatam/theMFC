@@ -59,3 +59,11 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Never implement cropped edge images on the website (such as positioning a photo partially off-screen with negative offsets to imitate a cutout peek).
 - Always use clean, extracted full assets where the complete subject is visible on a transparent or matching background.
 - If the required extracted full asset does not already exist in the repository, ask the user which image they want or request the extracted file instead of improvising with cropped or substitute imagery.
+
+## Rider App Release Policy
+
+- **Version-based releases only:** Create a GitHub Release for the Rider App only when explicitly requested and a new semantic version is intentionally cut (`versionName` bumped and `versionCode` incremented in `rider-app/app/build.gradle.kts`).
+- **Never release on every rebuild:** Ordinary debug builds, bug-fix rebuilds, or local APK exports must **not** create, overwrite, or replace a GitHub Release or tag.
+- **Tag & asset contract:** Use tag format `rider-v<MAJOR.MINOR.PATCH>` matching `versionName`, and attach the built `MFCrider.apk`. Never delete or overwrite an already-published version tag unless the user explicitly asks.
+- **Zero-env update checker:** `GET /rider/app-version` reads the latest published `rider-vX.Y.Z` GitHub Release automatically. Do **not** introduce separate `RIDER_APP_*` environment variables for version tracking.
+- **Explicit approval required:** Never push, tag, or publish a GitHub Release automatically.

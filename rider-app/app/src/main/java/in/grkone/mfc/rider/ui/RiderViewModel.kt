@@ -2,12 +2,19 @@ package `in`.grkone.mfc.rider.ui
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.Uri
+import android.util.Base64
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import com.google.firebase.messaging.FirebaseMessaging
 import `in`.grkone.mfc.rider.BuildConfig
 import `in`.grkone.mfc.rider.data.ApiException
@@ -69,6 +76,7 @@ data class RiderUiState(
     val isSyncing: Boolean = false,
     val isActionBusy: Boolean = false,
     val isResendingOtp: Boolean = false,
+    val isUploadingAvatar: Boolean = false,
     val isCheckingUpdate: Boolean = false,
     val availableUpdate: RiderAppUpdateInfo? = null,
     val locationPermissionGranted: Boolean = false,
@@ -189,6 +197,78 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     fun setThemeMode(mode: MfcRiderThemeMode) {
         sessionStore.saveThemeMode(mode.id)
         _uiState.update { it.copy(themeMode = mode) }
+    }
+
+    fun uploadRiderAvatar(uri: Uri) {
+        if (_uiState.value.rider == null) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUploadingAvatar = true) }
+            try {
+                val base64 = withContext(Dispatchers.IO) {
+                    val resolver = getApplication<Application>().contentResolver
+                    val rawBytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Could not read selected image.")
+                    if (rawBytes.isEmpty()) throw IllegalStateException("Selected image is empty.")
+                    val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size)
+                        ?: throw IllegalStateException("Unsupported image format.")
+                    val maxDim = 512f
+                    val scale = minOf(maxDim / decoded.width, maxDim / decoded.height, 1f)
+                    val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
+                    val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
+                    val resized = if (scale < 1f) {
+                        Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+                    } else {
+                        decoded
+                    }
+                    val out = ByteArrayOutputStream()
+                    resized.compress(Bitmap.CompressFormat.JPEG, 86, out)
+                    if (resized !== decoded) resized.recycle()
+                    decoded.recycle()
+                    Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                }
+                val updated = api.uploadAvatar(base64 = base64, contentType = "image/jpeg")
+                _uiState.update {
+                    it.copy(
+                        isUploadingAvatar = false,
+                        rider = updated,
+                        notice = "Profile photo updated.",
+                    )
+                }
+            } catch (err: Exception) {
+                if (handleSessionExpiryIfNeeded(err)) return@launch
+                _uiState.update {
+                    it.copy(
+                        isUploadingAvatar = false,
+                        notice = err.message ?: "Could not upload profile photo.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun removeRiderAvatar() {
+        if (_uiState.value.rider == null) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUploadingAvatar = true) }
+            try {
+                val updated = api.deleteAvatar()
+                _uiState.update {
+                    it.copy(
+                        isUploadingAvatar = false,
+                        rider = updated,
+                        notice = "Profile photo removed.",
+                    )
+                }
+            } catch (err: Exception) {
+                if (handleSessionExpiryIfNeeded(err)) return@launch
+                _uiState.update {
+                    it.copy(
+                        isUploadingAvatar = false,
+                        notice = err.message ?: "Could not remove profile photo.",
+                    )
+                }
+            }
+        }
     }
 
     fun onLocationPermissionResult(granted: Boolean) {

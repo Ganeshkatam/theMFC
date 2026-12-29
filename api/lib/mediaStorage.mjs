@@ -23,6 +23,7 @@ export const MEDIA_BUCKETS = Object.freeze([
   "categories",
   "gallery",
   "branches",
+  "riders",
 ]);
 
 export const ALL_ALLOWED_MEDIA_BUCKETS = MEDIA_BUCKETS;

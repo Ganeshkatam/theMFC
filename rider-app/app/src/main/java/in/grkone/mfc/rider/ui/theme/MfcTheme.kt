@@ -96,7 +96,7 @@ data class MfcPalette(
 val SaffronLightPalette = MfcPalette(
     isDark = false,
     cream = Color(0xFFFFFFFF),
-    creamSoft = Color(0xFFFFF5EC),
+    creamSoft = Color(0xFFF6F6F6),
     canvasTop = Color(0xFFFFFFFF),
     canvasBottom = Color(0xFFFFFFFF),
     card = Color(0xFFFFFFFF),
@@ -104,19 +104,19 @@ val SaffronLightPalette = MfcPalette(
     saffron = Color(0xFFEA580C),
     saffronLight = Color(0xFFF97316),
     saffronDeep = Color(0xFFC2410C),
-    saffronTint = Color(0xFFFFEFE3),
-    espresso = Color(0xFF1C130E),
-    ink = Color(0xFF3E3129),
-    muted = Color(0xFF6F635A),
-    borderWarm = Color(0xFFEAEAEA),
-    dividerWarm = Color(0xFFF0F0F0),
+    saffronTint = Color(0xFFFFF1E8),
+    espresso = Color(0xFF141414),
+    ink = Color(0xFF3A3A3A),
+    muted = Color(0xFF6E6E6E),
+    borderWarm = Color(0xFFE5E5E5),
+    dividerWarm = Color(0xFFEEEEEE),
     onlineGreen = Color(0xFF15803D),
     onlineGreenBg = Color(0xFFE9F8EF),
     danger = Color(0xFF991B1B),
     dangerBg = Color(0xFFFEECEC),
     dangerBorder = Color(0xFFF5C9CE),
-    offlineGray = Color(0xFF57534E),
-    offlineBg = Color(0xFFF1F1F1),
+    offlineGray = Color(0xFF525252),
+    offlineBg = Color(0xFFF2F2F2),
 )
 
 val NightDarkPalette = MfcPalette(
@@ -281,6 +281,9 @@ fun MfcRiderTheme(
             outline = palette.borderWarm,
             error = palette.danger,
             errorContainer = palette.dangerBg,
+            inverseSurface = palette.card,
+            inverseOnSurface = palette.espresso,
+            inversePrimary = palette.saffron,
         )
     } else {
         lightColorScheme(
@@ -299,6 +302,9 @@ fun MfcRiderTheme(
             outline = palette.borderWarm,
             error = palette.danger,
             errorContainer = palette.dangerBg,
+            inverseSurface = palette.card,
+            inverseOnSurface = palette.espresso,
+            inversePrimary = palette.saffron,
         )
     }
 
@@ -373,67 +379,29 @@ fun MfcAppBackground(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val palette = LocalMfcPalette.current
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        palette.canvasTop,
-                        palette.cream,
-                        palette.canvasBottom,
+    if (palette.isDark) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            palette.canvasTop,
+                            palette.cream,
+                            palette.canvasBottom,
+                        )
                     )
                 )
-            )
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val baseBoost = if (palette.isDark) 0.55f else 0.45f
-            val topAlpha = (0.10f * heroIntensity * baseBoost).coerceIn(0.02f, 0.14f)
-            val cornerAlpha = (0.06f * heroIntensity * baseBoost).coerceIn(0.01f, 0.10f)
-
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        palette.saffronLight.copy(alpha = topAlpha),
-                        Color.Transparent,
-                    ),
-                    center = Offset(w * 0.92f, h * 0.04f),
-                    radius = w * 0.85f,
-                ),
-                center = Offset(w * 0.92f, h * 0.04f),
-                radius = w * 0.85f,
-            )
-
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        palette.saffron.copy(alpha = cornerAlpha),
-                        Color.Transparent,
-                    ),
-                    center = Offset(w * 0.05f, h * 0.42f),
-                    radius = w * 0.68f,
-                ),
-                center = Offset(w * 0.05f, h * 0.42f),
-                radius = w * 0.68f,
-            )
-
-            val ringCenter = Offset(w * 0.96f, h * -0.02f)
-            val ringColor = palette.saffron.copy(alpha = (if (palette.isDark) 0.09f else 0.05f) * heroIntensity)
-            drawCircle(
-                color = ringColor,
-                radius = w * 0.44f,
-                center = ringCenter,
-                style = Stroke(width = 1.5f),
-            )
-            drawCircle(
-                color = ringColor,
-                radius = w * 0.62f,
-                center = ringCenter,
-                style = Stroke(width = 1.5f),
-            )
+        ) {
+            content()
         }
-        content()
+    } else {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(palette.cream)
+        ) {
+            content()
+        }
     }
 }

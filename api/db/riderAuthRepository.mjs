@@ -23,6 +23,7 @@ function mapRiderRow(r) {
     email: r.email,
     phone: r.phone,
     gender: r.gender ?? null,
+    avatarUrl: r.avatar_url ?? null,
     status: r.status,
     available: Boolean(r.available),
     createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
@@ -356,6 +357,30 @@ export async function setRiderAvailability(riderId, available) {
     ]);
   }
   return rows[0] ? mapRiderRow(rows[0]) : null;
+}
+
+export async function updateRiderAvatar(riderId, avatarUrl) {
+  const pool = getPool();
+  const curRes = await pool.query(
+    `SELECT avatar_url FROM riders WHERE id = $1 AND status = 'active' LIMIT 1`,
+    [riderId]
+  );
+  if (curRes.rows.length === 0) return null;
+  const previousAvatarUrl = curRes.rows[0].avatar_url ?? null;
+
+  const { rows } = await pool.query(
+    `UPDATE riders
+     SET avatar_url = $2, updated_at = NOW()
+     WHERE id = $1 AND status = 'active'
+     RETURNING *`,
+    [riderId, avatarUrl ?? null]
+  );
+  if (!rows[0]) return null;
+  await authSessionCache.invalidateAllRiderSessions(riderId);
+  return {
+    rider: mapRiderRow(rows[0]),
+    previousAvatarUrl,
+  };
 }
 
 export async function upsertRiderDeviceToken({ riderId, token, platform = "android" }) {

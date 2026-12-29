@@ -326,9 +326,18 @@ export function BranchRidersTable({
                     <tr key={key} className="transition hover:bg-page/45">
                       <td className="py-3 pr-4">
                         <div className="flex items-center gap-2.5">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
-                            {getRiderInitials(r.name)}
-                          </span>
+                          {r.avatarUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={r.avatarUrl}
+                              alt={r.name}
+                              className="h-8 w-8 shrink-0 rounded-full border border-border object-cover"
+                            />
+                          ) : (
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
+                              {getRiderInitials(r.name)}
+                            </span>
+                          )}
                           <div className="min-w-0">
                             <span className="block font-semibold text-ink">{r.name}</span>
                             <span className="block font-mono text-[10.5px] text-muted">
@@ -418,9 +427,18 @@ export function BranchRidersTable({
                 <div key={key} className="space-y-2 py-3 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
-                        {getRiderInitials(r.name)}
-                      </span>
+                      {r.avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={r.avatarUrl}
+                          alt={r.name}
+                          className="h-8 w-8 shrink-0 rounded-full border border-border object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
+                          {getRiderInitials(r.name)}
+                        </span>
+                      )}
                       <div className="min-w-0">
                         <p className="truncate font-semibold text-ink">{r.name}</p>
                         <p className="font-mono text-[10.5px] text-muted">

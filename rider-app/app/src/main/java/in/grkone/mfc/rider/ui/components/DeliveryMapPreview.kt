@@ -232,7 +232,7 @@ fun DeliveryMapPreview(
     Box(
         modifier = sizeModifier
             .clip(RoundedCornerShape(cornerRadius))
-            .background(Color(0xFFF4EFE8)),
+            .background(Color(0xFFF2F2F2)),
     ) {
         AndroidView(
             factory = {

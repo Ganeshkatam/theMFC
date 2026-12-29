@@ -10,6 +10,7 @@ data class RiderProfile(
     val email: String,
     val phone: String,
     val gender: String? = null,
+    val avatarUrl: String? = null,
     val status: String,
     val available: Boolean,
 ) {
@@ -239,6 +240,7 @@ internal object RiderJson {
         email = obj.optString("email"),
         phone = obj.optString("phone"),
         gender = obj.optNullableString("gender"),
+        avatarUrl = obj.optNullableString("avatarUrl"),
         status = obj.optString("status", "active"),
         available = obj.optBoolean("available", false),
     )
