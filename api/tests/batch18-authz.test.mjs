@@ -3,7 +3,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { resolveBranchScope } from "../db/analytics.mjs";
 import { createStaffInvitation } from "../db/staffAuthzRepository.mjs";
 import {
   ALL_PERMISSIONS,
@@ -17,36 +16,33 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const API_DIR = path.join(__dirname, "..");
 
-test("AUTHZ-001: resolveBranchScope fails closed for non-owner/non-manager roles and unauthenticated users", () => {
-  assert.equal(resolveBranchScope(null, null).status, 401);
-  assert.equal(resolveBranchScope({}, "thagarapuvalasa").status, 401);
-
-  for (const deniedRole of [
-    "branch_manager",
-    "order_handover_staff",
-    "kitchen_staff",
-    "customer",
-    "rider",
-    "unknown_role",
-  ]) {
-    const res = resolveBranchScope(
-      { id: "u1", role: deniedRole, branchId: "thagarapuvalasa" },
-      "thagarapuvalasa"
-    );
-    assert.equal(res.status, 403, `Role '${deniedRole}' must be denied by resolveBranchScope`);
-  }
-
-  assert.deepEqual(resolveBranchScope({ role: "owner" }, null), { branchId: null });
-  assert.deepEqual(resolveBranchScope({ role: "owner" }, "sangivalasa"), {
-    branchId: "sangivalasa",
-  });
-  assert.deepEqual(
-    resolveBranchScope({ role: "manager", branchId: "sangivalasa" }, "sangivalasa"),
-    { branchId: "sangivalasa" }
+test("AUTHZ-001: evaluateBranchAuthorization fails closed for unauthenticated, unassigned, and legacy manager users", () => {
+  assert.equal(
+    evaluateBranchAuthorization({
+      user: null,
+      memberships: [],
+      targetBranchId: "thagarapuvalasa",
+      requiredPermission: "orders.view",
+    }).status,
+    401
   );
   assert.equal(
-    resolveBranchScope({ role: "manager", branchId: "sangivalasa" }, "legacy-branch").status,
+    evaluateBranchAuthorization({
+      user: { id: "u-legacy", role: "manager", active: true, branchId: "thagarapuvalasa" },
+      memberships: [],
+      targetBranchId: "thagarapuvalasa",
+      requiredPermission: "orders.view",
+    }).status,
     403
+  );
+  assert.equal(
+    evaluateBranchAuthorization({
+      user: { id: "u-owner", role: "owner", active: true },
+      memberships: [],
+      targetBranchId: "sangivalasa",
+      requiredPermission: "audit.view",
+    }).allowed,
+    true
   );
 });
 

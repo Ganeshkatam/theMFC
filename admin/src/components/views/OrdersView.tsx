@@ -1,10 +1,15 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Plus, RefreshCw, Search } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import { resolveAdminAccess } from "@/lib/authz";
+import { getBranchLabel } from "@/lib/branchScope";
+import {
+  loadScopedOrders,
+  resolveOrderTargetBranches,
+} from "@/features/orders/ordersLoader";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import {
   DashboardEmptyState,
@@ -31,41 +36,94 @@ export function OrdersView({
 }: {
   newOrderHref?: string;
 } = {}) {
-  const { user, selectedBranchId, searchQuery, setStatusMsg } = useAdmin();
+  const { user, branches, selectedBranchId, searchQuery, setStatusMsg } = useAdmin();
   const access = useMemo(() => resolveAdminAccess(user), [user]);
   const canReviewOrders = access.canReviewOrders;
+  const targetScope = useMemo(
+    () =>
+      resolveOrderTargetBranches({
+        isOwner: access.isOwner,
+        selectedBranchId,
+        branches,
+        allowedBranchIds: access.allowedBranchIds,
+      }),
+    [access.isOwner, selectedBranchId, branches, access.allowedBranchIds]
+  );
+  const scopeKey = `${targetScope.mode}:${targetScope.branchIds.join(",")}:${targetScope.unauthorized}`;
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [partialWarning, setPartialWarning] = useState("");
   const [localSearch, setLocalSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [fulfillmentFilter, setFulfillmentFilter] = useState<"ALL" | FulfillmentType>("ALL");
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [collectingOrderId, setCollectingOrderId] = useState<string | null>(null);
-  const hasLoadedRef = React.useRef(false);
+  const hasLoadedRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    hasLoadedRef.current = false;
+  }, [scopeKey]);
 
   const loadOrders = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     if (!hasLoadedRef.current) {
       setLoading(true);
       setError("");
     }
-    try {
-      const data = await apiFetch<{ orders: OrderRecord[] }>("/admin/orders");
-      setOrders(data.orders || []);
+    setPartialWarning("");
+
+    const result = await loadScopedOrders({
+      target: targetScope,
+      signal: controller.signal,
+      fetcher: (url, init) => apiFetch<{ orders: OrderRecord[] }>(url, init),
+    });
+
+    if (result.aborted) return;
+
+    if (result.unauthorized) {
+      setOrders([]);
+      setError(result.firstError || "No authorized branch access for orders.");
+      setLoading(false);
+      return;
+    }
+
+    if (
+      result.failedBranchIds.length > 0 &&
+      !result.partial
+    ) {
+      if (!hasLoadedRef.current) {
+        setOrders([]);
+        setError(result.firstError || "Failed to load orders.");
+      } else {
+        setPartialWarning(result.firstError || "Could not refresh orders.");
+      }
+    } else {
+      setOrders(result.orders);
       setError("");
       hasLoadedRef.current = true;
-    } catch (err) {
-      if (!hasLoadedRef.current) {
-        setError(err instanceof Error ? err.message : "Failed to load orders.");
+      if (result.partial) {
+        const names = result.failedBranchIds
+          .map((id) => getBranchLabel(branches, id))
+          .join(", ");
+        setPartialWarning(`Incomplete results — could not load orders for: ${names}.`);
+      } else {
+        setPartialWarning("");
       }
-    } finally {
-      setLoading(false);
     }
-  }, []);
+    setLoading(false);
+  }, [targetScope, branches]);
 
   useEffect(() => {
     void loadOrders();
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [loadOrders]);
 
   const updateOrderStatus = async (
@@ -238,6 +296,14 @@ export function OrdersView({
       </div>
 
       <SurfaceCard>
+        {partialWarning && (
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-[#F3D9B1] bg-[#FDF3E7] px-3.5 py-2 text-xs font-medium text-[#9e5705]"
+          >
+            {partialWarning}
+          </div>
+        )}
         <WidgetHeader
           title="Order Queue"
           subtitle={`${filtered.length} order(s) matching current filters`}

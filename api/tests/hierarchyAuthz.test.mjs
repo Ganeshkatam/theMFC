@@ -85,3 +85,43 @@ test("Hierarchy: V1 excludes Pydibhimavaram and legacy AdminWorkspace.tsx is abs
   assert.equal(fs.existsSync(new URL("../../admin/src/components/AdminWorkspace.tsx", import.meta.url)), false);
   assert.doesNotMatch(serverSrc, /pydibhimavaram/i);
 });
+
+test("Data isolation: server never derives branch scope from legacy users.branch_id fallback", () => {
+  assert.doesNotMatch(serverSrc, /if \(auth\.user\.branchId\) allowedIds\.add/);
+  assert.doesNotMatch(serverSrc, /branchId:\s*user\.branchId \?\? memberships/);
+  assert.doesNotMatch(serverSrc, /branchId:\s*auth\.user\.branchId \?\? memberships/);
+  const legStart = serverSrc.indexOf("const authorizeLegacyBranchOp");
+  const legEnd = serverSrc.indexOf("if (req.method === \"PATCH\" && pathname === \"/branches\")");
+  assert.ok(legStart > -1 && legEnd > legStart);
+  const legBlock = serverSrc.slice(legStart, legEnd);
+  assert.doesNotMatch(legBlock, /auth\.user\.branchId/);
+  assert.match(legBlock, /Explicit branchId is required for multi-branch accounts/);
+});
+
+test("Data isolation: analytics filter inside PostgreSQL WHERE clauses and kitchen excludes customer PII", () => {
+  const analyticsSrc = fs.readFileSync(new URL("../db/analytics.mjs", import.meta.url), "utf8");
+  const kitchenSrc = fs.readFileSync(new URL("../db/kitchenDineInRepository.mjs", import.meta.url), "utf8");
+  assert.match(analyticsSrc, /AND branch_id = \$3/);
+  assert.match(analyticsSrc, /WHERE branch_id = \$1/);
+  assert.doesNotMatch(analyticsSrc, /customer_phone|customer_email|delivery_address/);
+
+  const listStart = kitchenSrc.indexOf("export async function listKitchenTickets");
+  const listEnd = kitchenSrc.indexOf("export async function getKitchenTicket");
+  assert.ok(listStart > -1 && listEnd > listStart);
+  const kitchenListBlock = kitchenSrc.slice(listStart, listEnd);
+  assert.match(kitchenListBlock, /WHERE kt\.branch_id = \$1/);
+  assert.doesNotMatch(kitchenListBlock, /customer_phone|customer_email|known_subtotal|payment_method/);
+});
+
+test("Data isolation: suspended/revoked memberships fail closed on every branch resource", () => {
+  for (const status of ["invited", "suspended", "revoked"]) {
+    const decision = evaluateBranchAuthorization({
+      user: { id: "u-bad", role: "manager", active: true },
+      memberships: [{ branchId: "thagarapuvalasa", role: "branch_manager", status }],
+      targetBranchId: "thagarapuvalasa",
+      requiredPermission: "orders.view",
+    });
+    assert.equal(decision.allowed, false);
+    assert.equal(decision.status, 403);
+  }
+});

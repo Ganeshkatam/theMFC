@@ -1,29 +1,67 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveBranchScope } from "../db/analytics.mjs";
+import { evaluateBranchAuthorization } from "../lib/permissions.mjs";
 import {
   ALLOWED_ORDER_TRANSITIONS,
   computeOrderFingerprint,
   generateUniqueOrderId,
 } from "../db/repository.mjs";
 
-test("resolveBranchScope fails closed for managers without assigned branch", () => {
-  assert.equal(resolveBranchScope({ role: "manager", branchId: null }, null).status, 403);
-  assert.equal(resolveBranchScope({ role: "manager", branchId: "" }, "thagarapuvalasa").status, 403);
-  assert.equal(resolveBranchScope({ role: "manager", branchId: null }, "thagarapuvalasa").status, 403);
+test("evaluateBranchAuthorization fails closed for managers without active membership", () => {
+  assert.equal(
+    evaluateBranchAuthorization({
+      user: { id: "m1", role: "manager", active: true, branchId: null },
+      memberships: [],
+      targetBranchId: "thagarapuvalasa",
+      requiredPermission: "orders.view",
+    }).status,
+    403
+  );
+  assert.equal(
+    evaluateBranchAuthorization({
+      user: { id: "m2", role: "manager", active: true, branchId: "thagarapuvalasa" },
+      memberships: [],
+      targetBranchId: "thagarapuvalasa",
+      requiredPermission: "orders.view",
+    }).status,
+    403
+  );
 });
 
-test("resolveBranchScope enforces branch equality for assigned managers and allows owners", () => {
-  const manager = { role: "manager", branchId: "sangivalasa" };
-  assert.deepEqual(resolveBranchScope(manager, null), { branchId: "sangivalasa" });
-  assert.deepEqual(resolveBranchScope(manager, "sangivalasa"), { branchId: "sangivalasa" });
-  assert.equal(resolveBranchScope(manager, "thagarapuvalasa").status, 403);
+test("evaluateBranchAuthorization enforces branch equality for assigned managers and allows owners", () => {
+  const manager = { id: "m3", role: "manager", active: true };
+  const memberships = [
+    { branchId: "sangivalasa", role: "branch_manager", status: "active" },
+  ];
+  assert.equal(
+    evaluateBranchAuthorization({
+      user: manager,
+      memberships,
+      targetBranchId: "sangivalasa",
+      requiredPermission: "audit.view",
+    }).allowed,
+    true
+  );
+  assert.equal(
+    evaluateBranchAuthorization({
+      user: manager,
+      memberships,
+      targetBranchId: "thagarapuvalasa",
+      requiredPermission: "audit.view",
+    }).status,
+    403
+  );
 
-  const owner = { role: "owner", branchId: null };
-  assert.deepEqual(resolveBranchScope(owner, null), { branchId: null });
-  assert.deepEqual(resolveBranchScope(owner, "legacy-branch"), {
-    branchId: "legacy-branch",
-  });
+  const owner = { id: "o1", role: "owner", active: true };
+  assert.equal(
+    evaluateBranchAuthorization({
+      user: owner,
+      memberships: [],
+      targetBranchId: "sangivalasa",
+      requiredPermission: "audit.view",
+    }).allowed,
+    true
+  );
 });
 
 test("ALLOWED_ORDER_TRANSITIONS enforces exhaustive canonical 3x3 V1 order lifecycle matrix", () => {

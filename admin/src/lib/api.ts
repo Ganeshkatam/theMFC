@@ -178,6 +178,7 @@ export interface OrderRecord {
   hasUnlistedRates: boolean;
   status: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface StaffMember {

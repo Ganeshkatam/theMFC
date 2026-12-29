@@ -7,7 +7,6 @@ import {
   computeOverview,
   computeSubtotalTrend,
   computeTopProducts,
-  resolveBranchScope,
   resolveDateRange,
   toIstDateStr,
 } from "../db/analytics.mjs";
@@ -40,21 +39,10 @@ test("resolveDateRange handles IST boundaries and custom validation", () => {
   assert.equal(tooLong.status, 400);
 });
 
-test("resolveBranchScope enforces manager branch isolation", () => {
-  const owner = { role: "owner", branchId: null };
-  assert.deepEqual(resolveBranchScope(owner, null), { branchId: null });
-  assert.deepEqual(resolveBranchScope(owner, "all"), { branchId: null });
-  assert.deepEqual(resolveBranchScope(owner, "sangivalasa"), { branchId: "sangivalasa" });
+import * as analyticsModule from "../db/analytics.mjs";
 
-  const manager = { role: "manager", branchId: "thagarapuvalasa" };
-  assert.deepEqual(resolveBranchScope(manager, null), { branchId: "thagarapuvalasa" });
-  assert.deepEqual(resolveBranchScope(manager, "all"), { branchId: "thagarapuvalasa" });
-  assert.deepEqual(resolveBranchScope(manager, "thagarapuvalasa"), {
-    branchId: "thagarapuvalasa",
-  });
-
-  const forbidden = resolveBranchScope(manager, "sangivalasa");
-  assert.equal(forbidden.status, 403);
+test("legacy resolveBranchScope helper is removed so user.branchId cannot bypass memberships", () => {
+  assert.equal("resolveBranchScope" in analyticsModule, false);
 });
 
 test("analytics aggregations reconcile subtotals, channels, deleted products, and sold-out count", () => {

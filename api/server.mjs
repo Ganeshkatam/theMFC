@@ -346,7 +346,6 @@ import {
   computeSubtotalTrend,
   computeTopProducts,
   loadAnalyticsDataset,
-  resolveBranchScope,
   resolveDateRange,
 } from "./db/analytics.mjs";
 
@@ -1028,7 +1027,7 @@ const server = http.createServer(async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
-        branchId: user.branchId ?? memberships[0]?.branchId ?? null,
+        branchId: user.role === "owner" ? null : memberships[0]?.branchId ?? null,
         memberships,
       };
       await appendAuditLog({
@@ -1085,7 +1084,7 @@ const server = http.createServer(async (req, res) => {
         }));
       const safeUser = {
         ...auth.user,
-        branchId: auth.user.branchId ?? memberships[0]?.branchId ?? null,
+        branchId: auth.user.role === "owner" ? null : memberships[0]?.branchId ?? null,
         memberships,
       };
       return sendJson(req, res, 200, { user: safeUser });
@@ -2904,10 +2903,9 @@ const server = http.createServer(async (req, res) => {
         const memberships = await listUserMemberships(auth.user.id);
         const allowedIds = new Set(
           memberships
-            .filter((m) => m.status === "active")
+            .filter((m) => m.status === "active" && hasPermission(m, "catalogue.view"))
             .map((m) => m.branchId)
         );
-        if (auth.user.branchId) allowedIds.add(auth.user.branchId);
         permittedBranches = participating.filter((b) => allowedIds.has(b.id));
         if (permittedBranches.length === 0) {
           return sendJson(req, res, 403, { error: "No authorized branch access for catalogue." });
@@ -3979,10 +3977,31 @@ const server = http.createServer(async (req, res) => {
         return { auth, branchId: reqB && reqB !== "all" ? reqB : null };
       }
       const memberships = await listUserMemberships(auth.user.id);
-      const targetBranchId =
+      const activeBranchIds = [
+        ...new Set(
+          memberships
+            .filter((m) => m.status === "active" && Boolean(m.branchId))
+            .map((m) => m.branchId)
+        ),
+      ];
+      const requestedBranch =
         reqBranchId && String(reqBranchId).trim() !== "all"
           ? String(reqBranchId).trim()
-          : auth.user.branchId;
+          : null;
+      if (!requestedBranch && activeBranchIds.length > 1) {
+        sendJson(req, res, 400, {
+          error: "Explicit branchId is required for multi-branch accounts.",
+        });
+        return null;
+      }
+      const targetBranchId =
+        requestedBranch ?? (activeBranchIds.length === 1 ? activeBranchIds[0] : null);
+      if (!targetBranchId) {
+        sendJson(req, res, 403, {
+          error: "Access denied: no active branch membership.",
+        });
+        return null;
+      }
       const decision = evaluateBranchAuthorization({
         user: auth.user,
         memberships,

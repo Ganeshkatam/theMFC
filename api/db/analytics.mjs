@@ -129,30 +129,6 @@ export function resolveDateRange(query = {}, now = new Date()) {
   };
 }
 
-/**
- * Enforce branch-level authorization on analytics requests.
- */
-export function resolveBranchScope(user, requestedBranchId) {
-  if (!user || !user.role) {
-    return { error: "Authentication required.", status: 401 };
-  }
-  const reqBranch = requestedBranchId ? String(requestedBranchId).trim() : null;
-  if (user.role === "owner") {
-    return { branchId: reqBranch && reqBranch !== "all" ? reqBranch : null };
-  }
-  if (user.role === "manager") {
-    if (!user.branchId) {
-      return { error: "Manager account has no assigned branch.", status: 403 };
-    }
-    if (reqBranch && reqBranch !== "all" && reqBranch !== user.branchId) {
-      return { error: "Access restricted to your assigned branch.", status: 403 };
-    }
-    return { branchId: user.branchId };
-  }
-  // Fail closed for all other roles (branch_manager, order_handover_staff, kitchen_staff, unknown)
-  return { error: "Access denied for this role.", status: 403 };
-}
-
 export function computeDeltaPercent(current, previous) {
   if (!previous || previous <= 0) return null;
   return Math.round(((current - previous) / previous) * 1000) / 10;
