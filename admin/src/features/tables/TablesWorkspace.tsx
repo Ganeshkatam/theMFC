@@ -347,8 +347,8 @@ export function TablesWorkspace({
     : null;
 
   return (
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-5">
-      {/* Dedicated Secondary Sidebar */}
+    <div className="flex flex-col gap-4">
+      {/* Horizontal secondary section tabs (no side panel) */}
       <TablesSidebar
         activeSection={activeSection}
         onSelect={setActiveSection}

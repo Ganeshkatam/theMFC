@@ -173,19 +173,19 @@ export function DeploymentNotifier() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed left-1/2 top-3 z-[60] w-[calc(100%-1.5rem)] max-w-4xl -translate-x-1/2 rounded-2xl border border-saffron bg-[#FFF6EC] px-4 py-3.5 text-charcoal shadow-[0_12px_32px_rgba(24,24,27,0.12)] sm:top-4 sm:px-6 sm:py-4"
+      className="fixed inset-x-3 bottom-20 z-[60] rounded-2xl border border-saffron/70 bg-[#FFF6EC] px-4 py-3.5 text-charcoal shadow-[0_14px_36px_rgba(24,24,27,0.16)] sm:inset-x-auto sm:right-5 sm:w-[400px] md:bottom-5"
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
-        <div className="flex items-center gap-3.5 sm:gap-5">
+      <div className="flex flex-col gap-3">
+        <div className="flex items-start gap-3">
           {/* Rounded-square orange MFC mark */}
           <div
             aria-hidden="true"
-            className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-saffron text-white shadow-xs sm:h-14 sm:w-14"
+            className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl bg-saffron text-white shadow-xs"
           >
             <svg
               viewBox="0 0 24 10"
               fill="none"
-              className="mb-0.5 h-2.5 w-6 text-white"
+              className="mb-0.5 h-2 w-5 text-white"
             >
               <path
                 d="M7 9C5.5 7 8.5 4.5 7 1.5M12 9C10.5 7 13.5 4.5 12 1.5M17 9C15.5 7 18.5 4.5 17 1.5"
@@ -194,23 +194,18 @@ export function DeploymentNotifier() {
                 strokeLinecap="round"
               />
             </svg>
-            <span className="text-[13px] font-extrabold leading-none tracking-tight sm:text-[15px]">
+            <span className="text-[11px] font-extrabold leading-none tracking-tight">
               MFC
             </span>
           </div>
 
-          <span
-            aria-hidden="true"
-            className="hidden h-11 w-px shrink-0 bg-charcoal/20 sm:block"
-          />
-
-          <div className="min-w-0">
-            <p className="text-[15px] font-bold leading-snug tracking-tight text-charcoal sm:text-[19px]">
+          <div className="min-w-0 flex-1">
+            <p className="text-[14px] font-bold leading-snug tracking-tight text-charcoal">
               {isRequired
                 ? "A required update for MFC is available."
                 : "A fresh update of MFC is ready."}
             </p>
-            <p className="mt-0.5 text-xs leading-snug text-grey sm:text-[14px]">
+            <p className="mt-0.5 text-xs leading-snug text-grey">
               {isRequired
                 ? "Please update now to continue using the latest features and improvements."
                 : "Update now to get the latest features and improvements."}
@@ -218,23 +213,23 @@ export function DeploymentNotifier() {
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center justify-end gap-2.5 sm:gap-3">
-          <button
-            type="button"
-            onClick={handleUpdateNow}
-            className="inline-flex min-h-[40px] flex-1 items-center justify-center rounded-xl bg-saffron px-5 py-2 text-sm font-bold text-white shadow-xs transition hover:bg-saffron-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:flex-none sm:px-6"
-          >
-            Update Now
-          </button>
+        <div className="flex items-center justify-end gap-2">
           {!isRequired && (
             <button
               type="button"
               onClick={() => setDismissed(true)}
-              className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-charcoal/80 bg-white px-5 py-2 text-sm font-bold text-charcoal transition hover:bg-[#FAF1E4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal sm:px-6"
+              className="inline-flex min-h-[36px] items-center justify-center rounded-xl border border-charcoal/25 bg-white px-4 text-xs font-bold text-charcoal transition hover:bg-[#FAF1E4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal"
             >
               Later
             </button>
           )}
+          <button
+            type="button"
+            onClick={handleUpdateNow}
+            className="inline-flex min-h-[36px] flex-1 items-center justify-center rounded-xl bg-saffron px-4 text-xs font-bold text-white shadow-xs transition hover:bg-saffron-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:flex-none"
+          >
+            Update Now
+          </button>
         </div>
       </div>
     </div>

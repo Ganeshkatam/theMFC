@@ -287,8 +287,8 @@ export default function DeliveriesPage() {
     : branches.filter((b) => access.allowedBranchIds!.includes(b.id));
 
   return (
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-5">
-      {/* Secondary Sidebar directly below main navigation */}
+    <div className="flex flex-col gap-4">
+      {/* Horizontal secondary section tabs (no side panel) */}
       <DeliveriesSidebar
         activeSection={activeSection}
         onSelect={setActiveSection}

@@ -146,11 +146,11 @@ export function DeploymentNotifier() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed left-1/2 top-3 z-[60] w-[calc(100%-1.5rem)] max-w-4xl -translate-x-1/2 rounded-2xl border border-brand/35 bg-card px-5 py-4 text-ink shadow-[0_16px_40px_rgba(28,31,38,0.14)] sm:top-5 sm:px-6 sm:py-5"
+      className="fixed inset-x-3 bottom-4 z-[60] rounded-2xl border border-brand/35 bg-card px-4 py-3.5 text-ink shadow-[0_14px_36px_rgba(28,31,38,0.16)] sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-[400px]"
     >
-      <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
-        <div className="flex min-w-0 items-center gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-brand-soft/70 p-2 sm:h-14 sm:w-14">
+      <div className="flex flex-col gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-brand-soft/70 p-1.5">
             <img
               src="/images/mfc-admin-logo.webp"
               alt=""
@@ -159,25 +159,20 @@ export function DeploymentNotifier() {
             />
           </div>
 
-          <span
-            aria-hidden="true"
-            className="hidden h-11 w-px shrink-0 bg-border sm:block"
-          />
-
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[15px] font-bold leading-snug tracking-tight text-ink sm:text-[18px]">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="text-[14px] font-bold leading-snug tracking-tight text-ink">
                 {isRequired
                   ? "Required update for MFC Admin"
                   : "A fresh update of MFC Admin is ready"}
               </p>
               {isRequired && (
-                <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-brand">
+                <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brand">
                   Required
                 </span>
               )}
             </div>
-            <p className="mt-1 text-xs leading-snug text-muted sm:text-[14px]">
+            <p className="mt-0.5 text-xs leading-snug text-muted">
               {isRequired
                 ? "Please refresh now to continue safely with the latest console version."
                 : "Refresh between orders to get the latest fixes and improvements."}
@@ -185,24 +180,24 @@ export function DeploymentNotifier() {
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-full bg-brand px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:flex-none sm:px-6"
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            Update Now
-          </button>
+        <div className="flex items-center justify-end gap-2">
           {!isRequired && (
             <button
               type="button"
               onClick={() => setDismissed(true)}
-              className="inline-flex min-h-[42px] items-center justify-center rounded-full border border-border bg-card px-5 py-2 text-sm font-semibold text-ink transition hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:px-6"
+              className="inline-flex min-h-[36px] items-center justify-center rounded-full border border-border bg-card px-4 text-xs font-semibold text-ink transition hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             >
               Later
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-full bg-brand px-4 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:flex-none"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Update Now
+          </button>
         </div>
       </div>
     </div>
