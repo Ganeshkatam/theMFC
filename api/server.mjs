@@ -30,6 +30,7 @@ import {
   customerResetLimiter,
   customerVerifyResendLimiter,
   reviewSubmitLimiter,
+  riderLocationLimiter,
   riderLoginLimiter,
   staffLoginLimiter,
 } from "./lib/rateLimit.mjs";
@@ -67,10 +68,14 @@ import {
   listPickupReadyQueue,
   listRiderDeliveries,
   transitionRiderDelivery,
+  updateDeliveryRiderLocation,
 } from "./db/pickupDeliveryRepository.mjs";
 import {
   isValidDeliveryStatus,
   isValidRiderStatus,
+  normalizeLatLngPair,
+  parseCoordsFromAddress,
+  validateRiderLocationInput,
 } from "./lib/deliveryWorkflow.mjs";
 import {
   cancelCustomerReservation,
@@ -2565,6 +2570,11 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 400, { error: "Your cart is empty." });
       }
 
+      const deliveryCoords =
+        fulfillment === "delivery"
+          ? normalizeLatLngPair(orderLocation?.lat, orderLocation?.lng) ??
+            parseCoordsFromAddress(deliveryAddress)
+          : null;
       const now = new Date().toISOString();
       const orderId = generateUniqueOrderId(branch);
       const order = {
@@ -2580,6 +2590,12 @@ const server = http.createServer(async (req, res) => {
         ...(authenticatedCustomerId ? { customerId: authenticatedCustomerId } : {}),
         ...(dineInSessionId ? { dineInSessionId } : {}),
         deliveryAddress: fulfillment === "delivery" ? deliveryAddress : undefined,
+        ...(deliveryCoords
+          ? {
+              deliveryLatitude: deliveryCoords.latitude,
+              deliveryLongitude: deliveryCoords.longitude,
+            }
+          : {}),
         instructions: instructions || undefined,
         lines,
         knownSubtotal,
@@ -6458,6 +6474,50 @@ const server = http.createServer(async (req, res) => {
         });
       }
       return sendJson(req, res, 200, { ok: true, stop: result.stop });
+    }
+
+    const riderLocationMatch = pathname.match(
+      /^\/rider\/deliveries\/([^/]+)\/location$/
+    );
+    if (req.method === "POST" && riderLocationMatch) {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const rl = await riderLocationLimiter.consume(`rider:${session.rider.id}`);
+      if (!rl.allowed) {
+        return sendJson(req, res, 429, {
+          code: "RATE_LIMITED",
+          error: "Too many location updates. Please wait a few seconds.",
+        });
+      }
+      const deliveryId = decodeURIComponent(riderLocationMatch[1]);
+      const body = await readBody(req);
+      const parsed = validateRiderLocationInput(body);
+      if (!parsed.ok) {
+        return sendJson(req, res, parsed.status, {
+          code: parsed.code,
+          error: parsed.error,
+        });
+      }
+      const result = await updateDeliveryRiderLocation({
+        deliveryId,
+        riderId: session.rider.id,
+        latitude: parsed.latitude,
+        longitude: parsed.longitude,
+        heading: parsed.heading,
+        accuracyM: parsed.accuracyM,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      return sendJson(req, res, 200, {
+        ok: true,
+        deliveryId: result.deliveryId,
+        status: result.status,
+        locationUpdatedAt: result.locationUpdatedAt,
+      });
     }
 
     const riderActionMatch = pathname.match(

@@ -6,6 +6,11 @@ import {
   renderNotificationTemplate,
   sanitizeRiderForCustomer,
 } from "../lib/outboxPolicy.mjs";
+import {
+  normalizeLatLngPair,
+  parseCoordsFromAddress,
+} from "../lib/deliveryWorkflow.mjs";
+import { getCachedRiderLocation } from "../lib/riderLocationCache.mjs";
 
 function mapOutboxRow(r) {
   return {
@@ -415,10 +420,14 @@ export async function getOrderTrackingProjection(orderId, { authorized = false }
   const pool = getPool();
   const [orderRes, eventsRes, kitchenRes, pickupRes, delivRes] = await Promise.all([
     pool.query(
-      `SELECT id, branch_id, branch_name, fulfillment, status, customer_message,
-              customer_id, rejection_reason, known_subtotal, has_unlisted_rates,
-              created_at, updated_at
-       FROM orders WHERE id = $1 LIMIT 1`,
+      `SELECT o.id, o.branch_id, o.branch_name, o.fulfillment, o.status, o.customer_message,
+              o.customer_id, o.rejection_reason, o.known_subtotal, o.has_unlisted_rates,
+              o.delivery_address, o.delivery_latitude, o.delivery_longitude,
+              o.created_at, o.updated_at,
+              b.latitude AS branch_lat, b.longitude AS branch_lng
+       FROM orders o
+       LEFT JOIN branches b ON b.id = o.branch_id
+       WHERE o.id = $1 LIMIT 1`,
       [orderId]
     ),
     pool.query(
@@ -435,7 +444,10 @@ export async function getOrderTrackingProjection(orderId, { authorized = false }
       [orderId]
     ),
     pool.query(
-      `SELECT d.status, d.accepted_at, d.picked_up_at, d.delivered_at, d.verified_at,
+      `SELECT d.id, d.status, d.current_rider_id,
+              d.accepted_at, d.picked_up_at, d.delivered_at, d.verified_at,
+              d.rider_latitude, d.rider_longitude, d.rider_heading,
+              d.rider_accuracy_m, d.rider_location_updated_at,
               r.name AS rider_name
        FROM deliveries d
        LEFT JOIN riders r ON r.id = d.current_rider_id
@@ -450,9 +462,70 @@ export async function getOrderTrackingProjection(orderId, { authorized = false }
   const pickup = pickupRes.rows[0] ?? null;
   const delivery = delivRes.rows[0] ?? null;
 
+  const branchCoords = normalizeLatLngPair(o.branch_lat, o.branch_lng);
+  const destinationCoords =
+    authorized && o.fulfillment === "delivery"
+      ? normalizeLatLngPair(o.delivery_latitude, o.delivery_longitude) ??
+        parseCoordsFromAddress(o.delivery_address)
+      : null;
+  const isActiveDelivery =
+    delivery &&
+    (delivery.status === "ASSIGNED" ||
+      delivery.status === "ACCEPTED" ||
+      delivery.status === "PICKED_UP");
+  // Combined Redis + PostgreSQL read path: prefer fresh Redis fix, fall back to DB checkpoint
+  let riderLocation = null;
+  if (authorized && isActiveDelivery) {
+    const cachedRider = await getCachedRiderLocation(delivery.id);
+    if (
+      cachedRider &&
+      (!cachedRider.riderId || cachedRider.riderId === delivery.current_rider_id)
+    ) {
+      riderLocation = {
+        latitude: cachedRider.latitude,
+        longitude: cachedRider.longitude,
+        heading: cachedRider.heading,
+        accuracyM: cachedRider.accuracyM,
+        updatedAt: cachedRider.updatedAt,
+      };
+    } else {
+      const dbCoords = normalizeLatLngPair(
+        delivery.rider_latitude,
+        delivery.rider_longitude
+      );
+      if (dbCoords) {
+        riderLocation = {
+          latitude: dbCoords.latitude,
+          longitude: dbCoords.longitude,
+          heading:
+            typeof delivery.rider_heading === "number" &&
+            Number.isFinite(delivery.rider_heading)
+              ? delivery.rider_heading
+              : null,
+          accuracyM:
+            typeof delivery.rider_accuracy_m === "number" &&
+            Number.isFinite(delivery.rider_accuracy_m)
+              ? delivery.rider_accuracy_m
+              : null,
+          updatedAt:
+            delivery.rider_location_updated_at instanceof Date
+              ? delivery.rider_location_updated_at.toISOString()
+              : delivery.rider_location_updated_at ?? null,
+        };
+      }
+    }
+  }
+
   const base = {
     orderId: o.id,
     branchName: o.branch_name,
+    branchLocation: branchCoords
+      ? {
+          latitude: branchCoords.latitude,
+          longitude: branchCoords.longitude,
+          name: o.branch_name,
+        }
+      : null,
     fulfillment: o.fulfillment,
     status: o.status,
     customerMessage: o.customer_message,
@@ -497,6 +570,8 @@ export async function getOrderTrackingProjection(orderId, { authorized = false }
               authorized && delivery.rider_name
                 ? sanitizeRiderForCustomer({ name: delivery.rider_name })
                 : { assigned: Boolean(delivery.rider_name) },
+            ...(destinationCoords ? { destination: destinationCoords } : {}),
+            ...(riderLocation ? { riderLocation } : {}),
           }
         : null,
     timeline: eventsRes.rows.map((e) => ({

@@ -16,6 +16,8 @@ import `in`.grkone.mfc.rider.data.RiderApiClient
 import `in`.grkone.mfc.rider.data.RiderDelivery
 import `in`.grkone.mfc.rider.data.RiderProfile
 import `in`.grkone.mfc.rider.data.SessionStore
+import `in`.grkone.mfc.rider.location.RiderLocationFix
+import `in`.grkone.mfc.rider.location.RiderLocationTracker
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +45,8 @@ data class RiderUiState(
     val isOnline: Boolean = true,
     val isSyncing: Boolean = false,
     val isActionBusy: Boolean = false,
+    val locationPermissionGranted: Boolean = false,
+    val locationSharingActive: Boolean = false,
     val lastSyncedLabel: String? = null,
     val loginError: String? = null,
     val notice: String? = null,
@@ -64,6 +68,9 @@ data class RiderUiState(
     val activeDeliveries: List<RiderDelivery>
         get() = deliveries.filter { it.isActive }
 
+    val liveLocationDeliveries: List<RiderDelivery>
+        get() = deliveries.filter { it.needsLiveLocation }
+
     val selectedDelivery: RiderDelivery?
         get() = deliveries.firstOrNull { it.id == selectedDeliveryId }
 
@@ -77,6 +84,10 @@ data class RiderUiState(
 class RiderViewModel(application: Application) : AndroidViewModel(application) {
     private val sessionStore = SessionStore(application.applicationContext)
     private val api = RiderApiClient(sessionStore)
+    private val locationTracker = RiderLocationTracker(application.applicationContext) { fix ->
+        publishLocationFix(fix)
+    }
+    private var foregroundActive = false
 
     private val _uiState = MutableStateFlow(RiderUiState())
     val uiState: StateFlow<RiderUiState> = _uiState.asStateFlow()
@@ -100,7 +111,12 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
-        _uiState.update { it.copy(isOnline = checkConnected()) }
+        _uiState.update {
+            it.copy(
+                isOnline = checkConnected(),
+                locationPermissionGranted = locationTracker.hasLocationPermission(),
+            )
+        }
         runCatching {
             val req = NetworkRequest.Builder()
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -112,9 +128,65 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        foregroundActive = false
+        locationTracker.stop()
         pollingJob?.cancel()
         runCatching { connectivityManager.unregisterNetworkCallback(networkCallback) }
         super.onCleared()
+    }
+
+    fun onLocationPermissionResult(granted: Boolean) {
+        val hasPerm = granted || locationTracker.hasLocationPermission()
+        _uiState.update { it.copy(locationPermissionGranted = hasPerm) }
+        syncLocationTracking()
+    }
+
+    private fun syncLocationTracking() {
+        val state = _uiState.value
+        val hasPermission = locationTracker.hasLocationPermission()
+        val shouldTrack = foregroundActive &&
+            state.rider != null &&
+            state.liveLocationDeliveries.isNotEmpty() &&
+            hasPermission
+        val running = if (shouldTrack) {
+            locationTracker.start()
+        } else {
+            locationTracker.stop()
+            false
+        }
+        _uiState.update {
+            if (it.locationPermissionGranted == hasPermission && it.locationSharingActive == running) {
+                it
+            } else {
+                it.copy(
+                    locationPermissionGranted = hasPermission,
+                    locationSharingActive = running,
+                )
+            }
+        }
+    }
+
+    private fun publishLocationFix(fix: RiderLocationFix) {
+        val state = _uiState.value
+        if (state.rider == null || !state.isOnline) return
+        val targets = state.liveLocationDeliveries
+        if (targets.isEmpty()) {
+            syncLocationTracking()
+            return
+        }
+        viewModelScope.launch {
+            for (delivery in targets) {
+                runCatching {
+                    api.updateDeliveryLocation(
+                        deliveryId = delivery.id,
+                        latitude = fix.latitude,
+                        longitude = fix.longitude,
+                        heading = fix.heading,
+                        accuracyM = fix.accuracyM,
+                    )
+                }
+            }
+        }
     }
 
     private fun checkConnected(): Boolean {
@@ -162,6 +234,8 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startForegroundPolling() {
+        foregroundActive = true
+        syncLocationTracking()
         if (pollingJob?.isActive == true) return
         if (_uiState.value.rider != null) refreshDeliveries(silent = true)
         pollingJob = viewModelScope.launch {
@@ -175,6 +249,9 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stopForegroundPolling() {
+        foregroundActive = false
+        locationTracker.stop()
+        _uiState.update { it.copy(locationSharingActive = false) }
         pollingJob?.cancel()
         pollingJob = null
     }
@@ -243,6 +320,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                         lastSyncedLabel = LocalTime.now().format(timeFormatter),
                     )
                 }
+                syncLocationTracking()
             } catch (err: Exception) {
                 _uiState.update {
                     it.copy(
@@ -320,6 +398,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                         lastSyncedLabel = LocalTime.now().format(timeFormatter),
                     )
                 }
+                syncLocationTracking()
             } catch (err: Exception) {
                 _uiState.update {
                     it.copy(
@@ -349,6 +428,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                         lastSyncedLabel = LocalTime.now().format(timeFormatter),
                     )
                 }
+                syncLocationTracking()
             } catch (err: Exception) {
                 _uiState.update {
                     it.copy(

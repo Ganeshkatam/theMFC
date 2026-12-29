@@ -53,9 +53,9 @@ test("B19-001: GET /orders/:id/tracking does not enforce CSRF while POST /verifi
 
   // Tracking client GET must NOT work around CSRF by sending X-CSRF-Token on GET
   const clientSrc = await readText("web/src/app/orders/[orderId]/OrderTrackingClient.tsx");
-  const loadAuthIdx = clientSrc.indexOf("const loadAuthorized = async () =>");
+  const loadAuthIdx = clientSrc.indexOf("const runPoll = useCallback(");
   assert.ok(loadAuthIdx > 0);
-  const loadAuthBlock = clientSrc.slice(loadAuthIdx, loadAuthIdx + 1200);
+  const loadAuthBlock = clientSrc.slice(loadAuthIdx, loadAuthIdx + 1800);
   assert.equal(
     loadAuthBlock.includes("X-CSRF-Token"),
     false,

@@ -192,3 +192,9 @@ export const reviewSubmitLimiter = createRateLimiter({
   maxAttempts: 10,
   namespace: "mfc:rl:review-submit",
 });
+
+export const riderLocationLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxAttempts: 30,
+  namespace: "mfc:rl:rider-location",
+});

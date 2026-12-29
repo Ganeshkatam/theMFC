@@ -48,6 +48,8 @@ data class RiderDelivery(
     val status: DeliveryStatus,
     val isVerified: Boolean,
     val deliveryAddress: String?,
+    val deliveryLatitude: Double? = null,
+    val deliveryLongitude: Double? = null,
     val customerName: String?,
     val customerPhone: String?,
     val paymentMethod: String,
@@ -64,6 +66,21 @@ data class RiderDelivery(
 ) {
     val isActive: Boolean
         get() = status != DeliveryStatus.DELIVERED && status != DeliveryStatus.CANCELLED
+
+    val needsLiveLocation: Boolean
+        get() = status == DeliveryStatus.ACCEPTED || status == DeliveryStatus.PICKED_UP
+
+    val navigationTarget: String?
+        get() = if (
+            deliveryLatitude != null &&
+            deliveryLongitude != null &&
+            deliveryLatitude in -90.0..90.0 &&
+            deliveryLongitude in -180.0..180.0
+        ) {
+            "$deliveryLatitude,$deliveryLongitude"
+        } else {
+            deliveryAddress?.takeIf { it.isNotBlank() }
+        }
 
     val displayBranch: String
         get() = when (branchId.lowercase()) {
@@ -161,6 +178,8 @@ internal object RiderJson {
             status = DeliveryStatus.fromWire(obj.optString("status")),
             isVerified = obj.optBoolean("isVerified", false),
             deliveryAddress = obj.optNullableString("deliveryAddress"),
+            deliveryLatitude = obj.optNullableDouble("deliveryLatitude"),
+            deliveryLongitude = obj.optNullableDouble("deliveryLongitude"),
             customerName = obj.optNullableString("customerName"),
             customerPhone = obj.optNullableString("customerPhone"),
             paymentMethod = obj.optString("paymentMethod", "cod"),

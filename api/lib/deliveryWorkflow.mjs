@@ -48,6 +48,98 @@ export function isValidRiderStatus(status) {
   return typeof status === "string" && RIDER_ACCOUNT_STATUSES.includes(status);
 }
 
+export function normalizeLatLngPair(latitude, longitude) {
+  const lat = typeof latitude === "number" ? latitude : Number(latitude);
+  const lng = typeof longitude === "number" ? longitude : Number(longitude);
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180
+  ) {
+    return null;
+  }
+  return {
+    latitude: Number(lat.toFixed(6)),
+    longitude: Number(lng.toFixed(6)),
+  };
+}
+
+export function parseCoordsFromAddress(address) {
+  if (typeof address !== "string" || !address) return null;
+  const match = address.match(/\(\s*Pin:\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)/i);
+  if (!match) return null;
+  return normalizeLatLngPair(Number(match[1]), Number(match[2]));
+}
+
+export function validateRiderLocationInput(body) {
+  const rawLat = body?.latitude ?? body?.lat;
+  const rawLng = body?.longitude ?? body?.lng;
+  if (
+    typeof rawLat !== "number" ||
+    typeof rawLng !== "number" ||
+    !Number.isFinite(rawLat) ||
+    !Number.isFinite(rawLng) ||
+    rawLat < -90 ||
+    rawLat > 90 ||
+    rawLng < -180 ||
+    rawLng > 180
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_COORDINATES",
+      error: "Valid numeric latitude (-90..90) and longitude (-180..180) are required.",
+    };
+  }
+
+  let heading = null;
+  if (body?.heading !== undefined && body?.heading !== null) {
+    if (
+      typeof body.heading !== "number" ||
+      !Number.isFinite(body.heading) ||
+      body.heading < 0 ||
+      body.heading > 360
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_HEADING",
+        error: "heading must be between 0 and 360 degrees.",
+      };
+    }
+    heading = Number(body.heading.toFixed(2));
+  }
+
+  let accuracyM = null;
+  if (body?.accuracyM !== undefined && body?.accuracyM !== null) {
+    if (
+      typeof body.accuracyM !== "number" ||
+      !Number.isFinite(body.accuracyM) ||
+      body.accuracyM < 0 ||
+      body.accuracyM > 5000
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_ACCURACY",
+        error: "accuracyM must be between 0 and 5000 meters.",
+      };
+    }
+    accuracyM = Number(body.accuracyM.toFixed(1));
+  }
+
+  return {
+    ok: true,
+    latitude: Number(rawLat.toFixed(6)),
+    longitude: Number(rawLng.toFixed(6)),
+    heading,
+    accuracyM,
+  };
+}
+
 export function canReassignDelivery(status) {
   return status === "ASSIGNED" || status === "ACCEPTED";
 }

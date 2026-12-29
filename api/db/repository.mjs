@@ -1026,12 +1026,13 @@ export async function createOrder(
       `INSERT INTO orders (
         id, branch_id, branch_name, branch_phone, fulfillment,
         payment_method, payment_status,
-        customer_name, customer_phone, delivery_address, instructions,
+        customer_name, customer_phone, delivery_address,
+        delivery_latitude, delivery_longitude, instructions,
         known_subtotal, has_unlisted_rates, status, customer_message,
         customer_id, dine_in_session_id, idempotency_key, idempotency_fingerprint, access_token_hash,
         offer_id, coupon_code, discount_amount_inr, original_subtotal_inr, payable_total_inr,
         created_at, updated_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)`,
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29)`,
       [
         order.id,
         order.branchId,
@@ -1043,6 +1044,16 @@ export async function createOrder(
         order.customerName,
         order.customerPhone,
         order.deliveryAddress ?? null,
+        order.fulfillment === "delivery" &&
+        typeof order.deliveryLatitude === "number" &&
+        typeof order.deliveryLongitude === "number"
+          ? order.deliveryLatitude
+          : null,
+        order.fulfillment === "delivery" &&
+        typeof order.deliveryLatitude === "number" &&
+        typeof order.deliveryLongitude === "number"
+          ? order.deliveryLongitude
+          : null,
         order.instructions ?? null,
         order.knownSubtotal,
         order.hasUnlistedRates,

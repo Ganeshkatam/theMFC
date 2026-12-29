@@ -6,11 +6,17 @@ import {
   deriveOrderVerificationCode,
   evaluateDeliveryTransition,
   hashVerificationCode,
+  normalizeLatLngPair,
+  parseCoordsFromAddress,
   verifySecretCodeConstantTime,
 } from "../lib/deliveryWorkflow.mjs";
 import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
 import { loadStopsByDeliveryIds } from "./multiBranchOrderRepository.mjs";
 import { isV1ParticipatingBranch } from "../lib/v1BranchScope.mjs";
+import {
+  clearCachedRiderLocation,
+  setCachedRiderLocation,
+} from "../lib/riderLocationCache.mjs";
 
 const VERIFICATION_CODE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (wiped immediately upon delivery/handover)
 
@@ -401,6 +407,11 @@ export async function assignRiderToDelivery({
        SET status = 'ASSIGNED',
            current_rider_id = $2,
            accepted_at = NULL,
+           rider_latitude = NULL,
+           rider_longitude = NULL,
+           rider_heading = NULL,
+           rider_accuracy_m = NULL,
+           rider_location_updated_at = NULL,
            updated_at = NOW()
        WHERE id = $1
        RETURNING *`,
@@ -444,6 +455,9 @@ export async function assignRiderToDelivery({
     });
 
     await client.query("COMMIT");
+    if (isReassign) {
+      await clearCachedRiderLocation(deliveryId);
+    }
     return { ok: true, delivery: mapDeliveryRow(updRes.rows[0]), assignmentId };
   } catch (err) {
     await client.query("ROLLBACK");
@@ -485,6 +499,7 @@ export async function listRiderDeliveries(
               d.verified_at, d.accepted_at, d.picked_up_at, d.delivered_at,
               d.created_at, d.updated_at,
               o.customer_name, o.customer_phone, o.delivery_address,
+              o.delivery_latitude, o.delivery_longitude,
               o.known_subtotal, o.has_unlisted_rates, o.instructions,
               o.payment_method, o.payment_status, o.paid_at, o.payment_collected_amount_inr,
               0 AS bucket_rank
@@ -498,6 +513,7 @@ export async function listRiderDeliveries(
               d.verified_at, d.accepted_at, d.picked_up_at, d.delivered_at,
               d.created_at, d.updated_at,
               o.customer_name, o.customer_phone, o.delivery_address,
+              o.delivery_latitude, o.delivery_longitude,
               o.known_subtotal, o.has_unlisted_rates, o.instructions,
               o.payment_method, o.payment_status, o.paid_at, o.payment_collected_amount_inr,
               1 AS bucket_rank
@@ -518,6 +534,7 @@ export async function listRiderDeliveries(
             c.verified_at, c.accepted_at, c.picked_up_at, c.delivered_at,
             c.created_at, c.updated_at,
             c.customer_name, c.customer_phone, c.delivery_address,
+            c.delivery_latitude, c.delivery_longitude,
             c.known_subtotal, c.has_unlisted_rates, c.instructions,
             c.payment_method, c.payment_status, c.paid_at, c.payment_collected_amount_inr,
             COALESCE(
@@ -549,12 +566,18 @@ export async function listRiderDeliveries(
     rows.map((r) => r.id)
   );
 
-  return rows.map((r) => ({
+  return rows.map((r) => {
+    const coords =
+      normalizeLatLngPair(r.delivery_latitude, r.delivery_longitude) ??
+      parseCoordsFromAddress(r.delivery_address);
+    return {
     ...mapDeliveryRow(r),
     stops: stopsByDelivery.get(r.id) || [],
     customerName: r.customer_name ?? null,
     customerPhone: r.customer_phone ?? null,
     deliveryAddress: r.delivery_address ?? null,
+    deliveryLatitude: coords?.latitude ?? null,
+    deliveryLongitude: coords?.longitude ?? null,
     paymentMethod: r.payment_method || "cod",
     paymentStatus: r.payment_status || "unpaid",
     paidAt: r.paid_at instanceof Date ? r.paid_at.toISOString() : r.paid_at ?? null,
@@ -574,13 +597,113 @@ export async function listRiderDeliveries(
           name: l.name,
           quantity: Number(l.quantity),
           unit: l.unit,
-          lineSubtotal:
+            lineSubtotal:
             l.lineSubtotal !== null && l.lineSubtotal !== undefined
               ? Number(l.lineSubtotal)
               : null,
         }))
       : [],
-  }));
+    };
+  });
+}
+
+export async function updateDeliveryRiderLocation({
+  deliveryId,
+  riderId,
+  latitude,
+  longitude,
+  heading = null,
+  accuracyM = null,
+}) {
+  const pool = getPool();
+  const checkRes = await pool.query(
+    `SELECT id, current_rider_id, status FROM deliveries WHERE id = $1 LIMIT 1`,
+    [deliveryId]
+  );
+  const existing = checkRes.rows[0];
+  if (!existing) {
+    return {
+      ok: false,
+      status: 404,
+      code: "DELIVERY_NOT_FOUND",
+      error: "Delivery not found.",
+    };
+  }
+  if (existing.current_rider_id !== riderId) {
+    return {
+      ok: false,
+      status: 403,
+      code: "DELIVERY_NOT_ASSIGNED_TO_RIDER",
+      error: "You are not assigned to this delivery.",
+    };
+  }
+  if (
+    existing.status !== "ASSIGNED" &&
+    existing.status !== "ACCEPTED" &&
+    existing.status !== "PICKED_UP"
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      code: "DELIVERY_NOT_ACTIVE",
+      error: "Live location updates are only accepted while a delivery is active.",
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const cacheRes = await setCachedRiderLocation({
+    deliveryId,
+    riderId,
+    latitude,
+    longitude,
+    heading,
+    accuracyM,
+    updatedAt: nowIso,
+  });
+
+  let persistedToDb = false;
+  let locationUpdatedAt = nowIso;
+
+  // Combined strategy: hot path always writes to Redis; checkpoint to PostgreSQL
+  // only when the 30s NX throttle allows or when Redis is unavailable.
+  if (cacheRes.shouldPersistDb) {
+    const updRes = await pool.query(
+      `UPDATE deliveries
+       SET rider_latitude = $3,
+           rider_longitude = $4,
+           rider_heading = $5,
+           rider_accuracy_m = $6,
+           rider_location_updated_at = NOW(),
+           updated_at = NOW()
+       WHERE id = $1
+         AND current_rider_id = $2
+         AND status IN ('ASSIGNED', 'ACCEPTED', 'PICKED_UP')
+       RETURNING rider_location_updated_at`,
+      [deliveryId, riderId, latitude, longitude, heading, accuracyM]
+    );
+    if (updRes.rowCount === 1) {
+      persistedToDb = true;
+      const ts = updRes.rows[0].rider_location_updated_at;
+      locationUpdatedAt = ts instanceof Date ? ts.toISOString() : ts ?? nowIso;
+    } else {
+      await clearCachedRiderLocation(deliveryId);
+      return {
+        ok: false,
+        status: 409,
+        code: "DELIVERY_STATE_CONFLICT",
+        error: "Delivery assignment or status changed during location update.",
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    deliveryId,
+    status: existing.status,
+    locationUpdatedAt,
+    cachedInRedis: cacheRes.cached,
+    persistedToDb,
+  };
 }
 
 export async function transitionRiderDelivery({
@@ -739,6 +862,11 @@ export async function transitionRiderDelivery({
            delivered_at = CASE WHEN $3 = 'DELIVERED' THEN NOW() ELSE delivered_at END,
            verified_at = CASE WHEN $3 = 'DELIVERED' THEN NOW() ELSE verified_at END,
            verification_code_hash = CASE WHEN $3 = 'DELIVERED' THEN NULL ELSE verification_code_hash END,
+           rider_latitude = CASE WHEN $3 = 'DELIVERED' THEN NULL ELSE rider_latitude END,
+           rider_longitude = CASE WHEN $3 = 'DELIVERED' THEN NULL ELSE rider_longitude END,
+           rider_heading = CASE WHEN $3 = 'DELIVERED' THEN NULL ELSE rider_heading END,
+           rider_accuracy_m = CASE WHEN $3 = 'DELIVERED' THEN NULL ELSE rider_accuracy_m END,
+           rider_location_updated_at = CASE WHEN $3 = 'DELIVERED' THEN NULL ELSE rider_location_updated_at END,
            updated_at = NOW()
        WHERE id = $1 AND status = $2 AND current_rider_id = $4
        RETURNING *`,
@@ -811,6 +939,9 @@ export async function transitionRiderDelivery({
     });
 
     await client.query("COMMIT");
+    if (check.to === "DELIVERED" || check.to === "UNASSIGNED") {
+      await clearCachedRiderLocation(deliveryId);
+    }
     return {
       ok: true,
       delivery: mapDeliveryRow(updRes.rows[0]),

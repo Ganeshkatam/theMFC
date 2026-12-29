@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material3.Button
@@ -49,6 +50,9 @@ fun OrderDetailScreen(
     delivery: RiderDelivery,
     isBusy: Boolean,
     isOnline: Boolean,
+    locationSharingActive: Boolean = false,
+    locationPermissionGranted: Boolean = false,
+    onRequestLocationPermission: () -> Unit = {},
     onBack: () -> Unit,
     onAccept: () -> Unit,
     onPickup: () -> Unit,
@@ -205,9 +209,9 @@ fun OrderDetailScreen(
                             }
                         }
 
-                        if (!delivery.deliveryAddress.isNullOrBlank()) {
+                        if (delivery.navigationTarget != null) {
                             OutlinedButton(
-                                onClick = { onNavigate(delivery.deliveryAddress) },
+                                onClick = { delivery.navigationTarget?.let(onNavigate) },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
                                 border = BorderStroke(1.2.dp, MfcColors.Saffron),
@@ -225,6 +229,49 @@ fun OrderDetailScreen(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
                                 )
+                            }
+                        }
+
+                        if (delivery.needsLiveLocation) {
+                            if (locationSharingActive) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.MyLocation,
+                                        contentDescription = null,
+                                        tint = MfcColors.OnlineGreen,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        "Live location sharing active for customer",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MfcColors.OnlineGreen,
+                                    )
+                                }
+                            } else if (!locationPermissionGranted) {
+                                OutlinedButton(
+                                    onClick = onRequestLocationPermission,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.2.dp, MfcColors.BorderWarm),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.MyLocation,
+                                        contentDescription = null,
+                                        tint = MfcColors.Espresso,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        "Share Live Location",
+                                        color = MfcColors.Espresso,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                    )
+                                }
                             }
                         }
                     }

@@ -276,4 +276,16 @@ test("order tracking clients implement smart live polling without Timeline or co
     createdAt: "2026-12-29T10:00:00.000Z",
   });
   assert.doesNotMatch(acceptedCallout.subtitle, /generate/i);
+
+  // Live delivery map component invariants
+  const mapSrc = await fs.readFile(
+    path.join(WEB_SRC, "app", "orders", "[orderId]", "LiveDeliveryMap.tsx"),
+    "utf8"
+  );
+  assert.match(mapSrc, /import\("leaflet"\)/);
+  assert.match(mapSrc, /escapeHtml/);
+  assert.match(mapSrc, /motion-reduce:animate-none/);
+  assert.match(mapSrc, /Waiting for rider GPS update/);
+  assert.match(trackingSrc, /<LiveDeliveryMap/);
+  assert.match(trackingSrc, /!redacted &&[\s\S]{0,120}order\.fulfillment === "delivery" &&[\s\S]{0,60}!isTerminal/);
 });

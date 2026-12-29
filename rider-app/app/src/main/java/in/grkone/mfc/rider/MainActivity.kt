@@ -75,6 +75,23 @@ class MainActivity : ComponentActivity() {
         if (granted) viewModel.syncFcmToken()
     }
 
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        viewModel.onLocationPermissionResult(granted)
+    }
+
+    private fun requestLocationPermission() {
+        locationPermissionLauncher.launch(
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            )
+        )
+    }
+
     private val deliveryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             viewModel.refreshDeliveries(silent = true)
@@ -111,8 +128,9 @@ class MainActivity : ComponentActivity() {
                 MfcRiderAppRoot(
                     viewModel = viewModel,
                     onRequestNotificationSettings = { openNotificationSettings() },
+                    onRequestLocationPermission = { requestLocationPermission() },
                     onOpenDialer = { phone -> openDialer(phone) },
-                    onOpenMaps = { address -> openMaps(address) },
+                    onOpenMaps = { target -> openMaps(target) },
                 )
             }
         }
@@ -163,6 +181,7 @@ class MainActivity : ComponentActivity() {
 private fun MfcRiderAppRoot(
     viewModel: RiderViewModel,
     onRequestNotificationSettings: () -> Unit,
+    onRequestLocationPermission: () -> Unit,
     onOpenDialer: (String) -> Unit,
     onOpenMaps: (String) -> Unit,
 ) {
@@ -284,12 +303,17 @@ private fun MfcRiderAppRoot(
                     delivery = selected,
                     isBusy = state.isActionBusy,
                     isOnline = state.isOnline,
+                    locationSharingActive = state.locationSharingActive,
+                    locationPermissionGranted = state.locationPermissionGranted,
+                    onRequestLocationPermission = onRequestLocationPermission,
                     onBack = { viewModel.navigateBack() },
                     onAccept = { viewModel.acceptDelivery(selected.id) },
                     onPickup = { viewModel.pickupDelivery(selected.id) },
                     onOpenOtp = { viewModel.openOtpConfirmation(selected.id) },
                     onCollectCod = { viewModel.collectCod(selected) },
-                    onNavigate = onOpenMaps,
+                    onNavigate = {
+                        selected.navigationTarget?.let(onOpenMaps)
+                    },
                     onCallCustomer = onOpenDialer,
                 )
                 state.tab == RiderTab.HOME -> HomeScreen(

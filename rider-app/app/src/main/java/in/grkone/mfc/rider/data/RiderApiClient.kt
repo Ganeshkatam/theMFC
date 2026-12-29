@@ -98,6 +98,26 @@ class RiderApiClient(
         request("POST", "/rider/deliveries/$encoded/payment/collect", payload)
     }
 
+    suspend fun updateDeliveryLocation(
+        deliveryId: String,
+        latitude: Double,
+        longitude: Double,
+        heading: Double? = null,
+        accuracyM: Double? = null,
+    ) {
+        val encoded = encodeSegment(deliveryId)
+        val payload = JSONObject()
+            .put("latitude", latitude)
+            .put("longitude", longitude)
+        if (heading != null && heading.isFinite() && heading in 0.0..360.0) {
+            payload.put("heading", heading)
+        }
+        if (accuracyM != null && accuracyM.isFinite() && accuracyM in 0.0..5000.0) {
+            payload.put("accuracyM", accuracyM)
+        }
+        request("POST", "/rider/deliveries/$encoded/location", payload)
+    }
+
     suspend fun registerPushToken(token: String) {
         val payload = JSONObject()
             .put("token", token)

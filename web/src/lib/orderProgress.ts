@@ -34,11 +34,23 @@ export interface CustomerOrderSummary {
   createdAt: string;
 }
 
+export interface GeoPoint {
+  latitude: number;
+  longitude: number;
+}
+
+export interface RiderLiveLocation extends GeoPoint {
+  heading?: number | null;
+  accuracyM?: number | null;
+  updatedAt?: string | null;
+}
+
 export interface OrderTrackingSnapshot {
   status?: string;
   overallStatus?: string;
   completedAt?: string | null;
   rejectionReason?: string | null;
+  branchLocation?: (GeoPoint & { name?: string | null }) | null;
   kitchen: { status: string; ready: boolean; updatedAt: string | null } | null;
   pickup: { status: string; ready: boolean; handedOverAt: string | null } | null;
   delivery: {
@@ -47,6 +59,8 @@ export interface OrderTrackingSnapshot {
     deliveredAt: string | null;
     isVerified: boolean;
     rider?: { assigned?: boolean; firstName?: string | null };
+    destination?: GeoPoint | null;
+    riderLocation?: RiderLiveLocation | null;
   } | null;
   timeline: { status: string; message: string; timestamp: string }[];
 }

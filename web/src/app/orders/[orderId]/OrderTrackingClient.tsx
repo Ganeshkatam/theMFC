@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { inferToastTone, useToast } from "@/components/feedback/ToastProvider";
 import { getPublicApiBase } from "@/lib/env";
 import type { OrderRecord } from "@/lib/api/schemas";
+import { LiveDeliveryMap } from "./LiveDeliveryMap";
 import {
   buildOrderCallout,
   buildOrderProgressSteps,
@@ -651,6 +652,28 @@ export function OrderTrackingClient({
         </div>
 
         <TrackingProgressStepper steps={progressSteps} />
+
+        {!redacted &&
+          order.fulfillment === "delivery" &&
+          !isTerminal &&
+          tracking &&
+          (tracking.branchLocation ||
+            tracking.delivery?.destination ||
+            tracking.delivery?.riderLocation) && (
+            <LiveDeliveryMap
+              branchLocation={tracking.branchLocation}
+              destination={tracking.delivery?.destination}
+              riderLocation={tracking.delivery?.riderLocation}
+              riderName={tracking.delivery?.rider?.firstName}
+              isActiveDelivery={Boolean(
+                tracking.delivery &&
+                  (tracking.delivery.status === "ASSIGNED" ||
+                    tracking.delivery.status === "ACCEPTED" ||
+                    tracking.delivery.status === "PICKED_UP")
+              )}
+              nowMs={nowMs}
+            />
+          )}
 
         {tracking && (tracking.kitchen || tracking.pickup || tracking.delivery) && (
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
