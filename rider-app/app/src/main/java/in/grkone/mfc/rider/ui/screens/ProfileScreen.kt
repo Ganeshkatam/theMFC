@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
@@ -70,11 +71,13 @@ import `in`.grkone.mfc.rider.ui.theme.MfcRiderThemeMode
 fun ProfileScreen(
     state: RiderUiState,
     notificationsEnabled: Boolean,
+    locationEnabled: Boolean = false,
     onBack: () -> Unit,
     onToggleAvailability: () -> Unit,
     onSelectTheme: (MfcRiderThemeMode) -> Unit,
     onOpenOrders: (OrderFilter) -> Unit,
     onOpenNotificationSettings: () -> Unit,
+    onRequestLocationPermission: () -> Unit = {},
     onCallSupport: () -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -357,6 +360,12 @@ fun ProfileScreen(
                             ),
                         )
                     }
+                    HorizontalDivider(color = MfcColors.DividerWarm)
+                    ProfileActionRow(
+                        icon = Icons.Rounded.LocationOn,
+                        title = if (locationEnabled) "Location Access: Active" else "Enable Location Access",
+                        onClick = onRequestLocationPermission,
+                    )
                     HorizontalDivider(color = MfcColors.DividerWarm)
                     ProfileActionRow(
                         icon = Icons.Rounded.NotificationsActive,

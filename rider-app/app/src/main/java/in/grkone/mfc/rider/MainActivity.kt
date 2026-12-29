@@ -94,21 +94,60 @@ class MainActivity : ComponentActivity() {
         if (granted) viewModel.syncFcmToken()
     }
 
+    private var askedLocationThisSession = false
+    private var lastLocationRequestTimeMs = 0L
+
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
         val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         viewModel.onLocationPermissionResult(granted)
+        // If Android immediately returned denied without showing a dialog, user chose "Don't ask again"
+        if (
+            !granted &&
+            !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) &&
+            !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION) &&
+            System.currentTimeMillis() - lastLocationRequestTimeMs < 500L
+        ) {
+            openAppSettings()
+        }
     }
 
-    private fun requestLocationPermission() {
+    private fun hasLocationPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun requestLocationPermission(autoPrompt: Boolean = false) {
+        if (hasLocationPermission()) {
+            viewModel.onLocationPermissionResult(true)
+            return
+        }
+        if (autoPrompt) {
+            if (askedLocationThisSession) return
+            askedLocationThisSession = true
+        }
+        lastLocationRequestTimeMs = System.currentTimeMillis()
         locationPermissionLauncher.launch(
             arrayOf(
                 Manifest.permission.ACCESS_FINE_LOCATION,
                 Manifest.permission.ACCESS_COARSE_LOCATION,
             )
         )
+    }
+
+    private fun openAppSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", packageName, null)
+        }
+        runCatching { startActivity(intent) }
     }
 
     private val deliveryReceiver = object : BroadcastReceiver() {
@@ -165,7 +204,11 @@ class MainActivity : ComponentActivity() {
                 MfcRiderAppRoot(
                     viewModel = viewModel,
                     onRequestNotificationSettings = { openNotificationSettings() },
-                    onRequestLocationPermission = { requestLocationPermission() },
+                    onRequestLocationPermission = { requestLocationPermission(autoPrompt = false) },
+                    onAutoPromptLocation = { requestLocationPermission(autoPrompt = true) },
+                    onSyncLocationPermission = {
+                        viewModel.onLocationPermissionResult(hasLocationPermission())
+                    },
                     onOpenDialer = { phone -> openDialer(phone) },
                     onOpenMaps = { target -> openMaps(target) },
                 )
@@ -204,12 +247,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openMaps(address: String) {
-        val uri = Uri.parse(
-            "https://www.google.com/maps/search/?api=1&query=${Uri.encode(address)}"
-        )
-        runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, uri))
+    private fun openMaps(target: String) {
+        val navIntent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("google.navigation:q=${Uri.encode(target)}&mode=l")
+        ).apply {
+            setPackage("com.google.android.apps.maps")
+        }
+        val started = runCatching {
+            startActivity(navIntent)
+            true
+        }.getOrDefault(false)
+        if (!started) {
+            val fallbackUri = Uri.parse(
+                "https://www.google.com/maps/dir/?api=1&destination=${Uri.encode(target)}&travelmode=two-wheeler"
+            )
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, fallbackUri))
+            }
         }
     }
 }
@@ -227,6 +282,8 @@ private fun MfcRiderAppRoot(
     viewModel: RiderViewModel,
     onRequestNotificationSettings: () -> Unit,
     onRequestLocationPermission: () -> Unit,
+    onAutoPromptLocation: () -> Unit,
+    onSyncLocationPermission: () -> Unit,
     onOpenDialer: (String) -> Unit,
     onOpenMaps: (String) -> Unit,
 ) {
@@ -236,11 +293,20 @@ private fun MfcRiderAppRoot(
     val context = LocalContext.current
     var notificationsEnabled by remember { mutableStateOf(hasNotificationPermission(context)) }
 
+    // Automatically request location access once per session after sign-in
+    LaunchedEffect(state.rider?.id, state.checkingSession) {
+        if (!state.checkingSession && state.rider != null) {
+            onSyncLocationPermission()
+            onAutoPromptLocation()
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     notificationsEnabled = hasNotificationPermission(context)
+                    onSyncLocationPermission()
                     viewModel.startForegroundPolling()
                 }
                 Lifecycle.Event.ON_PAUSE -> viewModel.stopForegroundPolling()
@@ -387,12 +453,24 @@ private fun MfcRiderAppRoot(
                                     }
                                     is AppScreenKey.Detail -> {
                                         val selected = state.selectedDelivery ?: return@AnimatedContent
+                                        val branchInfo = state.branchContacts.firstOrNull {
+                                            it.id.equals(selected.branchId, ignoreCase = true)
+                                        }
+                                        val fallbackBranchCoords = when (selected.branchId.lowercase()) {
+                                            "thagarapuvalasa" -> 17.9265 to 83.4285
+                                            "sangivalasa" -> 17.9216 to 83.4263
+                                            else -> null
+                                        }
                                         OrderDetailScreen(
                                             delivery = selected,
                                             isBusy = state.isActionBusy,
                                             isOnline = state.isOnline,
                                             locationSharingActive = state.locationSharingActive,
                                             locationPermissionGranted = state.locationPermissionGranted,
+                                            branchLatitude = branchInfo?.latitude ?: fallbackBranchCoords?.first,
+                                            branchLongitude = branchInfo?.longitude ?: fallbackBranchCoords?.second,
+                                            riderLatitude = state.riderLatitude,
+                                            riderLongitude = state.riderLongitude,
                                             onRequestLocationPermission = onRequestLocationPermission,
                                             onBack = { viewModel.navigateBack() },
                                             onAccept = { viewModel.acceptDelivery(selected.id) },
@@ -428,11 +506,13 @@ private fun MfcRiderAppRoot(
                                         RiderTab.PROFILE -> ProfileScreen(
                                             state = state,
                                             notificationsEnabled = notificationsEnabled,
+                                            locationEnabled = state.locationPermissionGranted,
                                             onBack = { viewModel.selectTab(RiderTab.HOME) },
                                             onToggleAvailability = viewModel::toggleAvailability,
                                             onSelectTheme = viewModel::setThemeMode,
                                             onOpenOrders = viewModel::openOrdersWithFilter,
                                             onOpenNotificationSettings = onRequestNotificationSettings,
+                                            onRequestLocationPermission = onRequestLocationPermission,
                                             onCallSupport = {
                                                 if (state.primarySupportPhone.isNotBlank()) {
                                                     onOpenDialer(state.primarySupportPhone)

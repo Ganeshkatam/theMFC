@@ -48,6 +48,8 @@ data class RiderUiState(
     val isActionBusy: Boolean = false,
     val locationPermissionGranted: Boolean = false,
     val locationSharingActive: Boolean = false,
+    val riderLatitude: Double? = null,
+    val riderLongitude: Double? = null,
     val themeMode: MfcRiderThemeMode = MfcRiderThemeMode.LIGHT,
     val lastSyncedLabel: String? = null,
     val loginError: String? = null,
@@ -178,6 +180,9 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun publishLocationFix(fix: RiderLocationFix) {
+        _uiState.update {
+            it.copy(riderLatitude = fix.latitude, riderLongitude = fix.longitude)
+        }
         val state = _uiState.value
         if (state.rider == null || !state.isOnline) return
         val targets = state.liveLocationDeliveries

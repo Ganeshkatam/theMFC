@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import `in`.grkone.mfc.rider.data.DeliveryStatus
 import `in`.grkone.mfc.rider.data.RiderDelivery
 import `in`.grkone.mfc.rider.ui.components.AnimatedPulseDot
+import `in`.grkone.mfc.rider.ui.components.DeliveryMapPreview
 import `in`.grkone.mfc.rider.ui.components.DeliveryStatusBadge
 import `in`.grkone.mfc.rider.ui.components.DeliveryStatusStepper
 import `in`.grkone.mfc.rider.ui.components.mfcIconNudge
@@ -60,6 +61,10 @@ fun OrderDetailScreen(
     isOnline: Boolean,
     locationSharingActive: Boolean = false,
     locationPermissionGranted: Boolean = false,
+    branchLatitude: Double? = null,
+    branchLongitude: Double? = null,
+    riderLatitude: Double? = null,
+    riderLongitude: Double? = null,
     onRequestLocationPermission: () -> Unit = {},
     onBack: () -> Unit,
     onAccept: () -> Unit,
@@ -191,6 +196,22 @@ fun OrderDetailScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        if (
+                            (branchLatitude != null && branchLongitude != null) ||
+                            (delivery.deliveryLatitude != null && delivery.deliveryLongitude != null) ||
+                            (riderLatitude != null && riderLongitude != null)
+                        ) {
+                            DeliveryMapPreview(
+                                branchLatitude = branchLatitude,
+                                branchLongitude = branchLongitude,
+                                branchLabel = delivery.displayBranch,
+                                destinationLatitude = delivery.deliveryLatitude,
+                                destinationLongitude = delivery.deliveryLongitude,
+                                riderLatitude = riderLatitude,
+                                riderLongitude = riderLongitude,
+                            )
+                        }
+
                         Row(
                             verticalAlignment = Alignment.Top,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -237,7 +258,7 @@ fun OrderDetailScreen(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    "Navigate in Google Maps",
+                                    "Navigate",
                                     color = MfcColors.SaffronDeep,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,

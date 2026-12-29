@@ -25,6 +25,8 @@ data class BranchContact(
     val shortName: String,
     val phone: String,
     val whatsappPhone: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 enum class DeliveryStatus(val wireValue: String, val label: String) {
@@ -207,6 +209,8 @@ internal object RiderJson {
                         shortName = b.optString("shortName", b.optString("name")),
                         phone = b.optString("primaryPhone"),
                         whatsappPhone = b.optString("whatsappPhone", b.optString("primaryPhone")),
+                        latitude = b.optNullableDouble("latitude"),
+                        longitude = b.optNullableDouble("longitude"),
                     )
                 )
             }
