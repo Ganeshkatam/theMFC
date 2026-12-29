@@ -52,7 +52,7 @@ export function WidgetHeader({
           {subtitle && <p className="mt-0.5 text-xs text-muted">{subtitle}</p>}
         </div>
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="min-w-0 max-w-full">{action}</div>}
     </div>
   );
 }

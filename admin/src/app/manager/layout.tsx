@@ -63,11 +63,13 @@ export default function ManagerWorkspaceLayout({
       : branches.filter((b) => access.allowedBranchIds!.includes(b.id));
 
   const branchLabel =
-    permittedBranches.find((b) => b.id === (selectedBranchId || access.defaultBranchId))
-      ?.shortName ||
-    permittedBranches[0]?.shortName ||
-    access.defaultBranchId ||
-    "Assigned Branch";
+    selectedBranchId === null && permittedBranches.length > 1
+      ? "All assigned branches"
+      : permittedBranches.find((b) => b.id === (selectedBranchId || access.defaultBranchId))
+          ?.shortName ||
+        permittedBranches[0]?.shortName ||
+        access.defaultBranchId ||
+        "Assigned Branch";
 
   const navContent = (
     <div className="flex h-full flex-col gap-5 p-4">
@@ -172,11 +174,15 @@ export default function ManagerWorkspaceLayout({
               {access.isOwner || permittedBranches.length > 1 ? (
                 <CustomSelect
                   ariaLabel="Switch active branch"
-                  value={selectedBranchId || access.defaultBranchId || "all"}
+                  value={selectedBranchId ?? "all"}
                   onChange={(v) => setSelectedBranchId(v === "all" ? null : v)}
                   icon={<MapPin className="h-3.5 w-3.5 text-brand" aria-hidden="true" />}
                   options={[
-                    ...(access.isOwner ? [{ value: "all", label: "All branches" }] : []),
+                    ...(access.isOwner
+                      ? [{ value: "all", label: "All branches" }]
+                      : permittedBranches.length > 1
+                      ? [{ value: "all", label: "All assigned branches" }]
+                      : []),
                     ...permittedBranches.map((b) => ({
                       value: b.id,
                       label: b.shortName || b.name,

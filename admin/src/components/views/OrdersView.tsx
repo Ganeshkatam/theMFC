@@ -308,16 +308,16 @@ export function OrdersView({
           title="Order Queue"
           subtitle={`${filtered.length} order(s) matching current filters`}
           action={
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center rounded-full border border-border bg-subtle px-3 py-1.5">
-                <Search className="mr-1.5 h-3.5 w-3.5 text-muted" aria-hidden="true" />
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <div className="flex min-w-0 flex-1 items-center rounded-full border border-border bg-subtle px-3 py-1.5 sm:flex-initial">
+                <Search className="mr-1.5 h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
                 <input
                   type="search"
                   value={localSearch}
                   onChange={(e) => setLocalSearch(e.target.value)}
                   placeholder="Search ID, customer, item…"
                   aria-label="Search orders"
-                  className="w-44 bg-transparent text-xs text-ink outline-none"
+                  className="w-full min-w-0 bg-transparent text-xs text-ink outline-none sm:w-44"
                 />
               </div>
               <CustomSelect

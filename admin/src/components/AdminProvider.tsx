@@ -172,11 +172,20 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     (id: string | null) => {
       if (!user) return;
       const access = resolveAdminAccess(user);
-      if (!access.isOwner) {
-        setSelectedBranchIdState(access.defaultBranchId);
+      if (access.isOwner) {
+        setSelectedBranchIdState(id);
         return;
       }
-      setSelectedBranchIdState(id);
+      const allowed = access.allowedBranchIds ?? [];
+      if (id === null && allowed.length > 1) {
+        setSelectedBranchIdState(null);
+        return;
+      }
+      if (id && allowed.includes(id)) {
+        setSelectedBranchIdState(id);
+        return;
+      }
+      setSelectedBranchIdState(access.defaultBranchId);
     },
     [user]
   );
