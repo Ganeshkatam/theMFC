@@ -407,11 +407,6 @@ export async function assignRiderToDelivery({
        SET status = 'ASSIGNED',
            current_rider_id = $2,
            accepted_at = NULL,
-           rider_latitude = NULL,
-           rider_longitude = NULL,
-           rider_heading = NULL,
-           rider_accuracy_m = NULL,
-           rider_location_updated_at = NULL,
            updated_at = NOW()
        WHERE id = $1
        RETURNING *`,
@@ -661,48 +656,20 @@ export async function updateDeliveryRiderLocation({
     updatedAt: nowIso,
   });
 
-  let persistedToDb = false;
-  let locationUpdatedAt = nowIso;
-
-  // Combined strategy: hot path always writes to Redis; checkpoint to PostgreSQL
-  // only when the 30s NX throttle allows or when Redis is unavailable.
-  if (cacheRes.shouldPersistDb) {
-    const updRes = await pool.query(
-      `UPDATE deliveries
-       SET rider_latitude = $3,
-           rider_longitude = $4,
-           rider_heading = $5,
-           rider_accuracy_m = $6,
-           rider_location_updated_at = NOW(),
-           updated_at = NOW()
-       WHERE id = $1
-         AND current_rider_id = $2
-         AND status IN ('ASSIGNED', 'ACCEPTED', 'PICKED_UP')
-       RETURNING rider_location_updated_at`,
-      [deliveryId, riderId, latitude, longitude, heading, accuracyM]
-    );
-    if (updRes.rowCount === 1) {
-      persistedToDb = true;
-      const ts = updRes.rows[0].rider_location_updated_at;
-      locationUpdatedAt = ts instanceof Date ? ts.toISOString() : ts ?? nowIso;
-    } else {
-      await clearCachedRiderLocation(deliveryId);
-      return {
-        ok: false,
-        status: 409,
-        code: "DELIVERY_STATE_CONFLICT",
-        error: "Delivery assignment or status changed during location update.",
-      };
-    }
+  if (!cacheRes.cached) {
+    return {
+      ok: false,
+      status: 503,
+      code: "LIVE_LOCATION_UNAVAILABLE",
+      error: "Live location service is temporarily unavailable.",
+    };
   }
 
   return {
     ok: true,
     deliveryId,
     status: existing.status,
-    locationUpdatedAt,
-    cachedInRedis: cacheRes.cached,
-    persistedToDb,
+    locationUpdatedAt: nowIso,
   };
 }
 
@@ -862,11 +829,6 @@ export async function transitionRiderDelivery({
            delivered_at = CASE WHEN $3 = 'DELIVERED' THEN NOW() ELSE delivered_at END,
            verified_at = CASE WHEN $3 = 'DELIVERED' THEN NOW() ELSE verified_at END,
            verification_code_hash = CASE WHEN $3 = 'DELIVERED' THEN NULL ELSE verification_code_hash END,
-           rider_latitude = CASE WHEN $3 = 'DELIVERED' THEN NULL ELSE rider_latitude END,
-           rider_longitude = CASE WHEN $3 = 'DELIVERED' THEN NULL ELSE rider_longitude END,
-           rider_heading = CASE WHEN $3 = 'DELIVERED' THEN NULL ELSE rider_heading END,
-           rider_accuracy_m = CASE WHEN $3 = 'DELIVERED' THEN NULL ELSE rider_accuracy_m END,
-           rider_location_updated_at = CASE WHEN $3 = 'DELIVERED' THEN NULL ELSE rider_location_updated_at END,
            updated_at = NOW()
        WHERE id = $1 AND status = $2 AND current_rider_id = $4
        RETURNING *`,

@@ -9,12 +9,10 @@ import {
   validateRiderLocationInput,
 } from "../lib/deliveryWorkflow.mjs";
 import {
-  RIDER_LOCATION_DB_SYNC_SECONDS,
   RIDER_LOCATION_TTL_SECONDS,
   clearCachedRiderLocation,
   getCachedRiderLocation,
   riderLocationKey,
-  riderLocationSyncKey,
   setCachedRiderLocation,
 } from "../lib/riderLocationCache.mjs";
 
@@ -60,7 +58,7 @@ test("validateRiderLocationInput accepts valid telemetry and rejects malformed v
   assert.equal(validateRiderLocationInput({ latitude: 17.9, longitude: 83.4, accuracyM: 9000 }).ok, false);
 });
 
-test("live delivery location enforces migration constraints, rider scoping, privacy gating, and cleanup", async () => {
+test("live delivery location keeps durable drop-off in Postgres and ephemeral rider GPS strictly in Redis", async () => {
   const [migSql, rollbackSql, repoSrc, outboxSrc, serverSrc] = await Promise.all([
     fs.readFile(path.join(ROOT, "api/db/migrations/035_delivery_live_location.sql"), "utf8"),
     fs.readFile(path.join(ROOT, "api/db/migrations/035_delivery_live_location.rollback.sql"), "utf8"),
@@ -69,11 +67,10 @@ test("live delivery location enforces migration constraints, rider scoping, priv
     fs.readFile(path.join(ROOT, "api/server.mjs"), "utf8"),
   ]);
 
-  // Migration + rollback invariants
+  // Migration stores ONLY durable order drop-off coordinates — zero rider GPS columns
   assert.match(migSql, /chk_orders_delivery_coords_pair/);
-  assert.match(migSql, /chk_deliveries_rider_coords_pair/);
-  assert.match(migSql, /rider_location_updated_at TIMESTAMPTZ/);
-  assert.match(rollbackSql, /DROP COLUMN IF EXISTS rider_location_updated_at/);
+  assert.equal(migSql.includes("rider_latitude"), false);
+  assert.equal(migSql.includes("rider_location_updated_at"), false);
   assert.match(rollbackSql, /DROP COLUMN IF EXISTS delivery_latitude/);
 
   // Endpoint auth + rate limit + validation
@@ -81,44 +78,39 @@ test("live delivery location enforces migration constraints, rider scoping, priv
   assert.match(serverSrc, /riderLocationLimiter\.consume/);
   assert.match(serverSrc, /validateRiderLocationInput\(body\)/);
 
-  // Scoped update + privacy cleanup on reassign and DELIVERED
-  assert.match(repoSrc, /WHERE id = \$1\s+AND current_rider_id = \$2\s+AND status IN \('ASSIGNED', 'ACCEPTED', 'PICKED_UP'\)/);
-  assert.match(repoSrc, /rider_latitude = NULL/);
-  assert.match(repoSrc, /rider_latitude = CASE WHEN \$3 = 'DELIVERED' THEN NULL ELSE rider_latitude END/);
+  // Zero PostgreSQL writes/reads for temporary rider GPS
+  assert.equal(repoSrc.includes("rider_latitude"), false);
+  assert.equal(outboxSrc.includes("rider_latitude"), false);
+  assert.match(repoSrc, /setCachedRiderLocation\(/);
+  assert.match(repoSrc, /clearCachedRiderLocation\(deliveryId\)/);
+  assert.match(repoSrc, /LIVE_LOCATION_UNAVAILABLE/);
 
   // Customer projection gates destination and riderLocation behind authorized
   assert.match(outboxSrc, /authorized && o\.fulfillment === "delivery"/);
   assert.match(outboxSrc, /authorized && isActiveDelivery/);
   assert.match(outboxSrc, /getCachedRiderLocation\(delivery\.id\)/);
-
-  // Combined Redis + PostgreSQL throttle & cleanup
-  assert.match(repoSrc, /setCachedRiderLocation\(/);
-  assert.match(repoSrc, /if \(cacheRes\.shouldPersistDb\)/);
-  assert.match(repoSrc, /clearCachedRiderLocation\(deliveryId\)/);
 });
 
-test("riderLocationCache stores hot fixes in Redis with TTL, throttles DB syncs, and falls back when down", async () => {
+test("riderLocationCache stores ephemeral GPS in Redis with TTL and fails softly when Redis is unavailable", async () => {
   const store = new Map();
   const optionsLog = [];
   const fakeClient = {
     async set(key, value, opts) {
       optionsLog.push({ key, opts });
-      if (opts?.NX && store.has(key)) return null;
       store.set(key, value);
       return "OK";
     },
     async get(key) {
       return store.get(key) ?? null;
     },
-    async del(keys) {
-      for (const k of keys) store.delete(k);
-      return keys.length;
+    async del(key) {
+      store.delete(key);
+      return 1;
     },
   };
   const deps = { client: fakeClient, ready: true, namespace: "testmfc" };
 
-  // First ping caches in Redis AND acquires DB sync slot
-  const first = await setCachedRiderLocation(
+  const saved = await setCachedRiderLocation(
     {
       deliveryId: "del_1",
       riderId: "rid_1",
@@ -130,41 +122,22 @@ test("riderLocationCache stores hot fixes in Redis with TTL, throttles DB syncs,
     },
     deps
   );
-  assert.deepEqual(first, { cached: true, shouldPersistDb: true });
+  assert.deepEqual(saved, { cached: true });
   assert.equal(optionsLog[0].opts.EX, RIDER_LOCATION_TTL_SECONDS);
-  assert.equal(optionsLog[1].opts.EX, RIDER_LOCATION_DB_SYNC_SECONDS);
-  assert.equal(optionsLog[1].opts.NX, true);
-
-  // Second ping within 30s updates Redis but skips DB write
-  const second = await setCachedRiderLocation(
-    {
-      deliveryId: "del_1",
-      riderId: "rid_1",
-      latitude: 17.9270,
-      longitude: 83.4260,
-      heading: 125,
-      accuracyM: 8,
-      updatedAt: "2026-12-29T15:00:08.000Z",
-    },
-    deps
-  );
-  assert.deepEqual(second, { cached: true, shouldPersistDb: false });
 
   const readBack = await getCachedRiderLocation("del_1", deps);
-  assert.equal(readBack.latitude, 17.927);
-  assert.equal(readBack.longitude, 83.426);
+  assert.equal(readBack.latitude, 17.9264);
+  assert.equal(readBack.longitude, 83.4253);
   assert.equal(readBack.riderId, "rid_1");
 
-  // Clear wipes both location and sync throttle keys
   assert.equal(await clearCachedRiderLocation("del_1", deps), true);
   assert.equal(store.has(riderLocationKey("del_1", "testmfc")), false);
-  assert.equal(store.has(riderLocationSyncKey("del_1", "testmfc")), false);
   assert.equal(await getCachedRiderLocation("del_1", deps), null);
 
-  // Redis unavailable gracefully falls back to PostgreSQL writes
+  // When Redis is unavailable, never writes to PostgreSQL and reports cached: false
   const offline = await setCachedRiderLocation(
     { deliveryId: "del_1", riderId: "rid_1", latitude: 17.92, longitude: 83.42 },
     { client: null, ready: false, namespace: "testmfc" }
   );
-  assert.deepEqual(offline, { cached: false, shouldPersistDb: true });
+  assert.deepEqual(offline, { cached: false });
 });

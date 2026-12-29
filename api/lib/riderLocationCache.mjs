@@ -2,7 +2,6 @@ import { getCacheConfig, getRedisClient, isRedisReady } from "./redisClient.mjs"
 import { normalizeLatLngPair } from "./deliveryWorkflow.mjs";
 
 export const RIDER_LOCATION_TTL_SECONDS = 180;
-export const RIDER_LOCATION_DB_SYNC_SECONDS = 30;
 
 function resolveDeps(deps = {}) {
   const client = deps.client !== undefined ? deps.client : getRedisClient();
@@ -13,10 +12,6 @@ function resolveDeps(deps = {}) {
 
 export function riderLocationKey(deliveryId, namespace = getCacheConfig().namespace) {
   return `${namespace}:rider-loc:${String(deliveryId || "").trim()}`;
-}
-
-export function riderLocationSyncKey(deliveryId, namespace = getCacheConfig().namespace) {
-  return `${namespace}:rider-loc-sync:${String(deliveryId || "").trim()}`;
 }
 
 function parseCachedPayload(raw) {
@@ -54,11 +49,9 @@ function parseCachedPayload(raw) {
 }
 
 /**
- * Combined Redis + PostgreSQL strategy:
- *   - Writes every valid live GPS ping to Redis with a short TTL (180s).
- *   - Uses a Redis NX throttle key (30s) to decide whether this ping should
- *     also checkpoint to PostgreSQL as the durable fallback.
- *   - If Redis is unavailable, gracefully signals `shouldPersistDb: true`.
+ * Ephemeral live rider GPS store (Redis-only).
+ * Temporary telemetry is never persisted to PostgreSQL and expires
+ * automatically after RIDER_LOCATION_TTL_SECONDS (180s).
  */
 export async function setCachedRiderLocation(
   { deliveryId, riderId, latitude, longitude, heading = null, accuracyM = null, updatedAt },
@@ -66,11 +59,10 @@ export async function setCachedRiderLocation(
 ) {
   const { client, namespace } = resolveDeps(deps);
   if (!client || !deliveryId) {
-    return { cached: false, shouldPersistDb: true };
+    return { cached: false };
   }
 
   const key = riderLocationKey(deliveryId, namespace);
-  const syncKey = riderLocationSyncKey(deliveryId, namespace);
   const payload = JSON.stringify({
     riderId: riderId ?? null,
     latitude,
@@ -82,13 +74,9 @@ export async function setCachedRiderLocation(
 
   try {
     await client.set(key, payload, { EX: RIDER_LOCATION_TTL_SECONDS });
-    const acquired = await client.set(syncKey, "1", {
-      NX: true,
-      EX: RIDER_LOCATION_DB_SYNC_SECONDS,
-    });
-    return { cached: true, shouldPersistDb: acquired === "OK" };
+    return { cached: true };
   } catch {
-    return { cached: false, shouldPersistDb: true };
+    return { cached: false };
   }
 }
 
@@ -107,10 +95,7 @@ export async function clearCachedRiderLocation(deliveryId, deps = {}) {
   const { client, namespace } = resolveDeps(deps);
   if (!client || !deliveryId) return false;
   try {
-    await client.del([
-      riderLocationKey(deliveryId, namespace),
-      riderLocationSyncKey(deliveryId, namespace),
-    ]);
+    await client.del(riderLocationKey(deliveryId, namespace));
     return true;
   } catch {
     return false;

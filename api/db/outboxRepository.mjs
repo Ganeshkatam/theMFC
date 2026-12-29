@@ -446,8 +446,6 @@ export async function getOrderTrackingProjection(orderId, { authorized = false }
     pool.query(
       `SELECT d.id, d.status, d.current_rider_id,
               d.accepted_at, d.picked_up_at, d.delivered_at, d.verified_at,
-              d.rider_latitude, d.rider_longitude, d.rider_heading,
-              d.rider_accuracy_m, d.rider_location_updated_at,
               r.name AS rider_name
        FROM deliveries d
        LEFT JOIN riders r ON r.id = d.current_rider_id
@@ -473,7 +471,7 @@ export async function getOrderTrackingProjection(orderId, { authorized = false }
     (delivery.status === "ASSIGNED" ||
       delivery.status === "ACCEPTED" ||
       delivery.status === "PICKED_UP");
-  // Combined Redis + PostgreSQL read path: prefer fresh Redis fix, fall back to DB checkpoint
+  // Temporary live rider GPS is stored strictly in Redis (never PostgreSQL)
   let riderLocation = null;
   if (authorized && isActiveDelivery) {
     const cachedRider = await getCachedRiderLocation(delivery.id);
@@ -488,31 +486,6 @@ export async function getOrderTrackingProjection(orderId, { authorized = false }
         accuracyM: cachedRider.accuracyM,
         updatedAt: cachedRider.updatedAt,
       };
-    } else {
-      const dbCoords = normalizeLatLngPair(
-        delivery.rider_latitude,
-        delivery.rider_longitude
-      );
-      if (dbCoords) {
-        riderLocation = {
-          latitude: dbCoords.latitude,
-          longitude: dbCoords.longitude,
-          heading:
-            typeof delivery.rider_heading === "number" &&
-            Number.isFinite(delivery.rider_heading)
-              ? delivery.rider_heading
-              : null,
-          accuracyM:
-            typeof delivery.rider_accuracy_m === "number" &&
-            Number.isFinite(delivery.rider_accuracy_m)
-              ? delivery.rider_accuracy_m
-              : null,
-          updatedAt:
-            delivery.rider_location_updated_at instanceof Date
-              ? delivery.rider_location_updated_at.toISOString()
-              : delivery.rider_location_updated_at ?? null,
-        };
-      }
     }
   }
 
