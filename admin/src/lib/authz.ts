@@ -91,6 +91,7 @@ const OWNER_ROUTES = [
   "/kitchen/queue",
   "/kitchen/preparing",
   "/kitchen/ready",
+  "/kitchen/history",
   "/pickup",
   "/deliveries",
   "/tables",
@@ -257,6 +258,7 @@ export function resolveAdminAccess(user: AuthUser): AdminAccessProfile {
       "/kitchen/queue",
       "/kitchen/preparing",
       "/kitchen/ready",
+      "/kitchen/history",
       "/profile",
       "/settings",
     ]) {

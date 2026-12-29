@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BellRing, ChefHat, Clock, Flame, Layers, MapPin } from "lucide-react";
+import { BellRing, ChefHat, Clock, Flame, History, Layers, MapPin } from "lucide-react";
 import { useAdmin } from "@/components/AdminProvider";
 import { WorkspaceGuard } from "@/components/workspace/WorkspaceGuard";
 import { WorkspaceAccountMenu } from "@/components/workspace/WorkspaceAccountMenu";
@@ -11,8 +11,9 @@ import { resolveAdminAccess } from "@/lib/authz";
 
 const KDS_TABS = [
   { href: "/kitchen/queue", label: "Queue", icon: Clock },
-  { href: "/kitchen/preparing", label: "Preparing", icon: Flame },
+  { href: "/kitchen/preparing", label: "Prep", icon: Flame },
   { href: "/kitchen/ready", label: "Ready", icon: BellRing },
+  { href: "/kitchen/history", label: "History", icon: History },
   { href: "/kitchen", label: "All", icon: Layers },
 ];
 
