@@ -107,6 +107,10 @@ dialog .overflow-y-auto::-webkit-scrollbar,
   background-color: #f4efe8;
 }
 
+.leaflet-tile-pane {
+  filter: saturate(0.88) sepia(0.06) brightness(1.01);
+}
+
 .leaflet-control-zoom {
   border: 1px solid #e7dacb !important;
   border-radius: 12px !important;

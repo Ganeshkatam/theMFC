@@ -1,21 +1,24 @@
 /**
- * Crisp, zero-cost 2D street basemap matched to MFC's warm storefront aesthetic.
- * CARTO Voyager Retina (`{r}`) provides clean roads, parks, and legible labels
- * without the visual noise of default OSM tiles.
+ * Zero-cost 2D street basemap using OpenStreetMap standard tiles.
+ * Shows full local street & landmark detail (e.g., colony names, hospitals) up
+ * to zoom 19 with no API key required, and matches Nominatim geocoding 1-to-1.
+ * Paired with a subtle warm CSS filter in globals.css to match MFC's palette.
+ *
+ * (CARTO `basemaps.cartocdn.com` now returns "API KEY REQUIRED" placeholders.)
  */
 export const MFC_2D_MAP_TILES = {
-  url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+  url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   attribution:
-    '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  maxNativeZoom: 19,
   maxZoom: 20,
-  subdomains: "abcd",
 } as const;
 
 export function createStreetBasemapLayer(L: typeof import("leaflet")) {
   return L.tileLayer(MFC_2D_MAP_TILES.url, {
     attribution: MFC_2D_MAP_TILES.attribution,
+    maxNativeZoom: MFC_2D_MAP_TILES.maxNativeZoom,
     maxZoom: MFC_2D_MAP_TILES.maxZoom,
-    subdomains: MFC_2D_MAP_TILES.subdomains,
   });
 }
 
