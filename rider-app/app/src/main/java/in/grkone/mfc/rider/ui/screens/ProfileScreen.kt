@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LocationOn
@@ -53,17 +54,26 @@ import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,12 +114,13 @@ fun ProfileScreen(
     onRequestLocationPermission: () -> Unit = {},
     onPickAvatar: () -> Unit = {},
     onRemoveAvatar: () -> Unit = {},
+    onUpdateName: (String) -> Unit = {},
     onCallSupport: () -> Unit,
     onLogout: () -> Unit,
 ) {
     val rider = state.rider ?: return
-    val isAccountActive = rider.status.equals("active", ignoreCase = true)
-    val formattedStatus = rider.status.replaceFirstChar { it.uppercase() }.ifBlank { "Active" }
+    var showEditNameDialog by remember { mutableStateOf(false) }
+    var draftName by remember(rider.name) { mutableStateOf(rider.name) }
     val formattedBranches = if (state.activeBranches.isEmpty()) {
         "Not assigned"
     } else {
@@ -431,10 +442,41 @@ fun ProfileScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    SectionCardHeader(
-                        icon = Icons.Rounded.Person,
-                        title = "Personal Details",
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        SectionCardHeader(
+                            icon = Icons.Rounded.Person,
+                            title = "Personal Details",
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(MfcColors.SaffronTint)
+                                .clickable(enabled = !state.isActionBusy && state.isOnline) {
+                                    draftName = rider.name
+                                    showEditNameDialog = true
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Edit name",
+                                tint = MfcColors.SaffronDeep,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = "Edit Name",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MfcColors.SaffronDeep,
+                            )
+                        }
+                    }
                     KeyValueDetailRow(
                         icon = Icons.Rounded.Person,
                         label = "Full Name",
@@ -541,205 +583,12 @@ fun ProfileScreen(
                 }
             }
 
-            // MFC Account Card (real status & permission readiness)
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .mfcEntrance(delayMs = 120, offsetYDp = 14f),
-                color = MfcColors.Card,
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, MfcColors.BorderWarm),
-                shadowElevation = 2.dp,
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    SectionCardHeader(
-                        icon = Icons.Rounded.Shield,
-                        title = "MFC Account",
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            AccountStatusLine(
-                                label = "Account $formattedStatus",
-                                active = isAccountActive,
-                            )
-                            HorizontalDivider(color = MfcColors.DividerWarm)
-                            AccountStatusLine(
-                                label = if (notificationsEnabled) "Alerts Enabled" else "Alerts Disabled",
-                                active = notificationsEnabled,
-                            )
-                            HorizontalDivider(color = MfcColors.DividerWarm)
-                            AccountStatusLine(
-                                label = if (locationEnabled) "Location Enabled" else "Location Needed",
-                                active = locationEnabled,
-                            )
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (isAccountActive) MfcColors.OnlineGreenBg else MfcColors.CreamSoft)
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Verified,
-                                contentDescription = null,
-                                tint = if (isAccountActive) MfcColors.OnlineGreen else MfcColors.Saffron,
-                                modifier = Modifier.size(28.dp),
-                            )
-                            Text(
-                                text = if (isAccountActive) "Active Rider" else formattedStatus,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isAccountActive) MfcColors.OnlineGreen else MfcColors.SaffronDeep,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Preserved 3-Theme Appearance Picker (Light / Dark / Midnight)
+            // Clean Actions & Navigation Card (Preferences and Settings separated — zero duplication)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .mfcEntrance(delayMs = 150, offsetYDp = 14f),
-                color = MfcColors.Card,
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, MfcColors.BorderWarm),
-                shadowElevation = 2.dp,
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    SectionCardHeader(
-                        icon = Icons.Rounded.Palette,
-                        title = "App Theme",
-                        subtitle = "Choose your preferred riding display",
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        MfcRiderThemeMode.entries.forEach { mode ->
-                            val selected = state.themeMode == mode
-                            val borderColor by animateColorAsState(
-                                targetValue = if (selected) MfcColors.Saffron else MfcColors.BorderWarm,
-                                animationSpec = tween(220),
-                                label = "theme_border_${mode.id}",
-                            )
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .mfcPressScale(0.96f)
-                                    .clickable { onSelectTheme(mode) },
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (selected) MfcColors.SaffronTint else MfcColors.Cream,
-                                border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(34.dp)
-                                            .clip(RoundedCornerShape(9.dp))
-                                            .background(mode.previewBg)
-                                            .border(
-                                                1.dp,
-                                                Color.Black.copy(alpha = 0.08f),
-                                                RoundedCornerShape(9.dp),
-                                            ),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(width = 18.dp, height = 14.dp)
-                                                    .clip(RoundedCornerShape(4.dp))
-                                                    .background(mode.previewCard)
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(10.dp)
-                                                    .clip(CircleShape)
-                                                    .background(mode.previewAccent)
-                                            )
-                                        }
-                                        androidx.compose.animation.AnimatedVisibility(
-                                            visible = selected,
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(3.dp),
-                                            enter = scaleIn(
-                                                spring(
-                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                    stiffness = Spring.StiffnessMedium,
-                                                )
-                                            ) + fadeIn(tween(140)),
-                                            exit = scaleOut(tween(120)) + fadeOut(tween(100)),
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(15.dp)
-                                                    .clip(CircleShape)
-                                                    .background(MfcColors.Saffron),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Check,
-                                                    contentDescription = "Selected",
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(10.dp),
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Text(
-                                        text = mode.label,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MfcColors.Espresso,
-                                    )
-                                    Text(
-                                        text = mode.subtitle,
-                                        fontSize = 10.5.sp,
-                                        color = MfcColors.Muted,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Preserved Actions & Controls Card
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .mfcEntrance(delayMs = 180, offsetYDp = 14f),
                 color = MfcColors.Card,
                 shape = RoundedCornerShape(20.dp),
                 border = BorderStroke(1.dp, MfcColors.BorderWarm),
@@ -774,18 +623,6 @@ fun ProfileScreen(
                         onClick = { onOpenSecondary(SecondaryScreen.NOTIFICATIONS) },
                     )
                     HorizontalDivider(color = MfcColors.DividerWarm)
-                    ProfileActionRow(
-                        icon = Icons.Rounded.SupportAgent,
-                        title = "Help & Support",
-                        onClick = { onOpenSecondary(SecondaryScreen.HELP_SUPPORT) },
-                    )
-                    HorizontalDivider(color = MfcColors.DividerWarm)
-                    ProfileActionRow(
-                        icon = Icons.Rounded.Settings,
-                        title = "Settings & Preferences",
-                        onClick = { onOpenSecondary(SecondaryScreen.SETTINGS) },
-                    )
-                    HorizontalDivider(color = MfcColors.DividerWarm)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -813,15 +650,15 @@ fun ProfileScreen(
                     }
                     HorizontalDivider(color = MfcColors.DividerWarm)
                     ProfileActionRow(
-                        icon = Icons.Rounded.LocationOn,
-                        title = if (locationEnabled) "Location Access: Active" else "Enable Location Access",
-                        onClick = onRequestLocationPermission,
+                        icon = Icons.Rounded.Palette,
+                        title = "App Preferences",
+                        onClick = { onOpenSecondary(SecondaryScreen.PREFERENCES) },
                     )
                     HorizontalDivider(color = MfcColors.DividerWarm)
                     ProfileActionRow(
-                        icon = Icons.Rounded.NotificationsActive,
-                        title = if (notificationsEnabled) "Assignment Alerts: Active" else "Enable Assignment Alerts",
-                        onClick = onOpenNotificationSettings,
+                        icon = Icons.Rounded.Settings,
+                        title = "Settings",
+                        onClick = { onOpenSecondary(SecondaryScreen.SETTINGS) },
                     )
                     HorizontalDivider(color = MfcColors.DividerWarm)
                     ProfileActionRow(
@@ -868,6 +705,65 @@ fun ProfileScreen(
                     .padding(top = 2.dp),
             )
         }
+    }
+
+    if (showEditNameDialog) {
+        val trimmed = draftName.trim()
+        val canSave = trimmed.length in 2..80 && trimmed != rider.name && !state.isActionBusy
+        AlertDialog(
+            onDismissRequest = { if (!state.isActionBusy) showEditNameDialog = false },
+            containerColor = MfcColors.Card,
+            shape = RoundedCornerShape(20.dp),
+            title = {
+                Text(
+                    text = "Update Name",
+                    fontWeight = FontWeight.Bold,
+                    color = MfcColors.Espresso,
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = draftName,
+                    onValueChange = { if (it.length <= 80) draftName = it },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    label = { Text("Full Name") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MfcColors.Saffron,
+                        unfocusedBorderColor = MfcColors.BorderWarm,
+                        focusedContainerColor = MfcColors.InputBg,
+                        unfocusedContainerColor = MfcColors.InputBg,
+                        focusedTextColor = MfcColors.Espresso,
+                        unfocusedTextColor = MfcColors.Espresso,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateName(trimmed)
+                        showEditNameDialog = false
+                    },
+                    enabled = canSave,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MfcColors.Saffron,
+                        contentColor = Color.White,
+                    ),
+                ) {
+                    Text("Save", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showEditNameDialog = false },
+                    enabled = !state.isActionBusy,
+                ) {
+                    Text("Cancel", color = MfcColors.Muted, fontWeight = FontWeight.SemiBold)
+                }
+            },
+        )
     }
 }
 

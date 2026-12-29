@@ -65,6 +65,12 @@ class RiderApiClient(
         return RiderJson.parseProfile(obj.getJSONObject("rider"))
     }
 
+    suspend fun updateProfile(name: String): RiderProfile {
+        val payload = JSONObject().put("name", name.trim())
+        val obj = request("PATCH", "/rider/me", payload)
+        return RiderJson.parseProfile(obj.getJSONObject("rider"))
+    }
+
     suspend fun uploadAvatar(base64: String, contentType: String = "image/jpeg"): RiderProfile {
         val payload = JSONObject()
             .put("base64", base64)

@@ -115,6 +115,7 @@ import `in`.grkone.mfc.rider.ui.screens.NotificationsScreen
 import `in`.grkone.mfc.rider.ui.screens.OrderDetailScreen
 import `in`.grkone.mfc.rider.ui.screens.OrdersScreen
 import `in`.grkone.mfc.rider.ui.screens.PaymentCollectionScreen
+import `in`.grkone.mfc.rider.ui.screens.PreferencesScreen
 import `in`.grkone.mfc.rider.ui.screens.ProfileScreen
 import `in`.grkone.mfc.rider.ui.screens.ReportIssueScreen
 import `in`.grkone.mfc.rider.ui.screens.SettingsScreen
@@ -594,15 +595,18 @@ private fun MfcRiderAppRoot(
                                                 )
                                             },
                                         )
-                                        SecondaryScreen.SETTINGS -> SettingsScreen(
+                                        SecondaryScreen.PREFERENCES -> PreferencesScreen(
                                             notificationsEnabled = notificationsEnabled,
                                             locationEnabled = state.locationPermissionGranted,
-                                            isCheckingUpdate = state.isCheckingUpdate,
                                             themeMode = state.themeMode,
                                             onBack = { viewModel.navigateBack() },
                                             onOpenNotificationSettings = onRequestNotificationSettings,
                                             onRequestLocationPermission = onRequestLocationPermission,
                                             onSelectTheme = viewModel::setThemeMode,
+                                        )
+                                        SecondaryScreen.SETTINGS -> SettingsScreen(
+                                            isCheckingUpdate = state.isCheckingUpdate,
+                                            onBack = { viewModel.navigateBack() },
                                             onOpenHelp = { viewModel.openSecondary(SecondaryScreen.HELP_SUPPORT) },
                                             onOpenReportIssue = { viewModel.openSecondary(SecondaryScreen.REPORT_ISSUE) },
                                             onCheckForUpdate = { viewModel.checkForAppUpdate(manual = true) },
@@ -725,6 +729,7 @@ private fun MfcRiderAppRoot(
                                             onRequestLocationPermission = onRequestLocationPermission,
                                             onPickAvatar = onPickAvatar,
                                             onRemoveAvatar = viewModel::removeRiderAvatar,
+                                            onUpdateName = viewModel::updateRiderName,
                                             onCallSupport = {
                                                 if (state.primarySupportPhone.isNotBlank()) {
                                                     onOpenDialer(state.primarySupportPhone)

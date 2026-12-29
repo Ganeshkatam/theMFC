@@ -50,6 +50,7 @@ enum class SecondaryScreen {
     NOTIFICATIONS,
     HELP_SUPPORT,
     REPORT_ISSUE,
+    PREFERENCES,
     SETTINGS,
 }
 
@@ -197,6 +198,35 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     fun setThemeMode(mode: MfcRiderThemeMode) {
         sessionStore.saveThemeMode(mode.id)
         _uiState.update { it.copy(themeMode = mode) }
+    }
+
+    fun updateRiderName(name: String) {
+        val clean = name.trim()
+        if (clean.length < 2 || clean.length > 80) {
+            _uiState.update { it.copy(notice = "Name must be between 2 and 80 characters.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isActionBusy = true) }
+            try {
+                val updated = api.updateProfile(clean)
+                _uiState.update {
+                    it.copy(
+                        isActionBusy = false,
+                        rider = updated,
+                        notice = "Name updated.",
+                    )
+                }
+            } catch (err: Exception) {
+                if (handleSessionExpiryIfNeeded(err)) return@launch
+                _uiState.update {
+                    it.copy(
+                        isActionBusy = false,
+                        notice = err.message ?: "Could not update name.",
+                    )
+                }
+            }
+        }
     }
 
     fun uploadRiderAvatar(uri: Uri) {
@@ -870,7 +900,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
             SecondaryScreen.CASH_HANDOVER, SecondaryScreen.PAYMENT_COLLECTION -> loadPaymentSummary()
             SecondaryScreen.NOTIFICATIONS -> loadNotifications()
             SecondaryScreen.HELP_SUPPORT, SecondaryScreen.REPORT_ISSUE -> loadIssues()
-            SecondaryScreen.SETTINGS -> Unit
+            SecondaryScreen.PREFERENCES, SecondaryScreen.SETTINGS -> Unit
         }
     }
 

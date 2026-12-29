@@ -65,6 +65,7 @@ import {
   setRiderAvailability,
   updateRiderAccountStatus,
   updateRiderAvatar,
+  updateRiderProfile,
   upsertRiderDeviceToken,
   deactivateRiderDeviceToken,
 } from "./db/riderAuthRepository.mjs";
@@ -6744,6 +6745,25 @@ const server = http.createServer(async (req, res) => {
         rider: session.rider,
         activeBranches: session.activeBranches,
       });
+    }
+
+    if (req.method === "PATCH" && pathname === "/rider/me") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const body = await readBody(req);
+      const cleanName = String(body.name || "").trim();
+      if (cleanName.length < 2 || cleanName.length > 80) {
+        return sendJson(req, res, 400, {
+          error: "Name must be between 2 and 80 characters.",
+        });
+      }
+      const updated = await updateRiderProfile(session.rider.id, { name: cleanName });
+      if (!updated || updated.invalid) {
+        return sendJson(req, res, updated?.invalid ? 400 : 404, {
+          error: updated?.invalid ? "Name must be between 2 and 80 characters." : "Rider not found.",
+        });
+      }
+      return sendJson(req, res, 200, { ok: true, rider: updated });
     }
 
     if (req.method === "POST" && pathname === "/rider/me/avatar") {

@@ -359,6 +359,24 @@ export async function setRiderAvailability(riderId, available) {
   return rows[0] ? mapRiderRow(rows[0]) : null;
 }
 
+export async function updateRiderProfile(riderId, { name }) {
+  const cleanName = String(name || "").trim();
+  if (cleanName.length < 2 || cleanName.length > 80) {
+    return { invalid: true };
+  }
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `UPDATE riders
+     SET name = $2, updated_at = NOW()
+     WHERE id = $1 AND status = 'active'
+     RETURNING *`,
+    [riderId, cleanName]
+  );
+  if (!rows[0]) return null;
+  await authSessionCache.invalidateAllRiderSessions(riderId);
+  return mapRiderRow(rows[0]);
+}
+
 export async function updateRiderAvatar(riderId, avatarUrl) {
   const pool = getPool();
   const curRes = await pool.query(

@@ -1,7 +1,17 @@
 package `in`.grkone.mfc.rider.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,12 +25,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Info
@@ -311,22 +323,17 @@ fun ReportIssueScreen(
 }
 
 @Composable
-fun SettingsScreen(
+fun PreferencesScreen(
     notificationsEnabled: Boolean,
     locationEnabled: Boolean,
-    isCheckingUpdate: Boolean = false,
     themeMode: MfcRiderThemeMode,
     onBack: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onSelectTheme: (MfcRiderThemeMode) -> Unit,
-    onOpenHelp: () -> Unit,
-    onOpenReportIssue: () -> Unit,
-    onCheckForUpdate: () -> Unit = {},
-    onLogout: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        ScreenHeaderBar(title = "Settings & Preferences", onBack = onBack)
+        ScreenHeaderBar(title = "App Preferences", onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -335,7 +342,144 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("APP SETTINGS", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MfcColors.Muted, modifier = Modifier.padding(start = 4.dp))
+            // Single Theme / Appearance Picker (moved under App Preferences only)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MfcColors.Card,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, MfcColors.BorderWarm),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = null,
+                            tint = MfcColors.Saffron,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column {
+                            Text(
+                                text = "Appearance",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MfcColors.Espresso,
+                            )
+                            Text(
+                                text = "Choose your preferred riding display",
+                                fontSize = 12.sp,
+                                color = MfcColors.Muted,
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        MfcRiderThemeMode.entries.forEach { mode ->
+                            val selected = themeMode == mode
+                            val borderColor by animateColorAsState(
+                                targetValue = if (selected) MfcColors.Saffron else MfcColors.BorderWarm,
+                                animationSpec = tween(220),
+                                label = "pref_theme_border_${mode.id}",
+                            )
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .mfcPressScale(0.96f)
+                                    .clickable { onSelectTheme(mode) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) MfcColors.SaffronTint else MfcColors.Cream,
+                                border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(34.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(mode.previewBg)
+                                            .border(
+                                                1.dp,
+                                                Color.Black.copy(alpha = 0.08f),
+                                                RoundedCornerShape(9.dp),
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(width = 18.dp, height = 14.dp)
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(mode.previewCard)
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(10.dp)
+                                                    .clip(CircleShape)
+                                                    .background(mode.previewAccent)
+                                            )
+                                        }
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = selected,
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(3.dp),
+                                            enter = scaleIn(
+                                                spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMedium,
+                                                )
+                                            ) + fadeIn(tween(140)),
+                                            exit = scaleOut(tween(120)) + fadeOut(tween(100)),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(15.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MfcColors.Saffron),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = "Selected",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(10.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = mode.label,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MfcColors.Espresso,
+                                    )
+                                    Text(
+                                        text = mode.subtitle,
+                                        fontSize = 10.5.sp,
+                                        color = MfcColors.Muted,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MfcColors.Card,
@@ -356,43 +500,31 @@ fun SettingsScreen(
                         if (locationEnabled) "While Using the App" else "Tap to allow",
                         onClick = onRequestLocationPermission,
                     )
-                    HorizontalDivider(color = MfcColors.DividerWarm)
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(Icons.Rounded.Palette, contentDescription = null, tint = MfcColors.Saffron, modifier = Modifier.size(20.dp))
-                            Text("Appearance", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = MfcColors.Espresso)
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MfcRiderThemeMode.entries.forEach { mode ->
-                                val selected = mode == themeMode
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (selected) MfcColors.Saffron else MfcColors.Cream,
-                                    border = BorderStroke(1.dp, if (selected) MfcColors.Saffron else MfcColors.BorderWarm),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(36.dp)
-                                        .clickable { onSelectTheme(mode) },
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = mode.label,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (selected) Color.White else MfcColors.Espresso,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
+        }
+    }
+}
 
-            Text("SUPPORT", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MfcColors.Muted, modifier = Modifier.padding(start = 4.dp))
+@Composable
+fun SettingsScreen(
+    isCheckingUpdate: Boolean = false,
+    onBack: () -> Unit,
+    onOpenHelp: () -> Unit,
+    onOpenReportIssue: () -> Unit,
+    onCheckForUpdate: () -> Unit = {},
+    onLogout: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        ScreenHeaderBar(title = "Settings", onBack = onBack)
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MfcColors.Card,
@@ -400,9 +532,9 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, MfcColors.BorderWarm),
             ) {
                 Column {
-                    MenuLinkRow(Icons.Rounded.SupportAgent, "Help & Support", null, onClick = onOpenHelp)
+                    MenuLinkRow(Icons.Rounded.SupportAgent, "Help & Support", "Guidelines & branch contact", onClick = onOpenHelp)
                     HorizontalDivider(color = MfcColors.DividerWarm)
-                    MenuLinkRow(Icons.Rounded.Description, "Report an Issue", null, onClick = onOpenReportIssue)
+                    MenuLinkRow(Icons.Rounded.Description, "Report an Issue", "Delivery, payment, or app problem", onClick = onOpenReportIssue)
                     HorizontalDivider(color = MfcColors.DividerWarm)
                     MenuLinkRow(
                         Icons.Rounded.Info,
