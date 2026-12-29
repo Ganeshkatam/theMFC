@@ -12,8 +12,8 @@
  */
 
 const TOKEN_URL = "https://outpost.mappls.com/api/security/oauth/token";
-const AUTOSUGGEST_URL = "https://atlas.mappls.com/api/places/autosuggest/json";
-const REV_GEOCODE_URL = "https://search.mappls.com/search/address/rev-geocode";
+const AUTOSUGGEST_URL = "https://atlas.mappls.com/api/places/search/json";
+const REV_GEOCODE_BASE_URL = "https://apis.mappls.com/advancedmaps/v1";
 const NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search";
 const NOMINATIM_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse";
 const DEFAULT_TIMEOUT_MS = 6000;
@@ -55,10 +55,13 @@ export function cleanFormattedAddress(rawParts = [], pin = "") {
   const seen = new Set();
   const out = [];
   for (const part of rawParts) {
-    const str = String(part || "").trim();
+    const str = String(part || "")
+      .replace(/\(\s*india\s*\)/gi, "")
+      .replace(/\.?\s*pin\s*[-:]?\s*\d{6}\b/gi, "")
+      .trim();
     if (!str) continue;
     for (const seg of str.split(",")) {
-      const token = seg.trim();
+      const token = seg.trim().replace(/\.$/, "");
       if (!token) continue;
       const lower = token.toLowerCase();
       if (lower === "india") continue;
@@ -131,7 +134,6 @@ export function createMapplsService({
     const qs = new URLSearchParams({
       query,
       region: "IND",
-      filter: "cop:IND",
     });
     if (biasCoords) {
       qs.set("location", `${biasCoords.lat},${biasCoords.lng}`);
@@ -155,18 +157,19 @@ export function createMapplsService({
     const mapped = [];
     for (const loc of suggested) {
       const coords = normalizeLatLng(loc?.latitude, loc?.longitude);
-      if (!coords) continue;
+      const eLoc = typeof loc?.eLoc === "string" ? loc.eLoc.trim() : "";
+      if (!coords && !eLoc) continue;
       const displayName = cleanFormattedAddress(
         [loc.placeName, loc.placeAddress],
         loc.pincode
       );
       if (!displayName) continue;
       mapped.push({
-        id: String(loc.eLoc || `${coords.lat},${coords.lng}`),
+        id: eLoc || `${coords.lat},${coords.lng}`,
         displayName,
-        lat: coords.lat,
-        lng: coords.lng,
-        ...(loc.eLoc ? { eLoc: String(loc.eLoc) } : {}),
+        lat: coords ? coords.lat : null,
+        lng: coords ? coords.lng : null,
+        ...(eLoc ? { eLoc } : {}),
       });
       if (mapped.length >= 6) break;
     }
@@ -212,19 +215,15 @@ export function createMapplsService({
 
   async function reverseMappls(lat, lng) {
     const cfg = getMapplsConfig(env);
-    let accessToken = cfg.restApiKey;
-    if (!accessToken && cfg.hasOAuth) {
-      accessToken = (await getOAuthToken()) || "";
-    }
-    if (!accessToken) return null;
+    if (!cfg.restApiKey) return null;
 
     const qs = new URLSearchParams({
       lat: String(lat),
       lng: String(lng),
-      access_token: accessToken,
+      region: "IND",
     });
     const res = await fetchWithTimeout(
-      `${REV_GEOCODE_URL}?${qs.toString()}`,
+      `${REV_GEOCODE_BASE_URL}/${encodeURIComponent(cfg.restApiKey)}/rev_geocode?${qs.toString()}`,
       { headers: { Accept: "application/json" } },
       timeoutMs,
       fetchImpl

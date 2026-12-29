@@ -28,8 +28,9 @@ import "leaflet/dist/leaflet.css";
 interface SearchResult {
   id: string;
   displayName: string;
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
+  eLoc?: string;
 }
 
 export function AddressMapPicker({
@@ -429,14 +430,39 @@ export function AddressMapPicker({
     }
   };
 
-  const pickResult = (item: SearchResult) => {
+  const pickResult = async (item: SearchResult) => {
     stopLiveTracking();
-    const { lat, lng } = item;
-    setCoords([lat, lng]);
     setResults([]);
-    setMapView(lat, lng, 16);
-    moveMarker(lat, lng);
-    onSelectAddress(item.displayName, lat, lng);
+    let lat = item.lat;
+    let lng = item.lng;
+
+    // Standard Mappls search/json returns eLoc without coordinates; resolve via Nominatim if needed
+    if (lat === null || lng === null) {
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=in&q=${encodeURIComponent(item.displayName)}`,
+          { headers: { Accept: "application/json" } }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as Array<{ lat: string; lon: string }>;
+          if (data[0]) {
+            lat = Number(data[0].lat);
+            lng = Number(data[0].lon);
+          }
+        }
+      } catch {
+        // Leave coordinates unresolved if lookup fails
+      }
+    }
+
+    if (lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)) {
+      setCoords([lat, lng]);
+      setMapView(lat, lng, 16);
+      moveMarker(lat, lng);
+      onSelectAddress(item.displayName, lat, lng);
+    } else if (coords) {
+      onSelectAddress(item.displayName, coords[0], coords[1]);
+    }
   };
 
   const handleToggleLiveTracking = () => {
@@ -567,7 +593,7 @@ export function AddressMapPicker({
             <li key={r.id}>
               <button
                 type="button"
-                onClick={() => pickResult(r)}
+                onClick={() => void pickResult(r)}
                 className="w-full px-3 py-2 text-left text-charcoal hover:bg-parchment"
               >
                 {r.displayName}

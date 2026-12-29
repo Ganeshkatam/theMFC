@@ -14,9 +14,16 @@ test("cleanFormattedAddress removes India and deduplicates repeated segments & P
     cleanFormattedAddress(["MFC Branch", "Tagarapuvalasa, 531162"], "531162"),
     "MFC Branch, Tagarapuvalasa, 531162"
   );
+  assert.equal(
+    cleanFormattedAddress(
+      ["Bheemili Tagarapuvalasa Road, Wilsonpeta, Thagarapuvalasa, Andhra Pradesh. Pin-531162 (India)"],
+      "531162"
+    ),
+    "Bheemili Tagarapuvalasa Road, Wilsonpeta, Thagarapuvalasa, Andhra Pradesh, 531162"
+  );
 });
 
-test("mapplsService caches OAuth token and uses Mappls autosuggest + rev-geocode", async () => {
+test("mapplsService caches OAuth token and uses verified Mappls search + rev_geocode endpoints", async () => {
   const calls = [];
   const fakeFetch = async (url) => {
     calls.push(url);
@@ -26,32 +33,29 @@ test("mapplsService caches OAuth token and uses Mappls autosuggest + rev-geocode
         { status: 200 }
       );
     }
-    if (url.includes("atlas.mappls.com/api/places/autosuggest/json")) {
+    if (url.includes("atlas.mappls.com/api/places/search/json")) {
       return new Response(
         JSON.stringify({
           suggestedLocations: [
             {
               eLoc: "ELOC1",
               placeName: "Tagarapuvalasa",
-              placeAddress: "Bheemunipatnam, Visakhapatnam, Andhra Pradesh, India",
-              pincode: "531162",
-              latitude: 17.9325,
-              longitude: 83.4285,
+              placeAddress: "Bheemunipatnam, Visakhapatnam, Andhra Pradesh, 531162",
             },
           ],
         }),
         { status: 200 }
       );
     }
-    if (url.includes("search.mappls.com/search/address/rev-geocode")) {
+    if (url.includes("apis.mappls.com/advancedmaps/v1/rest_key_test/rev_geocode")) {
       return new Response(
         JSON.stringify({
           results: [
             {
-              formatted_address: "Adarsanagar, Tagarapuvalasa, Andhra Pradesh, India",
+              formatted_address: "Wilsonpeta, Thagarapuvalasa, Andhra Pradesh. Pin-531162 (India)",
               pincode: "531162",
-              locality: "Tagarapuvalasa",
-              city: "Visakhapatnam",
+              locality: "Wilsonpeta",
+              city: "Thagarapuvalasa",
               state: "Andhra Pradesh",
             },
           ],
@@ -63,7 +67,11 @@ test("mapplsService caches OAuth token and uses Mappls autosuggest + rev-geocode
   };
 
   const svc = createMapplsService({
-    env: { MAPPLS_CLIENT_ID: "cid", MAPPLS_CLIENT_SECRET: "csec" },
+    env: {
+      MAPPLS_CLIENT_ID: "cid",
+      MAPPLS_CLIENT_SECRET: "csec",
+      MAPPLS_REST_API_KEY: "rest_key_test",
+    },
     fetchImpl: fakeFetch,
   });
 
@@ -71,17 +79,27 @@ test("mapplsService caches OAuth token and uses Mappls autosuggest + rev-geocode
   assert.equal(searchRes.provider, "mappls");
   assert.equal(searchRes.results.length, 1);
   assert.equal(searchRes.results[0].eLoc, "ELOC1");
+  assert.equal(searchRes.results[0].lat, null);
+  assert.equal(searchRes.results[0].lng, null);
   assert.equal(
     searchRes.results[0].displayName,
     "Tagarapuvalasa, Bheemunipatnam, Visakhapatnam, Andhra Pradesh, 531162"
   );
 
-  const revRes = await svc.reverseGeocode({ lat: 17.9264, lng: 83.4253 });
+  // Second search reuses cached OAuth token
+  const searchRes2 = await svc.searchPlaces({ query: "Sangivalasa", lat: 17.91, lng: 83.41 });
+  assert.equal(searchRes2.provider, "mappls");
+
+  const revRes = await svc.reverseGeocode({ lat: 17.9325, lng: 83.4285 });
   assert.equal(revRes.provider, "mappls");
   assert.equal(revRes.pin, "531162");
-  assert.equal(revRes.locality, "Tagarapuvalasa");
+  assert.equal(revRes.locality, "Wilsonpeta");
+  assert.equal(
+    revRes.displayName,
+    "Wilsonpeta, Thagarapuvalasa, Andhra Pradesh, 531162"
+  );
 
-  // OAuth token fetched only ONCE across both calls
+  // OAuth token fetched only ONCE across multiple calls
   const tokenCalls = calls.filter((u) => u.includes("outpost.mappls.com"));
   assert.equal(tokenCalls.length, 1);
 });
