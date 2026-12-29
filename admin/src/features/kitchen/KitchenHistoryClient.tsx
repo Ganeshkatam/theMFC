@@ -113,17 +113,17 @@ export function KitchenHistoryClient() {
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl border border-[#2F3542] bg-[#1C1F26] p-4 text-white sm:p-5">
+      <section className="rounded-2xl border border-border bg-white p-4 text-ink shadow-[0_2px_10px_rgba(28,31,38,0.03)] sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/20 text-[#FF9B4A]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
               <History className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
               <h1 className="text-lg font-extrabold tracking-tight sm:text-xl">
                 Ticket History
               </h1>
-              <p className="text-xs text-white/70">
+              <p className="text-xs text-muted">
                 Append-only transition log for recent kitchen tickets.
               </p>
             </div>
@@ -132,7 +132,7 @@ export function KitchenHistoryClient() {
           <button
             type="button"
             onClick={() => void load()}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 text-xs font-semibold text-white transition hover:bg-white/15"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-white px-3.5 text-xs font-semibold text-ink transition hover:bg-subtle"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Refresh

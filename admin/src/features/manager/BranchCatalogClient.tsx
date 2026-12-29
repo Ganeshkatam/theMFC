@@ -47,6 +47,9 @@ export function BranchCatalogClient() {
   const [search, setSearch] = useState("");
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkReason, setBulkReason] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   // Stock editor modal state
   const [editing, setEditing] = useState<BranchCatItem | null>(null);
@@ -60,6 +63,7 @@ export function BranchCatalogClient() {
   const load = useCallback(async () => {
     if (!branchId) {
       setItems([]);
+      setSelectedIds(new Set());
       setLoading(false);
       return;
     }
@@ -70,6 +74,7 @@ export function BranchCatalogClient() {
         `/admin/v1/branches/${encodeURIComponent(branchId)}/catalogue`
       );
       setItems(res.items || []);
+      setSelectedIds(new Set());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load branch catalogue.");
     } finally {
@@ -254,6 +259,64 @@ export function BranchCatalogClient() {
 
   const branchName = branches.find((b) => b.id === branchId)?.shortName || branchId;
 
+  const visibleIds = useMemo(() => filtered.map((i) => i.id), [filtered]);
+  const selectedVisibleCount = useMemo(
+    () => visibleIds.filter((id) => selectedIds.has(id)).length,
+    [visibleIds, selectedIds]
+  );
+  const allVisibleSelected = visibleIds.length > 0 && selectedVisibleCount === visibleIds.length;
+
+  const toggleSelectItem = (itemId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(itemId)) next.delete(itemId);
+      else next.add(itemId);
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const id of visibleIds) next.delete(id);
+      } else {
+        for (const id of visibleIds) next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const applyBulkAction = async (
+    payload: { available?: boolean | null; visible?: boolean },
+    label: string
+  ) => {
+    if (!branchId || !access.canManageBranchCatalog || bulkBusy || selectedIds.size === 0) return;
+    const itemIds = Array.from(selectedIds);
+    setBulkBusy(true);
+    try {
+      await apiFetch(
+        `/admin/v1/branches/${encodeURIComponent(branchId)}/catalogue/bulk-inventory`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            itemIds,
+            ...payload,
+            ...(bulkReason.trim() ? { reason: bulkReason.trim() } : {}),
+          }),
+        }
+      );
+      setStatusMsg(`Updated ${itemIds.length} dish(es): ${label} at ${branchName}.`);
+      setBulkReason("");
+      await load();
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Bulk update failed.");
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -322,6 +385,80 @@ export function BranchCatalogClient() {
         </div>
       </div>
 
+      {/* Bulk Update Action Bar */}
+      {access.canManageBranchCatalog && selectedIds.size > 0 && (
+        <div
+          role="region"
+          aria-label="Bulk inventory updates"
+          className="flex flex-col gap-3 rounded-2xl border border-brand/30 bg-brand-soft/60 p-3.5 sm:p-4 lg:flex-row lg:items-center lg:justify-between"
+        >
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <span className="inline-flex min-h-7 items-center rounded-full bg-brand px-2.5 font-bold text-white tabular-nums">
+              {selectedIds.size} selected
+            </span>
+            <input
+              type="text"
+              value={bulkReason}
+              onChange={(e) => setBulkReason(e.target.value)}
+              placeholder="Optional note (e.g. evening rush, restocked)…"
+              aria-label="Optional reason for bulk stock update"
+              className="h-9 w-full min-w-[200px] rounded-xl border border-border bg-white px-3 text-xs text-ink outline-none focus:border-brand sm:w-64"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void applyBulkAction({ available: true }, "marked available")}
+              className="inline-flex min-h-9 items-center rounded-full bg-success px-3.5 text-xs font-bold text-white transition hover:opacity-90 disabled:opacity-50"
+            >
+              Mark Available
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void applyBulkAction({ available: false }, "marked unavailable")}
+              className="inline-flex min-h-9 items-center rounded-full bg-error px-3.5 text-xs font-bold text-white transition hover:opacity-90 disabled:opacity-50"
+            >
+              Mark Unavailable
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void applyBulkAction({ available: null }, "reset to global availability")}
+              className="inline-flex min-h-9 items-center rounded-full border border-border bg-white px-3 text-xs font-semibold text-ink transition hover:bg-subtle disabled:opacity-50"
+            >
+              Reset to Global
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void applyBulkAction({ visible: false }, "hidden at branch")}
+              className="inline-flex min-h-9 items-center rounded-full border border-border bg-white px-3 text-xs font-semibold text-ink transition hover:bg-subtle disabled:opacity-50"
+            >
+              Hide
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void applyBulkAction({ visible: true }, "shown at branch")}
+              className="inline-flex min-h-9 items-center rounded-full border border-border bg-white px-3 text-xs font-semibold text-ink transition hover:bg-subtle disabled:opacity-50"
+            >
+              Show
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => setSelectedIds(new Set())}
+              className="inline-flex min-h-9 items-center rounded-full px-2.5 text-xs font-semibold text-muted transition hover:text-ink disabled:opacity-50"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="rounded-2xl border border-border bg-white">
         {loading ? (
           <div className="p-5">
@@ -344,17 +481,29 @@ export function BranchCatalogClient() {
             <ul className="divide-y divide-border md:hidden">
               {filtered.map((item) => {
                 const badge = getStockBadge(item);
+                const checked = selectedIds.has(item.id);
                 return (
-                  <li key={item.id} className="space-y-3 p-4">
+                  <li key={item.id} className={`space-y-3 p-4 ${checked ? "bg-brand-soft/30" : ""}`}>
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-ink">{item.name}</p>
-                        <p className="mt-0.5 text-[11px] capitalize text-muted">
-                          {item.category} ·{" "}
-                          <span className="font-bold tabular-nums text-ink">
-                            {item.effectiveRate !== null ? formatInr(item.effectiveRate) : "Unlisted"}
-                          </span>
-                        </p>
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        {access.canManageBranchCatalog && (
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleSelectItem(item.id)}
+                            aria-label={`Select ${item.name}`}
+                            className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong accent-brand"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-ink">{item.name}</p>
+                          <p className="mt-0.5 text-[11px] capitalize text-muted">
+                            {item.category} ·{" "}
+                            <span className="font-bold tabular-nums text-ink">
+                              {item.effectiveRate !== null ? formatInr(item.effectiveRate) : "Unlisted"}
+                            </span>
+                          </p>
+                        </div>
                       </div>
                       <button
                         type="button"
@@ -398,9 +547,20 @@ export function BranchCatalogClient() {
 
             {/* Desktop table */}
             <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[680px] text-left text-xs">
+              <table className="w-full min-w-[720px] text-left text-xs">
                 <thead className="border-b border-border bg-page text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
                   <tr>
+                    {access.canManageBranchCatalog && (
+                      <th className="w-10 px-4 py-3">
+                        <input
+                          type="checkbox"
+                          checked={allVisibleSelected}
+                          onChange={toggleSelectAllVisible}
+                          aria-label="Select all visible dishes"
+                          className="h-4 w-4 rounded border-border-strong accent-brand"
+                        />
+                      </th>
+                    )}
                     <th className="px-4 py-3">Dish</th>
                     <th className="px-4 py-3">Category</th>
                     <th className="px-4 py-3">Effective Price</th>
@@ -412,8 +572,20 @@ export function BranchCatalogClient() {
                 <tbody className="divide-y divide-border">
                   {filtered.map((item) => {
                     const badge = getStockBadge(item);
+                    const checked = selectedIds.has(item.id);
                     return (
-                      <tr key={item.id} className="hover:bg-page/60">
+                      <tr key={item.id} className={checked ? "bg-brand-soft/30" : "hover:bg-page/60"}>
+                        {access.canManageBranchCatalog && (
+                          <td className="px-4 py-3">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleSelectItem(item.id)}
+                              aria-label={`Select ${item.name}`}
+                              className="h-4 w-4 rounded border-border-strong accent-brand"
+                            />
+                          </td>
+                        )}
                         <td className="px-4 py-3 font-semibold text-ink">{item.name}</td>
                         <td className="px-4 py-3 capitalize text-muted">{item.category}</td>
                         <td className="px-4 py-3 font-bold tabular-nums text-ink">

@@ -293,6 +293,7 @@ import {
   updateGlobalVariantRate,
   upsertBranchItemOverride,
   upsertBranchVariantOverride,
+  withBranchCatalogueAliases,
 } from "./db/cataloguePricingRepository.mjs";
 import { resolveEffectiveItem, resolveEffectiveLinePrice } from "./lib/pricingEngine.mjs";
 import {
@@ -5029,11 +5030,13 @@ const server = http.createServer(async (req, res) => {
       const baseItem = singleItems[0];
       const effectiveItem = baseItem
         ? {
-            ...resolveEffectiveItem({
-              item: baseItem,
-              itemOverride: result.override,
-              variantOverridesById: overrides.variantOverridesById,
-            }),
+            ...withBranchCatalogueAliases(
+              resolveEffectiveItem({
+                item: baseItem,
+                itemOverride: result.override,
+                variantOverridesById: overrides.variantOverridesById,
+              })
+            ),
             branchOverride: result.override,
           }
         : null;

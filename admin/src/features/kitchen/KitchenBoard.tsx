@@ -383,25 +383,14 @@ export function KitchenBoard({
       ? "Live read-only kitchen monitor for your assigned branch."
       : "Prepare accepted tickets in sequence: QUEUED → IN PREPARATION → READY.");
 
-  const isKds = mode === "kds";
-
+  // Compact light MFC header strip matches the rest of the Admin Console across all modes.
   return (
     <div className="space-y-4">
       {/* Compact Header Strip */}
-      <section
-        className={`rounded-2xl border p-4 sm:p-5 ${
-          isKds
-            ? "border-[#2F3542] bg-[#1C1F26] text-white"
-            : "border-border bg-white text-ink shadow-[0_2px_10px_rgba(28,31,38,0.03)]"
-        }`}
-      >
+      <section className="rounded-2xl border border-border bg-white p-4 text-ink shadow-[0_2px_10px_rgba(28,31,38,0.03)] sm:p-5">
         <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
           <div className="flex min-w-0 items-center gap-3">
-            <span
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                isKds ? "bg-brand/20 text-[#FF9B4A]" : "bg-brand-soft text-brand"
-              }`}
-            >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
               {mode === "monitor" ? (
                 <Eye className="h-5 w-5" aria-hidden={true} />
               ) : (
@@ -419,11 +408,7 @@ export function KitchenBoard({
                   </span>
                 )}
               </div>
-              <p
-                className={`mt-0.5 text-xs ${
-                  isKds ? "text-white/70" : "text-muted"
-                }`}
-              >
+              <p className="mt-0.5 text-xs text-muted">
                 {headingSubtitle}
               </p>
             </div>
@@ -451,11 +436,7 @@ export function KitchenBoard({
               type="button"
               aria-pressed={autoRefresh}
               onClick={() => setAutoRefresh((prev) => !prev)}
-              className={`inline-flex h-9 items-center gap-2 rounded-full border px-3 text-xs font-semibold transition ${
-                isKds
-                  ? "border-white/15 bg-white/10 text-white hover:bg-white/15"
-                  : "border-border bg-white text-ink hover:bg-subtle"
-              }`}
+              className="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-white px-3 text-xs font-semibold text-ink transition hover:bg-subtle"
             >
               <span
                 aria-hidden="true"
@@ -470,11 +451,7 @@ export function KitchenBoard({
               type="button"
               aria-label="Refresh kitchen queue"
               onClick={() => void loadTickets({ silent: true })}
-              className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
-                isKds
-                  ? "border-white/15 bg-white/10 text-white hover:bg-white/15"
-                  : "border-border bg-white text-ink hover:bg-subtle"
-              }`}
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-white text-ink transition hover:bg-subtle"
             >
               <RefreshCw
                 className={`h-4 w-4 ${refreshing ? "animate-spin text-brand" : ""}`}
@@ -487,31 +464,20 @@ export function KitchenBoard({
         {/* Station Summary Counters */}
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
-            { label: "Queued", value: counts.queued, accent: isKds ? "text-white" : "text-ink" },
-            { label: "In Prep", value: counts.inPrep, accent: isKds ? "text-[#FFB169]" : "text-brand" },
-            { label: "Ready", value: counts.ready, accent: isKds ? "text-[#4ADE80]" : "text-success" },
+            { label: "Queued", value: counts.queued, accent: "text-ink" },
+            { label: "In Prep", value: counts.inPrep, accent: "text-brand" },
+            { label: "Ready", value: counts.ready, accent: "text-success" },
             {
               label: "Aging (15m+)",
               value: counts.delayed,
-              accent:
-                counts.delayed > 0
-                  ? isKds
-                    ? "text-[#F87171]"
-                    : "text-error"
-                  : isKds
-                  ? "text-white/70"
-                  : "text-muted",
+              accent: counts.delayed > 0 ? "text-error" : "text-muted",
             },
           ].map((stat) => (
             <div
               key={stat.label}
-              className={`rounded-xl border px-3 py-2 ${
-                isKds
-                  ? "border-white/10 bg-white/5"
-                  : "border-border/80 bg-page"
-              }`}
+              className="rounded-xl border border-border/80 bg-page px-3 py-2"
             >
-              <p className={`text-[10px] font-bold uppercase tracking-[0.1em] ${isKds ? "text-white/60" : "text-muted"}`}>
+              <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-muted">
                 {stat.label}
               </p>
               <p className={`mt-0.5 text-xl font-extrabold tabular-nums ${stat.accent}`}>

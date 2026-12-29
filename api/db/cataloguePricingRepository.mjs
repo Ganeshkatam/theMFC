@@ -170,6 +170,26 @@ export async function loadBranchOverridesCached(branchId) {
   };
 }
 
+export function withBranchCatalogueAliases(effective) {
+  return {
+    ...effective,
+    effectiveAvailable: Boolean(effective.available),
+    effectiveRate: effective.rate ?? null,
+    effectiveStockQty: effective.stockQty ?? null,
+    effectiveLowStockThreshold: effective.lowStockThreshold ?? 5,
+    ...(Array.isArray(effective.variants)
+      ? {
+          variants: effective.variants.map((v) => ({
+            ...v,
+            effectiveAvailable: Boolean(v.available),
+            effectiveStockQty: v.stockQty ?? null,
+            effectiveLowStockThreshold: v.lowStockThreshold ?? 5,
+          })),
+        }
+      : {}),
+  };
+}
+
 export async function listBranchCatalogue(branchId, store, { useCache = false } = {}) {
   const { itemOverridesById, variantOverridesById } = useCache
     ? await loadBranchOverridesCached(branchId)
@@ -181,12 +201,13 @@ export async function listBranchCatalogue(branchId, store, { useCache = false } 
       itemOverride,
       variantOverridesById,
     });
+    const aliased = withBranchCatalogueAliases(effective);
     return {
-      ...effective,
+      ...aliased,
       branchOverride: itemOverride,
-      ...(Array.isArray(effective.variants)
+      ...(Array.isArray(aliased.variants)
         ? {
-            variants: effective.variants.map((v) => ({
+            variants: aliased.variants.map((v) => ({
               ...v,
               branchOverride:
                 v.id !== undefined ? variantOverridesById.get(String(v.id)) ?? null : null,

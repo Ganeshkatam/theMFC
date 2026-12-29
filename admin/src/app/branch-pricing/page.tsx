@@ -1,7 +1,7 @@
 "use client";
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Ban,
   History,
@@ -25,6 +25,7 @@ import {
   SurfaceCard,
 } from "@/components/ui/SurfaceCard";
 import { apiFetch } from "@/lib/api";
+import { resolveAdminAccess } from "@/lib/authz";
 import { useScrollLoadMore } from "@/lib/useProgressiveItems";
 
 const BRANCH_CATALOGUE_LIMIT = 80;
@@ -61,20 +62,45 @@ const TABS: { id: PricingTab; label: string; icon: React.ComponentType<{ classNa
 
 function BranchPricingInner() {
   const { user, branches, selectedBranchId, setStatusMsg } = useAdmin();
+  const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
   const isOwner = user.role === "owner";
+  const access = useMemo(() => resolveAdminAccess(user), [user]);
+  const permittedBranches = useMemo(
+    () =>
+      access.allowedBranchIds === null
+        ? branches
+        : branches.filter((b) => access.allowedBranchIds!.includes(b.id)),
+    [branches, access.allowedBranchIds]
+  );
+
+  const visibleTabs = useMemo(
+    () => (isOwner ? TABS : TABS.filter((t) => t.id !== "base")),
+    [isOwner]
+  );
 
   const rawTab = (searchParams.get("tab") || "overrides") as PricingTab;
-  const activeTab: PricingTab = TABS.some((t) => t.id === rawTab) ? rawTab : "overrides";
+  const activeTab: PricingTab = visibleTabs.some((t) => t.id === rawTab) ? rawTab : "overrides";
 
   const setActiveTab = (tab: PricingTab) => {
-    router.replace(tab === "overrides" ? "/branch-pricing" : `/branch-pricing?tab=${tab}`);
+    const basePath = pathname || "/branch-pricing";
+    router.replace(tab === "overrides" ? basePath : `${basePath}?tab=${tab}`);
   };
 
   const [localBranchId, setLocalBranchId] = useState<string | null>(null);
-  const branchId = localBranchId || selectedBranchId || branches[0]?.id || "";
-  const activeBranchObj = branches.find((b) => b.id === branchId) ?? null;
+  const preferredBranchId =
+    selectedBranchId &&
+    (access.allowedBranchIds === null || access.allowedBranchIds.includes(selectedBranchId))
+      ? selectedBranchId
+      : "";
+  const branchId =
+    (localBranchId && permittedBranches.some((b) => b.id === localBranchId) ? localBranchId : "") ||
+    preferredBranchId ||
+    access.defaultBranchId ||
+    permittedBranches[0]?.id ||
+    "";
+  const activeBranchObj = permittedBranches.find((b) => b.id === branchId) ?? null;
 
   const [items, setItems] = useState<BranchCatalogueItem[]>([]);
   const [allCategories, setAllCategories] = useState<string[]>([]);
@@ -439,13 +465,13 @@ function BranchPricingInner() {
 
         {activeTab === "overrides" && (
           <div className="flex flex-wrap items-center gap-2">
-            {branches.length > 1 && branches.length <= 3 ? (
+            {permittedBranches.length > 1 && permittedBranches.length <= 3 ? (
               <div
                 role="group"
                 aria-label="Select branch"
                 className="inline-flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-xs"
               >
-                {branches.map((b) => {
+                {permittedBranches.map((b) => {
                   const active = b.id === branchId;
                   return (
                     <button
@@ -463,13 +489,13 @@ function BranchPricingInner() {
                   );
                 })}
               </div>
-            ) : branches.length > 3 ? (
+            ) : permittedBranches.length > 3 ? (
               <CustomSelect
                 ariaLabel="Select branch for pricing overrides"
                 value={branchId}
                 onChange={(val) => setLocalBranchId(val)}
                 icon={<MapPin className="h-3.5 w-3.5 text-brand" aria-hidden="true" />}
-                options={branches.map((b) => ({ value: b.id, label: b.shortName || b.name }))}
+                options={permittedBranches.map((b) => ({ value: b.id, label: b.shortName || b.name }))}
               />
             ) : null}
 
@@ -495,7 +521,7 @@ function BranchPricingInner() {
         aria-label="Pricing sections"
         className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
       >
-        {TABS.map((t) => {
+        {visibleTabs.map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.id;
           return (
@@ -531,7 +557,7 @@ function BranchPricingInner() {
 
       {activeTab === "bulk" && (
         <BulkUpdatesTab
-          branches={branches}
+          branches={permittedBranches}
           isOwner={isOwner}
           defaultBranchId={branchId}
           onNotify={setStatusMsg}
@@ -544,7 +570,7 @@ function BranchPricingInner() {
 
       {activeTab === "history" && (
         <PriceHistoryTab
-          branches={branches}
+          branches={permittedBranches}
           isOwner={isOwner}
           defaultBranchId={branchId}
           refreshToken={historyRefreshToken}

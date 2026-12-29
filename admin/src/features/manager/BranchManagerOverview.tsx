@@ -55,7 +55,9 @@ interface ReservationSummary {
 
 interface CatalogueSummary {
   id: string;
-  effectiveAvailable: boolean;
+  available?: boolean;
+  effectiveAvailable?: boolean;
+  stockQty?: number | null;
   effectiveStockQty?: number | null;
   effectiveLowStockThreshold?: number | null;
   lowStockThreshold?: number | null;
@@ -154,9 +156,11 @@ export function BranchManagerOverview() {
   ).length;
   const pendingReservations = reservations.filter((r) => r.status === "pending").length;
   const confirmedReservations = reservations.filter((r) => r.status === "confirmed").length;
-  const unavailableCount = catalogue.filter((i) => !i.effectiveAvailable).length;
+  const unavailableCount = catalogue.filter(
+    (i) => !(i.effectiveAvailable ?? i.available ?? true)
+  ).length;
   const lowOrOutStock = catalogue.filter((i) => {
-    const qty = i.effectiveStockQty;
+    const qty = i.effectiveStockQty ?? i.stockQty;
     if (qty === null || qty === undefined) return false;
     const thr = i.effectiveLowStockThreshold ?? i.lowStockThreshold ?? 5;
     return qty <= thr;
@@ -344,7 +348,7 @@ export function BranchManagerOverview() {
                   href="/manager/orders"
                   className="inline-flex min-h-9 shrink-0 items-center whitespace-nowrap px-1 text-xs font-semibold text-brand hover:underline"
                 >
-                  View all →
+                  View all
                 </Link>
               </div>
               {pendingOrders.length === 0 ? (
