@@ -55,6 +55,7 @@ export function CheckoutClient({
     fulfillmentMode: cartFulfillment,
     setFulfillmentMode: setCartFulfillment,
     refreshCart,
+    flushPendingSync,
     buildWhatsAppUrl,
   } = useCart();
   const { activeLocation, openPicker } = useLocation();
@@ -428,6 +429,9 @@ export function CheckoutClient({
     }
     setErrorMsg("");
     setSubmitting(true);
+
+    // Ensure any debounced cart edits are persisted before server-cart checkout
+    await flushPendingSync();
 
     const resolvedAddress =
       deliveryCoords && fulfillment === "delivery"

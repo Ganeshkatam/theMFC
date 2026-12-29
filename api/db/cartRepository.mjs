@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { getPool } from "./client.mjs";
+import { customerCartCache } from "../lib/cartCache.mjs";
 import {
   buildEmptyCartResponse,
   hydrateCanonicalCart,
@@ -74,11 +75,26 @@ function assertExpectedVersion(cart, expectedVersion) {
   }
 }
 
-export async function getCustomerCart({ customerId, unifiedMenuById = new Map() }) {
+export async function getCustomerCart({
+  customerId,
+  unifiedMenuById = new Map(),
+  cartCache = customerCartCache,
+  poolOverride = null,
+}) {
   if (!customerId) {
     throw makeCartError(401, "CUSTOMER_AUTH_REQUIRED", "Authentication required.");
   }
-  const pool = getPool();
+  const cached = cartCache ? await cartCache.getSnapshot(customerId) : null;
+  if (cached) {
+    if (!cached.cart) return buildEmptyCartResponse();
+    return hydrateCanonicalCart({
+      cart: cached.cart,
+      rows: cached.rows,
+      unifiedMenuById,
+    });
+  }
+
+  const pool = poolOverride || getPool();
   const cartRes = await pool.query(
     `SELECT id, customer_id, status, version, created_at, updated_at
      FROM carts
@@ -87,8 +103,16 @@ export async function getCustomerCart({ customerId, unifiedMenuById = new Map() 
     [customerId]
   );
   const cart = cartRes.rows[0] ?? null;
-  if (!cart) return buildEmptyCartResponse();
+  if (!cart) {
+    if (cartCache) {
+      await cartCache.setSnapshot(customerId, { cart: null, rows: [] });
+    }
+    return buildEmptyCartResponse();
+  }
   const rows = await loadCartRowsTx(pool, cart.id);
+  if (cartCache) {
+    await cartCache.setSnapshot(customerId, { cart, rows });
+  }
   return hydrateCanonicalCart({ cart, rows, unifiedMenuById });
 }
 
@@ -101,6 +125,7 @@ export async function addCustomerCartItem({
   expectedVersion = null,
   unifiedMenuById = new Map(),
   resolveMaxStockQty = null,
+  cartCache = customerCartCache,
 }) {
   if (!customerId) {
     throw makeCartError(401, "CUSTOMER_AUTH_REQUIRED", "Authentication required.");
@@ -207,8 +232,12 @@ export async function addCustomerCartItem({
     );
     const rows = await loadCartRowsTx(client, cart.id);
     await client.query("COMMIT");
+    const updatedCart = updatedCartRes.rows[0];
+    if (cartCache) {
+      await cartCache.setSnapshot(customerId, { cart: updatedCart, rows });
+    }
     return hydrateCanonicalCart({
-      cart: updatedCartRes.rows[0],
+      cart: updatedCart,
       rows,
       unifiedMenuById,
     });
@@ -227,6 +256,7 @@ export async function updateCustomerCartItem({
   expectedVersion = null,
   unifiedMenuById = new Map(),
   resolveMaxStockQty = null,
+  cartCache = customerCartCache,
 }) {
   if (!customerId) {
     throw makeCartError(401, "CUSTOMER_AUTH_REQUIRED", "Authentication required.");
@@ -294,8 +324,12 @@ export async function updateCustomerCartItem({
     );
     const rows = await loadCartRowsTx(client, cart.id);
     await client.query("COMMIT");
+    const updatedCart = updatedCartRes.rows[0];
+    if (cartCache) {
+      await cartCache.setSnapshot(customerId, { cart: updatedCart, rows });
+    }
     return hydrateCanonicalCart({
-      cart: updatedCartRes.rows[0],
+      cart: updatedCart,
       rows,
       unifiedMenuById,
     });
@@ -312,6 +346,7 @@ export async function removeCustomerCartItem({
   itemId,
   expectedVersion = null,
   unifiedMenuById = new Map(),
+  cartCache = customerCartCache,
 }) {
   return updateCustomerCartItem({
     customerId,
@@ -319,12 +354,14 @@ export async function removeCustomerCartItem({
     quantity: 0,
     expectedVersion,
     unifiedMenuById,
+    cartCache,
   });
 }
 
 export async function clearCustomerCart({
   customerId,
   expectedVersion = null,
+  cartCache = customerCartCache,
 }) {
   if (!customerId) {
     throw makeCartError(401, "CUSTOMER_AUTH_REQUIRED", "Authentication required.");
@@ -337,6 +374,9 @@ export async function clearCustomerCart({
     if (!cart) {
       assertExpectedVersion(null, expectedVersion);
       await client.query("COMMIT");
+      if (cartCache) {
+        await cartCache.setSnapshot(customerId, { cart: null, rows: [] });
+      }
       return buildEmptyCartResponse();
     }
     assertExpectedVersion(cart, expectedVersion);
@@ -350,8 +390,12 @@ export async function clearCustomerCart({
       [cart.id]
     );
     await client.query("COMMIT");
+    const updatedCart = updatedCartRes.rows[0];
+    if (cartCache) {
+      await cartCache.setSnapshot(customerId, { cart: updatedCart, rows: [] });
+    }
     return hydrateCanonicalCart({
-      cart: updatedCartRes.rows[0],
+      cart: updatedCart,
       rows: [],
       unifiedMenuById: new Map(),
     });
