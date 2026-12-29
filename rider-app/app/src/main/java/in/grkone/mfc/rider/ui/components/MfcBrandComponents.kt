@@ -1,5 +1,7 @@
 package `in`.grkone.mfc.rider.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -127,9 +130,9 @@ fun DeliveryStatusBadge(status: DeliveryStatus) {
     val (bg, fg) = when (status) {
         DeliveryStatus.DELIVERED -> MfcColors.OnlineGreenBg to MfcColors.OnlineGreen
         DeliveryStatus.PICKED_UP -> MfcColors.SaffronTint to MfcColors.SaffronDeep
-        DeliveryStatus.ACCEPTED -> Color(0xFFFEF3C7) to Color(0xFF92400E)
+        DeliveryStatus.ACCEPTED -> MfcColors.CreamSoft to MfcColors.SaffronDeep
         DeliveryStatus.CANCELLED -> MfcColors.DangerBg to MfcColors.Danger
-        else -> Color(0xFFFEF3C7) to Color(0xFF9A3412)
+        else -> MfcColors.CreamSoft to MfcColors.SaffronDeep
     }
     Box(
         modifier = Modifier
@@ -172,11 +175,34 @@ fun DeliveryStatusStepper(status: DeliveryStatus) {
         steps.forEachIndexed { index, (label, stepIdx) ->
             val completed = currentIndex > stepIdx
             val active = currentIndex == stepIdx
-            val circleColor = when {
-                completed || active -> MfcColors.Saffron
-                else -> Color.White
-            }
-            val borderColor = if (completed || active) MfcColors.Saffron else Color(0xFFD5C4B3)
+            val circleColor by animateColorAsState(
+                targetValue = if (completed || active) MfcColors.Saffron else MfcColors.Card,
+                animationSpec = tween(320),
+                label = "step_circle_$index",
+            )
+            val borderColor by animateColorAsState(
+                targetValue = if (completed || active) MfcColors.Saffron else MfcColors.BorderWarm,
+                animationSpec = tween(320),
+                label = "step_border_$index",
+            )
+            val leftLineColor by animateColorAsState(
+                targetValue = when {
+                    index == 0 -> Color.Transparent
+                    currentIndex >= stepIdx -> MfcColors.Saffron
+                    else -> MfcColors.BorderWarm
+                },
+                animationSpec = tween(360),
+                label = "step_left_$index",
+            )
+            val rightLineColor by animateColorAsState(
+                targetValue = when {
+                    index == steps.lastIndex -> Color.Transparent
+                    currentIndex > stepIdx -> MfcColors.Saffron
+                    else -> MfcColors.BorderWarm
+                },
+                animationSpec = tween(360),
+                label = "step_right_$index",
+            )
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -189,49 +215,45 @@ fun DeliveryStatusStepper(status: DeliveryStatus) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(2.5.dp)
-                            .background(
-                                when {
-                                    index == 0 -> Color.Transparent
-                                    currentIndex >= stepIdx -> MfcColors.Saffron
-                                    else -> Color(0xFFE5D4C3)
-                                }
-                            )
+                            .height(3.dp)
+                            .background(leftLineColor)
                     )
                     Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(circleColor)
-                            .border(2.dp, borderColor, CircleShape),
+                        modifier = Modifier.size(30.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        when {
-                            completed -> Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            active -> Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White)
-                            )
+                        if (active) {
+                            AnimatedPulseDot(color = MfcColors.Saffron, size = 14.dp, active = true)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(circleColor)
+                                .border(2.dp, borderColor, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when {
+                                completed -> Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                active -> Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White)
+                                )
+                            }
                         }
                     }
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(2.5.dp)
-                            .background(
-                                when {
-                                    index == steps.lastIndex -> Color.Transparent
-                                    currentIndex > stepIdx -> MfcColors.Saffron
-                                    else -> Color(0xFFE5D4C3)
-                                }
-                            )
+                            .height(3.dp)
+                            .background(rightLineColor)
                     )
                 }
                 Spacer(Modifier.height(6.dp))

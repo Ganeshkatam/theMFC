@@ -1,7 +1,10 @@
 package `in`.grkone.mfc.rider.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,10 +23,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Verified
@@ -36,6 +41,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,7 +53,11 @@ import androidx.compose.ui.unit.sp
 import `in`.grkone.mfc.rider.data.initials
 import `in`.grkone.mfc.rider.ui.OrderFilter
 import `in`.grkone.mfc.rider.ui.RiderUiState
+import `in`.grkone.mfc.rider.ui.components.AnimatedPulseDot
+import `in`.grkone.mfc.rider.ui.components.mfcEntrance
+import `in`.grkone.mfc.rider.ui.components.mfcPressScale
 import `in`.grkone.mfc.rider.ui.theme.MfcColors
+import `in`.grkone.mfc.rider.ui.theme.MfcRiderThemeMode
 
 @Composable
 fun ProfileScreen(
@@ -55,6 +65,7 @@ fun ProfileScreen(
     notificationsEnabled: Boolean,
     onBack: () -> Unit,
     onToggleAvailability: () -> Unit,
+    onSelectTheme: (MfcRiderThemeMode) -> Unit,
     onOpenOrders: (OrderFilter) -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onCallSupport: () -> Unit,
@@ -62,11 +73,7 @@ fun ProfileScreen(
 ) {
     val rider = state.rider ?: return
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MfcColors.Cream),
-    ) {
+    Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -93,14 +100,16 @@ fun ProfileScreen(
         ) {
             // Identity Header
             Row(
+                modifier = Modifier.mfcEntrance(offsetYDp = 12f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(70.dp)
+                        .size(72.dp)
                         .clip(CircleShape)
-                        .background(MfcColors.SaffronTint),
+                        .background(MfcColors.SaffronTint)
+                        .border(2.dp, MfcColors.Saffron.copy(alpha = 0.45f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -117,17 +126,22 @@ fun ProfileScreen(
                         fontWeight = FontWeight.Bold,
                         color = MfcColors.Espresso,
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(5.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (rider.available) MfcColors.OnlineGreenBg else Color(0xFFECEAE6))
+                            .background(if (rider.available) MfcColors.OnlineGreenBg else MfcColors.OfflineBg)
                             .padding(horizontal = 10.dp, vertical = 3.dp),
                     ) {
+                        AnimatedPulseDot(
+                            color = if (rider.available) MfcColors.OnlineGreen else MfcColors.OfflineGray,
+                            size = 6.dp,
+                            active = rider.available && state.isOnline,
+                        )
                         Text(
-                            text = if (rider.available) "● Online" else "○ Offline",
+                            text = if (rider.available) "Online" else "Offline",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (rider.available) MfcColors.OnlineGreen else MfcColors.OfflineGray,
@@ -136,12 +150,146 @@ fun ProfileScreen(
                 }
             }
 
-            // Rider Details & Menu Card
+            // 3-Theme Appearance Picker (saved locally on device)
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .mfcEntrance(delayMs = 60, offsetYDp = 14f),
                 color = MfcColors.Card,
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(1.dp, MfcColors.BorderWarm),
+                shadowElevation = 2.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = null,
+                            tint = MfcColors.Saffron,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column {
+                            Text(
+                                text = "App Theme",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MfcColors.Espresso,
+                            )
+                            Text(
+                                text = "Choose your preferred riding display",
+                                fontSize = 12.sp,
+                                color = MfcColors.Muted,
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        MfcRiderThemeMode.entries.forEach { mode ->
+                            val selected = state.themeMode == mode
+                            val borderColor by animateColorAsState(
+                                targetValue = if (selected) MfcColors.Saffron else MfcColors.BorderWarm,
+                                animationSpec = tween(220),
+                                label = "theme_border_${mode.id}",
+                            )
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .mfcPressScale(0.96f)
+                                    .clickable { onSelectTheme(mode) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) MfcColors.SaffronTint else MfcColors.Cream,
+                                border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(34.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(mode.previewBg)
+                                            .border(
+                                                1.dp,
+                                                Color.Black.copy(alpha = 0.08f),
+                                                RoundedCornerShape(9.dp),
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(width = 18.dp, height = 14.dp)
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(mode.previewCard)
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(10.dp)
+                                                    .clip(CircleShape)
+                                                    .background(mode.previewAccent)
+                                            )
+                                        }
+                                        if (selected) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(3.dp)
+                                                    .size(15.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MfcColors.Saffron),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = "Selected",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(10.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = mode.label,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MfcColors.Espresso,
+                                    )
+                                    Text(
+                                        text = mode.subtitle,
+                                        fontSize = 10.5.sp,
+                                        color = MfcColors.Muted,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Rider Details & Menu Card
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .mfcEntrance(delayMs = 120, offsetYDp = 14f),
+                color = MfcColors.Card,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, MfcColors.BorderWarm),
+                shadowElevation = 2.dp,
             ) {
                 Column {
                     ProfileInfoRow(
@@ -209,7 +357,8 @@ fun ProfileScreen(
                 enabled = !state.isActionBusy,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp),
+                    .height(50.dp)
+                    .mfcPressScale(),
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.3.dp, MfcColors.DangerBorder),
             ) {

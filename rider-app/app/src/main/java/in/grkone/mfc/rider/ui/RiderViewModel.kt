@@ -18,6 +18,7 @@ import `in`.grkone.mfc.rider.data.RiderProfile
 import `in`.grkone.mfc.rider.data.SessionStore
 import `in`.grkone.mfc.rider.location.RiderLocationFix
 import `in`.grkone.mfc.rider.location.RiderLocationTracker
+import `in`.grkone.mfc.rider.ui.theme.MfcRiderThemeMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +48,7 @@ data class RiderUiState(
     val isActionBusy: Boolean = false,
     val locationPermissionGranted: Boolean = false,
     val locationSharingActive: Boolean = false,
+    val themeMode: MfcRiderThemeMode = MfcRiderThemeMode.LIGHT,
     val lastSyncedLabel: String? = null,
     val loginError: String? = null,
     val notice: String? = null,
@@ -115,6 +117,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 isOnline = checkConnected(),
                 locationPermissionGranted = locationTracker.hasLocationPermission(),
+                themeMode = MfcRiderThemeMode.fromId(sessionStore.getThemeMode()),
             )
         }
         runCatching {
@@ -133,6 +136,11 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         pollingJob?.cancel()
         runCatching { connectivityManager.unregisterNetworkCallback(networkCallback) }
         super.onCleared()
+    }
+
+    fun setThemeMode(mode: MfcRiderThemeMode) {
+        sessionStore.saveThemeMode(mode.id)
+        _uiState.update { it.copy(themeMode = mode) }
     }
 
     fun onLocationPermissionResult(granted: Boolean) {
@@ -205,13 +213,18 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     private fun bootstrapSession() {
         viewModelScope.launch {
             _uiState.update { it.copy(checkingSession = true) }
+            val startedAt = System.currentTimeMillis()
             if (sessionStore.getToken().isNullOrBlank()) {
+                val remaining = (1050L - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0L)
+                if (remaining > 0L) delay(remaining)
                 _uiState.update { it.copy(checkingSession = false, rider = null) }
                 return@launch
             }
             try {
                 val me = api.fetchMe()
                 val deliveries = api.fetchDeliveries()
+                val remaining = (950L - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0L)
+                if (remaining > 0L) delay(remaining)
                 _uiState.update {
                     it.copy(
                         checkingSession = false,
@@ -226,8 +239,12 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                 if (err.statusCode == 401 || err.statusCode == 403) {
                     sessionStore.saveToken(null)
                 }
+                val remaining = (950L - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0L)
+                if (remaining > 0L) delay(remaining)
                 _uiState.update { it.copy(checkingSession = false, rider = null) }
             } catch (_: Exception) {
+                val remaining = (950L - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0L)
+                if (remaining > 0L) delay(remaining)
                 _uiState.update { it.copy(checkingSession = false, rider = null) }
             }
         }
@@ -302,6 +319,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                     checkingSession = false,
                     isOnline = it.isOnline,
                     branchContacts = it.branchContacts,
+                    themeMode = it.themeMode,
                 )
             }
         }

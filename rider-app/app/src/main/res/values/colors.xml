@@ -2,7 +2,7 @@
 <resources>
     <color name="mfc_saffron">#EA580C</color>
     <color name="mfc_saffron_deep">#C2410C</color>
-    <color name="mfc_cream">#FCF6EA</color>
-    <color name="mfc_espresso">#241309</color>
-    <color name="ic_launcher_background">#FAF7F3</color>
+    <color name="mfc_cream">#FAF8F5</color>
+    <color name="mfc_espresso">#1C130E</color>
+    <color name="ic_launcher_background">#FAF8F5</color>
 </resources>

@@ -1,5 +1,17 @@
 package `in`.grkone.mfc.rider.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -31,14 +43,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -46,6 +62,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.grkone.mfc.rider.data.RiderDelivery
+import `in`.grkone.mfc.rider.ui.components.AnimatedPulseDot
+import `in`.grkone.mfc.rider.ui.components.mfcEntrance
+import `in`.grkone.mfc.rider.ui.components.mfcPressScale
 import `in`.grkone.mfc.rider.ui.theme.MfcColors
 
 @Composable
@@ -59,11 +78,20 @@ fun ConfirmDeliveryScreen(
     onClearError: () -> Unit,
 ) {
     var otp by rememberSaveable { mutableStateOf("") }
+    val shakeOffset = remember { Animatable(0f) }
+
+    LaunchedEffect(otpError) {
+        if (!otpError.isNullOrBlank()) {
+            shakeOffset.snapTo(0f)
+            listOf(-18f, 18f, -12f, 12f, -6f, 6f, 0f).forEach { target ->
+                shakeOffset.animateTo(target, tween(45))
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MfcColors.Cream)
             .imePadding(),
     ) {
         Row(
@@ -92,18 +120,24 @@ fun ConfirmDeliveryScreen(
         ) {
             Spacer(Modifier.height(24.dp))
             Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(MfcColors.SaffronTint),
+                modifier = Modifier.mfcEntrance(offsetYDp = 12f),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.VerifiedUser,
-                    contentDescription = null,
-                    tint = MfcColors.Saffron,
-                    modifier = Modifier.size(36.dp),
-                )
+                AnimatedPulseDot(color = MfcColors.Saffron, size = 40.dp, active = true)
+                Box(
+                    modifier = Modifier
+                        .size(74.dp)
+                        .clip(CircleShape)
+                        .background(MfcColors.SaffronTint),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VerifiedUser,
+                        contentDescription = null,
+                        tint = MfcColors.Saffron,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
             }
 
             Spacer(Modifier.height(20.dp))
@@ -113,6 +147,7 @@ fun ConfirmDeliveryScreen(
                 fontWeight = FontWeight.Bold,
                 fontSize = 24.sp,
                 color = MfcColors.Espresso,
+                modifier = Modifier.mfcEntrance(delayMs = 60, offsetYDp = 10f),
             )
             Spacer(Modifier.height(6.dp))
             Text(
@@ -120,11 +155,11 @@ fun ConfirmDeliveryScreen(
                 fontSize = 13.5.sp,
                 color = MfcColors.Muted,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.mfcEntrance(delayMs = 100, offsetYDp = 10f),
             )
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(24.dp))
 
-            // 6-digit real OTP box input (matches backend generateVerificationCode())
             BasicTextField(
                 value = otp,
                 onValueChange = { raw ->
@@ -135,26 +170,48 @@ fun ConfirmDeliveryScreen(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 decorationBox = {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { translationX = shakeOffset.value },
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     ) {
                         repeat(6) { idx ->
                             val char = otp.getOrNull(idx)?.toString() ?: ""
                             val active = otp.length == idx
+                            val filled = char.isNotEmpty()
+                            val borderColor by animateColorAsState(
+                                targetValue = when {
+                                    !otpError.isNullOrBlank() -> MfcColors.Danger
+                                    active || filled -> MfcColors.Saffron
+                                    else -> MfcColors.BorderWarm
+                                },
+                                animationSpec = tween(180),
+                                label = "otp_border_$idx",
+                            )
+                            val borderWidth by animateDpAsState(
+                                targetValue = if (active) 2.2.dp else 1.2.dp,
+                                animationSpec = tween(160),
+                                label = "otp_width_$idx",
+                            )
+                            val boxScale by animateFloatAsState(
+                                targetValue = if (filled) 1.04f else 1f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium,
+                                ),
+                                label = "otp_scale_$idx",
+                            )
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(56.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White)
+                                    .height(58.dp)
+                                    .scale(boxScale)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MfcColors.InputBg)
                                     .border(
-                                        width = if (active) 2.dp else 1.2.dp,
-                                        color = when {
-                                            !otpError.isNullOrBlank() -> MfcColors.Danger
-                                            active || char.isNotEmpty() -> MfcColors.Saffron
-                                            else -> MfcColors.BorderWarm
-                                        },
-                                        shape = RoundedCornerShape(12.dp),
+                                        width = borderWidth,
+                                        color = borderColor,
+                                        shape = RoundedCornerShape(14.dp),
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -170,22 +227,28 @@ fun ConfirmDeliveryScreen(
                 },
             )
 
-            if (!otpError.isNullOrBlank()) {
-                Spacer(Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MfcColors.DangerBg, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                ) {
-                    Text(
-                        text = otpError,
-                        color = MfcColors.Danger,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+            AnimatedVisibility(
+                visible = !otpError.isNullOrBlank(),
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Column {
+                    Spacer(Modifier.height(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MfcColors.DangerBg, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = otpError.orEmpty(),
+                            color = MfcColors.Danger,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
 
@@ -196,7 +259,8 @@ fun ConfirmDeliveryScreen(
                 enabled = otp.length == 6 && !isBusy && isOnline,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
+                    .height(52.dp)
+                    .mfcPressScale(),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MfcColors.Saffron,

@@ -1,5 +1,10 @@
 package `in`.grkone.mfc.rider.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -54,6 +60,10 @@ import androidx.compose.ui.unit.sp
 import `in`.grkone.mfc.rider.R
 import `in`.grkone.mfc.rider.ui.components.MfcRiderWordmark
 import `in`.grkone.mfc.rider.ui.components.OfflineBanner
+import `in`.grkone.mfc.rider.ui.components.mfcEntrance
+import `in`.grkone.mfc.rider.ui.components.mfcGentleFloat
+import `in`.grkone.mfc.rider.ui.components.mfcPressScale
+import `in`.grkone.mfc.rider.ui.theme.MfcAppBackground
 import `in`.grkone.mfc.rider.ui.theme.MfcColors
 
 @Composable
@@ -68,164 +78,192 @@ fun LoginScreen(
     var password by rememberSaveable { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MfcColors.Cream)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.height(22.dp))
-        MfcRiderWordmark(compact = false)
-        Spacer(Modifier.height(8.dp))
-
-        Image(
-            painter = painterResource(id = R.drawable.rider_login_scooter),
-            contentDescription = "MFC delivery rider on scooter",
+    MfcAppBackground(heroIntensity = 1.45f) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(230.dp)
-                .padding(horizontal = 12.dp),
-            contentScale = ContentScale.Fit,
-        )
-
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = true),
-            color = MfcColors.Card,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            shadowElevation = 6.dp,
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
+            Spacer(Modifier.height(22.dp))
+            Box(modifier = Modifier.mfcEntrance(delayMs = 40, offsetYDp = 14f)) {
+                MfcRiderWordmark(compact = false)
+            }
+            Spacer(Modifier.height(12.dp))
+
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 26.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .padding(horizontal = 24.dp)
+                    .mfcEntrance(delayMs = 120, offsetYDp = 18f)
+                    .mfcGentleFloat(amplitudeDp = 4f, durationMs = 2800),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "Rider Login",
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 24.sp,
-                        color = MfcColors.Espresso,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Access your MFC delivery dashboard",
-                        fontSize = 13.5.sp,
-                        color = MfcColors.Muted,
-                    )
-                }
-
-                if (!isOnline) {
-                    OfflineBanner()
-                }
-
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = {
-                        email = it
-                        if (errorMessage != null) onClearError()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    placeholder = { Text("Enter email address", color = MfcColors.Muted) },
-                    leadingIcon = {
-                        Icon(Icons.Outlined.Email, contentDescription = null, tint = MfcColors.Ink)
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Email,
-                        imeAction = ImeAction.Next,
-                    ),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MfcColors.Saffron,
-                        unfocusedBorderColor = MfcColors.BorderWarm,
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White,
-                    ),
-                )
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = {
-                        password = it
-                        if (errorMessage != null) onClearError()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    placeholder = { Text("Enter password", color = MfcColors.Muted) },
-                    leadingIcon = {
-                        Icon(Icons.Outlined.Lock, contentDescription = null, tint = MfcColors.Ink)
-                    },
-                    trailingIcon = {
-                        IconButton(onClick = { showPassword = !showPassword }) {
-                            Icon(
-                                imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                contentDescription = if (showPassword) "Hide password" else "Show password",
-                                tint = MfcColors.Muted,
-                            )
-                        }
-                    },
-                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { onLogin(email, password) }),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MfcColors.Saffron,
-                        unfocusedBorderColor = MfcColors.BorderWarm,
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White,
-                    ),
-                )
-
-                if (!errorMessage.isNullOrBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MfcColors.DangerBg, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) {
-                        Text(
-                            text = errorMessage,
-                            color = MfcColors.Danger,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(2.dp))
-
-                Button(
-                    onClick = { onLogin(email, password) },
-                    enabled = !isBusy,
+                Image(
+                    painter = painterResource(id = R.drawable.rider_login_scooter),
+                    contentDescription = "MFC delivery rider on scooter",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MfcColors.Saffron,
-                        contentColor = Color.White,
-                    ),
+                        .height(206.dp)
+                        .clip(RoundedCornerShape(24.dp)),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = true)
+                    .mfcEntrance(delayMs = 200, offsetYDp = 28f),
+                color = MfcColors.Card,
+                shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+                shadowElevation = 10.dp,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 26.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    if (isBusy) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = Color.White,
-                            strokeWidth = 2.dp,
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "Rider Login",
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 24.sp,
+                            color = MfcColors.Espresso,
                         )
-                    } else {
-                        Text("Log In", fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Access your MFC delivery dashboard",
+                            fontSize = 13.5.sp,
+                            color = MfcColors.Muted,
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = !isOnline,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        OfflineBanner()
+                    }
+
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = {
+                            email = it
+                            if (errorMessage != null) onClearError()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        placeholder = { Text("Enter email address", color = MfcColors.Muted) },
+                        leadingIcon = {
+                            Icon(Icons.Outlined.Email, contentDescription = null, tint = MfcColors.Ink)
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Next,
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MfcColors.Saffron,
+                            unfocusedBorderColor = MfcColors.BorderWarm,
+                            focusedContainerColor = MfcColors.InputBg,
+                            unfocusedContainerColor = MfcColors.InputBg,
+                            focusedTextColor = MfcColors.Espresso,
+                            unfocusedTextColor = MfcColors.Espresso,
+                        ),
+                    )
+
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = {
+                            password = it
+                            if (errorMessage != null) onClearError()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        placeholder = { Text("Enter password", color = MfcColors.Muted) },
+                        leadingIcon = {
+                            Icon(Icons.Outlined.Lock, contentDescription = null, tint = MfcColors.Ink)
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { showPassword = !showPassword }) {
+                                Icon(
+                                    imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                    contentDescription = if (showPassword) "Hide password" else "Show password",
+                                    tint = MfcColors.Muted,
+                                )
+                            }
+                        },
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { onLogin(email, password) }),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MfcColors.Saffron,
+                            unfocusedBorderColor = MfcColors.BorderWarm,
+                            focusedContainerColor = MfcColors.InputBg,
+                            unfocusedContainerColor = MfcColors.InputBg,
+                            focusedTextColor = MfcColors.Espresso,
+                            unfocusedTextColor = MfcColors.Espresso,
+                        ),
+                    )
+
+                    AnimatedVisibility(
+                        visible = !errorMessage.isNullOrBlank(),
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(MfcColors.DangerBg, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = errorMessage.orEmpty(),
+                                color = MfcColors.Danger,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(2.dp))
+
+                    Button(
+                        onClick = { onLogin(email, password) },
+                        enabled = !isBusy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .mfcPressScale(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MfcColors.Saffron,
+                            contentColor = Color.White,
+                        ),
+                    ) {
+                        if (isBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Text("Log In", fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }

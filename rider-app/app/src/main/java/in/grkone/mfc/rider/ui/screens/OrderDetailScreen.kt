@@ -41,8 +41,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.grkone.mfc.rider.data.DeliveryStatus
 import `in`.grkone.mfc.rider.data.RiderDelivery
+import `in`.grkone.mfc.rider.ui.components.AnimatedPulseDot
 import `in`.grkone.mfc.rider.ui.components.DeliveryStatusBadge
 import `in`.grkone.mfc.rider.ui.components.DeliveryStatusStepper
+import `in`.grkone.mfc.rider.ui.components.mfcPressScale
 import `in`.grkone.mfc.rider.ui.theme.MfcColors
 
 @Composable
@@ -62,9 +64,7 @@ fun OrderDetailScreen(
     onCallCustomer: (String) -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MfcColors.Cream),
+        modifier = Modifier.fillMaxSize(),
     ) {
         // Top Header
         Row(
@@ -238,11 +238,10 @@ fun OrderDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.MyLocation,
-                                        contentDescription = null,
-                                        tint = MfcColors.OnlineGreen,
-                                        modifier = Modifier.size(16.dp),
+                                    AnimatedPulseDot(
+                                        color = MfcColors.OnlineGreen,
+                                        size = 7.dp,
+                                        active = true,
                                     )
                                     Text(
                                         "Live location sharing active for customer",

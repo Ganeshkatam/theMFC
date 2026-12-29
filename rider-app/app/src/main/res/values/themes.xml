@@ -7,6 +7,7 @@
     <style name="Theme.MfcRider.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/mfc_cream</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/mfc_splash_logo</item>
+        <item name="windowSplashScreenAnimationDuration">350</item>
         <item name="postSplashScreenTheme">@style/Theme.MfcRider</item>
     </style>
 </resources>

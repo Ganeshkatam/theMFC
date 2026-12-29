@@ -15,6 +15,13 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class SessionStore(context: Context) {
     private val prefs = context.getSharedPreferences("mfc_rider_secure_prefs", Context.MODE_PRIVATE)
+    private val uiPrefs = context.getSharedPreferences("mfc_rider_ui_prefs", Context.MODE_PRIVATE)
+
+    fun getThemeMode(): String? = uiPrefs.getString(KEY_THEME_MODE, null)
+
+    fun saveThemeMode(mode: String) {
+        uiPrefs.edit().putString(KEY_THEME_MODE, mode).apply()
+    }
 
     fun getToken(): String? = decrypt(prefs.getString(KEY_TOKEN, null))
 
@@ -95,5 +102,6 @@ class SessionStore(context: Context) {
         private const val IV_SIZE_BYTES = 12
         private const val KEY_TOKEN = "token_enc"
         private const val KEY_PUSH_TOKEN = "push_token_enc"
+        private const val KEY_THEME_MODE = "theme_mode"
     }
 }
