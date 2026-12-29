@@ -223,6 +223,7 @@ import {
   createOffer,
   deleteOffer,
   listActiveOffers,
+  listEligibleCartOffers,
   listOfferRedemptions,
   listOffersAdmin,
   previewCartOffer,
@@ -1719,6 +1720,67 @@ const server = http.createServer(async (req, res) => {
         200,
         { offers: filtered },
         { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
+      );
+    }
+
+    if (req.method === "POST" && pathname === "/offers/eligible") {
+      const body = await readBody(req);
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+      if (rawItems.length === 0) {
+        return sendJson(req, res, 200, { offers: [] });
+      }
+      const store = await getFreshStore();
+      const menuById = new Map((store.menu || []).map((m) => [m.id, m]));
+      const participating = filterV1ParticipatingBranches(store.branches || []);
+      const rankedBranches = rankParticipatingBranches({
+        participatingBranches: participating,
+        preferredBranchId:
+          typeof body.branchId === "string" && body.branchId.trim()
+            ? body.branchId.trim()
+            : null,
+        location: body.location || null,
+      });
+      const overridesCache = new Map();
+      await Promise.all(
+        rankedBranches.map(async (b) => {
+          overridesCache.set(b.id, await loadBranchOverrides(b.id));
+        })
+      );
+      const alloc = allocateUnifiedCartLines({
+        rawItems,
+        storeMenu: store.menu,
+        rankedBranches,
+        overridesByBranch: overridesCache,
+        resolveEffectiveLinePrice,
+        formatMenuItemRate,
+      });
+      if (!alloc.ok || alloc.unavailableItems.length > 0) {
+        return sendJson(req, res, 200, { offers: [] });
+      }
+      const offerLines = alloc.lines.map((l) => ({
+        ...l,
+        categoryId: menuById.get(l.productId)?.category ?? null,
+      }));
+      const branchIds = [...new Set(alloc.lines.map((l) => l.branchId))];
+      const customerSession = await readCustomerAuth(req);
+      const eligible = await listEligibleCartOffers({
+        lines: offerLines,
+        branchIds,
+        customerId: customerSession?.customer?.id ?? null,
+        customerPhone: typeof body.customerPhone === "string" ? body.customerPhone : null,
+      });
+      return sendJson(
+        req,
+        res,
+        200,
+        {
+          offers: eligible.map((entry) => ({
+            ...sanitizeOfferForPublic(entry.offer),
+            discountAmountInr: entry.discountInr,
+            payableTotalInr: entry.payableTotalInr,
+          })),
+        },
+        { "Cache-Control": "no-store" }
       );
     }
 

@@ -305,6 +305,7 @@ export function CheckoutClient({
       try {
         const res = await fetch(`${apiBase}/orders/quote`, {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             fulfillment,
@@ -860,6 +861,25 @@ export function CheckoutClient({
               )}
 
               <AvailableCouponsPicker
+                items={entries.map((e) => ({
+                  productId: e.item.id,
+                  quantity: e.quantity,
+                  ...(e.packMultiplier !== undefined ? { packMultiplier: e.packMultiplier } : {}),
+                }))}
+                branchId={fulfillment === "dine_in" && dineInEligibility.ok ? dineInEligibility.branchId : null}
+                location={
+                  fulfillment !== "dine_in"
+                    ? {
+                        pin: activeLocation?.pin || undefined,
+                        lat: deliveryCoords?.lat ?? activeLocation?.lat ?? undefined,
+                        lng: deliveryCoords?.lng ?? activeLocation?.lng ?? undefined,
+                        source:
+                          activeLocation?.source ||
+                          (deliveryCoords ? "geolocation" : "user-address"),
+                      }
+                    : null
+                }
+                customerPhone={customerPhone}
                 appliedCode={quote.appliedOffer ? appliedCouponCode : null}
                 busy={quoteLoading}
                 onApply={(code) => {
@@ -869,6 +889,9 @@ export function CheckoutClient({
                 onRemove={() => {
                   setAppliedCouponCode("");
                   setCouponInput("");
+                }}
+                onAppliedInvalidated={() => {
+                  setAppliedCouponCode("");
                 }}
               />
             </div>

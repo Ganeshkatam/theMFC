@@ -1,56 +1,139 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, TicketPercent } from "lucide-react";
 import { getPublicApiBase } from "@/lib/env";
+import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import {
-  filterActiveEligibleOffers,
   formatOfferDiscountBadge,
   resolveOfferConditions,
   type OfferLike,
 } from "@/lib/offersShowcaseCore";
 
+export interface EligibleOfferItem extends OfferLike {
+  discountAmountInr?: number;
+  payableTotalInr?: number;
+}
+
 export interface AvailableCouponsPickerProps {
+  items: { productId: string; quantity: number; packMultiplier?: number }[];
+  branchId?: string | null;
+  location?: {
+    pin?: string;
+    lat?: number;
+    lng?: number;
+    source?: string;
+  } | null;
+  customerPhone?: string | null;
   appliedCode?: string | null;
   busy?: boolean;
   onApply: (code: string) => void;
   onRemove?: () => void;
+  onAppliedInvalidated?: (code: string) => void;
+  onAppliedUpdated?: (offer: EligibleOfferItem) => void;
 }
 
 export function AvailableCouponsPicker({
+  items,
+  branchId,
+  location,
+  customerPhone,
   appliedCode,
   busy = false,
   onApply,
   onRemove,
+  onAppliedInvalidated,
+  onAppliedUpdated,
 }: AvailableCouponsPickerProps) {
-  const [offers, setOffers] = useState<OfferLike[]>([]);
+  const { customer } = useCustomerAuth();
+  const [offers, setOffers] = useState<EligibleOfferItem[]>([]);
   const [open, setOpen] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    fetch(`${getPublicApiBase()}/offers`, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(6_000),
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { offers?: OfferLike[] } | null) => {
-        if (!active || !data || !Array.isArray(data.offers)) return;
-        const eligible = filterActiveEligibleOffers(data.offers, {
-          bannerOnly: false,
-        }).filter((o) => Boolean(o.couponCode && o.couponCode.trim()));
-        setOffers(eligible);
-      })
-      .catch(() => {
-        // Non-blocking: manual coupon entry still works if /offers fetch fails
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (offers.length === 0) return null;
-
   const normalizedApplied = (appliedCode || "").trim().toUpperCase();
+  const cleanPhone = (customerPhone || "").replace(/\D+/g, "");
+  const phoneForCheck = cleanPhone.length >= 10 ? cleanPhone : "";
+
+  const requestSignature = useMemo(() => {
+    const lineKey = items
+      .map((i) => `${i.productId}:${i.quantity}:${i.packMultiplier ?? 1}`)
+      .sort()
+      .join(",");
+    return [
+      lineKey,
+      branchId || "",
+      location?.pin || "",
+      location?.lat ?? "",
+      location?.lng ?? "",
+      customer?.id || "",
+      phoneForCheck,
+    ].join("|");
+  }, [items, branchId, location?.pin, location?.lat, location?.lng, customer?.id, phoneForCheck]);
+
+  const appliedRef = useRef(normalizedApplied);
+  const invalidatedCbRef = useRef(onAppliedInvalidated);
+  const updatedCbRef = useRef(onAppliedUpdated);
+  useEffect(() => {
+    appliedRef.current = normalizedApplied;
+  }, [normalizedApplied]);
+  useEffect(() => {
+    invalidatedCbRef.current = onAppliedInvalidated;
+  }, [onAppliedInvalidated]);
+  useEffect(() => {
+    updatedCbRef.current = onAppliedUpdated;
+  }, [onAppliedUpdated]);
+
+  useEffect(() => {
+    if (items.length === 0) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      fetch(`${getPublicApiBase()}/offers/eligible`, {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          items,
+          ...(branchId ? { branchId } : {}),
+          ...(location ? { location } : {}),
+          ...(phoneForCheck ? { customerPhone: phoneForCheck } : {}),
+        }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { offers?: EligibleOfferItem[] } | null) => {
+          if (controller.signal.aborted || !data || !Array.isArray(data.offers)) return;
+          const next = data.offers.filter((o) => Boolean(o.couponCode && o.couponCode.trim()));
+          setOffers(next);
+
+          const currentApplied = appliedRef.current;
+          if (currentApplied) {
+            const matched = next.find(
+              (o) => String(o.couponCode || "").trim().toUpperCase() === currentApplied
+            );
+            if (!matched) {
+              invalidatedCbRef.current?.(currentApplied);
+            } else {
+              updatedCbRef.current?.(matched);
+            }
+          }
+        })
+        .catch(() => {
+          if (controller.signal.aborted) return;
+          // Fail closed: do not show unverified offers when eligibility check fails
+          setOffers([]);
+        });
+    }, 180);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestSignature]);
+
+  const visibleOffers = items.length === 0 ? [] : offers;
+  if (visibleOffers.length === 0) return null;
 
   return (
     <div className="pt-1">
@@ -62,7 +145,7 @@ export function AvailableCouponsPicker({
       >
         <span className="inline-flex items-center gap-1.5">
           <TicketPercent className="h-3.5 w-3.5 text-saffron" aria-hidden="true" />
-          View available offers ({offers.length})
+          Eligible offers for your cart ({visibleOffers.length})
         </span>
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
@@ -72,7 +155,7 @@ export function AvailableCouponsPicker({
 
       {open && (
         <ul className="mt-2 space-y-2">
-          {offers.map((offer) => {
+          {visibleOffers.map((offer) => {
             const code = String(offer.couponCode || "").trim().toUpperCase();
             const isApplied = normalizedApplied !== "" && normalizedApplied === code;
             const conditions = resolveOfferConditions(offer);
@@ -98,6 +181,11 @@ export function AvailableCouponsPicker({
                     <p className="mt-1 font-semibold text-[#2A1810]">
                       {offer.title}
                     </p>
+                    {typeof offer.discountAmountInr === "number" && offer.discountAmountInr > 0 && (
+                      <p className="mt-0.5 text-[11px] font-semibold text-[#14663b] tabular-nums">
+                        Saves ₹{offer.discountAmountInr} on this order
+                      </p>
+                    )}
                     {conditions.length > 0 && (
                       <p className="mt-0.5 text-[11px] text-[#6B5A50]">
                         {conditions.join(" · ")}

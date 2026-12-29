@@ -507,6 +507,21 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
           )}
 
           <AvailableCouponsPicker
+            items={entries.map((en) => ({
+              productId: en.item.id,
+              quantity: en.quantity,
+              ...(en.packMultiplier !== undefined ? { packMultiplier: en.packMultiplier } : {}),
+            }))}
+            location={
+              activeLocation
+                ? {
+                    pin: activeLocation.pin || undefined,
+                    lat: activeLocation.lat ?? undefined,
+                    lng: activeLocation.lng ?? undefined,
+                    source: activeLocation.source || "user-address",
+                  }
+                : null
+            }
             appliedCode={appliedOffer?.code}
             busy={couponChecking}
             onApply={(code) => void handleValidateCoupon(undefined, code)}
@@ -514,6 +529,28 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
               setAppliedOffer(null);
               setCouponInput("");
               setCouponError("");
+            }}
+            onAppliedInvalidated={() => {
+              setAppliedOffer(null);
+              setCouponError("Applied coupon is no longer eligible for your updated cart.");
+            }}
+            onAppliedUpdated={(offer) => {
+              if (
+                typeof offer.discountAmountInr === "number" &&
+                typeof offer.payableTotalInr === "number"
+              ) {
+                setAppliedOffer((prev) =>
+                  prev &&
+                  (prev.discountAmountInr !== offer.discountAmountInr ||
+                    prev.payableTotalInr !== offer.payableTotalInr)
+                    ? {
+                        ...prev,
+                        discountAmountInr: offer.discountAmountInr!,
+                        payableTotalInr: offer.payableTotalInr!,
+                      }
+                    : prev
+                );
+              }
             }}
           />
         </form>

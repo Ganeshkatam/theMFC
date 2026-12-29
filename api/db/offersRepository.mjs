@@ -5,6 +5,7 @@ import {
   evaluateOfferForCart,
   hashGuestIdentity,
   isOfferWithinWindow,
+  listEligibleCouponOffers,
   normalizeCouponCode,
   selectBestCartOffer,
   validateOfferDefinition,
@@ -540,6 +541,48 @@ export async function previewCartOffer({
     customerId,
     priorCompletedOrderCount: priorCount,
     usageByOfferId,
+    requireIdentityForNewCustomer: true,
+    hasCustomerIdentity: Boolean(customerId || guestHash),
+    now,
+  });
+}
+
+/**
+ * Evaluate strictly which active coupon offers the caller's cart qualifies for right now.
+ * Uses the exact same rules as previewCartOffer / validateAndReserveOfferTx.
+ */
+export async function listEligibleCartOffers({
+  lines = [],
+  branchIds = [],
+  customerId = null,
+  customerPhone = null,
+  now = new Date(),
+}) {
+  if (!Array.isArray(lines) || lines.length === 0) return [];
+  const pool = getPool();
+  const guestHash = hashGuestIdentity(customerPhone);
+  const offers = await listActiveOffers({ client: pool, now });
+  const couponOffers = offers.filter((o) => Boolean(normalizeCouponCode(o.couponCode)));
+  if (couponOffers.length === 0) return [];
+
+  const priorCount = await getPriorCompletedOrderCount(pool, customerId, guestHash);
+  const usageByOfferId = new Map();
+  for (const o of couponOffers) {
+    usageByOfferId.set(
+      o.id,
+      await getUsageByCustomer(pool, o.id, customerId, guestHash)
+    );
+  }
+
+  return listEligibleCouponOffers({
+    offers: couponOffers,
+    lines,
+    branchIds,
+    customerId,
+    priorCompletedOrderCount: priorCount,
+    usageByOfferId,
+    requireIdentityForNewCustomer: true,
+    hasCustomerIdentity: Boolean(customerId || guestHash),
     now,
   });
 }

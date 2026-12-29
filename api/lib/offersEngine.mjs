@@ -324,6 +324,8 @@ export function evaluateOfferForCart({
   customerId = null,
   priorCompletedOrderCount = 0,
   offerUsedByCustomerCount = 0,
+  requireIdentityForNewCustomer = false,
+  hasCustomerIdentity = true,
   now = new Date(),
 }) {
   if (!offer) {
@@ -343,8 +345,15 @@ export function evaluateOfferForCart({
     return { eligible: false, code: "OFFER_EXPIRED", error: "This offer has expired." };
   }
 
-  // Branch scope check
-  if (Array.isArray(offer.branchIds) && offer.branchIds.length > 0 && branchIds.length > 0) {
+  // Branch scope check (fail closed when offer is branch-restricted and cart branch is unknown)
+  if (Array.isArray(offer.branchIds) && offer.branchIds.length > 0) {
+    if (!Array.isArray(branchIds) || branchIds.length === 0) {
+      return {
+        eligible: false,
+        code: "OFFER_BRANCH_REQUIRED",
+        error: "Set your delivery location to check eligibility for this offer.",
+      };
+    }
     const allowed = new Set(offer.branchIds);
     const allMatch = branchIds.every((b) => allowed.has(b));
     if (!allMatch) {
@@ -378,6 +387,13 @@ export function evaluateOfferForCart({
     };
   }
   if (offer.customerEligibility === "new_customer") {
+    if (requireIdentityForNewCustomer && !customerId && !hasCustomerIdentity) {
+      return {
+        eligible: false,
+        code: "OFFER_LOGIN_REQUIRED",
+        error: "Sign in or provide your phone number to verify first-order eligibility.",
+      };
+    }
     if (Number(priorCompletedOrderCount ?? 0) > 0) {
       return {
         eligible: false,
@@ -523,6 +539,8 @@ export function selectBestCartOffer({
   customerId = null,
   priorCompletedOrderCount = 0,
   usageByOfferId = new Map(),
+  requireIdentityForNewCustomer = false,
+  hasCustomerIdentity = true,
   now = new Date(),
 }) {
   const normalizedCode = normalizeCouponCode(couponCode);
@@ -546,6 +564,8 @@ export function selectBestCartOffer({
       customerId,
       priorCompletedOrderCount,
       offerUsedByCustomerCount: usageByOfferId.get(matched.id) ?? 0,
+      requireIdentityForNewCustomer,
+      hasCustomerIdentity,
       now,
     });
     if (!evaluated.eligible) {
@@ -570,6 +590,8 @@ export function selectBestCartOffer({
       customerId,
       priorCompletedOrderCount,
       offerUsedByCustomerCount: usageByOfferId.get(offer.id) ?? 0,
+      requireIdentityForNewCustomer,
+      hasCustomerIdentity,
       now,
     });
     if (!evaluated.eligible) continue;
@@ -579,6 +601,42 @@ export function selectBestCartOffer({
   }
 
   return { ok: true, applied: best };
+}
+
+/**
+ * Returns strictly the coupon-gated offers the caller's cart is eligible for right now,
+ * sorted by highest savings first. Ineligible offers are excluded entirely.
+ */
+export function listEligibleCouponOffers({
+  offers = [],
+  lines = [],
+  branchIds = [],
+  customerId = null,
+  priorCompletedOrderCount = 0,
+  usageByOfferId = new Map(),
+  requireIdentityForNewCustomer = true,
+  hasCustomerIdentity = false,
+  now = new Date(),
+}) {
+  const eligible = [];
+  for (const offer of offers) {
+    if (!normalizeCouponCode(offer?.couponCode)) continue;
+    const evaluated = evaluateOfferForCart({
+      offer,
+      lines,
+      branchIds,
+      customerId,
+      priorCompletedOrderCount,
+      offerUsedByCustomerCount: usageByOfferId.get(offer.id) ?? 0,
+      requireIdentityForNewCustomer,
+      hasCustomerIdentity,
+      now,
+    });
+    if (!evaluated.eligible) continue;
+    eligible.push(evaluated);
+  }
+  eligible.sort((a, b) => b.discountInr - a.discountInr);
+  return eligible;
 }
 
 export function sanitizeOfferForPublic(offer) {

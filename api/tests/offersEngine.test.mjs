@@ -4,6 +4,7 @@ import {
   buildOfferBadgeLabel,
   computeDiscountAmount,
   evaluateOfferForCart,
+  listEligibleCouponOffers,
   resolveBestProductOffer,
   sanitizeOfferForPublic,
   selectBestCartOffer,
@@ -302,4 +303,137 @@ test("selectBestCartOffer validates explicit coupons strictly and prevents stack
   assert.equal("totalUsageLimit" in pub, false);
   assert.equal("createdBy" in pub, false);
   assert.equal(buildOfferBadgeLabel(offers[1]), "Save ₹100");
+});
+
+test("listEligibleCouponOffers strictly filters out ineligible coupons and orders by highest savings", () => {
+  const offers = [
+    {
+      id: "ofr_min_high",
+      title: "Family Combo Savings",
+      couponCode: "FAMILY150",
+      discountType: "fixed_amount",
+      discountValue: 150,
+      scope: "cart",
+      minOrderInr: 579,
+      status: "active",
+      startsAt: "2026-12-01T00:00:00Z",
+      endsAt: "2026-12-31T00:00:00Z",
+    },
+    {
+      id: "ofr_cat",
+      title: "Starters & Kababs Deal",
+      couponCode: "GRILL10",
+      discountType: "percentage",
+      discountValue: 10,
+      scope: "category",
+      categoryIds: ["starters", "kababs"],
+      minOrderInr: 349,
+      maxDiscountInr: 100,
+      status: "active",
+      startsAt: "2026-12-01T00:00:00Z",
+      endsAt: "2026-12-31T00:00:00Z",
+    },
+    {
+      id: "ofr_welcome",
+      title: "First Order Welcome",
+      couponCode: "WELCOME100",
+      discountType: "fixed_amount",
+      discountValue: 100,
+      scope: "cart",
+      minOrderInr: 499,
+      customerEligibility: "new_customer",
+      status: "active",
+      startsAt: "2026-12-01T00:00:00Z",
+      endsAt: "2026-12-31T00:00:00Z",
+    },
+    {
+      id: "ofr_biryani",
+      title: "Biryani ₹40 Off",
+      couponCode: "BIRYANI40",
+      discountType: "fixed_amount",
+      discountValue: 40,
+      scope: "category",
+      categoryIds: ["biryani"],
+      minOrderInr: 250,
+      status: "active",
+      startsAt: "2026-12-01T00:00:00Z",
+      endsAt: "2026-12-31T00:00:00Z",
+    },
+    {
+      id: "ofr_auto",
+      title: "Auto ₹25",
+      couponCode: null,
+      discountType: "fixed_amount",
+      discountValue: 25,
+      scope: "cart",
+      status: "active",
+      startsAt: "2026-12-01T00:00:00Z",
+      endsAt: "2026-12-31T00:00:00Z",
+    },
+    {
+      id: "ofr_branch",
+      title: "Branch Restricted",
+      couponCode: "BRANCH50",
+      discountType: "fixed_amount",
+      discountValue: 50,
+      scope: "cart",
+      branchIds: ["sangivalasa"],
+      minOrderInr: 100,
+      status: "active",
+      startsAt: "2026-12-01T00:00:00Z",
+      endsAt: "2026-12-31T00:00:00Z",
+    },
+  ];
+
+  // Single ₹299 Biryani (returning customer, Thagarapuvalasa) -> ONLY BIRYANI40 qualifies!
+  const lowCart = listEligibleCouponOffers({
+    offers,
+    lines: [{ productId: "mfc-spl", categoryId: "biryani", lineSubtotal: 299 }],
+    branchIds: ["thagarapuvalasa"],
+    customerId: "cust_1",
+    priorCompletedOrderCount: 1,
+    hasCustomerIdentity: true,
+    now: NOW,
+  });
+  assert.deepEqual(lowCart.map((e) => e.offer.couponCode), ["BIRYANI40"]);
+  assert.equal(lowCart[0].discountInr, 40);
+
+  // Guest without identity on ₹600 cart -> WELCOME100 must NOT show
+  const anonHigh = listEligibleCouponOffers({
+    offers,
+    lines: [{ productId: "mfc-spl", categoryId: "biryani", lineSubtotal: 600 }],
+    branchIds: ["thagarapuvalasa"],
+    customerId: null,
+    hasCustomerIdentity: false,
+    now: NOW,
+  });
+  assert.deepEqual(anonHigh.map((e) => e.offer.couponCode), ["FAMILY150", "BIRYANI40"]);
+
+  // Verified new customer in Sangivalasa on ₹600 biryani + kabab cart -> sorted by savings
+  const newHigh = listEligibleCouponOffers({
+    offers,
+    lines: [
+      { productId: "mfc-spl", categoryId: "biryani", lineSubtotal: 400 },
+      { productId: "kabab-1", categoryId: "kababs", lineSubtotal: 200 },
+    ],
+    branchIds: ["sangivalasa"],
+    customerId: "cust_new",
+    priorCompletedOrderCount: 0,
+    hasCustomerIdentity: true,
+    now: NOW,
+  });
+  assert.deepEqual(
+    newHigh.map((e) => e.offer.couponCode),
+    ["FAMILY150", "WELCOME100", "BRANCH50", "BIRYANI40", "GRILL10"]
+  );
+
+  // Branch-restricted offer fails closed when cart branchIds is empty
+  const noBranch = evaluateOfferForCart({
+    offer: offers[5],
+    lines: SAMPLE_LINES,
+    branchIds: [],
+    now: NOW,
+  });
+  assert.equal(noBranch.eligible, false);
+  assert.equal(noBranch.code, "OFFER_BRANCH_REQUIRED");
 });
