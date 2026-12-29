@@ -20,10 +20,12 @@ interface SearchResult {
 export function AddressMapPicker({
   branchId,
   branches,
+  initialCoords = null,
   onSelectAddress,
 }: {
   branchId: string;
   branches: Branch[];
+  initialCoords?: [number, number] | null;
   onSelectAddress: (address: string, lat: number, lng: number) => void;
 }) {
   const selectedBranch = branches.find((b) => b.id === branchId) ?? branches[0];
@@ -45,9 +47,10 @@ export function AddressMapPicker({
   const [searching, setSearching] = useState(false);
   const [locating, setLocating] = useState(false);
   const [isTracking, setIsTracking] = useState(false);
-  const [accuracyM, setAccuracyM] = useState<number | null>(null);
   const [locationError, setLocationError] = useState("");
-  const [coords, setCoords] = useState<[number, number] | null>(branchCenter);
+  const [coords, setCoords] = useState<[number, number] | null>(
+    initialCoords ?? branchCenter
+  );
 
   const stopLiveTracking = () => {
     if (watchIdRef.current !== null && typeof navigator !== "undefined" && navigator.geolocation) {
@@ -60,7 +63,6 @@ export function AddressMapPicker({
       accuracyCircleRef.current.remove();
       accuracyCircleRef.current = null;
     }
-    setAccuracyM(null);
   };
 
   const reverseGeocode = async (lat: number, lng: number) => {
@@ -107,15 +109,15 @@ export function AddressMapPicker({
 
   useEffect(() => {
     let mounted = true;
-    const initial: [number, number] = branchCenter ?? [17.9265, 83.4285];
+    const initial: [number, number] = initialCoords ?? branchCenter ?? [17.9265, 83.4285];
 
     import("leaflet").then((L) => {
       if (!mounted || !mapContainerRef.current || mapRef.current) return;
 
       const map = L.map(mapContainerRef.current, {
         center: initial,
-        zoom: 14,
-        scrollWheelZoom: false,
+        zoom: initialCoords ? 16 : 14,
+        scrollWheelZoom: true,
       });
 
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -165,12 +167,13 @@ export function AddressMapPicker({
 
   useEffect(() => {
     if (isTracking) return;
+    if (initialCoords) return;
     if (branchCenter && mapRef.current && markerRef.current) {
       mapRef.current.setView(branchCenter, 14);
       markerRef.current.setLatLng(branchCenter);
       setCoords(branchCenter);
     }
-  }, [branchCenter, isTracking]);
+  }, [branchCenter, initialCoords, isTracking]);
 
   const handleSearch = async () => {
     const q = searchText.trim();
@@ -222,7 +225,6 @@ export function AddressMapPicker({
       (pos) => {
         const { latitude, longitude, accuracy } = pos.coords;
         setLocating(false);
-        setAccuracyM(Math.round(accuracy));
         setCoords([latitude, longitude]);
         mapRef.current?.setView([latitude, longitude], 16);
         markerRef.current?.setLatLng([latitude, longitude]);
@@ -244,7 +246,7 @@ export function AddressMapPicker({
           );
         } else {
           setLocationError(
-            "Unable to get live GPS signal right now. You can search or drag the pin."
+            "Could not find your location. Search or drag the pin instead."
           );
         }
       },
@@ -256,17 +258,11 @@ export function AddressMapPicker({
     coords && branchCenter ? haversineDistanceKm(coords, branchCenter) : null;
 
   return (
-    <div className="space-y-3 rounded-[12px] border border-border-warm bg-gray-50 p-4">
+    <div className="space-y-3 rounded-[12px] border border-border-warm bg-gray-50 p-3.5 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-charcoal">
           <MapPin className="h-3.5 w-3.5 text-saffron" />
-          Pin Delivery Location on Map
-          {isTracking && !locating && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-600" />
-              Live GPS{accuracyM !== null ? ` ±${accuracyM}m` : ""}
-            </span>
-          )}
+          Choose on Map
         </span>
 
         <button
@@ -281,12 +277,12 @@ export function AddressMapPicker({
           {isTracking ? (
             <>
               <Radio className="h-3.5 w-3.5 animate-pulse" />
-              {locating ? "Connecting GPS…" : "Stop Live Tracking"}
+              {locating ? "Loading..." : "Stop"}
             </>
           ) : (
             <>
               <LocateFixed className="h-3.5 w-3.5" />
-              Track Live Location
+              Use My Location
             </>
           )}
         </button>
@@ -349,14 +345,11 @@ export function AddressMapPicker({
         className="h-56 w-full overflow-hidden rounded-[10px] border border-border-warm bg-gray-200"
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-grey tabular-nums">
-        <span>
-          Click or drag pin to adjust
-          {coords ? ` · ${coords[0].toFixed(5)}, ${coords[1].toFixed(5)}` : ""}
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-grey">
+        <span>Tap the map or drag the pin to adjust</span>
         {distanceFromBranchKm !== null && distanceFromBranchKm > 0.05 && (
-          <span className="font-semibold text-charcoal">
-            ~{formatDistanceKm(distanceFromBranchKm)} from branch
+          <span className="font-semibold text-charcoal tabular-nums">
+            ~{formatDistanceKm(distanceFromBranchKm)} away
           </span>
         )}
       </div>

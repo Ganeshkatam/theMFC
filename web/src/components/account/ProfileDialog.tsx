@@ -72,7 +72,7 @@ export function ProfileDialog({
       ref={dialogRef}
       aria-labelledby={titleId}
       onClick={handleBackdropClick}
-      className={`mfc-profile-dialog m-auto w-[calc(100%-24px)] ${maxWidthClass} max-h-[90dvh] overflow-y-auto rounded-[24px] border border-[#EEDEC9] bg-[#FFFCF8] p-0 text-[#241309] shadow-[0_24px_64px_rgba(36,19,9,0.24)] backdrop:bg-[#241309]/45 backdrop:backdrop-blur-[2px]`}
+      className={`mfc-profile-dialog no-scrollbar m-auto w-[calc(100%-24px)] ${maxWidthClass} max-h-[90dvh] overflow-y-auto rounded-[24px] border border-[#EEDEC9] bg-[#FFFCF8] p-0 text-[#241309] shadow-[0_24px_64px_rgba(36,19,9,0.24)] backdrop:bg-[#241309]/45 backdrop:backdrop-blur-[2px]`}
     >
       <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-[#EFE1D2] bg-[#FFFCF8]/95 px-5 py-4 backdrop-blur-sm sm:px-6">
         <div className="min-w-0">

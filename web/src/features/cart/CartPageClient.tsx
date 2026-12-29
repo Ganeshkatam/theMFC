@@ -8,7 +8,6 @@ import {
   MapPin,
   Minus,
   Plus,
-  ShieldCheck,
   Store,
   Trash2,
   Truck,
@@ -164,13 +163,20 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
                 <MapPin className="h-5 w-5" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7A685E]">
-                  Your Location
-                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7A685E]">
+                    Delivery Address
+                  </p>
+                  {activeLocation?.isDefault && (
+                    <span className="rounded-full bg-[#E6F4EA] px-2 py-0.5 text-[10px] font-bold text-[#14532D]">
+                      Default
+                    </span>
+                  )}
+                </div>
                 <p className="truncate text-base font-bold text-[#2A1810]">
                   {activeLocation
                     ? `${activeLocation.label}${activeLocation.pin ? ` · ${activeLocation.pin}` : ""}`
-                    : "Not set yet"}
+                    : "Select delivery address"}
                 </p>
                 {activeLocation?.address && (
                   <p className="truncate text-xs text-[#6B5A50]">
@@ -599,11 +605,6 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
           <WhatsAppIcon className="h-4 w-4" />
           Enquire on WhatsApp
         </a>
-
-        <p className="mt-3.5 flex items-center justify-center gap-1.5 text-center text-xs text-[#6B5A50]">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-[#C84E10]" aria-hidden="true" />
-          Totals verified by server at checkout
-        </p>
       </aside>
     </div>
   );

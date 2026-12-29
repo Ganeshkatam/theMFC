@@ -1,10 +1,36 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AlertCircle } from "lucide-react";
+import dynamic from "next/dynamic";
+import { AlertCircle, ChevronDown, MapPin } from "lucide-react";
 import { CustomDropdown } from "@/components/ui/CustomDropdown";
 import { ProfileDialog } from "./ProfileDialog";
 import type { AddressInput, AddressTag, SavedAddress } from "./types";
+
+const AddressMapPicker = dynamic(
+  () => import("@/features/checkout/AddressMapPicker").then((m) => m.AddressMapPicker),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-56 items-center justify-center rounded-xl border border-[#EFE3D7] bg-[#FDF7F0] text-xs text-[#6B5A50]">
+        Loading...
+      </div>
+    ),
+  }
+);
+
+function parseMapAddress(fullAddress: string) {
+  const parts = fullAddress
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const pinMatch = fullAddress.match(/\b(\d{6})\b/);
+  return {
+    pin: pinMatch ? pinMatch[1] : "",
+    street: parts.slice(0, 2).join(", ") || fullAddress,
+    locality: parts[2] || "",
+  };
+}
 
 interface AddressFormProps {
   open: boolean;
@@ -44,6 +70,7 @@ export function AddressForm({
   const [isDefault, setIsDefault] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [showMap, setShowMap] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -74,6 +101,7 @@ export function AddressForm({
       setDeliveryInstructions("");
       setIsDefault(defaultIsFirst);
     }
+    setShowMap(!editingAddress);
     setError("");
   }, [open, editingAddress, defaultIsFirst]);
 
@@ -137,10 +165,41 @@ export function AddressForm({
       open={open}
       onClose={onClose}
       title={editingAddress ? "Edit Address" : "Add New Address"}
-      subtitle="Saved delivery addresses are verified server-side for faster checkout."
+      subtitle="Save your delivery address for faster checkout."
       maxWidthClass="max-w-xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="rounded-2xl border border-[#EFE1D2] bg-[#FCF6EA]/60">
+          <button
+            type="button"
+            onClick={() => setShowMap((v) => !v)}
+            aria-expanded={showMap}
+            className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-bold text-[#241309]"
+          >
+            <span className="inline-flex items-center gap-2">
+              <MapPin className="h-4 w-4 text-[#C2410C]" aria-hidden="true" />
+              Select Location on Map
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 text-[#6B5A50] transition-transform ${showMap ? "rotate-180" : ""}`}
+              aria-hidden="true"
+            />
+          </button>
+          {showMap && (
+            <div className="border-t border-[#EFE1D2] p-2.5">
+              <AddressMapPicker
+                branchId="thagarapuvalasa"
+                branches={[]}
+                onSelectAddress={(addr) => {
+                  const parsed = parseMapAddress(addr);
+                  if (parsed.street) setStreet(parsed.street);
+                  if (parsed.locality && !locality) setLocality(parsed.locality);
+                  if (parsed.pin) setPin(parsed.pin);
+                }}
+              />
+            </div>
+          )}
+        </div>
         <div className="grid gap-3.5 sm:grid-cols-2">
           <div>
             <label

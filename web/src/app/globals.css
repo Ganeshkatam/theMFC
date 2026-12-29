@@ -85,6 +85,22 @@ dialog::backdrop {
   display: none;
 }
 
+/* Hide visible scrollbar sliders inside modals & dialogs while preserving scroll */
+dialog,
+[role="dialog"],
+dialog .overflow-y-auto,
+[role="dialog"] .overflow-y-auto {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+dialog::-webkit-scrollbar,
+[role="dialog"]::-webkit-scrollbar,
+dialog .overflow-y-auto::-webkit-scrollbar,
+[role="dialog"] .overflow-y-auto::-webkit-scrollbar {
+  display: none;
+}
+
 /* Native <details> accordion animation (Modern Web Guidance progressive enhancement) */
 .mfc-order-accordion > summary {
   list-style: none;

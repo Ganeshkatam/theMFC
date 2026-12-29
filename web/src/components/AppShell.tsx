@@ -126,7 +126,7 @@ export function AppShell({
               </main>
               {footer}
               <CartDrawer branches={branches} />
-              <LocationPickerModal />
+              <LocationPickerModal branches={branches} />
               <CookieBanner />
               <DeploymentNotifier />
               <StoreSyncPoller initialUpdatedAt={storeUpdatedAt} />
