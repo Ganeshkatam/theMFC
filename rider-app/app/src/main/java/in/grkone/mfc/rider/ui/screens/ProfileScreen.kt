@@ -1,7 +1,14 @@
 package `in`.grkone.mfc.rider.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -80,7 +87,10 @@ fun ProfileScreen(
                 .padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.mfcPressScale(0.88f),
+            ) {
                 Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = MfcColors.Espresso)
             }
             Text(
@@ -244,11 +254,21 @@ fun ProfileScreen(
                                                     .background(mode.previewAccent)
                                             )
                                         }
-                                        if (selected) {
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = selected,
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(3.dp),
+                                            enter = scaleIn(
+                                                spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMedium,
+                                                )
+                                            ) + fadeIn(tween(140)),
+                                            exit = scaleOut(tween(120)) + fadeOut(tween(100)),
+                                        ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .padding(3.dp)
                                                     .size(15.dp)
                                                     .clip(CircleShape)
                                                     .background(MfcColors.Saffron),
@@ -401,6 +421,7 @@ private fun ProfileActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .mfcPressScale(0.985f)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,

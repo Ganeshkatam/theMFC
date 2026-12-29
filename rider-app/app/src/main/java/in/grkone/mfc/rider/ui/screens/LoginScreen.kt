@@ -1,10 +1,15 @@
 package `in`.grkone.mfc.rider.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -196,12 +201,24 @@ fun LoginScreen(
                             Icon(Icons.Outlined.Lock, contentDescription = null, tint = MfcColors.Ink)
                         },
                         trailingIcon = {
-                            IconButton(onClick = { showPassword = !showPassword }) {
-                                Icon(
-                                    imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                    contentDescription = if (showPassword) "Hide password" else "Show password",
-                                    tint = MfcColors.Muted,
-                                )
+                            IconButton(
+                                onClick = { showPassword = !showPassword },
+                                modifier = Modifier.mfcPressScale(0.88f),
+                            ) {
+                                AnimatedContent(
+                                    targetState = showPassword,
+                                    transitionSpec = {
+                                        (fadeIn(tween(150)) + scaleIn(initialScale = 0.8f)) togetherWith
+                                            (fadeOut(tween(120)) + scaleOut(targetScale = 0.8f))
+                                    },
+                                    label = "pw_toggle_icon",
+                                ) { visible ->
+                                    Icon(
+                                        imageVector = if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                        contentDescription = if (visible) "Hide password" else "Show password",
+                                        tint = MfcColors.Muted,
+                                    )
+                                }
                             }
                         },
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
@@ -255,14 +272,20 @@ fun LoginScreen(
                             contentColor = Color.White,
                         ),
                     ) {
-                        if (isBusy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = Color.White,
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Text("Log In", fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                        AnimatedContent(
+                            targetState = isBusy,
+                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                            label = "login_btn_state",
+                        ) { busy ->
+                            if (busy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Text("Log In", fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }

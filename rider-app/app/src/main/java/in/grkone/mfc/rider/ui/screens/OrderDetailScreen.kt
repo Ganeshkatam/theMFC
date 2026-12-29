@@ -1,5 +1,10 @@
 package `in`.grkone.mfc.rider.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +49,7 @@ import `in`.grkone.mfc.rider.data.RiderDelivery
 import `in`.grkone.mfc.rider.ui.components.AnimatedPulseDot
 import `in`.grkone.mfc.rider.ui.components.DeliveryStatusBadge
 import `in`.grkone.mfc.rider.ui.components.DeliveryStatusStepper
+import `in`.grkone.mfc.rider.ui.components.mfcIconNudge
 import `in`.grkone.mfc.rider.ui.components.mfcPressScale
 import `in`.grkone.mfc.rider.ui.theme.MfcColors
 
@@ -73,7 +79,10 @@ fun OrderDetailScreen(
                 .padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.mfcPressScale(0.88f),
+            ) {
                 Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = MfcColors.Espresso)
             }
             Text(
@@ -212,7 +221,9 @@ fun OrderDetailScreen(
                         if (delivery.navigationTarget != null) {
                             OutlinedButton(
                                 onClick = { delivery.navigationTarget?.let(onNavigate) },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .mfcPressScale(),
                                 shape = RoundedCornerShape(12.dp),
                                 border = BorderStroke(1.2.dp, MfcColors.Saffron),
                             ) {
@@ -220,7 +231,9 @@ fun OrderDetailScreen(
                                     Icons.Rounded.Navigation,
                                     contentDescription = null,
                                     tint = MfcColors.SaffronDeep,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .mfcIconNudge(active = delivery.needsLiveLocation, maxScale = 1.14f),
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
@@ -253,7 +266,9 @@ fun OrderDetailScreen(
                             } else if (!locationPermissionGranted) {
                                 OutlinedButton(
                                     onClick = onRequestLocationPermission,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .mfcPressScale(),
                                     shape = RoundedCornerShape(12.dp),
                                     border = BorderStroke(1.2.dp, MfcColors.BorderWarm),
                                 ) {
@@ -261,7 +276,9 @@ fun OrderDetailScreen(
                                         Icons.Rounded.MyLocation,
                                         contentDescription = null,
                                         tint = MfcColors.Espresso,
-                                        modifier = Modifier.size(16.dp),
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .mfcIconNudge(active = true, maxScale = 1.15f),
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(
@@ -284,16 +301,29 @@ fun OrderDetailScreen(
                     enabled = !isBusy && isOnline,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .height(48.dp)
+                        .mfcPressScale(),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MfcColors.OnlineGreen,
                         contentColor = Color.White,
                     ),
                 ) {
-                    Icon(Icons.Rounded.Payments, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Record COD Collected (${delivery.displayAmount})", fontWeight = FontWeight.Bold)
+                    AnimatedContent(
+                        targetState = isBusy,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                        label = "cod_btn_state",
+                    ) { busy ->
+                        if (busy) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Payments, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Record COD Collected (${delivery.displayAmount})", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -335,7 +365,8 @@ fun OrderDetailScreen(
                     onClick = { onCallCustomer(delivery.customerPhone) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .height(48.dp)
+                        .mfcPressScale(),
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.3.dp, MfcColors.Saffron),
                 ) {
@@ -343,7 +374,9 @@ fun OrderDetailScreen(
                         Icons.Rounded.Call,
                         contentDescription = null,
                         tint = MfcColors.SaffronDeep,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier
+                            .size(18.dp)
+                            .mfcIconNudge(active = delivery.needsLiveLocation, maxScale = 1.12f, durationMs = 1500),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -370,19 +403,28 @@ private fun PrimaryActionButton(
         enabled = enabled && !isBusy,
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp),
+            .height(50.dp)
+            .mfcPressScale(),
         shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = MfcColors.Saffron,
             contentColor = Color.White,
         ),
     ) {
-        if (isBusy) {
-            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-        } else {
-            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        AnimatedContent(
+            targetState = isBusy to label,
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+            label = "primary_action_btn",
+        ) { (busy, text) ->
+            if (busy) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }

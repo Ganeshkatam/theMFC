@@ -157,3 +157,44 @@ fun Modifier.mfcGentleFloat(amplitudeDp: Float = 5f, durationMs: Int = 2600): Mo
     val px = with(density) { dy.dp.toPx() }
     this.graphicsLayer { translationY = px }
 }
+
+/**
+ * Smooth 360-degree continuous spin for refresh buttons while syncing.
+ */
+fun Modifier.mfcSpin(spinning: Boolean, durationMs: Int = 850): Modifier = composed {
+    if (!spinning) return@composed this
+    val infinite = rememberInfiniteTransition(label = "mfc_spin")
+    val angle by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = durationMs, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "spin_angle",
+    )
+    this.graphicsLayer { rotationZ = angle }
+}
+
+/**
+ * Gentle breathing scale nudge for primary action / call / GPS icons.
+ */
+fun Modifier.mfcIconNudge(
+    active: Boolean = true,
+    maxScale: Float = 1.12f,
+    durationMs: Int = 1200,
+): Modifier = composed {
+    if (!active) return@composed this
+    val infinite = rememberInfiniteTransition(label = "icon_nudge")
+    val s by infinite.animateFloat(
+        initialValue = 1f,
+        targetValue = maxScale,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = durationMs, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "nudge_scale",
+    )
+    this.scale(s)
+}
+

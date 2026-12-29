@@ -67,6 +67,7 @@ import `in`.grkone.mfc.rider.ui.components.MfcRiderWordmark
 import `in`.grkone.mfc.rider.ui.components.OfflineBanner
 import `in`.grkone.mfc.rider.ui.components.mfcEntrance
 import `in`.grkone.mfc.rider.ui.components.mfcPressScale
+import `in`.grkone.mfc.rider.ui.components.mfcSpin
 import `in`.grkone.mfc.rider.ui.theme.MfcColors
 import java.time.LocalTime
 
@@ -116,6 +117,7 @@ fun HomeScreen(
         ) {
             MfcRiderWordmark(compact = true)
             Surface(
+                modifier = Modifier.mfcPressScale(0.90f),
                 shape = CircleShape,
                 color = MfcColors.Card,
                 border = BorderStroke(1.dp, MfcColors.BorderWarm),
@@ -126,20 +128,14 @@ fun HomeScreen(
                     enabled = !state.isSyncing,
                     modifier = Modifier.size(40.dp),
                 ) {
-                    if (state.isSyncing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(17.dp),
-                            color = MfcColors.Saffron,
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh deliveries",
-                            tint = MfcColors.Espresso,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Refresh deliveries",
+                        tint = if (state.isSyncing) MfcColors.Saffron else MfcColors.Espresso,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .mfcSpin(spinning = state.isSyncing),
+                    )
                 }
             }
         }
@@ -180,6 +176,7 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
+                    .mfcPressScale(0.95f)
                     .clip(RoundedCornerShape(999.dp))
                     .background(statusBg)
                     .padding(start = 10.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),

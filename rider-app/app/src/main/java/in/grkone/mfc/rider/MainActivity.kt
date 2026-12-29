@@ -20,6 +20,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +79,7 @@ import `in`.grkone.mfc.rider.ui.screens.LoginScreen
 import `in`.grkone.mfc.rider.ui.screens.OrderDetailScreen
 import `in`.grkone.mfc.rider.ui.screens.OrdersScreen
 import `in`.grkone.mfc.rider.ui.screens.ProfileScreen
+import `in`.grkone.mfc.rider.ui.components.mfcPressScale
 import `in`.grkone.mfc.rider.ui.theme.MfcAppBackground
 import `in`.grkone.mfc.rider.ui.theme.MfcColors
 import `in`.grkone.mfc.rider.ui.theme.MfcRiderTheme
@@ -301,13 +306,23 @@ private fun MfcRiderAppRoot(
                                 )
                                 items.forEach { (tab, label, icons) ->
                                     val selected = state.tab == tab
+                                    val iconScale by animateFloatAsState(
+                                        targetValue = if (selected) 1.15f else 1f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium,
+                                        ),
+                                        label = "nav_icon_$label",
+                                    )
                                     NavigationBarItem(
                                         selected = selected,
                                         onClick = { viewModel.selectTab(tab) },
+                                        modifier = Modifier.mfcPressScale(0.94f),
                                         icon = {
                                             Icon(
                                                 imageVector = if (selected) icons.first else icons.second,
                                                 contentDescription = label,
+                                                modifier = Modifier.scale(iconScale),
                                             )
                                         },
                                         label = {
