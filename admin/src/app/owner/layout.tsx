@@ -104,7 +104,7 @@ export default function OwnerWorkspaceLayout({
             aria-label="Owner console sections"
             className="mx-auto w-full max-w-[1920px] px-4 py-2.5 sm:px-6 lg:px-7"
           >
-            <div className="flex items-center gap-0.5 overflow-x-auto rounded-full border border-border bg-white p-1 shadow-[0_2px_10px_rgba(28,31,38,0.03)] no-scrollbar">
+            <div className="flex items-center gap-0.5 overflow-x-auto rounded-full border border-border bg-white p-1 shadow-[0_2px_10px_rgba(28,31,38,0.03)] no-scrollbar lg:justify-between">
               {OWNER_NAV.map((item) => {
                 const Icon = item.icon;
                 const active =
