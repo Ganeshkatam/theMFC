@@ -1,6 +1,12 @@
 import crypto from "node:crypto";
 import { getPool } from "./client.mjs";
 import { authSessionCache } from "../lib/authSessionCache.mjs";
+import {
+  clearRiderPresence,
+  getRiderPresenceBatch,
+  recordRiderHeartbeat,
+  resolveRiderPresence,
+} from "../lib/riderPresence.mjs";
 import { isValidRiderStatus } from "../lib/deliveryWorkflow.mjs";
 
 const RIDER_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -68,19 +74,48 @@ export async function createRider({ name, email, phone, passwordHash, branchId }
 
 export async function listBranchRiders(branchId) {
   const pool = getPool();
-  const { rows } = await pool.query(
-    `SELECT r.*, m.status AS membership_status, m.branch_id
-     FROM rider_branch_memberships m
-     JOIN riders r ON r.id = m.rider_id
-     WHERE m.branch_id = $1
-     ORDER BY r.name ASC`,
-    [branchId]
+  const [ridersRes, activeRes] = await Promise.all([
+    pool.query(
+      `SELECT r.*, m.status AS membership_status, m.branch_id
+       FROM rider_branch_memberships m
+       JOIN riders r ON r.id = m.rider_id
+       WHERE m.branch_id = $1
+       ORDER BY r.name ASC`,
+      [branchId]
+    ),
+    pool.query(
+      `SELECT current_rider_id, COUNT(*)::int AS active_count
+       FROM deliveries
+       WHERE branch_id = $1
+         AND current_rider_id IS NOT NULL
+         AND status IN ('ASSIGNED', 'ACCEPTED', 'PICKED_UP')
+       GROUP BY current_rider_id`,
+      [branchId]
+    ),
+  ]);
+
+  const activeByRider = new Map(
+    activeRes.rows.map((r) => [r.current_rider_id, Number(r.active_count) || 0])
   );
-  return rows.map((r) => ({
-    ...mapRiderRow(r),
-    branchId: r.branch_id,
-    membershipStatus: r.membership_status,
-  }));
+  const presenceMap = await getRiderPresenceBatch(ridersRes.rows.map((r) => r.id));
+  const nowMs = Date.now();
+
+  return ridersRes.rows.map((r) => {
+    const mapped = mapRiderRow(r);
+    const activeDeliveryCount = activeByRider.get(r.id) || 0;
+    const presence = resolveRiderPresence({
+      rider: mapped,
+      presenceRecord: presenceMap.get(r.id) ?? null,
+      activeDeliveryCount,
+      nowMs,
+    });
+    return {
+      ...mapped,
+      branchId: r.branch_id,
+      membershipStatus: r.membership_status,
+      presence,
+    };
+  });
 }
 
 export async function updateRiderAccountStatus({ branchId, riderId, status }) {
@@ -135,7 +170,10 @@ export async function updateRiderAccountStatus({ branchId, riderId, status }) {
 
     await client.query("COMMIT");
     if (sessionsRevoked) {
-      await authSessionCache.invalidateAllRiderSessions(riderId);
+      await Promise.all([
+        authSessionCache.invalidateAllRiderSessions(riderId),
+        clearRiderPresence(riderId),
+      ]);
     }
     return { rider: mapRiderRow(riderRes.rows[0]), membershipStatus: status, sessionsRevoked };
   } catch (err) {
@@ -249,7 +287,10 @@ export async function setRiderAvailability(riderId, available) {
     [riderId, Boolean(available)]
   );
   if (rows[0]) {
-    await authSessionCache.invalidateAllRiderSessions(riderId);
+    await Promise.all([
+      authSessionCache.invalidateAllRiderSessions(riderId),
+      Boolean(available) ? recordRiderHeartbeat({ riderId }) : clearRiderPresence(riderId),
+    ]);
   }
   return rows[0] ? mapRiderRow(rows[0]) : null;
 }

@@ -17,6 +17,7 @@ import {
   clearCachedRiderLocation,
   setCachedRiderLocation,
 } from "../lib/riderLocationCache.mjs";
+import { recordRiderHeartbeat } from "../lib/riderPresence.mjs";
 
 const VERIFICATION_CODE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (wiped immediately upon delivery/handover)
 
@@ -664,6 +665,17 @@ export async function updateDeliveryRiderLocation({
       error: "Live location service is temporarily unavailable.",
     };
   }
+
+  // Refresh server-authoritative rider presence (heartbeat + location timestamps)
+  await recordRiderHeartbeat({
+    riderId,
+    latitude,
+    longitude,
+    heading,
+    accuracyM,
+    isLocationUpdate: true,
+    nowIso,
+  });
 
   return {
     ok: true,

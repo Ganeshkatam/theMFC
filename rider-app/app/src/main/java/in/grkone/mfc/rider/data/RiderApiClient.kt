@@ -65,6 +65,26 @@ class RiderApiClient(
         return RiderJson.parseProfile(obj.getJSONObject("rider"))
     }
 
+    suspend fun sendHeartbeat(
+        appState: String = "foreground",
+        latitude: Double? = null,
+        longitude: Double? = null,
+        heading: Double? = null,
+        accuracyM: Double? = null,
+    ) {
+        val payload = JSONObject().put("appState", appState)
+        if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()) {
+            payload.put("latitude", latitude).put("longitude", longitude)
+            if (heading != null && heading.isFinite() && heading in 0.0..360.0) {
+                payload.put("heading", heading)
+            }
+            if (accuracyM != null && accuracyM.isFinite() && accuracyM in 0.0..5000.0) {
+                payload.put("accuracyM", accuracyM)
+            }
+        }
+        request("POST", "/rider/me/heartbeat", payload)
+    }
+
     suspend fun fetchDeliveries(): List<RiderDelivery> {
         val obj = request("GET", "/rider/deliveries?includeHistory=true")
         return RiderJson.parseDeliveries(obj.optJSONArray("deliveries"))

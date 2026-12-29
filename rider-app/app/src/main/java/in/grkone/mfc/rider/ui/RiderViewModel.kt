@@ -95,6 +95,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<RiderUiState> = _uiState.asStateFlow()
 
     private var pollingJob: Job? = null
+    private var heartbeatJob: Job? = null
     private val timeFormatter = DateTimeFormatter.ofPattern("hh:mm a")
     private val connectivityManager =
         application.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -103,6 +104,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         override fun onAvailable(network: Network) {
             _uiState.update { it.copy(isOnline = true) }
             if (_uiState.value.rider != null) {
+                sendHeartbeatNow()
                 refreshDeliveries(silent = true)
             }
         }
@@ -134,6 +136,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         foregroundActive = false
         locationTracker.stop()
         pollingJob?.cancel()
+        heartbeatJob?.cancel()
         runCatching { connectivityManager.unregisterNetworkCallback(networkCallback) }
         super.onCleared()
     }
@@ -250,9 +253,28 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun sendHeartbeatNow(appState: String = if (foregroundActive) "foreground" else "background") {
+        val state = _uiState.value
+        if (state.rider == null || !state.isOnline) return
+        viewModelScope.launch {
+            runCatching { api.sendHeartbeat(appState = appState) }
+        }
+    }
+
     fun startForegroundPolling() {
         foregroundActive = true
         syncLocationTracking()
+        if (heartbeatJob?.isActive != true) {
+            sendHeartbeatNow("foreground")
+            heartbeatJob = viewModelScope.launch {
+                while (isActive) {
+                    delay(30_000L)
+                    if (_uiState.value.rider != null && _uiState.value.isOnline) {
+                        sendHeartbeatNow("foreground")
+                    }
+                }
+            }
+        }
         if (pollingJob?.isActive == true) return
         if (_uiState.value.rider != null) refreshDeliveries(silent = true)
         pollingJob = viewModelScope.launch {
@@ -271,6 +293,8 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(locationSharingActive = false) }
         pollingJob?.cancel()
         pollingJob = null
+        heartbeatJob?.cancel()
+        heartbeatJob = null
     }
 
     fun login(email: String, password: String) {

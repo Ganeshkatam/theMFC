@@ -47,6 +47,12 @@ import { verifyResendWebhookWithSecrets } from "./lib/resendProvider.mjs";
 import { listConfiguredWebhookSecrets } from "./lib/emailIdentities.mjs";
 import { AUTH_EMAIL_TYPES, sendCustomerAuthEmail } from "./lib/customerAuthEmail.mjs";
 import {
+  clearRiderPresence,
+  recordRiderHeartbeat,
+  resolveRiderPresence,
+  RIDER_PRESENCE_POLICY,
+} from "./lib/riderPresence.mjs";
+import {
   createRider,
   createRiderSession,
   findActiveRiderSession,
@@ -6409,6 +6415,7 @@ const server = http.createServer(async (req, res) => {
         ipAddress: ip,
       });
       await riderLoginLimiter.reset(ip);
+      await recordRiderHeartbeat({ riderId: rider.id, appState: "foreground" });
       const { passwordHash: _, ...safeRider } = rider;
       return sendJson(
         req,
@@ -6434,7 +6441,11 @@ const server = http.createServer(async (req, res) => {
         : "";
       const tokenToRevoke = cookies[RIDER_COOKIE_NAME] || bearerToken;
       if (tokenToRevoke) {
+        const session = await readRiderAuth(req).catch(() => null);
         await revokeRiderSessionByToken(tokenToRevoke);
+        if (session?.rider?.id) {
+          await clearRiderPresence(session.rider.id);
+        }
       }
       return sendJson(
         req,
@@ -6466,6 +6477,65 @@ const server = http.createServer(async (req, res) => {
       const updated = await setRiderAvailability(session.rider.id, body.available);
       if (!updated) return sendJson(req, res, 403, { error: "Rider account is not active." });
       return sendJson(req, res, 200, { rider: updated });
+    }
+
+    if (req.method === "POST" && pathname === "/rider/me/heartbeat") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const body = await readBody(req);
+      const appState =
+        body.appState === "background" ? "background" : "foreground";
+      const coords = normalizeLatLngPair(body.latitude, body.longitude);
+      const heading =
+        typeof body.heading === "number" &&
+        Number.isFinite(body.heading) &&
+        body.heading >= 0 &&
+        body.heading <= 360
+          ? body.heading
+          : null;
+      const accuracyM =
+        typeof body.accuracyM === "number" &&
+        Number.isFinite(body.accuracyM) &&
+        body.accuracyM >= 0 &&
+        body.accuracyM <= 5000
+          ? body.accuracyM
+          : null;
+
+      const serverNowIso = new Date().toISOString();
+      const [hb, activeRes] = await Promise.all([
+        recordRiderHeartbeat({
+          riderId: session.rider.id,
+          appState,
+          latitude: coords?.latitude,
+          longitude: coords?.longitude,
+          heading,
+          accuracyM,
+          isLocationUpdate: Boolean(coords),
+          nowIso: serverNowIso,
+        }),
+        getPool().query(
+          `SELECT COUNT(*)::int AS active_count
+           FROM deliveries
+           WHERE current_rider_id = $1
+             AND status IN ('ASSIGNED', 'ACCEPTED', 'PICKED_UP')`,
+          [session.rider.id]
+        ),
+      ]);
+      const activeDeliveryCount = Number(activeRes.rows[0]?.active_count) || 0;
+      const presence = resolveRiderPresence({
+        rider: session.rider,
+        presenceRecord: hb.record,
+        activeDeliveryCount,
+        nowMs: Date.parse(serverNowIso),
+      });
+      return sendJson(req, res, 200, {
+        ok: true,
+        serverTime: serverNowIso,
+        heartbeatIntervalSeconds: RIDER_PRESENCE_POLICY.heartbeatIntervalSeconds,
+        connectedMaxAgeSeconds: RIDER_PRESENCE_POLICY.connectedMaxAgeSeconds,
+        locationStaleSeconds: RIDER_PRESENCE_POLICY.locationStaleSeconds,
+        presence,
+      });
     }
 
     if (req.method === "POST" && pathname === "/rider/me/push-token") {

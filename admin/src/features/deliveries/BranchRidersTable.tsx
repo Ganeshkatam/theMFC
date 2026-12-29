@@ -13,6 +13,7 @@ import {
 import type { Branch } from "@/lib/api";
 import { getBranchLabel } from "@/lib/branchScope";
 import {
+  formatAgeSeconds,
   formatRelativeTimestamp,
   getRiderInitials,
   isRiderOnline,
@@ -92,6 +93,47 @@ export function BranchRidersTable({
         </span>
       );
     }
+    const pState = r.presence?.state;
+    if (pState === "ONLINE_AVAILABLE") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#EAF6EE] px-2.5 py-0.5 text-[11px] font-semibold text-success">
+          <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true" />
+          Available
+        </span>
+      );
+    }
+    if (pState === "ONLINE_BUSY") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-semibold text-brand">
+          <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
+          Delivering
+        </span>
+      );
+    }
+    if (pState === "CONNECTION_LOST") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#FCECED] px-2.5 py-0.5 text-[11px] font-semibold text-[#991B1B]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#DC2626]" aria-hidden="true" />
+          Connection lost
+        </span>
+      );
+    }
+    if (pState === "LOCATION_STALE") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF3E7] px-2.5 py-0.5 text-[11px] font-semibold text-[#9E5705]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#D97706]" aria-hidden="true" />
+          Location stale
+        </span>
+      );
+    }
+    if (pState === "INACTIVE") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF2F6] px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#64748B]" aria-hidden="true" />
+          Inactive
+        </span>
+      );
+    }
     const online = isRiderOnline(r);
     return online ? (
       <span className="inline-flex items-center gap-1 rounded-full bg-[#EAF6EE] px-2.5 py-0.5 text-[11px] font-semibold text-success">
@@ -103,6 +145,42 @@ export function BranchRidersTable({
         <span className="h-1.5 w-1.5 rounded-full bg-[#A8A29E]" aria-hidden="true" />
         Offline
       </span>
+    );
+  };
+
+  const renderPresenceMeta = (r: RiderRecord) => {
+    const p = r.presence;
+    const hbLabel = p?.heartbeatAgeSec !== undefined && p?.heartbeatAgeSec !== null
+      ? formatAgeSeconds(p.heartbeatAgeSec)
+      : p?.lastHeartbeatAt
+        ? formatRelativeTimestamp(p.lastHeartbeatAt)
+        : "No signal";
+    const locLabel = p?.locationFresh
+      ? "Fresh"
+      : p?.lastLocationAt
+        ? "Stale"
+        : "No fix";
+    return (
+      <div className="space-y-0.5 text-[11px]">
+        <p className="tabular-nums text-ink">
+          <span className="text-muted">Heartbeat: </span>
+          {hbLabel}
+        </p>
+        <p>
+          <span className="text-muted">Location: </span>
+          <span
+            className={
+              p?.locationFresh
+                ? "font-semibold text-success"
+                : p?.lastLocationAt
+                  ? "font-semibold text-[#9E5705]"
+                  : "text-muted"
+            }
+          >
+            {locLabel}
+          </span>
+        </p>
+      </div>
     );
   };
 
@@ -232,8 +310,9 @@ export function BranchRidersTable({
                   <th className="py-3 pr-4">Rider</th>
                   <th className="py-3 pr-4">Contact</th>
                   <th className="py-3 pr-4">Branch</th>
-                  <th className="py-3 pr-4">Status</th>
-                  <th className="py-3 pr-4 text-right">Assigned Orders</th>
+                  <th className="py-3 pr-4">Presence</th>
+                  <th className="py-3 pr-4">Signal &amp; Location</th>
+                  <th className="py-3 pr-4 text-right">Current Delivery</th>
                   <th className="py-3 pr-4">Updated</th>
                   {canManageRiders && <th className="py-3 text-right">Actions</th>}
                 </tr>
@@ -272,8 +351,9 @@ export function BranchRidersTable({
                         </span>
                       </td>
                       <td className="py-3 pr-4">{renderStatusPill(r)}</td>
+                      <td className="py-3 pr-4">{renderPresenceMeta(r)}</td>
                       <td className="py-3 pr-4 text-right font-bold tabular-nums text-ink">
-                        {activeCount}
+                        {activeCount > 0 ? `In progress (${activeCount})` : "None"}
                       </td>
                       <td className="py-3 pr-4 text-muted">
                         {formatRelativeTimestamp(r.updatedAt)}
@@ -349,10 +429,12 @@ export function BranchRidersTable({
                   <div className="space-y-0.5 pl-10 text-[11px] text-muted">
                     <p className="truncate text-ink">{r.email}</p>
                     <p className="tabular-nums">
-                      {r.phone} · Active orders:{" "}
-                      <span className="font-bold text-ink">{activeCount}</span> · Updated{" "}
-                      {formatRelativeTimestamp(r.updatedAt)}
+                      {r.phone} · Delivery:{" "}
+                      <span className="font-bold text-ink">
+                        {activeCount > 0 ? `In progress (${activeCount})` : "None"}
+                      </span>
                     </p>
+                    {renderPresenceMeta(r)}
                   </div>
 
                   {canManageRiders && (

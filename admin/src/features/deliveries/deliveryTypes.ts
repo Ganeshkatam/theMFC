@@ -27,6 +27,30 @@ export type QueueFilterValue =
 
 export type RiderStatus = "active" | "suspended" | "revoked";
 
+export type RiderPresenceState =
+  | "OFFLINE"
+  | "ONLINE_AVAILABLE"
+  | "ONLINE_BUSY"
+  | "CONNECTION_LOST"
+  | "LOCATION_STALE"
+  | "INACTIVE";
+
+export interface RiderPresence {
+  state: RiderPresenceState;
+  label: string;
+  connected: boolean;
+  availableForAssignment: boolean;
+  hasActiveDelivery: boolean;
+  activeDeliveryCount: number;
+  lastHeartbeatAt: string | null;
+  heartbeatAgeSec: number | null;
+  lastLocationAt: string | null;
+  locationAgeSec: number | null;
+  locationFresh: boolean;
+  lastActivityAt: string | null;
+  appState?: "foreground" | "background" | null;
+}
+
 export interface RiderRecord {
   id: string;
   branchId: string;
@@ -36,6 +60,7 @@ export interface RiderRecord {
   status: RiderStatus;
   available?: boolean;
   membershipStatus?: string;
+  presence?: RiderPresence;
   createdAt?: string | null;
   updatedAt?: string | null;
 }
@@ -114,8 +139,24 @@ export function canAssignOrReassign(status: string): boolean {
   return status === "UNASSIGNED" || status === "ASSIGNED" || status === "ACCEPTED";
 }
 
-export function isRiderOnline(rider: Pick<RiderRecord, "status" | "available">): boolean {
+export function isRiderOnline(
+  rider: Pick<RiderRecord, "status" | "available" | "presence">
+): boolean {
+  if (rider.presence) {
+    return rider.status === "active" && rider.presence.connected;
+  }
   return rider.status === "active" && rider.available === true;
+}
+
+export function formatAgeSeconds(sec?: number | null): string {
+  if (sec === null || sec === undefined || !Number.isFinite(sec)) return "—";
+  if (sec < 5) return "Just now";
+  if (sec < 60) return `${Math.floor(sec)}s ago`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  return `${Math.floor(hr / 24)}d ago`;
 }
 
 export function computeDeliveryMetrics(
