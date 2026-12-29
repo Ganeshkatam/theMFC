@@ -29,11 +29,14 @@ import {
   customerRegisterLimiter,
   customerResetLimiter,
   customerVerifyResendLimiter,
+  mapsGeocodeLimiter,
+  mapsSearchLimiter,
   reviewSubmitLimiter,
   riderLocationLimiter,
   riderLoginLimiter,
   staffLoginLimiter,
 } from "./lib/rateLimit.mjs";
+import { mapplsService } from "./lib/mapplsService.mjs";
 import {
   getCustomerNotificationPreferences,
   getOrderTrackingProjection,
@@ -1908,6 +1911,64 @@ const server = http.createServer(async (req, res) => {
         200,
         { branches, updatedAt: dir?.updatedAt },
         { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-revalidate=30" }
+      );
+    }
+
+    // --- Public Maps Geocoding & Autosuggest (Mappls server-side with OSM fallback) ---
+    if (req.method === "GET" && pathname === "/maps/search") {
+      const rl = await mapsSearchLimiter.consume(getClientIp());
+      if (!rl.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { error: "Too many search requests. Please wait a moment." },
+          { "Retry-After": String(rl.retryAfterSec) }
+        );
+      }
+      const query = String(url.searchParams.get("q") || "").trim();
+      if (query.length < 2) {
+        return sendJson(req, res, 200, { provider: "none", results: [] });
+      }
+      const rawLat = url.searchParams.get("lat");
+      const rawLng = url.searchParams.get("lng");
+      const lat = rawLat !== null && rawLat !== "" ? Number(rawLat) : null;
+      const lng = rawLng !== null && rawLng !== "" ? Number(rawLng) : null;
+      const payload = await mapplsService.searchPlaces({ query, lat, lng });
+      return sendJson(
+        req,
+        res,
+        200,
+        payload,
+        { "Cache-Control": "public, max-age=30, stale-while-revalidate=60" }
+      );
+    }
+
+    if (req.method === "GET" && pathname === "/maps/reverse-geocode") {
+      const rl = await mapsGeocodeLimiter.consume(getClientIp());
+      if (!rl.allowed) {
+        return sendJson(
+          req,
+          res,
+          429,
+          { error: "Too many location lookups. Please wait a moment." },
+          { "Retry-After": String(rl.retryAfterSec) }
+        );
+      }
+      const rawLat = url.searchParams.get("lat");
+      const rawLng = url.searchParams.get("lng");
+      const lat = rawLat !== null && rawLat !== "" ? Number(rawLat) : NaN;
+      const lng = rawLng !== null && rawLng !== "" ? Number(rawLng) : NaN;
+      const payload = await mapplsService.reverseGeocode({ lat, lng });
+      if (!payload) {
+        return sendJson(req, res, 400, { error: "Valid lat and lng query parameters are required." });
+      }
+      return sendJson(
+        req,
+        res,
+        200,
+        payload,
+        { "Cache-Control": "public, max-age=120, stale-while-revalidate=300" }
       );
     }
 

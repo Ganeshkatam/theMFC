@@ -1,9 +1,17 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Crosshair, ExternalLink, MapPin } from "lucide-react";
 import type { GeoPoint, RiderLiveLocation } from "@/lib/orderProgress";
 import { formatLastUpdatedLabel } from "@/lib/orderProgress";
+import {
+  loadMapplsSdk,
+  removeMapplsOverlay,
+  type MapplsGlobal,
+  type MapplsInstance,
+  type MapplsMarkerInstance,
+  type MapplsOverlayInstance,
+} from "@/lib/mapplsLoader";
 import {
   buildTeardropPinHtml,
   createStreetBasemapLayer,
@@ -44,15 +52,34 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
+function buildBranchPinHtml() {
+  return buildTeardropPinHtml({
+    color: "#78350F",
+    size: 32,
+    innerHtml:
+      '<span style="color:#FFFFFF;font-size:11px;font-weight:800;font-family:sans-serif;line-height:1;">M</span>',
+  });
+}
+
+function buildDestinationPinHtml() {
+  return buildTeardropPinHtml({
+    color: "#15803D",
+    size: 30,
+  });
+}
+
+function buildRiderPinHtml(heading?: number | null) {
+  const arrow =
+    typeof heading === "number" && Number.isFinite(heading)
+      ? `<div style="transform:rotate(${Math.round(heading)}deg);width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:10px solid #FFFFFF;margin-top:-2px;"></div>`
+      : `<div style="width:10px;height:10px;border-radius:9999px;background:#FFFFFF;"></div>`;
+  return `<div class="mfc-rider-beacon" style="width:34px;height:34px;border-radius:9999px;background:#EA580C;border:3px solid #FFFFFF;box-shadow:0 4px 12px rgba(36,19,9,0.3);display:flex;align-items:center;justify-content:center;">${arrow}</div>`;
+}
+
 function buildBranchIcon(L: typeof import("leaflet")) {
   return L.divIcon({
     className: "mfc-live-pin",
-    html: buildTeardropPinHtml({
-      color: "#78350F",
-      size: 32,
-      innerHtml:
-        '<span style="color:#FFFFFF;font-size:11px;font-weight:800;font-family:sans-serif;line-height:1;">M</span>',
-    }),
+    html: buildBranchPinHtml(),
     iconSize: [32, 32],
     iconAnchor: [16, 30],
   });
@@ -61,23 +88,16 @@ function buildBranchIcon(L: typeof import("leaflet")) {
 function buildDestinationIcon(L: typeof import("leaflet")) {
   return L.divIcon({
     className: "mfc-live-pin",
-    html: buildTeardropPinHtml({
-      color: "#15803D",
-      size: 30,
-    }),
+    html: buildDestinationPinHtml(),
     iconSize: [30, 30],
     iconAnchor: [15, 28],
   });
 }
 
 function buildRiderIcon(L: typeof import("leaflet"), heading?: number | null) {
-  const arrow =
-    typeof heading === "number" && Number.isFinite(heading)
-      ? `<div style="transform:rotate(${Math.round(heading)}deg);width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:10px solid #FFFFFF;margin-top:-2px;"></div>`
-      : `<div style="width:10px;height:10px;border-radius:9999px;background:#FFFFFF;"></div>`;
   return L.divIcon({
     className: "mfc-live-pin",
-    html: `<div class="mfc-rider-beacon" style="width:34px;height:34px;border-radius:9999px;background:#EA580C;border:3px solid #FFFFFF;box-shadow:0 4px 12px rgba(36,19,9,0.3);display:flex;align-items:center;justify-content:center;">${arrow}</div>`,
+    html: buildRiderPinHtml(heading),
     iconSize: [34, 34],
     iconAnchor: [17, 17],
   });
@@ -91,7 +111,11 @@ export function LiveDeliveryMap({
   isActiveDelivery,
   nowMs,
 }: LiveDeliveryMapProps) {
+  const reactId = useId();
+  const mapContainerId = `mfc-live-map-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // Leaflet refs (fallback)
   const leafletRef = useRef<typeof import("leaflet") | null>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
   const branchMarkerRef = useRef<import("leaflet").Marker | null>(null);
@@ -99,24 +123,66 @@ export function LiveDeliveryMap({
   const riderMarkerRef = useRef<import("leaflet").Marker | null>(null);
   const accuracyCircleRef = useRef<import("leaflet").Circle | null>(null);
   const routeLineRef = useRef<import("leaflet").Polyline | null>(null);
+
+  // Mappls refs (primary when NEXT_PUBLIC_MAPPLS_API_KEY is configured)
+  const mapplsRef = useRef<MapplsGlobal | null>(null);
+  const mapplsMapRef = useRef<MapplsInstance | null>(null);
+  const mapplsBranchMarkerRef = useRef<MapplsMarkerInstance | null>(null);
+  const mapplsDestMarkerRef = useRef<MapplsMarkerInstance | null>(null);
+  const mapplsRiderMarkerRef = useRef<MapplsMarkerInstance | null>(null);
+  const mapplsRiderHeadingRef = useRef<number | null>(null);
+  const mapplsCircleRef = useRef<MapplsOverlayInstance | null>(null);
+  const mapplsLineRef = useRef<MapplsOverlayInstance | null>(null);
+
   const hasFittedRef = useRef(false);
   const [mapReady, setMapReady] = useState(false);
+  const [localNowMs, setLocalNowMs] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (nowMs !== undefined) return;
+    const tick = () => setLocalNowMs(Date.now());
+    const id = window.setTimeout(tick, 0);
+    const interval = window.setInterval(tick, 15_000);
+    return () => {
+      window.clearTimeout(id);
+      window.clearInterval(interval);
+    };
+  }, [nowMs]);
 
   const validBranch = isValidPoint(branchLocation) ? branchLocation : null;
   const validDest = isValidPoint(destination) ? destination : null;
   const validRider = isValidPoint(riderLocation) ? riderLocation : null;
 
   const fitAllPoints = useCallback(() => {
-    const map = mapRef.current;
-    const L = leafletRef.current;
-    if (!map || !L) return;
-
     const coords: [number, number][] = [];
     if (validBranch) coords.push([validBranch.latitude, validBranch.longitude]);
     if (validDest) coords.push([validDest.latitude, validDest.longitude]);
     if (validRider) coords.push([validRider.latitude, validRider.longitude]);
 
     if (coords.length === 0) return;
+
+    if (mapplsMapRef.current && mapplsRef.current) {
+      if (coords.length === 1) {
+        mapplsMapRef.current.setCenter({ lat: coords[0][0], lng: coords[0][1] });
+        mapplsMapRef.current.setZoom(15);
+        return;
+      }
+      if (typeof mapplsRef.current.fitBounds === "function") {
+        mapplsRef.current.fitBounds({
+          map: mapplsMapRef.current,
+          bounds: coords.map(([lat, lng]) => [lng, lat]),
+          options: { padding: 60, duration: 500 },
+        });
+      } else {
+        mapplsMapRef.current.setCenter({ lat: coords[0][0], lng: coords[0][1] });
+      }
+      return;
+    }
+
+    const map = mapRef.current;
+    const L = leafletRef.current;
+    if (!map || !L) return;
+
     if (coords.length === 1) {
       map.setView(coords[0], 15, { animate: true });
       return;
@@ -125,14 +191,12 @@ export function LiveDeliveryMap({
     map.fitBounds(bounds.pad(0.25), { maxZoom: 16, animate: true });
   }, [validBranch, validDest, validRider]);
 
-  // Initialize Leaflet map once
+  // Initialize Mappls SDK v3 (when configured) or fall back to Leaflet + OpenStreetMap
   useEffect(() => {
     let mounted = true;
 
     const init = async () => {
-      if (!containerRef.current || mapRef.current) return;
-      const L = (await import("leaflet")).default;
-      if (!mounted || !containerRef.current) return;
+      if (!containerRef.current || mapRef.current || mapplsMapRef.current) return;
 
       const fallbackPoint: [number, number] = validRider
         ? [validRider.latitude, validRider.longitude]
@@ -141,6 +205,38 @@ export function LiveDeliveryMap({
           : validBranch
             ? [validBranch.latitude, validBranch.longitude]
             : [17.9265, 83.4285];
+
+      const mappls = await loadMapplsSdk();
+      if (!mounted || !containerRef.current) return;
+
+      if (mappls) {
+        try {
+          const map = new mappls.Map(mapContainerId, {
+            center: { lat: fallbackPoint[0], lng: fallbackPoint[1] },
+            zoom: 14,
+            zoomControl: true,
+            location: false,
+            clickableIcons: false,
+          });
+          mapplsRef.current = mappls;
+          mapplsMapRef.current = map;
+          hasFittedRef.current = false;
+
+          map.on("load", () => {
+            if (!mounted) return;
+            map.resize?.();
+            setMapReady(true);
+          });
+          return;
+        } catch {
+          mapplsRef.current = null;
+          mapplsMapRef.current = null;
+          if (containerRef.current) containerRef.current.innerHTML = "";
+        }
+      }
+
+      const L = (await import("leaflet")).default;
+      if (!mounted || !containerRef.current) return;
 
       const map = L.map(containerRef.current, {
         center: fallbackPoint,
@@ -171,6 +267,26 @@ export function LiveDeliveryMap({
 
     return () => {
       mounted = false;
+      removeMapplsOverlay(mapplsRef.current, mapplsMapRef.current, mapplsBranchMarkerRef.current);
+      removeMapplsOverlay(mapplsRef.current, mapplsMapRef.current, mapplsDestMarkerRef.current);
+      removeMapplsOverlay(mapplsRef.current, mapplsMapRef.current, mapplsRiderMarkerRef.current);
+      removeMapplsOverlay(mapplsRef.current, mapplsMapRef.current, mapplsCircleRef.current);
+      removeMapplsOverlay(mapplsRef.current, mapplsMapRef.current, mapplsLineRef.current);
+      mapplsBranchMarkerRef.current = null;
+      mapplsDestMarkerRef.current = null;
+      mapplsRiderMarkerRef.current = null;
+      mapplsCircleRef.current = null;
+      mapplsLineRef.current = null;
+      if (mapplsMapRef.current) {
+        try {
+          mapplsMapRef.current.remove?.();
+        } catch {
+          // Safe cleanup on unmount
+        }
+        mapplsMapRef.current = null;
+      }
+      mapplsRef.current = null;
+
       branchMarkerRef.current = null;
       destMarkerRef.current = null;
       riderMarkerRef.current = null;
@@ -190,9 +306,157 @@ export function LiveDeliveryMap({
 
   // Incrementally update markers & bounds when live coordinates arrive
   useEffect(() => {
+    if (!mapReady) return;
+
+    // --- Mappls SDK v3 branch ---
+    const mappls = mapplsRef.current;
+    const mMap = mapplsMapRef.current;
+    if (mappls && mMap) {
+      if (validBranch) {
+        const pos = { lat: validBranch.latitude, lng: validBranch.longitude };
+        if (!mapplsBranchMarkerRef.current) {
+          mapplsBranchMarkerRef.current = new mappls.Marker({
+            map: mMap,
+            position: pos,
+            html: buildBranchPinHtml(),
+            popupHtml: `<strong>${escapeHtml(branchLocation?.name || "MFC Branch")}</strong>`,
+            fitbounds: false,
+          });
+        } else {
+          mapplsBranchMarkerRef.current.setPosition?.(pos);
+        }
+      } else if (mapplsBranchMarkerRef.current) {
+        removeMapplsOverlay(mappls, mMap, mapplsBranchMarkerRef.current);
+        mapplsBranchMarkerRef.current = null;
+      }
+
+      if (validDest) {
+        const pos = { lat: validDest.latitude, lng: validDest.longitude };
+        if (!mapplsDestMarkerRef.current) {
+          mapplsDestMarkerRef.current = new mappls.Marker({
+            map: mMap,
+            position: pos,
+            html: buildDestinationPinHtml(),
+            popupHtml: "<strong>Delivery Drop-off</strong>",
+            fitbounds: false,
+          });
+        } else {
+          mapplsDestMarkerRef.current.setPosition?.(pos);
+        }
+      } else if (mapplsDestMarkerRef.current) {
+        removeMapplsOverlay(mappls, mMap, mapplsDestMarkerRef.current);
+        mapplsDestMarkerRef.current = null;
+      }
+
+      if (validRider) {
+        const pos = { lat: validRider.latitude, lng: validRider.longitude };
+        const heading =
+          typeof riderLocation?.heading === "number" && Number.isFinite(riderLocation.heading)
+            ? Math.round(riderLocation.heading)
+            : null;
+        const label = riderName?.trim()
+          ? `Partner: ${escapeHtml(riderName.trim())}`
+          : "Delivery Partner";
+        const headingChanged =
+          mapplsRiderHeadingRef.current === null
+            ? heading !== null
+            : heading === null || Math.abs(heading - mapplsRiderHeadingRef.current) >= 10;
+
+        if (!mapplsRiderMarkerRef.current || headingChanged) {
+          if (mapplsRiderMarkerRef.current) {
+            removeMapplsOverlay(mappls, mMap, mapplsRiderMarkerRef.current);
+          }
+          mapplsRiderMarkerRef.current = new mappls.Marker({
+            map: mMap,
+            position: pos,
+            html: buildRiderPinHtml(heading),
+            popupHtml: `<strong>${label}</strong>`,
+            fitbounds: false,
+          });
+          mapplsRiderHeadingRef.current = heading;
+        } else {
+          mapplsRiderMarkerRef.current.setPosition?.(pos);
+        }
+
+        const acc = riderLocation?.accuracyM;
+        if (
+          mappls.Circle &&
+          typeof acc === "number" &&
+          Number.isFinite(acc) &&
+          acc > 5 &&
+          acc <= 1000
+        ) {
+          if (mapplsCircleRef.current?.setCenter && mapplsCircleRef.current?.setRadius) {
+            mapplsCircleRef.current.setCenter(pos);
+            mapplsCircleRef.current.setRadius(acc);
+          } else {
+            removeMapplsOverlay(mappls, mMap, mapplsCircleRef.current);
+            mapplsCircleRef.current = new mappls.Circle({
+              map: mMap,
+              center: pos,
+              radius: acc,
+              strokeColor: "#EA580C",
+              strokeWeight: 1,
+              fillColor: "#EA580C",
+              fillOpacity: 0.08,
+            });
+          }
+        } else if (mapplsCircleRef.current) {
+          removeMapplsOverlay(mappls, mMap, mapplsCircleRef.current);
+          mapplsCircleRef.current = null;
+        }
+      } else {
+        removeMapplsOverlay(mappls, mMap, mapplsRiderMarkerRef.current);
+        removeMapplsOverlay(mappls, mMap, mapplsCircleRef.current);
+        mapplsRiderMarkerRef.current = null;
+        mapplsCircleRef.current = null;
+        mapplsRiderHeadingRef.current = null;
+      }
+
+      const PolylineCtor = mappls.polyline || mappls.Polyline;
+      const linePath: Array<{ lat: number; lng: number }> = [];
+      if (validRider && validDest) {
+        linePath.push(
+          { lat: validRider.latitude, lng: validRider.longitude },
+          { lat: validDest.latitude, lng: validDest.longitude }
+        );
+      } else if (validBranch && validDest) {
+        linePath.push(
+          { lat: validBranch.latitude, lng: validBranch.longitude },
+          { lat: validDest.latitude, lng: validDest.longitude }
+        );
+      }
+
+      if (PolylineCtor && linePath.length === 2) {
+        if (mapplsLineRef.current?.setPath) {
+          mapplsLineRef.current.setPath(linePath);
+        } else {
+          removeMapplsOverlay(mappls, mMap, mapplsLineRef.current);
+          mapplsLineRef.current = new PolylineCtor({
+            map: mMap,
+            path: linePath,
+            strokeColor: "#EA580C",
+            strokeOpacity: 0.7,
+            strokeWeight: 3,
+            fitbounds: false,
+          });
+        }
+      } else if (mapplsLineRef.current) {
+        removeMapplsOverlay(mappls, mMap, mapplsLineRef.current);
+        mapplsLineRef.current = null;
+      }
+
+      if (!hasFittedRef.current) {
+        hasFittedRef.current = true;
+        fitAllPoints();
+      }
+      return;
+    }
+
+    // --- Leaflet + OpenStreetMap fallback branch ---
     const map = mapRef.current;
     const L = leafletRef.current;
-    if (!mapReady || !map || !L) return;
+    if (!map || !L) return;
 
     // Branch marker
     if (validBranch) {
@@ -326,9 +590,12 @@ export function LiveDeliveryMap({
     ? Date.parse(riderLocation.updatedAt)
     : NaN;
   const hasRiderTimestamp = Number.isFinite(riderUpdatedMs);
-  const currentNow = nowMs ?? Date.now();
+  const currentNow = nowMs ?? localNowMs ?? riderUpdatedMs;
   const riderIsFresh =
-    validRider && hasRiderTimestamp && currentNow - riderUpdatedMs < RIDER_STALE_MS;
+    validRider &&
+    hasRiderTimestamp &&
+    (nowMs !== undefined || localNowMs !== null) &&
+    currentNow - riderUpdatedMs < RIDER_STALE_MS;
   const riderAgeLabel = hasRiderTimestamp
     ? formatLastUpdatedLabel(riderUpdatedMs, currentNow)
     : "";
@@ -393,6 +660,7 @@ export function LiveDeliveryMap({
       </div>
 
       <div
+        id={mapContainerId}
         ref={containerRef}
         className="relative z-0 h-[270px] w-full bg-[#F4EFE8] sm:h-[330px]"
       />

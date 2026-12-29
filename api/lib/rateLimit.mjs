@@ -198,3 +198,15 @@ export const riderLocationLimiter = createRateLimiter({
   maxAttempts: 30,
   namespace: "mfc:rl:rider-location",
 });
+
+export const mapsSearchLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxAttempts: 60,
+  namespace: "mfc:rl:maps-search",
+});
+
+export const mapsGeocodeLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxAttempts: 60,
+  namespace: "mfc:rl:maps-geocode",
+});
