@@ -87,6 +87,7 @@ export interface MenuItem {
   imageUrl?: string;
   variants?: MenuItemVariant[];
   activeOffer?: ProductOffer;
+  updatedAt?: string;
 }
 
 export interface MenuCategory {

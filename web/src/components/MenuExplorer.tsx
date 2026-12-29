@@ -38,8 +38,6 @@ import type {
 } from "@/lib/types";
 import { formatMenuItemRate } from "@/lib/format";
 import { getMenuItemImage } from "@/lib/images";
-import { getPublicApiBase } from "@/lib/env";
-import { sanitizeMediaUrlsDeep } from "@/lib/mediaUrl";
 import {
   DEFAULT_MENU_QUERY,
   MENU_AVAILABILITY_OPTIONS,
@@ -48,7 +46,6 @@ import {
   buildMenuHref,
   hasActiveMenuFilters,
   parseMenuQuery,
-  serializeMenuQuery,
   updateMenuQuery,
   type MenuAvailabilityFilter,
   type MenuDietFilter,
@@ -183,16 +180,21 @@ function MenuDishCard({
           className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
         />
 
-        {showOffer && item.activeOffer ? (
-          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-[#C2410C] px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
-            <Tag className="h-2.5 w-2.5" aria-hidden="true" />
-            {item.activeOffer.offerLabel}
-          </span>
-        ) : item.featured ? (
-          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-[#FBE7C6]/95 px-2 py-0.5 text-[10.5px] font-bold text-[#8A4A0B] shadow-2xs">
-            <Star className="h-2.5 w-2.5 fill-[#D95B16] text-[#D95B16]" aria-hidden="true" />
-            Popular
-          </span>
+        {(showOffer && item.activeOffer) || item.featured ? (
+          <div className="pointer-events-none absolute left-2 top-2 flex max-w-[calc(100%-4.25rem)] flex-wrap items-center gap-1">
+            {showOffer && item.activeOffer ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#C2410C] px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
+                <Tag className="h-2.5 w-2.5" aria-hidden="true" />
+                {item.activeOffer.offerLabel}
+              </span>
+            ) : null}
+            {item.featured ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#FBE7C6]/95 px-2 py-0.5 text-[10.5px] font-bold text-[#8A4A0B] shadow-2xs">
+                <Star className="h-2.5 w-2.5 fill-[#D95B16] text-[#D95B16]" aria-hidden="true" />
+                Popular
+              </span>
+            ) : null}
+          </div>
         ) : null}
 
         {!item.available ? (
@@ -348,6 +350,13 @@ function MenuDishCard({
   );
 }
 
+function getEffectiveItemPrice(item: MenuItem): number | null {
+  if (item.activeOffer && item.activeOffer.discountInr > 0) {
+    return item.activeOffer.sellingPrice;
+  }
+  return item.rate;
+}
+
 function filterAndPaginateLocal(
   items: MenuItem[],
   scopedCatIds: Set<string>,
@@ -360,10 +369,11 @@ function filterAndPaginateLocal(
     if (state.diet === "veg" && item.dietary !== "veg") return false;
     if (state.diet === "non_veg" && item.dietary !== "non-veg") return false;
     if (state.availability === "available" && !item.available) return false;
-    if (state.minPrice !== undefined && (item.rate === null || item.rate < state.minPrice)) {
+    const effectivePrice = getEffectiveItemPrice(item);
+    if (state.minPrice !== undefined && (effectivePrice === null || effectivePrice < state.minPrice)) {
       return false;
     }
-    if (state.maxPrice !== undefined && (item.rate === null || item.rate > state.maxPrice)) {
+    if (state.maxPrice !== undefined && (effectivePrice === null || effectivePrice > state.maxPrice)) {
       return false;
     }
     if (state.offer && !(item.activeOffer && item.activeOffer.discountInr > 0)) {
@@ -384,14 +394,26 @@ function filterAndPaginateLocal(
   const sorted = [...filtered].sort((a, b) => {
     switch (state.sort) {
       case "price_asc":
-        return (a.rate ?? Number.MAX_SAFE_INTEGER) - (b.rate ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name);
+        return (
+          (getEffectiveItemPrice(a) ?? Number.MAX_SAFE_INTEGER) -
+            (getEffectiveItemPrice(b) ?? Number.MAX_SAFE_INTEGER) ||
+          a.name.localeCompare(b.name)
+        );
       case "price_desc":
-        return (b.rate ?? -1) - (a.rate ?? -1) || a.name.localeCompare(b.name);
+        return (
+          (getEffectiveItemPrice(b) ?? -1) - (getEffectiveItemPrice(a) ?? -1) ||
+          a.name.localeCompare(b.name)
+        );
       case "name_asc":
         return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
       case "name_desc":
         return b.name.localeCompare(a.name) || a.id.localeCompare(b.id);
-      case "newest":
+      case "newest": {
+        const ta = a.updatedAt ? Date.parse(a.updatedAt) : 0;
+        const tb = b.updatedAt ? Date.parse(b.updatedAt) : 0;
+        if (tb !== ta) return tb - ta;
+        return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+      }
       case "popular":
       default: {
         const feat = Number(Boolean(b.featured)) - Number(Boolean(a.featured));
@@ -657,34 +679,30 @@ export function MenuExplorer({
   const [addedId, setAddedId] = useState<string | null>(null);
   const [activeItem, setActiveItem] = useState<MenuItem | null>(null);
 
-  const [remoteItems, setRemoteItems] = useState<MenuItem[] | null>(
-    initialPageItems && (!initialState || initialState.page === 1) ? initialPageItems : null
-  );
-  const [remotePagination, setRemotePagination] = useState<MenuPaginationMeta | null>(
-    initialPagination && (!initialState || initialState.page === 1) ? initialPagination : null
-  );
-  const [invalidCategory, setInvalidCategory] = useState(initialInvalidCategory);
-  const [isFetching, setIsFetching] = useState(false);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [localVisibleCount, setLocalVisibleCount] = useState(queryState.limit);
+  const filterKey = `${queryState.category}|${queryState.q}|${queryState.sort}|${queryState.diet}|${queryState.availability}|${queryState.offer ? 1 : 0}|${queryState.minPrice ?? ""}|${queryState.maxPrice ?? ""}|${queryState.limit}`;
+  const [visibleState, setVisibleState] = useState<{ key: string; count: number }>({
+    key: filterKey,
+    count: queryState.limit,
+  });
+  const localVisibleCount =
+    visibleState.key === filterKey ? visibleState.count : queryState.limit;
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
-  const appendAbortRef = useRef<AbortController | null>(null);
-  const loadingMoreGuardRef = useRef(false);
+  const isFetching = false;
+  const isLoadingMore = false;
 
-  const filterKey = useMemo(
-    () => serializeMenuQuery({ ...queryState, page: 1 }, { includeDefaults: true }).toString(),
-    [queryState]
-  );
-
-  const lastFetchedFilterRef = useRef<string>(
-    initialPageItems && initialState && initialState.page === 1
-      ? serializeMenuQuery({ ...initialState, page: 1 }, { includeDefaults: true }).toString()
-      : ""
-  );
+  // Keep reference to optional legacy props without unused-var lint errors
+  void initialPageItems;
+  void initialPagination;
 
   // Sync draft input when URL changes via Back/Forward or category/chip clicks
   useEffect(() => {
-    setSearchDraft(queryState.q);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) setSearchDraft(queryState.q);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [queryState.q]);
 
   const scopedCategories = useMemo(() => {
@@ -699,6 +717,12 @@ export function MenuExplorer({
     () => new Set<string>(scopedCategories.map((c) => c.id)),
     [scopedCategories]
   );
+
+  // Derive category validity synchronously without an effect
+  const invalidCategory = syncUrl
+    ? queryState.category !== "all" &&
+      (!isV1RestaurantCategory(queryState.category) || !scopedCatIds.has(queryState.category))
+    : initialInvalidCategory;
 
   const applyPatch = useCallback(
     (patch: Partial<MenuQueryState>, { replace = false } = {}) => {
@@ -730,77 +754,8 @@ export function MenuExplorer({
     };
   }, [searchDraft, queryState.q, syncUrl, applyPatch]);
 
-  // Fetch initial chunk (page 1) whenever category/search/filter/sort URL state changes
-  useEffect(() => {
-    setLocalVisibleCount(queryState.limit);
-    appendAbortRef.current?.abort();
-    appendAbortRef.current = null;
-    loadingMoreGuardRef.current = false;
-    setIsLoadingMore(false);
-
-    if (!syncUrl) return;
-    const categoryInvalid =
-      queryState.category !== "all" &&
-      (!isV1RestaurantCategory(queryState.category) || !scopedCatIds.has(queryState.category));
-
-    if (categoryInvalid) {
-      setInvalidCategory(true);
-      setRemoteItems([]);
-      setRemotePagination({ page: 1, limit: queryState.limit, total: 0, totalPages: 0 });
-      return;
-    }
-
-    setInvalidCategory(false);
-    if (filterKey === lastFetchedFilterRef.current && remoteItems !== null) {
-      return;
-    }
-
-    const controller = new AbortController();
-    setIsFetching(true);
-    fetch(`${getPublicApiBase()}/menu?${filterKey}`, {
-      signal: controller.signal,
-      cache: "no-store",
-    })
-      .then(async (res) => {
-        if (res.status === 400) {
-          const d = (await res.json().catch(() => ({}))) as { code?: string };
-          if (d.code === "INVALID_CATEGORY") {
-            setInvalidCategory(true);
-            setRemoteItems([]);
-            setRemotePagination({ page: 1, limit: queryState.limit, total: 0, totalPages: 0 });
-            return;
-          }
-          throw new Error("Invalid menu query");
-        }
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = sanitizeMediaUrlsDeep(
-          (await res.json()) as {
-            items?: MenuItem[];
-            pagination?: MenuPaginationMeta;
-          }
-        );
-        if (Array.isArray(data.items) && data.pagination) {
-          lastFetchedFilterRef.current = filterKey;
-          setRemoteItems(filterV1RestaurantMenu(data.items));
-          setRemotePagination(data.pagination);
-        } else {
-          setRemoteItems(null);
-          setRemotePagination(null);
-        }
-      })
-      .catch((err) => {
-        if (err?.name === "AbortError") return;
-        setRemoteItems(null);
-        setRemotePagination(null);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsFetching(false);
-      });
-
-    return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [syncUrl, filterKey, scopedCatIds, queryState.category, queryState.limit]);
-
+  // Catalogue is already loaded via readStore() + kept fresh by StoreSyncPoller/CataloguePatchContext,
+  // so filtering, sorting, searching, and infinite reveal run instantaneously with 0 extra API hits.
   const activeFilters = hasActiveMenuFilters(queryState);
   const showGroupedSections =
     !compact &&
@@ -832,7 +787,7 @@ export function MenuExplorer({
       .filter((group) => group.items.length > 0);
   }, [showGroupedSections, scopedCategories, items, scopedCatIds, queryState.availability]);
 
-  const fallbackPage = useMemo(
+  const localPage = useMemo(
     () =>
       filterAndPaginateLocal(items, scopedCatIds, {
         ...queryState,
@@ -842,8 +797,8 @@ export function MenuExplorer({
     [items, scopedCatIds, queryState, localVisibleCount]
   );
 
-  const displayedItems = remoteItems ?? fallbackPage.items;
-  const pagination = remotePagination ?? fallbackPage.pagination;
+  const displayedItems = localPage.items;
+  const pagination = localPage.pagination;
   const hasMoreItems =
     !showGroupedSections &&
     !invalidCategory &&
@@ -852,82 +807,19 @@ export function MenuExplorer({
   const remainingCount = Math.max(0, pagination.total - displayedItems.length);
 
   const loadMoreItems = useCallback(() => {
-    if (showGroupedSections || invalidCategory || isFetching || loadingMoreGuardRef.current) {
-      return;
-    }
+    if (showGroupedSections || invalidCategory) return;
     if (displayedItems.length >= pagination.total) return;
-
-    // Local fallback mode: simply reveal next chunk on demand
-    if (remoteItems === null || !syncUrl) {
-      setLocalVisibleCount((prev) => prev + queryState.limit);
-      return;
-    }
-
-    const nextPage = (remotePagination?.page ?? 1) + 1;
-    if (remotePagination && nextPage > remotePagination.totalPages) return;
-
-    loadingMoreGuardRef.current = true;
-    setIsLoadingMore(true);
-    appendAbortRef.current?.abort();
-    const controller = new AbortController();
-    appendAbortRef.current = controller;
-
-    const nextQs = serializeMenuQuery(
-      { ...queryState, page: nextPage },
-      { includeDefaults: true }
-    ).toString();
-
-    fetch(`${getPublicApiBase()}/menu?${nextQs}`, {
-      signal: controller.signal,
-      cache: "no-store",
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = sanitizeMediaUrlsDeep(
-          (await res.json()) as {
-            items?: MenuItem[];
-            pagination?: MenuPaginationMeta;
-          }
-        );
-        if (!Array.isArray(data.items) || !data.pagination) return;
-        const incoming = filterV1RestaurantMenu(data.items);
-        setRemoteItems((prev) => {
-          const base = prev ?? [];
-          const seen = new Set(base.map((x) => x.id));
-          const merged = [...base];
-          for (const item of incoming) {
-            if (!seen.has(item.id)) {
-              seen.add(item.id);
-              merged.push(item);
-            }
-          }
-          return merged;
-        });
-        setRemotePagination(data.pagination);
-      })
-      .catch((err) => {
-        if (err?.name === "AbortError") return;
-        // Gracefully reveal remaining dishes from the SSR catalogue on transient fetch failure
-        const nextCount = displayedItems.length + queryState.limit;
-        setRemoteItems(null);
-        setRemotePagination(null);
-        setLocalVisibleCount(nextCount);
-      })
-      .finally(() => {
-        if (appendAbortRef.current === controller) appendAbortRef.current = null;
-        loadingMoreGuardRef.current = false;
-        setIsLoadingMore(false);
-      });
+    setVisibleState((prev) => {
+      const base = prev.key === filterKey ? prev.count : queryState.limit;
+      return { key: filterKey, count: base + queryState.limit };
+    });
   }, [
     showGroupedSections,
     invalidCategory,
-    isFetching,
     displayedItems.length,
     pagination.total,
-    remoteItems,
-    remotePagination,
-    syncUrl,
-    queryState,
+    filterKey,
+    queryState.limit,
   ]);
 
   // Automatically load next chunk on scroll when the sentinel approaches the viewport

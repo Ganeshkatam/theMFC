@@ -94,6 +94,7 @@ export const MenuItemSchema = z.object({
   imageUrl: z.string().optional(),
   variants: z.array(MenuItemVariantSchema).optional(),
   activeOffer: ProductOfferSchema.optional(),
+  updatedAt: z.string().optional(),
 });
 
 export const MenuCategorySchema = z.object({

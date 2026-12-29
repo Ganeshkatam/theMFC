@@ -1488,14 +1488,22 @@ const server = http.createServer(async (req, res) => {
               );
             }
             if (qState.minPrice !== null) {
-              items = items.filter(
-                (i) => typeof i.rate === "number" && i.rate >= qState.minPrice
-              );
+              items = items.filter((i) => {
+                const effective =
+                  i.activeOffer && i.activeOffer.discountInr > 0
+                    ? i.activeOffer.sellingPrice
+                    : i.rate;
+                return typeof effective === "number" && effective >= qState.minPrice;
+              });
             }
             if (qState.maxPrice !== null) {
-              items = items.filter(
-                (i) => typeof i.rate === "number" && i.rate <= qState.maxPrice
-              );
+              items = items.filter((i) => {
+                const effective =
+                  i.activeOffer && i.activeOffer.discountInr > 0
+                    ? i.activeOffer.sellingPrice
+                    : i.rate;
+                return typeof effective === "number" && effective <= qState.maxPrice;
+              });
             }
             if (qState.offer) {
               items = items.filter((i) => Boolean(i.activeOffer && i.activeOffer.discountInr > 0));

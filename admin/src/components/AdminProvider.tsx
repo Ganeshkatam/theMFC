@@ -149,7 +149,19 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         const status = (err as { status?: number })?.status;
         if (active && meNetworkOrServerError && (!status || status >= 500)) {
-          setApiUnavailable(true);
+          if (hadToken) {
+            setApiUnavailable(true);
+          } else {
+            // Do not block the login screen (or preview origins blocked by CORS)
+            // behind a full-screen outage page when the visitor has no active session.
+            setNeedsSetup(false);
+            setApiUnavailable(false);
+            setSessionNotice(
+              status && status >= 500
+                ? "Unable to reach the server right now. Please try again in a moment."
+                : ""
+            );
+          }
         }
       } finally {
         window.clearTimeout(timeoutId);

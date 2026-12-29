@@ -100,6 +100,12 @@ function mapCategoryRow(r) {
 }
 
 function mapMenuRow(r, variants = []) {
+  const updatedAtIso =
+    r.updated_at instanceof Date
+      ? r.updated_at.toISOString()
+      : typeof r.updated_at === "string"
+        ? r.updated_at
+        : undefined;
   return {
     id: r.id,
     name: r.name,
@@ -118,6 +124,7 @@ function mapMenuRow(r, variants = []) {
     imageUrl: r.image_url,
     ...(r.description ? { description: r.description } : {}),
     ...(r.note ? { note: r.note } : {}),
+    ...(updatedAtIso ? { updatedAt: updatedAtIso } : {}),
     ...(variants.length > 0 ? { variants } : {}),
   };
 }
@@ -551,7 +558,7 @@ async function fetchStoreFromDb() {
     pool.query(
       `SELECT id, name, category_id, floor, dietary, rate, unit,
               rate_source, available, featured, is_chef_combo, combo_sort_order,
-              description, note, image_url
+              description, note, image_url, updated_at
        FROM menu_items
        ORDER BY created_at ASC, id ASC`
     ),

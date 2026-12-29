@@ -3,18 +3,12 @@ import Image from "next/image";
 import { Leaf, UtensilsCrossed, Zap } from "lucide-react";
 import { readStore } from "@/lib/store";
 import { MenuExplorer } from "@/components/MenuExplorer";
-import {
-  parseMenuQuery,
-  serializeMenuQuery,
-} from "@/lib/menuQuery";
+import { parseMenuQuery } from "@/lib/menuQuery";
 import {
   filterV1RestaurantCategories,
   filterV1RestaurantMenu,
   isV1RestaurantCategory,
 } from "@/lib/v1Scope";
-import { getPublicApiBase } from "@/lib/env";
-import { sanitizeMediaUrlsDeep } from "@/lib/mediaUrl";
-import type { MenuItem } from "@/lib/types";
 
 export const metadata: Metadata = {
   title: "Our Menu",
@@ -27,13 +21,6 @@ const MENU_HIGHLIGHTS = [
   { label: "Quality Ingredients", Icon: Leaf },
   { label: "Fast Service", Icon: Zap },
 ] as const;
-
-interface MenuApiPagination {
-  page: number;
-  limit: number;
-  total: number;
-  totalPages: number;
-}
 
 export default async function MenuPage({
   searchParams,
@@ -50,32 +37,6 @@ export default async function MenuPage({
   const invalidCategory =
     queryState.category !== "all" &&
     (!isV1RestaurantCategory(queryState.category) || !activeCatSet.has(queryState.category));
-
-  let initialItems: MenuItem[] | undefined;
-  let initialPagination: MenuApiPagination | undefined;
-
-  if (!invalidCategory) {
-    try {
-      const qs = serializeMenuQuery(queryState, { includeDefaults: true }).toString();
-      const res = await fetch(`${getPublicApiBase()}/menu?${qs}`, {
-        next: { revalidate: 15 },
-      });
-      if (res.ok) {
-        const data = sanitizeMediaUrlsDeep(
-          (await res.json()) as {
-            items?: MenuItem[];
-            pagination?: MenuApiPagination;
-          }
-        );
-        if (Array.isArray(data.items) && data.pagination) {
-          initialItems = filterV1RestaurantMenu(data.items);
-          initialPagination = data.pagination;
-        }
-      }
-    } catch {
-      // Fall back gracefully to store-provided catalogue filtering on transient API errors
-    }
-  }
 
   return (
     <div className="min-h-[80vh] bg-[#FDF7F0]">
@@ -148,8 +109,6 @@ export default async function MenuPage({
           categories={categories}
           items={allItems}
           initialState={queryState}
-          initialPageItems={initialItems}
-          initialPagination={initialPagination}
           initialInvalidCategory={invalidCategory}
         />
       </div>
