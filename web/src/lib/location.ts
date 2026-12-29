@@ -57,3 +57,39 @@ export function findNearestBranch(
   }
   return best;
 }
+
+/**
+ * Formats structured or reverse-geocoded address parts into a clean single line:
+ * - splits comma-separated chunks so nested Nominatim strings don't repeat
+ * - removes redundant trailing/standalone "India"
+ * - deduplicates repeated segments (case-insensitive)
+ * - appends PIN code once (only if not already present)
+ */
+export function formatCleanAddress(
+  parts: readonly (string | null | undefined)[],
+  pin?: string | null
+): string {
+  const cleanPin = String(pin || "").trim();
+  const seen = new Set<string>();
+  const tokens: string[] = [];
+
+  for (const part of parts) {
+    const raw = String(part || "").trim();
+    if (!raw) continue;
+    for (const seg of raw.split(",")) {
+      const cleaned = seg.trim();
+      if (!cleaned) continue;
+      const key = cleaned.toLowerCase();
+      if (key === "india") continue;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      tokens.push(cleaned);
+    }
+  }
+
+  if (cleanPin && !seen.has(cleanPin.toLowerCase())) {
+    tokens.push(cleanPin);
+  }
+
+  return tokens.join(", ");
+}

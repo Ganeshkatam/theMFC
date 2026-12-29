@@ -10,6 +10,7 @@ import React, {
   useState,
 } from "react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
+import { formatCleanAddress } from "@/lib/location";
 import { getPublicApiBase } from "@/lib/env";
 
 export type LocationSource =
@@ -154,22 +155,22 @@ function writeStored(state: StoredState) {
 }
 
 function formatServerAddress(row: ServerAddressRow): SavedAddress {
-  const parts = [
-    row.doorNo,
-    row.addressLine2,
-    row.street,
-    row.locality,
-    row.city,
-    row.state,
-  ]
-    .map((p) => String(p || "").trim())
-    .filter(Boolean);
-  const full = parts.join(", ");
+  const address = formatCleanAddress(
+    [
+      row.doorNo,
+      row.addressLine2,
+      row.street,
+      row.locality,
+      row.city,
+      row.state,
+    ],
+    row.pin
+  );
   return {
     id: row.id,
     tag: row.tag || "Home",
     label: row.tag || "Home",
-    address: row.pin ? `${full}, ${row.pin}` : full,
+    address,
     pin: row.pin || "",
     lat: typeof row.latitude === "number" ? row.latitude : null,
     lng: typeof row.longitude === "number" ? row.longitude : null,
@@ -419,9 +420,10 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
       const cleanPin = input.pin.trim();
 
       if (!customer) {
-        const fullAddr = [cleanDoor, cleanStreet, cleanLocality, cleanPin]
-          .filter(Boolean)
-          .join(", ");
+        const fullAddr = formatCleanAddress(
+          [cleanDoor, cleanStreet, cleanLocality],
+          cleanPin
+        );
         const created: SavedAddress = {
           id: editingId || `addr-${Date.now().toString(36)}`,
           tag: input.tag,

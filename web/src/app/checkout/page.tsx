@@ -17,21 +17,14 @@ export default async function CheckoutPage({
   const initialBranchId = sp?.branch?.trim() || "";
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10">
-      <header className="mb-8 border-b border-border-warm pb-6">
-        <p className="text-xs font-semibold uppercase tracking-widest text-saffron">
-          Checkout
-        </p>
-        <h1 className="mt-1 font-serif text-4xl font-semibold text-charcoal">
-          Continue to Checkout
-        </h1>
-      </header>
-
-      <CheckoutClient
-        branches={branches}
-        initialBranchId={initialBranchId}
-        initialTable={initialTable}
-      />
+    <div className="min-h-[82vh] bg-[#FDF7F0]">
+      <div className="mx-auto max-w-[1320px] px-4 py-6 sm:px-6 sm:py-9 lg:px-10">
+        <CheckoutClient
+          branches={branches}
+          initialBranchId={initialBranchId}
+          initialTable={initialTable}
+        />
+      </div>
     </div>
   );
 }

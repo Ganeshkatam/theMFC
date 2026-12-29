@@ -191,6 +191,7 @@ export async function checkReservationAvailability({
   const pool = getPool();
   const { rows } = await pool.query(
     `SELECT t.id, t.table_code, t.label, t.capacity,
+            t.section, t.floor_order, t.pos_x, t.pos_y,
             EXISTS (
               SELECT 1
               FROM table_reservations r
@@ -202,7 +203,7 @@ export async function checkReservationAvailability({
      FROM dining_tables t
      WHERE t.branch_id = $1
        AND t.active = TRUE
-     ORDER BY t.capacity ASC, t.table_code ASC`,
+     ORDER BY t.floor_order ASC, t.capacity ASC, t.table_code ASC`,
     [branchId, guestCount, startIso, endIso]
   );
 
@@ -210,20 +211,40 @@ export async function checkReservationAvailability({
   let maxTableCapacity = null;
   const matching = [];
   const openTables = [];
+  const sectionSet = new Set();
   let reservedTableCount = 0;
 
-  for (const t of rows) {
+  const allTables = rows.map((t) => {
     const cap = Number(t.capacity);
+    const section = String(t.section || "Main Floor").trim() || "Main Floor";
+    sectionSet.add(section);
     if (maxTableCapacity === null || cap > maxTableCapacity) maxTableCapacity = cap;
-    if (cap >= guestCount) {
+
+    let status = "available";
+    if (cap < guestCount) {
+      status = "too_small";
+    } else {
       matching.push(t);
       if (t.is_reserved) {
+        status = "reserved";
         reservedTableCount += 1;
       } else {
         openTables.push(t);
       }
     }
-  }
+
+    return {
+      id: t.id,
+      tableCode: t.table_code,
+      label: t.label,
+      capacity: cap,
+      section,
+      floorOrder: Number(t.floor_order ?? 0),
+      posX: t.pos_x === null || t.pos_x === undefined ? null : Number(t.pos_x),
+      posY: t.pos_y === null || t.pos_y === undefined ? null : Number(t.pos_y),
+      status,
+    };
+  });
 
   let statusReason = "AVAILABLE";
   if (totalTableCount === 0) {
@@ -246,12 +267,18 @@ export async function checkReservationAvailability({
     reservedTableCount,
     availableTableCount: openTables.length,
     maxTableCapacity,
+    sections: [...sectionSet],
     tables: openTables.map((t) => ({
       id: t.id,
       tableCode: t.table_code,
       label: t.label,
       capacity: Number(t.capacity),
+      section: String(t.section || "Main Floor").trim() || "Main Floor",
+      floorOrder: Number(t.floor_order ?? 0),
+      posX: t.pos_x === null || t.pos_x === undefined ? null : Number(t.pos_x),
+      posY: t.pos_y === null || t.pos_y === undefined ? null : Number(t.pos_y),
     })),
+    allTables,
   };
 }
 

@@ -1,20 +1,24 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   Calendar,
   CheckCircle2,
   Clock,
-  Info,
+  Eye,
+  LayoutGrid,
+  List,
   Loader2,
   MapPin,
   MessageSquare,
+  Trash2,
   Users,
+  XCircle,
 } from "lucide-react";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { useToast } from "@/components/feedback/ToastProvider";
@@ -24,7 +28,6 @@ import {
   RESERVATION_DEFAULT_DURATION_MINUTES,
   RESERVATION_DURATION_OPTIONS,
   RESERVATION_MAX_GUESTS,
-  RESERVATION_MIN_GUESTS,
   buildBranchTimeSlots,
   describeServerReservationOutcome,
   filterReservationBranches,
@@ -33,14 +36,20 @@ import {
 import { buildAuthHref } from "@/lib/safeRedirect";
 import type { Branch } from "@/lib/types";
 
-interface AvailableTable {
+interface LayoutTable {
   id: string;
   tableCode: string;
   label: string;
   capacity: number;
+  section?: string;
+  floorOrder?: number;
+  posX?: number | null;
+  posY?: number | null;
+  status?: "available" | "reserved" | "too_small";
 }
 
 interface AvailabilitySummary {
+  available?: boolean;
   statusReason?:
     | "AVAILABLE"
     | "NO_TABLES_CONFIGURED"
@@ -51,65 +60,234 @@ interface AvailabilitySummary {
   reservedTableCount?: number;
   availableTableCount?: number;
   maxTableCapacity?: number | null;
+  sections?: string[];
+  tables?: LayoutTable[];
+  allTables?: LayoutTable[];
 }
 
-interface CreatedReservationResult {
+interface ReservationRecord {
   id: string;
   referenceCode: string;
   status: string;
   branchId: string;
   branchName?: string;
+  tableId?: string | null;
+  tableCode?: string | null;
+  tableLabel?: string | null;
   guestCount: number;
   reservationStart: string;
   reservationEnd?: string;
+  notes?: string | null;
+  cancelledAt?: string | null;
+  cancellationReason?: string | null;
+  createdAt?: string;
 }
 
-const ACTIVE_STATUS_SET = new Set(["PENDING", "CONFIRMED", "CHECKED_IN"]);
+type ResvFilterTab = "all" | "upcoming" | "confirmed" | "completed" | "cancelled";
+type LayoutMode = "layout" | "list";
+type PageViewMode = "list" | "book";
 
-function formatSlotSummary(iso: string): string {
+const ACTIVE_STATUS_SET = new Set(["PENDING", "CONFIRMED", "CHECKED_IN"]);
+const CANCELLABLE_STATUS_SET = new Set(["PENDING", "CONFIRMED"]);
+const GUEST_PRESETS = [2, 4, 6, 8] as const;
+
+function formatDateBadge(iso: string) {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) {
+    return { weekday: "", dayMonth: iso, year: "" };
+  }
+  return {
+    weekday: dt.toLocaleDateString("en-IN", { weekday: "short" }),
+    dayMonth: dt.toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
+    year: String(dt.getFullYear()),
+  };
+}
+
+function formatTimeLabel(iso: string): string {
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
-  return dt.toLocaleString("en-IN", {
+  return dt.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+}
+
+function formatShortDate(iso: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  return dt.toLocaleDateString("en-IN", {
     day: "numeric",
     month: "short",
-    hour: "numeric",
-    minute: "2-digit",
+    year: "numeric",
   });
 }
 
-const GUEST_OPTIONS = Array.from(
-  { length: RESERVATION_MAX_GUESTS - RESERVATION_MIN_GUESTS + 1 },
-  (_, i) => RESERVATION_MIN_GUESTS + i
-);
+function formatRelativeSubtext(r: ReservationRecord): string {
+  if (r.status === "CANCELLED") {
+    return r.cancelledAt
+      ? `Cancelled on ${formatShortDate(r.cancelledAt)}`
+      : "Cancelled";
+  }
+  if (r.status === "REJECTED") return "Declined by branch";
+  if (r.status === "COMPLETED") return "Completed visit";
+  if (r.status === "NO_SHOW") return "Marked as no-show";
+  if (r.status === "CHECKED_IN") return "Currently seated";
+
+  const startMs = Date.parse(r.reservationStart);
+  if (Number.isFinite(startMs)) {
+    const diffHours = Math.round((startMs - Date.now()) / 3_600_000);
+    if (diffHours < 0) return "Scheduled time passed";
+    if (diffHours < 24) {
+      return diffHours <= 1 ? "Upcoming · soon" : `Upcoming · in ${diffHours}h`;
+    }
+    const diffDays = Math.round(diffHours / 24);
+    return `Upcoming · in ${diffDays} ${diffDays === 1 ? "day" : "days"}`;
+  }
+  return r.status === "PENDING" ? "Awaiting branch confirmation" : "Upcoming";
+}
+
+function getStatusPillStyle(status: string) {
+  switch (status) {
+    case "CONFIRMED":
+    case "CHECKED_IN":
+      return "bg-[#E6F6EC] text-[#14663B] border-[#C6E9D2]";
+    case "PENDING":
+      return "bg-[#FFF3E3] text-[#9A4A0B] border-[#F4D6B8]";
+    case "COMPLETED":
+      return "bg-[#EEF2F6] text-[#334155] border-[#D5DFE9]";
+    case "CANCELLED":
+    case "REJECTED":
+    case "NO_SHOW":
+      return "bg-[#FCECED] text-[#991B1B] border-[#F3C8CD]";
+    default:
+      return "bg-[#F5EFE9] text-[#574940] border-[#E4D8CC]";
+  }
+}
+
+function InteractiveFloorTable({
+  table,
+  isSelected,
+  onToggle,
+  positioned = false,
+}: {
+  table: LayoutTable;
+  isSelected: boolean;
+  onToggle: () => void;
+  positioned?: boolean;
+}) {
+  const isReserved = table.status === "reserved";
+  const isTooSmall = table.status === "too_small";
+  const disabled = isReserved || isTooSmall;
+  const seats = Math.max(2, Math.min(10, table.capacity));
+  const topSeats = Math.min(4, Math.ceil(seats / 2));
+  const bottomSeats = Math.min(4, Math.floor(seats / 2));
+  const pipColor = isSelected
+    ? "bg-[#E0530D]/75"
+    : isReserved
+      ? "bg-[#BDB7B0]"
+      : isTooSmall
+        ? "bg-[#D9CEC2]"
+        : "bg-[#6FB567]";
+
+  const left = Math.max(9, Math.min(91, table.posX ?? 50));
+  const top = Math.max(13, Math.min(87, table.posY ?? 50));
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-pressed={isSelected}
+      aria-label={`${table.label} (${table.tableCode}), ${table.capacity} seats, ${
+        isSelected
+          ? "selected"
+          : isReserved
+            ? "occupied"
+            : isTooSmall
+              ? "too small for selected guests"
+              : "available"
+      }`}
+      onClick={onToggle}
+      style={positioned ? { left: `${left}%`, top: `${top}%` } : undefined}
+      title={`${table.label} (${table.tableCode}) · ${table.capacity} seats · ${table.section || "Main Floor"}`}
+      className={`group flex flex-col items-center justify-center rounded-2xl border-2 px-3 py-2 text-center transition duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E0530D] ${
+        positioned
+          ? "absolute min-h-[64px] w-[88px] -translate-x-1/2 -translate-y-1/2"
+          : "min-h-[88px] w-full"
+      } ${
+        isSelected
+          ? "scale-[1.03] border-[#E0530D] bg-[#FFE4CE] text-[#9A3412] shadow-[0_8px_18px_rgba(224,83,13,0.22)] ring-2 ring-[#E0530D]/25"
+          : isReserved
+            ? "cursor-not-allowed border-[#C8C3BE] bg-[#E5E2DF] text-[#78716C] opacity-85"
+            : isTooSmall
+              ? "cursor-not-allowed border-dashed border-[#D8CBBF] bg-[#F4ECE2] text-[#9A8B7E] opacity-80"
+              : "cursor-pointer border-[#86C77F] bg-[#DCF5D8] text-[#14532D] shadow-xs hover:scale-[1.03] hover:border-[#4BA145] active:scale-[0.97]"
+      }`}
+    >
+      {/* Top chairs */}
+      <span aria-hidden="true" className="mb-1 flex gap-1.5">
+        {Array.from({ length: topSeats }).map((_, idx) => (
+          <span
+            key={`t-${idx}`}
+            className={`h-1.5 w-3.5 rounded-t-full transition-colors ${pipColor}`}
+          />
+        ))}
+      </span>
+
+      <span className="text-xs font-extrabold leading-tight sm:text-sm">
+        {table.tableCode}
+      </span>
+      <span className="mt-0.5 text-[10px] font-semibold opacity-80 tabular-nums">
+        {isReserved ? "Occupied" : `${table.capacity} seats`}
+      </span>
+
+      {/* Bottom chairs */}
+      <span aria-hidden="true" className="mt-1 flex gap-1.5">
+        {Array.from({ length: bottomSeats }).map((_, idx) => (
+          <span
+            key={`b-${idx}`}
+            className={`h-1.5 w-3.5 rounded-b-full transition-colors ${pipColor}`}
+          />
+        ))}
+      </span>
+    </button>
+  );
+}
 
 export function ReservationsClient({ branches }: { branches: Branch[] }) {
   const router = useRouter();
-  const { customer, authedFetch } = useCustomerAuth();
+  const { customer, loading: authLoading, authedFetch } = useCustomerAuth();
   const toast = useToast();
 
-  // Strictly enforce Thagarapuvalasa and Sangivalasa only
   const eligibleBranches = useMemo(
     () => filterReservationBranches(branches),
     [branches]
   );
-
   const dateBounds = useMemo(() => getReservationDateBounds(), []);
 
-  const [branchId, setBranchId] = useState("");
-  const [dateStr, setDateStr] = useState("");
+  // Reservations list state
+  const [allReservations, setAllReservations] = useState<ReservationRecord[]>([]);
+  const [snapshotNowMs, setSnapshotNowMs] = useState<number>(() => Date.now());
+  const [listLoading, setListLoading] = useState(false);
+  const [resvRefreshTick, setResvRefreshTick] = useState(0);
+  const [viewModeOverride, setViewModeOverride] = useState<PageViewMode | null>(null);
+  const [filterTab, setFilterTab] = useState<ResvFilterTab>("all");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+
+  // Booking form state
+  const [branchId, setBranchId] = useState(eligibleBranches[0]?.id ?? "");
+  const [dateStr, setDateStr] = useState(dateBounds.minDate);
   const [timeVal, setTimeVal] = useState("");
   const [durationMinutes, setDurationMinutes] = useState<number>(
     RESERVATION_DEFAULT_DURATION_MINUTES
   );
-  const [guestCount, setGuestCount] = useState<number | "">("");
+  const [guestCount, setGuestCount] = useState<number>(2);
+  const [customGroupMode, setCustomGroupMode] = useState(false);
   const [selectedTableId, setSelectedTableId] = useState("");
   const [notes, setNotes] = useState("");
 
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // Layout / availability state
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>("layout");
+  const [selectedSection, setSelectedSection] = useState<string>("all");
   const [checking, setChecking] = useState(false);
-  const [availableTables, setAvailableTables] = useState<AvailableTable[] | null>(
-    null
-  );
   const [availabilityMeta, setAvailabilityMeta] =
     useState<AvailabilitySummary | null>(null);
   const [availabilityError, setAvailabilityError] = useState("");
@@ -117,52 +295,115 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [createdReservation, setCreatedReservation] =
-    useState<CreatedReservationResult | null>(null);
-  const [activeReservations, setActiveReservations] = useState<
-    CreatedReservationResult[]
-  >([]);
-  const [resvRefreshTick, setResvRefreshTick] = useState(0);
+    useState<ReservationRecord | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
 
-  // Load customer's active upcoming reservations to warn & prevent duplicates
+  // Fetch customer's reservations when signed in
   useEffect(() => {
     if (!customer) {
       let cancelled = false;
       queueMicrotask(() => {
-        if (!cancelled) setActiveReservations([]);
+        if (!cancelled) {
+          setAllReservations([]);
+          setListLoading(false);
+        }
       });
       return () => {
         cancelled = true;
       };
     }
+
     const controller = new AbortController();
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) setListLoading(true);
+    });
+
     void (async () => {
       try {
-        const res = await authedFetch("/customer/reservations?limit=20", {
+        const res = await authedFetch("/customer/reservations?limit=50", {
           signal: controller.signal,
         });
         if (!res.ok || controller.signal.aborted) return;
         const data = (await res.json().catch(() => ({}))) as {
-          reservations?: CreatedReservationResult[];
+          reservations?: ReservationRecord[];
         };
-        const nowMs = Date.now();
-        const upcoming = (Array.isArray(data.reservations) ? data.reservations : []).filter(
-          (r) => {
-            if (!ACTIVE_STATUS_SET.has(r.status)) return false;
-            const endMs = r.reservationEnd
-              ? Date.parse(r.reservationEnd)
-              : Date.parse(r.reservationStart) + 90 * 60_000;
-            return Number.isFinite(endMs) && endMs > nowMs;
-          }
-        );
-        if (!controller.signal.aborted) setActiveReservations(upcoming);
+        if (!controller.signal.aborted) {
+          setSnapshotNowMs(Date.now());
+          setAllReservations(
+            Array.isArray(data.reservations) ? data.reservations : []
+          );
+        }
       } catch {
-        // Non-blocking: backend still enforces duplicate checks authoritatively
+        // Non-blocking fallback
+      } finally {
+        if (!controller.signal.aborted) setListLoading(false);
       }
     })();
+
     return () => controller.abort();
   }, [customer, authedFetch, resvRefreshTick]);
+
+  const activeReservations = useMemo(() => {
+    return allReservations.filter((r) => {
+      if (!ACTIVE_STATUS_SET.has(r.status)) return false;
+      const endMs = r.reservationEnd
+        ? Date.parse(r.reservationEnd)
+        : Date.parse(r.reservationStart) + 90 * 60_000;
+      return Number.isFinite(endMs) && endMs > snapshotNowMs;
+    });
+  }, [allReservations, snapshotNowMs]);
+
+  // Core rule: no active reservations -> default to Reserve a Table layout
+  const pageView: PageViewMode =
+    viewModeOverride ?? (activeReservations.length > 0 ? "list" : "book");
+
+  const filterCounts = useMemo(() => {
+    let upcoming = 0;
+    let confirmed = 0;
+    let completed = 0;
+    let cancelled = 0;
+    for (const r of allReservations) {
+      const endMs = r.reservationEnd
+        ? Date.parse(r.reservationEnd)
+        : Date.parse(r.reservationStart) + 90 * 60_000;
+      if (ACTIVE_STATUS_SET.has(r.status) && Number.isFinite(endMs) && endMs > snapshotNowMs) {
+        upcoming += 1;
+      }
+      if (r.status === "CONFIRMED" || r.status === "CHECKED_IN") confirmed += 1;
+      if (r.status === "COMPLETED") completed += 1;
+      if (r.status === "CANCELLED" || r.status === "REJECTED" || r.status === "NO_SHOW") {
+        cancelled += 1;
+      }
+    }
+    return {
+      all: allReservations.length,
+      upcoming,
+      confirmed,
+      completed,
+      cancelled,
+    };
+  }, [allReservations, snapshotNowMs]);
+
+  const filteredReservations = useMemo(() => {
+    return allReservations.filter((r) => {
+      if (filterTab === "all") return true;
+      if (filterTab === "upcoming") {
+        const endMs = r.reservationEnd
+          ? Date.parse(r.reservationEnd)
+          : Date.parse(r.reservationStart) + 90 * 60_000;
+        return ACTIVE_STATUS_SET.has(r.status) && Number.isFinite(endMs) && endMs > snapshotNowMs;
+      }
+      if (filterTab === "confirmed") {
+        return r.status === "CONFIRMED" || r.status === "CHECKED_IN";
+      }
+      if (filterTab === "completed") return r.status === "COMPLETED";
+      if (filterTab === "cancelled") {
+        return r.status === "CANCELLED" || r.status === "REJECTED" || r.status === "NO_SHOW";
+      }
+      return true;
+    });
+  }, [allReservations, filterTab, snapshotNowMs]);
 
   const selectedBranch = useMemo(
     () => eligibleBranches.find((b) => b.id === branchId) ?? null,
@@ -174,18 +415,15 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
     [selectedBranch, dateStr, durationMinutes]
   );
 
-  // Clear stale time selection if slot is no longer valid under branch/date/duration rules
-  useEffect(() => {
-    if (timeVal && !timeSlots.some((slot) => slot.value === timeVal)) {
-      setTimeVal("");
-      setAvailableTables(null);
-      setSelectedTableId("");
-    }
+  // Derive valid selected time slot synchronously (no cascading setState effect)
+  const effectiveTimeVal = useMemo(() => {
+    if (timeVal && timeSlots.some((s) => s.value === timeVal)) return timeVal;
+    return timeSlots[0]?.value ?? "";
   }, [timeSlots, timeVal]);
 
   const selectedSlot = useMemo(
-    () => timeSlots.find((s) => s.value === timeVal) ?? null,
-    [timeSlots, timeVal]
+    () => timeSlots.find((s) => s.value === effectiveTimeVal) ?? null,
+    [timeSlots, effectiveTimeVal]
   );
 
   const overlappingReservation = useMemo(() => {
@@ -199,27 +437,36 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
         const rEnd = r.reservationEnd
           ? Date.parse(r.reservationEnd)
           : rStart + 90 * 60_000;
-        return Number.isFinite(rStart) && Number.isFinite(rEnd) && rStart < endMs && rEnd > startMs;
+        return (
+          Number.isFinite(rStart) &&
+          Number.isFinite(rEnd) &&
+          rStart < endMs &&
+          rEnd > startMs
+        );
       }) ?? null
     );
   }, [selectedSlot, durationMinutes, activeReservations]);
 
-  // Automatically check real backend table availability once branch, date, time, and guests are chosen
+  // Fetch live availability + table layout for selected branch/slot/guests
   useEffect(() => {
     abortRef.current?.abort();
-    setAvailabilityError("");
-    setSelectedTableId("");
-
-    if (!selectedBranch || !selectedSlot || guestCount === "") {
-      setAvailableTables(null);
-      setAvailabilityMeta(null);
-      setChecking(false);
+    if (!selectedBranch || !selectedSlot) {
+      queueMicrotask(() => {
+        setAvailabilityMeta(null);
+        setAvailabilityError("");
+        setChecking(false);
+      });
       return;
     }
 
     const controller = new AbortController();
     abortRef.current = controller;
-    setChecking(true);
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) {
+        setAvailabilityError("");
+        setChecking(true);
+      }
+    });
 
     const qs = new URLSearchParams({
       branchId: selectedBranch.id,
@@ -235,30 +482,24 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
           { cache: "no-store", signal: controller.signal }
         );
         const data = (await res.json().catch(() => ({}))) as AvailabilitySummary & {
-          tables?: AvailableTable[];
           error?: string;
         };
         if (controller.signal.aborted) return;
         if (!res.ok) {
-          setAvailableTables(null);
           setAvailabilityMeta(null);
           setAvailabilityError(
             data.error || "Could not check availability for this slot."
           );
           return;
         }
-        setAvailableTables(Array.isArray(data.tables) ? data.tables : []);
-        setAvailabilityMeta({
-          statusReason: data.statusReason,
-          totalTableCount: data.totalTableCount,
-          matchingCapacityCount: data.matchingCapacityCount,
-          reservedTableCount: data.reservedTableCount,
-          availableTableCount: data.availableTableCount,
-          maxTableCapacity: data.maxTableCapacity,
+        setAvailabilityMeta(data);
+        setSelectedTableId((prev) => {
+          if (!prev) return "";
+          const openList = Array.isArray(data.tables) ? data.tables : [];
+          return openList.some((t) => t.id === prev) ? prev : "";
         });
       } catch (err) {
         if ((err as { name?: string })?.name === "AbortError") return;
-        setAvailableTables(null);
         setAvailabilityMeta(null);
         setAvailabilityError(
           "Could not check live availability right now. Please try again."
@@ -268,44 +509,92 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
       }
     })();
 
-    return () => {
-      controller.abort();
-    };
+    return () => controller.abort();
   }, [selectedBranch, selectedSlot, durationMinutes, guestCount]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const allTables: LayoutTable[] = useMemo(() => {
+    if (Array.isArray(availabilityMeta?.allTables) && availabilityMeta.allTables.length > 0) {
+      return availabilityMeta.allTables;
+    }
+    return (availabilityMeta?.tables ?? []).map((t) => ({
+      ...t,
+      status: "available" as const,
+    }));
+  }, [availabilityMeta]);
+
+  const sections = useMemo(() => {
+    if (Array.isArray(availabilityMeta?.sections) && availabilityMeta.sections.length > 0) {
+      return availabilityMeta.sections;
+    }
+    return Array.from(
+      new Set(allTables.map((t) => t.section || "Main Floor"))
+    );
+  }, [availabilityMeta, allTables]);
+
+  const visibleTables = useMemo(() => {
+    if (selectedSection === "all" || !sections.includes(selectedSection)) {
+      return allTables;
+    }
+    return allTables.filter((t) => (t.section || "Main Floor") === selectedSection);
+  }, [allTables, selectedSection, sections]);
+
+  const selectedTable = useMemo(
+    () => allTables.find((t) => t.id === selectedTableId) ?? null,
+    [allTables, selectedTableId]
+  );
+
+  const hasPositionedTables = visibleTables.some(
+    (t) => typeof t.posX === "number" && typeof t.posY === "number"
+  );
+
+  const handleCancelReservation = async (reservationId: string) => {
+    setCancellingId(reservationId);
+    try {
+      const res = await authedFetch(
+        `/customer/reservations/${encodeURIComponent(reservationId)}/cancel`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: "Cancelled by customer" }),
+        }
+      );
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        toast.error(data.error || "Could not cancel this reservation.");
+        return;
+      }
+      toast.success("Reservation cancelled.");
+      setConfirmCancelId(null);
+      setResvRefreshTick((n) => n + 1);
+    } catch {
+      toast.error("Could not cancel right now. Please try again.");
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
+  const handleConfirmBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError("");
     setCreatedReservation(null);
 
-    const errors: Record<string, string> = {};
-    if (!branchId || !selectedBranch) {
-      errors.branchId = "Please choose Thagarapuvalasa or Sangivalasa.";
+    if (!selectedBranch) {
+      setSubmitError("Please choose a branch.");
+      return;
     }
-    if (!dateStr) {
-      errors.dateStr = "Please choose a reservation date.";
-    } else if (dateStr < dateBounds.minDate || dateStr > dateBounds.maxDate) {
-      errors.dateStr = "Reservations can be requested up to 90 days in advance.";
+    if (!dateStr || dateStr < dateBounds.minDate || dateStr > dateBounds.maxDate) {
+      setSubmitError("Please choose a valid date (up to 90 days ahead).");
+      return;
     }
     if (!selectedSlot) {
-      errors.timeVal =
-        timeSlots.length === 0 && selectedBranch && dateStr
-          ? "No open booking slots remain for this date."
-          : "Please choose an available time.";
+      setSubmitError("Please choose an available time slot.");
+      return;
     }
-    if (guestCount === "") {
-      errors.guestCount = "Please select the number of guests.";
-    }
-
-    setFieldErrors(errors);
-    if (Object.keys(errors).length > 0) return;
-
     if (!customer) {
-      toast.info("Please sign in to submit your table reservation request.");
+      toast.info("Please sign in to confirm your table reservation.");
       router.push(buildAuthHref("/login", "/reservations"));
       return;
     }
-
     if (overlappingReservation) {
       setSubmitError(
         `You already have an active reservation (${overlappingReservation.referenceCode}) at ${overlappingReservation.branchName || overlappingReservation.branchId} during this time window.`
@@ -319,16 +608,16 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          branchId: selectedBranch!.id,
-          guestCount: Number(guestCount),
-          reservationStart: selectedSlot!.startIso,
+          branchId: selectedBranch.id,
+          guestCount,
+          reservationStart: selectedSlot.startIso,
           durationMinutes,
           ...(selectedTableId ? { tableId: selectedTableId } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
-        reservation?: CreatedReservationResult;
+        reservation?: ReservationRecord;
         error?: string;
       };
       if (res.status === 401) {
@@ -338,9 +627,7 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
         return;
       }
       if (!res.ok || !data.reservation) {
-        if (res.status === 409) {
-          setResvRefreshTick((n) => n + 1);
-        }
+        if (res.status === 409) setResvRefreshTick((n) => n + 1);
         setSubmitError(
           data.error || "Unable to submit your reservation request right now."
         );
@@ -348,14 +635,12 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
       }
 
       setCreatedReservation(data.reservation);
-      setResvRefreshTick((n) => n + 1);
       const outcome = describeServerReservationOutcome(data.reservation.status);
       toast.success(outcome.title);
       setNotes("");
       setSelectedTableId("");
-      setAvailableTables(null);
-      setAvailabilityMeta(null);
-      setTimeVal("");
+      setResvRefreshTick((n) => n + 1);
+      setViewModeOverride("list");
     } catch {
       setSubmitError("Could not reach the server right now. Please try again.");
     } finally {
@@ -363,547 +648,864 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
     }
   };
 
-  const outcome = createdReservation
-    ? describeServerReservationOutcome(createdReservation.status)
-    : null;
+  if (authLoading || (customer && listLoading && allReservations.length === 0)) {
+    return (
+      <div className="flex min-h-[320px] items-center justify-center gap-2 text-sm text-[#6E5C50]">
+        <Loader2 className="h-4 w-4 animate-spin text-[#E0530D]" aria-hidden="true" />
+        <span>Loading reservations…</span>
+      </div>
+    );
+  }
 
+  /* ===================================================================== */
+  /* VIEW A: MY RESERVATIONS (shown when customer has active reservations) */
+  /* ===================================================================== */
+  if (pageView === "list") {
+    const tabs: { key: ResvFilterTab; label: string; count: number }[] = [
+      { key: "all", label: "All", count: filterCounts.all },
+      { key: "upcoming", label: "Upcoming", count: filterCounts.upcoming },
+      { key: "confirmed", label: "Confirmed", count: filterCounts.confirmed },
+      { key: "completed", label: "Completed", count: filterCounts.completed },
+      { key: "cancelled", label: "Cancelled", count: filterCounts.cancelled },
+    ];
+
+    return (
+      <div className="space-y-6">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3.5">
+            <span
+              aria-hidden="true"
+              className="mt-1 h-12 w-1.5 shrink-0 rounded-full bg-[#E0530D]"
+            />
+            <div>
+              <h1 className="font-serif text-[28px] font-bold leading-tight text-[#241309] sm:text-[34px]">
+                My Reservations
+              </h1>
+              <p className="mt-1 text-sm text-[#6E5C50]">
+                View and manage your table reservation requests at MFC.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setViewModeOverride("book")}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#E0530D] px-5 text-sm font-bold text-white shadow-[0_6px_16px_rgba(224,83,13,0.22)] transition hover:bg-[#C84E10]"
+          >
+            <Calendar className="h-4 w-4" aria-hidden="true" />
+            <span>Book a Table</span>
+          </button>
+        </header>
+
+        {createdReservation && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#C9E7D4] bg-[#EFFAF3] px-4 py-3 text-xs text-[#14532D]"
+          >
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#14663B]" aria-hidden="true" />
+              <span>
+                Reservation request{" "}
+                <span className="font-mono font-bold">
+                  {createdReservation.referenceCode}
+                </span>{" "}
+                submitted ({createdReservation.status}).
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCreatedReservation(null)}
+              className="font-bold text-[#14663B] underline-offset-2 hover:underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        <div className="space-y-5 rounded-3xl border border-[#EFE3D7] bg-white p-4 shadow-[0_10px_30px_rgba(36,19,9,0.05)] sm:p-6">
+          {/* Filter Pills */}
+          <div
+            role="tablist"
+            aria-label="Filter reservations"
+            className="flex gap-2 overflow-x-auto pb-1"
+          >
+            {tabs.map((tab) => {
+              const active = filterTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setFilterTab(tab.key)}
+                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border px-4 text-xs font-bold whitespace-nowrap transition ${
+                    active
+                      ? "border-[#E0530D] bg-[#E0530D] text-white"
+                      : "border-[#E4D8CC] bg-white text-[#241309] hover:border-[#E0530D]/60"
+                  }`}
+                >
+                  <span>
+                    {tab.label} ({tab.count})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Reservation Rows */}
+          {filteredReservations.length === 0 ? (
+            <div className="rounded-2xl border border-[#F0E3D7] bg-[#FCF9F6] px-5 py-10 text-center">
+              <p className="font-serif text-xl font-bold text-[#241309]">
+                No matching reservations
+              </p>
+              <p className="mt-1 text-sm text-[#6E5C50]">
+                Try another filter or reserve a table for your next visit.
+              </p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setFilterTab("all")}
+                  className="min-h-[40px] rounded-xl border border-[#DFD2C5] bg-white px-4 text-xs font-bold text-[#241309]"
+                >
+                  Show All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewModeOverride("book")}
+                  className="min-h-[40px] rounded-xl bg-[#E0530D] px-4 text-xs font-bold text-white"
+                >
+                  Book a Table
+                </button>
+              </div>
+            </div>
+          ) : (
+            <ul className="space-y-3">
+              {filteredReservations.map((r) => {
+                const badge = formatDateBadge(r.reservationStart);
+                const canCancel = CANCELLABLE_STATUS_SET.has(r.status);
+                const isExpanded = expandedId === r.id;
+                const isConfirmingCancel = confirmCancelId === r.id;
+                return (
+                  <li
+                    key={r.id}
+                    className="rounded-2xl border border-[#ECE1D5] bg-white p-4 transition hover:border-[#E0C7AF]"
+                  >
+                    <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                      {/* Date Tile + Details */}
+                      <div className="flex min-w-0 items-center gap-4">
+                        <div className="flex h-[74px] w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl border border-[#F2E3D4] bg-[#FFF5EB] text-center">
+                          <span className="text-[11px] font-semibold text-[#6E5C50]">
+                            {badge.weekday}
+                          </span>
+                          <span className="text-[15px] font-extrabold leading-tight text-[#241309]">
+                            {badge.dayMonth}
+                          </span>
+                          <span className="text-[10.5px] font-semibold text-[#7A685B]">
+                            {badge.year}
+                          </span>
+                        </div>
+
+                        <div className="min-w-0">
+                          <p className="flex items-center gap-1.5 text-[15px] font-bold text-[#241309]">
+                            <MapPin
+                              className="h-4 w-4 shrink-0 text-[#E0530D]"
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">
+                              {r.branchName || r.branchId}
+                            </span>
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-[#574940]">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="h-3.5 w-3.5 text-[#C84E10]" aria-hidden="true" />
+                              {formatTimeLabel(r.reservationStart)}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <Users className="h-3.5 w-3.5 text-[#C84E10]" aria-hidden="true" />
+                              {r.guestCount} {r.guestCount === 1 ? "Guest" : "Guests"}
+                            </span>
+                            {r.tableCode && (
+                              <span className="font-semibold text-[#241309]">
+                                Table {r.tableCode}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Status + Actions */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 md:justify-end">
+                        <div className="md:text-right">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold ${getStatusPillStyle(
+                              r.status
+                            )}`}
+                          >
+                            {r.status}
+                          </span>
+                          <p className="mt-1 text-[11px] text-[#6E5C50]">
+                            {formatRelativeSubtext(r)}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedId((prev) => (prev === r.id ? null : r.id))
+                            }
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DFD2C5] bg-white px-3.5 text-xs font-bold text-[#241309] transition hover:border-[#E0530D] hover:text-[#C84E10]"
+                          >
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{isExpanded ? "Hide Details" : "View Details"}</span>
+                          </button>
+
+                          {canCancel && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmCancelId((prev) =>
+                                  prev === r.id ? null : r.id
+                                )
+                              }
+                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#F0C2C6] bg-white px-3.5 text-xs font-bold text-[#991B1B] transition hover:bg-[#FCECED]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Cancel</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {isConfirmingCancel && (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F3C8CD] bg-[#FEF2F2] px-4 py-2.5 text-xs">
+                        <span className="font-semibold text-[#991B1B]">
+                          Cancel reservation{" "}
+                          <span className="font-mono font-bold">{r.referenceCode}</span>?
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmCancelId(null)}
+                            className="min-h-[32px] rounded-lg border border-[#DFD2C5] bg-white px-3 font-semibold text-[#241309]"
+                          >
+                            Keep
+                          </button>
+                          <button
+                            type="button"
+                            disabled={cancellingId === r.id}
+                            onClick={() => void handleCancelReservation(r.id)}
+                            className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#991B1B] px-3 font-bold text-white disabled:opacity-50"
+                          >
+                            {cancellingId === r.id ? "Cancelling…" : "Confirm Cancel"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {isExpanded && (
+                      <dl className="mt-3 grid gap-2 rounded-xl border border-[#F0E5DA] bg-[#FCF9F6] px-4 py-3 text-xs sm:grid-cols-3">
+                        <div>
+                          <dt className="font-semibold text-[#6E5C50]">Reference</dt>
+                          <dd className="font-mono font-bold text-[#241309]">
+                            {r.referenceCode}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-[#6E5C50]">Seating</dt>
+                          <dd className="font-medium text-[#241309]">
+                            {r.tableCode
+                              ? `${r.tableLabel || "Table"} (${r.tableCode})`
+                              : "Assigned by branch staff"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="font-semibold text-[#6E5C50]">Notes</dt>
+                          <dd className="font-medium text-[#241309]">
+                            {r.notes || r.cancellationReason || "—"}
+                          </dd>
+                        </div>
+                      </dl>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {/* Bottom Make a New Reservation Banner */}
+          <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#F3DFCB] bg-[#FFF4E8] p-5 sm:flex-row sm:items-center sm:p-6">
+            <div>
+              <h2 className="font-serif text-[22px] font-bold text-[#241309]">
+                Make a New Reservation
+              </h2>
+              <p className="mt-0.5 text-sm text-[#6E5C50]">
+                Book a table for your next visit to MFC.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setViewModeOverride("book")}
+              className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#E0530D] px-6 text-sm font-bold text-white shadow-[0_6px_16px_rgba(224,83,13,0.22)] transition hover:bg-[#C84E10]"
+            >
+              <Calendar className="h-4 w-4" aria-hidden="true" />
+              <span>Book a Table</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* ===================================================================== */
+  /* VIEW B: RESERVE A TABLE (default when user has NO active reservation) */
+  /* ===================================================================== */
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)] lg:items-start">
-      {/* Left: Book a Table Card */}
-      <div className="rounded-3xl border border-[#EFE3D7] bg-white p-5 shadow-[0_12px_34px_rgba(36,19,9,0.07)] sm:p-8">
-        <div className="flex items-start gap-3.5 pb-5">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FFF1E6] text-saffron">
-            <Calendar className="h-6 w-6" aria-hidden="true" />
-          </span>
+    <form onSubmit={handleConfirmBooking} noValidate className="space-y-6">
+      {/* Header */}
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3.5">
+          <span
+            aria-hidden="true"
+            className="mt-1 h-12 w-1.5 shrink-0 rounded-full bg-[#E0530D]"
+          />
           <div>
-            <h2 className="font-serif text-[26px] font-bold leading-tight text-[#241309] sm:text-3xl">
-              Book a Table
-            </h2>
+            <h1 className="font-serif text-[28px] font-bold leading-tight text-[#241309] sm:text-[34px]">
+              Reserve a Table
+            </h1>
             <p className="mt-1 text-sm text-[#6E5C50]">
-              Plan your visit and request a table in advance.
+              Book your table for a great dine-in experience at MFC.
             </p>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-5">
-          {activeReservations.length > 0 && (
-            <div className="rounded-2xl border border-[#F4D6B8] bg-[#FFF8F1] p-4 text-xs text-[#6B3B13]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-bold text-[#241309]">
-                  You have {activeReservations.length} active{" "}
-                  {activeReservations.length === 1 ? "reservation" : "reservations"}
-                </p>
-                <Link
-                  href="/account?tab=reservations"
-                  className="inline-flex items-center gap-1 font-bold text-saffron hover:underline"
-                >
-                  <span>Manage</span>
-                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                </Link>
-              </div>
-              <ul className="mt-2 space-y-1.5">
-                {activeReservations.slice(0, 3).map((r) => (
-                  <li
-                    key={r.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/80 px-3 py-2 ring-1 ring-[#F0DFCE]"
-                  >
-                    <span>
-                      <span className="font-mono font-bold text-[#241309]">
-                        {r.referenceCode}
-                      </span>{" "}
-                      · {r.branchName || r.branchId} · {formatSlotSummary(r.reservationStart)} ·{" "}
-                      {r.guestCount} {r.guestCount === 1 ? "guest" : "guests"}
-                    </span>
-                    <span className="rounded-full bg-[#FFF1E6] px-2 py-0.5 text-[10px] font-bold text-saffron">
-                      {r.status}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            {/* Select Branch */}
-            <div>
-              <label
-                htmlFor="resv-branch"
-                className="mb-1.5 block text-[13px] font-bold text-[#241309]"
-              >
-                Select Branch <span className="text-[#C82333]">*</span>
-              </label>
-              <CustomDropdown
-                id="resv-branch"
-                name="branchId"
-                value={branchId}
-                onChange={(val) => {
-                  setBranchId(val);
-                  setFieldErrors((prev) => ({ ...prev, branchId: "" }));
-                }}
-                options={eligibleBranches.map((b) => ({
-                  value: b.id,
-                  label: b.name,
-                  description: b.hoursSummary || undefined,
-                }))}
-                placeholder="Choose a branch"
-                leadingIcon={<MapPin className="h-4 w-4" />}
-                ariaInvalid={Boolean(fieldErrors.branchId)}
-                ariaDescribedBy={
-                  fieldErrors.branchId ? "resv-branch-err" : undefined
-                }
+        {customer && allReservations.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setViewModeOverride("list")}
+            className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-[#E4D4C5] bg-white px-4 text-xs font-bold text-[#241309] transition hover:border-[#E0530D] hover:text-[#C84E10]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>My Reservations ({allReservations.length})</span>
+          </button>
+        )}
+      </header>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:items-start">
+        {/* Left: Reservation Form Card */}
+        <section className="space-y-5 rounded-3xl border border-[#EFE3D7] bg-white p-5 shadow-[0_12px_32px_rgba(36,19,9,0.06)] sm:p-6">
+          {/* Choose Branch */}
+          <div>
+            <label
+              htmlFor="resv-branch"
+              className="mb-2 flex items-center gap-2 text-sm font-bold text-[#241309]"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FFF1E6] text-[#E0530D]">
+                <MapPin className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span>Choose Branch</span>
+            </label>
+            <CustomDropdown
+              id="resv-branch"
+              name="branchId"
+              value={branchId}
+              onChange={(val) => {
+                setBranchId(val);
+                setSelectedTableId("");
+                setSelectedSection("all");
+              }}
+              options={eligibleBranches.map((b) => ({
+                value: b.id,
+                label: b.name,
+                description: b.hoursSummary || undefined,
+              }))}
+              placeholder="Choose a branch"
+            />
+          </div>
+
+          {/* Select Date & Time */}
+          <div>
+            <span className="mb-2 flex items-center gap-2 text-sm font-bold text-[#241309]">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FFF1E6] text-[#E0530D]">
+                <Calendar className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span>Select Date &amp; Time</span>
+            </span>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <input
+                id="resv-date"
+                type="date"
+                min={dateBounds.minDate}
+                max={dateBounds.maxDate}
+                value={dateStr}
+                onChange={(e) => setDateStr(e.target.value)}
+                aria-label="Reservation date"
+                className="min-h-[46px] w-full rounded-xl border border-[#DFD2C5] bg-white px-3 text-xs font-semibold text-[#241309] outline-none transition focus:border-[#E0530D]"
               />
-              {fieldErrors.branchId && (
-                <p
-                  id="resv-branch-err"
-                  role="alert"
-                  className="mt-1 text-xs font-medium text-[#991B1B]"
-                >
-                  {fieldErrors.branchId}
-                </p>
-              )}
-              {selectedBranch?.hoursSummary && (
-                <p className="mt-1 text-[11px] text-[#6E5C50]">
-                  Branch hours: {selectedBranch.hoursSummary}
-                </p>
-              )}
-            </div>
-
-            {/* Date */}
-            <div>
-              <label
-                htmlFor="resv-date"
-                className="mb-1.5 block text-[13px] font-bold text-[#241309]"
-              >
-                Date <span className="text-[#C82333]">*</span>
-              </label>
-              <div className="relative">
-                <Calendar
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E5C50]"
-                  aria-hidden="true"
-                />
-                <input
-                  id="resv-date"
-                  type="date"
-                  min={dateBounds.minDate}
-                  max={dateBounds.maxDate}
-                  value={dateStr}
-                  onChange={(e) => {
-                    setDateStr(e.target.value);
-                    setFieldErrors((prev) => ({ ...prev, dateStr: "" }));
-                  }}
-                  aria-invalid={Boolean(fieldErrors.dateStr)}
-                  aria-describedby={
-                    fieldErrors.dateStr ? "resv-date-err" : undefined
-                  }
-                  className="min-h-[48px] w-full rounded-xl border border-[#DFD2C5] bg-white pl-10 pr-3.5 text-sm font-medium text-[#241309] outline-none transition focus:border-saffron focus-visible:ring-2 focus-visible:ring-saffron/20"
-                />
-              </div>
-              {fieldErrors.dateStr && (
-                <p
-                  id="resv-date-err"
-                  role="alert"
-                  className="mt-1 text-xs font-medium text-[#991B1B]"
-                >
-                  {fieldErrors.dateStr}
-                </p>
-              )}
-            </div>
-
-            {/* Time */}
-            <div>
-              <label
-                htmlFor="resv-time"
-                className="mb-1.5 block text-[13px] font-bold text-[#241309]"
-              >
-                Time <span className="text-[#C82333]">*</span>
-              </label>
               <CustomDropdown
                 id="resv-time"
                 name="timeVal"
-                value={timeVal}
+                value={effectiveTimeVal}
                 disabled={!selectedBranch || !dateStr || timeSlots.length === 0}
-                onChange={(val) => {
-                  setTimeVal(val);
-                  setFieldErrors((prev) => ({ ...prev, timeVal: "" }));
-                }}
-                options={timeSlots.map((slot) => ({
-                  value: slot.value,
-                  label: slot.label,
-                }))}
-                placeholder={
-                  !selectedBranch || !dateStr
-                    ? "Select branch & date first"
-                    : timeSlots.length === 0
-                      ? "No slots available"
-                      : "Select time"
-                }
-                leadingIcon={<Clock className="h-4 w-4" />}
+                onChange={(val) => setTimeVal(val)}
+                options={timeSlots.map((s) => ({ value: s.value, label: s.label }))}
+                placeholder={timeSlots.length === 0 ? "No slots" : "Time"}
                 emptyText="No open slots remain for this date."
-                ariaInvalid={Boolean(fieldErrors.timeVal)}
-                ariaDescribedBy={
-                  fieldErrors.timeVal ? "resv-time-err" : undefined
-                }
               />
-              {fieldErrors.timeVal && (
-                <p
-                  id="resv-time-err"
-                  role="alert"
-                  className="mt-1 text-xs font-medium text-[#991B1B]"
-                >
-                  {fieldErrors.timeVal}
-                </p>
-              )}
-              {selectedBranch && dateStr && timeSlots.length === 0 && !fieldErrors.timeVal && (
-                <p className="mt-1 text-[11px] font-medium text-[#9A3412]">
-                  No booking windows remain for this date. Please select another date.
-                </p>
-              )}
             </div>
 
-            {/* No. of Guests */}
-            <div>
-              <label
-                htmlFor="resv-guests"
-                className="mb-1.5 block text-[13px] font-bold text-[#241309]"
+            <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-[#6E5C50]">
+              <span>Duration</span>
+              <select
+                aria-label="Reservation duration"
+                value={durationMinutes}
+                onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                className="rounded-lg border border-[#E4D8CC] bg-[#FCF9F6] px-2.5 py-1 text-[11px] font-semibold text-[#241309] outline-none focus:border-[#E0530D]"
               >
-                No. of Guests <span className="text-[#C82333]">*</span>
-              </label>
-              <CustomDropdown
-                id="resv-guests"
-                name="guestCount"
-                value={guestCount === "" ? "" : String(guestCount)}
-                onChange={(val) => {
-                  setGuestCount(val ? Number(val) : "");
-                  setFieldErrors((prev) => ({ ...prev, guestCount: "" }));
-                }}
-                options={GUEST_OPTIONS.map((n) => ({
-                  value: String(n),
-                  label: `${n} ${n === 1 ? "Guest" : "Guests"}`,
-                }))}
-                placeholder="Select guests"
-                leadingIcon={<Users className="h-4 w-4" />}
-                ariaInvalid={Boolean(fieldErrors.guestCount)}
-                ariaDescribedBy={
-                  fieldErrors.guestCount ? "resv-guests-err" : undefined
-                }
-              />
-              {fieldErrors.guestCount && (
-                <p
-                  id="resv-guests-err"
-                  role="alert"
-                  className="mt-1 text-xs font-medium text-[#991B1B]"
-                >
-                  {fieldErrors.guestCount}
-                </p>
-              )}
+                {RESERVATION_DURATION_OPTIONS.map((mins) => (
+                  <option key={mins} value={mins}>
+                    {mins} min
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
-          {/* Duration selector matching backend policy */}
+          {/* Number of Guests Pills */}
           <div>
-            <span className="mb-1.5 block text-xs font-bold text-[#5A4A40]">
-              Dining Duration
+            <span className="mb-2 flex items-center gap-2 text-sm font-bold text-[#241309]">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FFF1E6] text-[#E0530D]">
+                <Users className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span>Number of Guests</span>
             </span>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Dining duration">
-              {RESERVATION_DURATION_OPTIONS.map((mins) => {
-                const active = durationMinutes === mins;
+            <div className="flex flex-wrap gap-2">
+              {GUEST_PRESETS.map((n) => {
+                const selected = !customGroupMode && guestCount === n;
                 return (
                   <button
-                    key={mins}
+                    key={n}
                     type="button"
-                    aria-pressed={active}
-                    onClick={() => setDurationMinutes(mins)}
-                    className={`min-h-[36px] rounded-full px-4 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-saffron ${
-                      active
-                        ? "bg-[#FCEEE1] text-[#241309] ring-1 ring-[#E9C4A3]"
-                        : "border border-[#E5D7C9] bg-white text-[#5A4A40] hover:border-saffron/60"
+                    onClick={() => {
+                      setCustomGroupMode(false);
+                      setGuestCount(n);
+                    }}
+                    className={`min-h-[40px] min-w-[48px] rounded-full border-2 px-3.5 text-sm font-bold tabular-nums transition ${
+                      selected
+                        ? "border-[#E0530D] bg-[#FFF5EB] text-[#C84E10]"
+                        : "border-[#E4D8CC] bg-white text-[#241309] hover:border-[#D9A788]"
                     }`}
                   >
-                    {mins} mins
+                    {n}
                   </button>
                 );
               })}
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomGroupMode(true);
+                  if (guestCount < 10) setGuestCount(10);
+                }}
+                className={`min-h-[40px] rounded-full border-2 px-3.5 text-sm font-bold transition ${
+                  customGroupMode
+                    ? "border-[#E0530D] bg-[#FFF5EB] text-[#C84E10]"
+                    : "border-[#E4D8CC] bg-white text-[#241309] hover:border-[#D9A788]"
+                }`}
+              >
+                10+
+              </button>
+            </div>
+            {customGroupMode && (
+              <div className="mt-2.5 flex items-center gap-2">
+                <label
+                  htmlFor="resv-custom-guests"
+                  className="text-xs font-semibold text-[#574940]"
+                >
+                  Exact count (1–{RESERVATION_MAX_GUESTS}):
+                </label>
+                <input
+                  id="resv-custom-guests"
+                  type="number"
+                  min={1}
+                  max={RESERVATION_MAX_GUESTS}
+                  value={guestCount}
+                  onChange={(e) => {
+                    const v = Math.max(
+                      1,
+                      Math.min(RESERVATION_MAX_GUESTS, Number(e.target.value) || 1)
+                    );
+                    setGuestCount(v);
+                  }}
+                  className="h-9 w-20 rounded-xl border border-[#DFD2C5] bg-white px-2.5 text-sm font-bold text-[#241309] tabular-nums outline-none focus:border-[#E0530D]"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Selected Table Summary Card */}
+          <div className="rounded-2xl border border-[#ECE1D5] bg-[#FCF9F6] p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E5C50]">
+                  Selected Table
+                </p>
+                <p className="mt-0.5 text-sm font-bold text-[#241309]">
+                  {selectedTable
+                    ? `${selectedTable.label} (${selectedTable.tableCode})`
+                    : availabilityMeta?.statusReason === "NO_TABLES_CONFIGURED"
+                      ? "Assigned by branch staff"
+                      : "Any available table"}
+                </p>
+              </div>
+              {checking ? (
+                <Loader2 className="h-4 w-4 animate-spin text-[#E0530D]" aria-hidden="true" />
+              ) : selectedTable ? (
+                <button
+                  type="button"
+                  onClick={() => setSelectedTableId("")}
+                  className="rounded-full border border-[#E5D3C2] bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#C84E10] hover:border-[#E0530D]"
+                >
+                  Clear
+                </button>
+              ) : availabilityMeta?.available ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F6EC] px-2.5 py-0.5 text-[11px] font-bold text-[#14663B]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A]" aria-hidden="true" />
+                  Available
+                </span>
+              ) : availabilityMeta?.statusReason === "ALL_TABLES_RESERVED" ? (
+                <span className="rounded-full bg-[#FCECED] px-2.5 py-0.5 text-[11px] font-bold text-[#991B1B]">
+                  Full
+                </span>
+              ) : null}
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-semibold text-[#574940]">
+              <span className="inline-flex items-center gap-1 rounded-lg border border-[#E7DCD0] bg-white px-2.5 py-1">
+                <Users className="h-3 w-3 text-[#E0530D]" aria-hidden="true" />
+                {guestCount} {guestCount === 1 ? "Guest" : "Guests"}
+              </span>
+              {dateStr && (
+                <span className="inline-flex items-center gap-1 rounded-lg border border-[#E7DCD0] bg-white px-2.5 py-1">
+                  <Calendar className="h-3 w-3 text-[#E0530D]" aria-hidden="true" />
+                  {formatShortDate(dateStr)}
+                </span>
+              )}
+              {selectedSlot && (
+                <span className="inline-flex items-center gap-1 rounded-lg border border-[#E7DCD0] bg-white px-2.5 py-1">
+                  <Clock className="h-3 w-3 text-[#E0530D]" aria-hidden="true" />
+                  {selectedSlot.label}
+                </span>
+              )}
             </div>
           </div>
 
-          {/* Live Availability Status */}
-          {(checking || availabilityError || availableTables !== null) && (
-            <div
-              aria-live="polite"
-              className={`rounded-2xl border px-4 py-3.5 text-xs ${
-                checking
-                  ? "border-[#EEDEC9] bg-[#FFFBF7] text-[#5A4A40]"
-                  : availabilityError
-                    ? "border-[#F3C8CD] bg-[#FEF2F2] text-[#991B1B]"
-                    : availableTables && availableTables.length > 0
-                      ? "border-[#C9E7D4] bg-[#EFFAF3] text-[#14532D]"
-                      : "border-[#F4D6B8] bg-[#FFF6EC] text-[#9A3412]"
-              }`}
-            >
-              {checking ? (
-                <p className="inline-flex items-center gap-2 font-semibold">
-                  <Loader2 className="h-4 w-4 animate-spin text-saffron" aria-hidden="true" />
-                  Checking open tables for this time slot…
-                </p>
-              ) : availabilityError ? (
-                <p className="inline-flex items-center gap-2 font-semibold">
-                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {availabilityError}
-                </p>
-              ) : availableTables && availableTables.length > 0 ? (
-                <div className="space-y-2.5">
-                  <p className="font-bold">
-                    {typeof availabilityMeta?.matchingCapacityCount === "number"
-                      ? `${availableTables.length} of ${availabilityMeta.matchingCapacityCount} suitable ${availabilityMeta.matchingCapacityCount === 1 ? "table" : "tables"} available`
-                      : `${availableTables.length} ${availableTables.length === 1 ? "table matches" : "tables match"} your selection`}
-                    {availabilityMeta?.reservedTableCount
-                      ? ` (${availabilityMeta.reservedTableCount} already reserved)`
-                      : ""}
-                    {" "}— optional preference; final assignment is confirmed by branch staff.
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTableId("")}
-                      aria-pressed={selectedTableId === ""}
-                      className={`min-h-[34px] rounded-full px-3.5 text-xs font-bold transition ${
-                        selectedTableId === ""
-                          ? "bg-[#241309] text-white"
-                          : "border border-[#C2DEC9] bg-white text-[#14532D] hover:bg-white/80"
-                      }`}
-                    >
-                      Any available table
-                    </button>
-                    {availableTables.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setSelectedTableId(t.id)}
-                        aria-pressed={selectedTableId === t.id}
-                        className={`min-h-[34px] rounded-full px-3.5 text-xs font-bold transition ${
-                          selectedTableId === t.id
-                            ? "bg-saffron text-white"
-                            : "border border-[#C2DEC9] bg-white text-[#14532D] hover:bg-white/80"
-                        }`}
-                      >
-                        {t.label} ({t.tableCode} · {t.capacity} seats)
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <p className="flex items-start gap-2 font-semibold">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>
-                    {availabilityMeta?.statusReason === "NO_TABLES_CONFIGURED"
-                      ? "Table layout isn't configured online for this branch yet. You can still submit your request and branch staff will confirm seating."
-                      : availabilityMeta?.statusReason === "EXCEEDS_MAX_CAPACITY"
-                        ? `No single table fits ${guestCount} guests${
-                            availabilityMeta.maxTableCapacity
-                              ? ` (largest table seats ${availabilityMeta.maxTableCapacity})`
-                              : ""
-                          }. You can still submit a request for group seating.`
-                        : availabilityMeta?.statusReason === "ALL_TABLES_RESERVED"
-                          ? `All ${availabilityMeta.matchingCapacityCount ?? ""} suitable tables are already reserved for this window. Pick another time or submit a request for staff review.`
-                          : "No tables are currently open for this window. Pick another date or time, or submit a request for staff review."}
-                  </span>
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Special Request */}
+          {/* Optional Special Request */}
           <div>
             <label
               htmlFor="resv-notes"
-              className="mb-1.5 block text-[13px] font-bold text-[#241309]"
+              className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#241309]"
             >
-              Special Request{" "}
+              <MessageSquare className="h-3.5 w-3.5 text-[#E0530D]" aria-hidden="true" />
+              <span>Special Request</span>
               <span className="font-normal text-[#7A685B]">(Optional)</span>
             </label>
-            <div className="relative">
-              <MessageSquare
-                className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[#6E5C50]"
-                aria-hidden="true"
-              />
-              <textarea
-                id="resv-notes"
-                rows={3}
-                maxLength={500}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Any specific request (e.g., family dining, celebration, etc.)"
-                className="w-full rounded-xl border border-[#DFD2C5] bg-white py-3 pl-10 pr-3.5 text-sm text-[#241309] placeholder:text-[#8E7B6D] outline-none transition focus:border-saffron focus-visible:ring-2 focus-visible:ring-saffron/20"
-              />
-            </div>
+            <textarea
+              id="resv-notes"
+              rows={2}
+              maxLength={500}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Birthday, high chair, family seating..."
+              className="w-full resize-none rounded-xl border border-[#DFD2C5] bg-white px-3 py-2 text-xs text-[#241309] placeholder:text-[#8E7B6D] outline-none focus:border-[#E0530D]"
+            />
           </div>
-
-          {submitError && (
-            <p
-              role="alert"
-              className="flex items-center gap-2 rounded-xl border border-[#F3C8CD] bg-[#FEF2F2] px-4 py-3 text-xs font-semibold text-[#991B1B]"
-            >
-              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{submitError}</span>
-            </p>
-          )}
-
-          {createdReservation && outcome && (
-            <div
-              role="status"
-              className={`rounded-2xl border p-4 ${
-                outcome.isConfirmed
-                  ? "border-[#C9E7D4] bg-[#EFFAF3] text-[#14532D]"
-                  : "border-[#F4D6B8] bg-[#FFF6EC] text-[#7C2D12]"
-              }`}
-            >
-              <div className="flex items-start gap-2.5">
-                {outcome.isConfirmed ? (
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#14663B]" aria-hidden="true" />
-                ) : (
-                  <Clock className="mt-0.5 h-5 w-5 shrink-0 text-saffron" aria-hidden="true" />
-                )}
-                <div className="min-w-0 flex-1 space-y-1 text-xs">
-                  <p className="text-sm font-bold">{outcome.title}</p>
-                  <p>
-                    Reference:{" "}
-                    <span className="font-mono font-bold">
-                      {createdReservation.referenceCode}
-                    </span>{" "}
-                    · Status:{" "}
-                    <span className="font-bold">{createdReservation.status}</span>
-                  </p>
-                  <p className="leading-relaxed">{outcome.description}</p>
-                  <Link
-                    href="/account?tab=reservations"
-                    className="mt-2 inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-[#241309] ring-1 ring-[#E4D1BE] transition hover:border-saffron hover:text-saffron"
-                  >
-                    <span>View in My Reservations</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                </div>
-              </div>
-            </div>
-          )}
 
           {overlappingReservation && (
             <p
               role="alert"
-              className="flex items-start gap-2 rounded-xl border border-[#F4D6B8] bg-[#FFF6EC] px-4 py-3 text-xs font-semibold text-[#7C2D12]"
+              className="flex items-start gap-2 rounded-xl border border-[#F4D6B8] bg-[#FFF6EC] px-3.5 py-2.5 text-xs font-semibold text-[#7C2D12]"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-saffron" aria-hidden="true" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#E0530D]" aria-hidden="true" />
               <span>
-                This time overlaps with your existing reservation{" "}
+                Overlaps with{" "}
                 <span className="font-mono font-bold">
                   {overlappingReservation.referenceCode}
-                </span>{" "}
-                at {overlappingReservation.branchName || overlappingReservation.branchId} (
-                {formatSlotSummary(overlappingReservation.reservationStart)}). Choose another
-                time or{" "}
-                <Link href="/account?tab=reservations" className="underline">
+                </span>
+                . Choose another slot or{" "}
+                <button
+                  type="button"
+                  onClick={() => setViewModeOverride("list")}
+                  className="underline"
+                >
                   manage it
-                </Link>
+                </button>
                 .
               </span>
             </p>
           )}
 
-          <div className="space-y-2.5 pt-1">
-            <button
-              type="submit"
-              disabled={submitting || Boolean(overlappingReservation)}
-              className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-saffron px-6 text-[15px] font-bold text-white shadow-[0_8px_20px_rgba(234,88,12,0.24)] transition hover:bg-saffron-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron disabled:cursor-not-allowed disabled:opacity-60"
+          {submitError && (
+            <p
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-[#F3C8CD] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-semibold text-[#991B1B]"
             >
-              {submitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  <span>Submitting Request…</span>
-                </>
-              ) : (
-                <>
-                  <Calendar className="h-4 w-4" aria-hidden="true" />
-                  <span>Reserve Table</span>
-                </>
-              )}
-            </button>
-            <p className="text-center text-xs text-[#6E5C50]">
-              Bookings are reviewed and confirmed by branch staff.{" "}
-              <Link
-                href="/account?tab=reservations"
-                className="font-semibold text-saffron underline-offset-2 hover:underline"
-              >
-                Manage existing reservations
-              </Link>
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{submitError}</span>
             </p>
-          </div>
-        </form>
-      </div>
+          )}
 
-      {/* Right Column: Dine at MFC + Reservation Guidelines */}
-      <aside className="space-y-5">
-        <div className="rounded-3xl border border-[#F3DFCA] bg-[#FCE9D8] p-6 shadow-[0_8px_24px_rgba(36,19,9,0.04)]">
-          <div className="flex items-center gap-4">
-            <div className="relative h-24 w-24 shrink-0">
-              <Image
-                src="/images/reservations/dine-table-spot.webp"
-                alt="Restaurant dining table illustration"
-                width={360}
-                height={360}
-                sizes="96px"
-                className="h-full w-full select-none object-contain"
-              />
-            </div>
-            <h2 className="font-serif text-[26px] font-bold leading-tight text-[#241309]">
-              Dine at MFC
-            </h2>
-          </div>
-
-          <ul className="mt-4 space-y-2.5 text-sm text-[#4A3B33]">
-            {[
-              "Request your preferred time at Thagarapuvalasa or Sangivalasa",
-              "Dine-in table seating confirmed by branch staff",
-              "Track status or cancel anytime under My Account → Reservations",
-            ].map((text) => (
-              <li key={text} className="flex items-start gap-2.5">
-                <CheckCircle2
-                  className="mt-0.5 h-4 w-4 shrink-0 text-saffron"
-                  aria-hidden="true"
-                />
-                <span>{text}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="rounded-3xl border border-[#EFE3D7] bg-white p-6 shadow-[0_8px_24px_rgba(36,19,9,0.04)]">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-saffron/70 text-saffron">
-              <Info className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <h2 className="font-serif text-[20px] font-bold text-[#241309]">
-              Reservation Guidelines
-            </h2>
-          </div>
-
-          <ul className="mt-4 list-disc space-y-2.5 pl-5 text-sm leading-relaxed text-[#4A3B33] marker:text-saffron">
-            <li>Reservations are available for dine-in only.</li>
-            <li>
-              Online submissions create a pending request — confirmation is completed by the branch team.
-            </li>
-            <li>Please arrive at your reserved time.</li>
-            <li>
-              We recommend booking in advance, especially on weekends and holidays.
-            </li>
-          </ul>
-
-          <Link
-            href="/account?tab=reservations"
-            className="mt-5 inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-2xl border border-saffron/70 bg-white px-4 text-xs font-bold text-saffron transition hover:bg-[#FFF5EC] focus-visible:outline-2 focus-visible:outline-saffron"
+          <button
+            type="submit"
+            disabled={submitting || Boolean(overlappingReservation)}
+            className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#E0530D] px-6 text-[15px] font-bold text-white shadow-[0_8px_20px_rgba(224,83,13,0.25)] transition hover:bg-[#C84E10] disabled:cursor-not-allowed disabled:opacity-55"
           >
-            <span>View My Reservations</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
-        </div>
-      </aside>
-    </div>
+            {submitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span>Confirming…</span>
+              </>
+            ) : (
+              <>
+                <span>Confirm Reservation</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </>
+            )}
+          </button>
+
+          {!customer && (
+            <p className="text-center text-[11px] text-[#6E5C50]">
+              You&apos;ll be asked to{" "}
+              <Link
+                href={buildAuthHref("/login", "/reservations")}
+                className="font-bold text-[#C84E10] underline underline-offset-2"
+              >
+                sign in
+              </Link>{" "}
+              when confirming your booking.
+            </p>
+          )}
+        </section>
+
+        {/* Right: Interactive Table Layout / List View Card */}
+        <section className="rounded-3xl border border-[#EFE3D7] bg-white p-5 shadow-[0_12px_32px_rgba(36,19,9,0.06)] sm:p-6">
+          {/* Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex rounded-full border border-[#E6D7C8] bg-[#FCF9F6] p-1">
+              <button
+                type="button"
+                onClick={() => setLayoutMode("layout")}
+                aria-pressed={layoutMode === "layout"}
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 text-xs font-bold transition ${
+                  layoutMode === "layout"
+                    ? "border border-[#E0530D] bg-white text-[#C84E10] shadow-xs"
+                    : "text-[#574940] hover:text-[#241309]"
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Table Layout</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLayoutMode("list")}
+                aria-pressed={layoutMode === "list"}
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 text-xs font-bold transition ${
+                  layoutMode === "list"
+                    ? "border border-[#E0530D] bg-white text-[#C84E10] shadow-xs"
+                    : "text-[#574940] hover:text-[#241309]"
+                }`}
+              >
+                <List className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>List View</span>
+              </button>
+            </div>
+
+            {sections.length > 0 && (
+              <select
+                aria-label="Filter by floor or section"
+                value={selectedSection}
+                onChange={(e) => setSelectedSection(e.target.value)}
+                className="min-h-[38px] rounded-xl border border-[#DFD2C5] bg-white px-3 text-xs font-bold text-[#241309] outline-none focus:border-[#E0530D]"
+              >
+                <option value="all">All Sections</option>
+                {sections.map((sec) => (
+                  <option key={sec} value={sec}>
+                    {sec}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {/* Availability Count Summary */}
+          {!checking && !availabilityError && availabilityMeta && allTables.length > 0 && (
+            <p className="mt-3 text-xs font-semibold text-[#574940]">
+              {availabilityMeta.availableTableCount ?? 0} of{" "}
+              {availabilityMeta.matchingCapacityCount ?? 0} suitable tables available
+              {availabilityMeta.reservedTableCount
+                ? ` · ${availabilityMeta.reservedTableCount} occupied for this slot`
+                : ""}
+            </p>
+          )}
+
+          {/* Content Area */}
+          <div className="mt-4">
+            {checking ? (
+              <div className="flex min-h-[340px] flex-col items-center justify-center gap-2 rounded-2xl border border-[#ECE1D5] bg-[#FAF4EC] text-xs font-semibold text-[#6E5C50]">
+                <Loader2 className="h-5 w-5 animate-spin text-[#E0530D]" aria-hidden="true" />
+                <span>Checking table availability…</span>
+              </div>
+            ) : availabilityError ? (
+              <div className="flex min-h-[300px] flex-col items-center justify-center gap-2 rounded-2xl border border-[#F3C8CD] bg-[#FEF2F2] px-6 text-center text-xs font-semibold text-[#991B1B]">
+                <AlertCircle className="h-5 w-5" aria-hidden="true" />
+                <span>{availabilityError}</span>
+              </div>
+            ) : allTables.length === 0 ? (
+              <div className="flex min-h-[340px] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#E4D5C5] bg-[#FAF4EC] px-6 py-10 text-center">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF1E6] text-[#E0530D]">
+                  <LayoutGrid className="h-6 w-6" aria-hidden="true" />
+                </span>
+                <h2 className="mt-1 font-serif text-xl font-bold text-[#241309]">
+                  Table layout coming soon
+                </h2>
+                <p className="max-w-sm text-xs leading-relaxed text-[#6E5C50]">
+                  {selectedBranch?.name || "This branch"} hasn&apos;t published an online table map yet. Submit your reservation request on the left and branch staff will confirm your seating.
+                </p>
+              </div>
+            ) : layoutMode === "layout" ? (
+              <div
+                className={`relative min-h-[360px] overflow-hidden rounded-2xl border-2 border-[#D4C2AF] bg-[#F8EFE3] p-5 ${
+                  hasPositionedTables ? "h-[400px]" : ""
+                }`}
+              >
+                {hasPositionedTables ? (
+                  visibleTables.map((table) => (
+                    <InteractiveFloorTable
+                      key={table.id}
+                      table={table}
+                      positioned
+                      isSelected={selectedTableId === table.id}
+                      onToggle={() =>
+                        setSelectedTableId((prev) => (prev === table.id ? "" : table.id))
+                      }
+                    />
+                  ))
+                ) : (
+                  <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4">
+                    {visibleTables.map((table) => (
+                      <InteractiveFloorTable
+                        key={table.id}
+                        table={table}
+                        isSelected={selectedTableId === table.id}
+                        onToggle={() =>
+                          setSelectedTableId((prev) => (prev === table.id ? "" : table.id))
+                        }
+                      />
+                    ))}
+                  </div>
+                )}
+
+                <div className="pointer-events-none mt-6 flex justify-end">
+                  <span className="rounded-lg border border-[#D4C2AF] bg-white/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#6E5C50]">
+                    {selectedSection === "all" ? "Main Floor" : selectedSection}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              /* List View */
+              <ul className="divide-y divide-[#F0E5DA] rounded-2xl border border-[#ECE1D5]">
+                {visibleTables.map((table) => {
+                  const isSelected = selectedTableId === table.id;
+                  const isReserved = table.status === "reserved";
+                  const isTooSmall = table.status === "too_small";
+                  const disabled = isReserved || isTooSmall;
+                  return (
+                    <li key={table.id}>
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() =>
+                          setSelectedTableId((prev) => (prev === table.id ? "" : table.id))
+                        }
+                        className={`flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition ${
+                          isSelected
+                            ? "bg-[#FFF4E8]"
+                            : disabled
+                              ? "cursor-not-allowed bg-[#FAF8F5] opacity-70"
+                              : "bg-white hover:bg-[#FCF9F6]"
+                        }`}
+                      >
+                        <div>
+                          <p className="text-sm font-bold text-[#241309]">
+                            {table.label} ({table.tableCode})
+                          </p>
+                          <p className="text-xs text-[#6E5C50]">
+                            {table.section || "Main Floor"} · {table.capacity} seats
+                          </p>
+                        </div>
+                        <span
+                          className={`rounded-full px-3 py-1 text-[11px] font-bold ${
+                            isSelected
+                              ? "bg-[#E0530D] text-white"
+                              : isReserved
+                                ? "bg-[#E5E2DF] text-[#57534E]"
+                                : isTooSmall
+                                  ? "bg-[#F4ECE2] text-[#7A685B]"
+                                  : "bg-[#E6F6EC] text-[#14663B]"
+                          }`}
+                        >
+                          {isSelected
+                            ? "Selected"
+                            : isReserved
+                              ? "Occupied"
+                              : isTooSmall
+                                ? "Too small"
+                                : "Available"}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          {/* Legend */}
+          {allTables.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#574940]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3.5 w-3.5 rounded-[4px] border border-[#86C77F] bg-[#DCF5D8]" aria-hidden="true" />
+                Available
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3.5 w-3.5 rounded-[4px] border border-[#E0530D] bg-[#FFE4CE]" aria-hidden="true" />
+                Selected
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3.5 w-3.5 rounded-[4px] border border-[#C8C3BE] bg-[#E5E2DF]" aria-hidden="true" />
+                Occupied
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="h-3.5 w-3.5 text-[#6E5C50]" aria-hidden="true" />
+                {guestCount}+ seats needed
+              </span>
+            </div>
+          )}
+
+          {availabilityMeta?.statusReason === "EXCEEDS_MAX_CAPACITY" && (
+            <p className="mt-3 flex items-center gap-2 rounded-xl border border-[#F4D6B8] bg-[#FFF6EC] px-3.5 py-2.5 text-xs font-semibold text-[#7C2D12]">
+              <XCircle className="h-4 w-4 shrink-0 text-[#E0530D]" aria-hidden="true" />
+              <span>
+                No single table fits {guestCount} guests
+                {availabilityMeta.maxTableCapacity
+                  ? ` (largest table seats ${availabilityMeta.maxTableCapacity})`
+                  : ""}
+                . You can still submit a request for group seating.
+              </span>
+            </p>
+          )}
+        </section>
+      </div>
+    </form>
   );
 }

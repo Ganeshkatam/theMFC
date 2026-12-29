@@ -2317,6 +2317,12 @@ const server = http.createServer(async (req, res) => {
           error: "A valid dine-in session ID is required for dine-in orders.",
         });
       }
+      if (body.policyAccepted === false) {
+        return sendJson(req, res, 422, {
+          code: "POLICY_ACCEPTANCE_REQUIRED",
+          error: "Please agree to the Terms & Conditions and policies before placing your order.",
+        });
+      }
       if (fulfillment === "dine_in" && !(typeof body.branchId === "string" && body.branchId.trim())) {
         return sendJson(req, res, 400, {
           code: "BRANCH_REQUIRED_FOR_DINE_IN",
