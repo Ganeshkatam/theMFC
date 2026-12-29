@@ -21,6 +21,8 @@ interface WorkspaceTopBarProps {
   navItems: WorkspaceNavItem[];
   rightContent?: React.ReactNode;
   spreadNav?: boolean;
+  /** Place compact nav pills directly inside the main header row on desktop (`>= lg`). */
+  inlineNav?: boolean;
 }
 
 /**
@@ -35,8 +37,41 @@ export function WorkspaceTopBar({
   navItems,
   rightContent,
   spreadNav = false,
+  inlineNav = false,
 }: WorkspaceTopBarProps) {
   const pathname = usePathname();
+
+  const navPills = (
+    <AdminNavBarMotion>
+      <div
+        className={`flex items-center gap-0.5 overflow-x-auto rounded-full border border-border bg-white p-1 shadow-[0_2px_10px_rgba(28,31,38,0.03)] no-scrollbar ${
+          spreadNav ? "lg:justify-between" : "w-fit max-w-full"
+        }`}
+      >
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = item.exact
+            ? pathname === item.href
+            : pathname === item.href || pathname.startsWith(`${item.href}/`);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              data-gsap-nav=""
+              className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-semibold transition 2xl:gap-1.5 2xl:px-3 2xl:text-xs ${
+                active
+                  ? "bg-brand text-white shadow-xs"
+                  : "text-ink/80 hover:bg-subtle hover:text-ink"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden={true} />
+              {item.label}
+            </Link>
+          );
+        })}
+      </div>
+    </AdminNavBarMotion>
+  );
 
   return (
     <div className="sticky top-0 z-30 bg-page/95 backdrop-blur-md">
@@ -61,6 +96,15 @@ export function WorkspaceTopBar({
             </div>
           </Link>
 
+          {inlineNav && (
+            <nav
+              aria-label={navAriaLabel}
+              className="hidden min-w-0 flex-1 justify-center lg:flex"
+            >
+              {navPills}
+            </nav>
+          )}
+
           <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
             {rightContent}
           </div>
@@ -69,37 +113,11 @@ export function WorkspaceTopBar({
 
       <nav
         aria-label={navAriaLabel}
-        className="mx-auto w-full max-w-[1920px] px-4 py-2.5 sm:px-6 lg:px-7"
+        className={`mx-auto w-full max-w-[1920px] px-4 py-2.5 sm:px-6 lg:px-7 ${
+          inlineNav ? "lg:hidden" : ""
+        }`}
       >
-        <AdminNavBarMotion>
-          <div
-            className={`flex items-center gap-0.5 overflow-x-auto rounded-full border border-border bg-white p-1 shadow-[0_2px_10px_rgba(28,31,38,0.03)] no-scrollbar ${
-              spreadNav ? "lg:justify-between" : "w-fit max-w-full"
-            }`}
-          >
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = item.exact
-                ? pathname === item.href
-                : pathname === item.href || pathname.startsWith(`${item.href}/`);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  data-gsap-nav=""
-                  className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-semibold transition 2xl:gap-1.5 2xl:px-3 2xl:text-xs ${
-                    active
-                      ? "bg-brand text-white shadow-xs"
-                      : "text-ink/80 hover:bg-subtle hover:text-ink"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden={true} />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </div>
-        </AdminNavBarMotion>
+        {navPills}
       </nav>
     </div>
   );

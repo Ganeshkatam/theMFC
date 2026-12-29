@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
 import {
   canTransitionReservation,
@@ -49,4 +50,25 @@ test("reservation window & input validators reject past times, invalid durations
   assert.equal(okCreate.ok, true);
   assert.equal(okCreate.guestCount, 4);
   assert.equal(okCreate.notes, "Window seat");
+});
+
+test("checkReservationAvailability uses contiguous SQL placeholders matching its parameter array", () => {
+  const src = fs.readFileSync(
+    new URL("../db/reservationRepository.mjs", import.meta.url),
+    "utf8"
+  );
+  const fnStart = src.indexOf("export async function checkReservationAvailability");
+  assert.ok(fnStart >= 0, "checkReservationAvailability must exist");
+  const queryStart = src.indexOf("pool.query(", fnStart);
+  const queryEnd = src.indexOf(");", queryStart);
+  const queryBlock = src.slice(queryStart, queryEnd);
+
+  const placeholders = [...new Set([...queryBlock.matchAll(/\$(\d+)/g)].map((m) => Number(m[1])))].sort(
+    (a, b) => a - b
+  );
+  assert.deepEqual(placeholders, [1, 2, 3]);
+  assert.ok(
+    queryBlock.includes("[branchId, startIso, endIso]"),
+    "Parameter list must match [$1=branchId, $2=startIso, $3=endIso]"
+  );
 });

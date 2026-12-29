@@ -198,13 +198,13 @@ export async function checkReservationAvailability({
               WHERE r.table_id = t.id
                 AND r.status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')
                 AND tstzrange(r.reservation_start, r.reservation_end, '[)')
-                    && tstzrange($3::timestamptz, $4::timestamptz, '[)')
+                    && tstzrange($2::timestamptz, $3::timestamptz, '[)')
             ) AS is_reserved
      FROM dining_tables t
      WHERE t.branch_id = $1
        AND t.active = TRUE
      ORDER BY t.floor_order ASC, t.capacity ASC, t.table_code ASC`,
-    [branchId, guestCount, startIso, endIso]
+    [branchId, startIso, endIso]
   );
 
   const totalTableCount = rows.length;

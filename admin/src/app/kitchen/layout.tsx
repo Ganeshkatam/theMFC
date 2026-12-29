@@ -65,6 +65,7 @@ export default function KitchenWorkspaceLayout({
           subtitle={`Manikanta Food Court · ${branchNames}`}
           navAriaLabel="Kitchen stations"
           navItems={KDS_TABS}
+          inlineNav
           rightContent={
             <>
               <span className="hidden h-9 items-center gap-1.5 rounded-full border border-border bg-white px-3 text-xs font-semibold text-ink sm:inline-flex">
@@ -81,7 +82,7 @@ export default function KitchenWorkspaceLayout({
           }
         />
 
-        <main className="mx-auto w-full max-w-[1920px] px-4 pb-10 pt-2 sm:px-6 lg:px-7">
+        <main className="mx-auto w-full max-w-[1920px] px-4 pb-10 pt-2 sm:px-6 lg:px-7 lg:pt-5">
           <AdminPageTransition routeKey={pathname}>{children}</AdminPageTransition>
         </main>
       </AdminMotionScope>

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -141,6 +142,52 @@ function formatRelativeSubtext(r: ReservationRecord): string {
     return `Upcoming · in ${diffDays} ${diffDays === 1 ? "day" : "days"}`;
   }
   return r.status === "PENDING" ? "Awaiting branch confirmation" : "Upcoming";
+}
+
+function ReservationsHero({
+  title,
+  subtitle,
+  action,
+}: {
+  title: string;
+  subtitle: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <section className="relative overflow-hidden bg-[linear-gradient(90deg,#8F2E0D_0%,#9B3310_42%,#B34918_100%)] text-white">
+      <Image
+        src="/images/reservations/reservations-hero.webp"
+        alt="Warm wooden dining tables set for guests at MFC"
+        fill
+        priority
+        sizes="100vw"
+        className="pointer-events-none select-none object-cover object-right"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(143,46,13,0.96)_0%,rgba(143,46,13,0.88)_36%,rgba(143,46,13,0.22)_66%,rgba(36,19,9,0.24)_100%)]"
+      />
+      <div className="relative z-10 flex min-h-[170px] w-full flex-col justify-center gap-4 px-4 py-7 sm:min-h-[200px] sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:min-h-[228px] lg:px-8 xl:px-10">
+        <div className="max-w-xl">
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden="true"
+              className="mt-1.5 h-10 w-1.5 shrink-0 rounded-full bg-[#FFAA6B]"
+            />
+            <div>
+              <h1 className="font-serif text-[clamp(1.85rem,1.25rem+1.6vw,2.75rem)] font-bold leading-tight tracking-[-0.015em] text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.26)]">
+                {title}
+              </h1>
+              <p className="mt-1.5 text-sm leading-relaxed text-[#FBE8D6] sm:text-[15px]">
+                {subtitle}
+              </p>
+            </div>
+          </div>
+        </div>
+        {action ? <div className="relative z-10 shrink-0">{action}</div> : null}
+      </div>
+    </section>
+  );
 }
 
 function getStatusPillStyle(status: string) {
@@ -670,31 +717,23 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
     ];
 
     return (
-      <div className="space-y-6">
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3.5">
-            <span
-              aria-hidden="true"
-              className="mt-1 h-12 w-1.5 shrink-0 rounded-full bg-[#E0530D]"
-            />
-            <div>
-              <h1 className="font-serif text-[28px] font-bold leading-tight text-[#241309] sm:text-[34px]">
-                My Reservations
-              </h1>
-              <p className="mt-1 text-sm text-[#6E5C50]">
-                View and manage your table reservation requests at MFC.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setViewModeOverride("book")}
-            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#E0530D] px-5 text-sm font-bold text-white shadow-[0_6px_16px_rgba(224,83,13,0.22)] transition hover:bg-[#C84E10]"
-          >
-            <Calendar className="h-4 w-4" aria-hidden="true" />
-            <span>Book a Table</span>
-          </button>
-        </header>
+      <div>
+        <ReservationsHero
+          title="My Reservations"
+          subtitle="View and manage your table reservation requests at MFC."
+          action={
+            <button
+              type="button"
+              onClick={() => setViewModeOverride("book")}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-white px-5 text-sm font-bold text-[#9A3312] shadow-[0_8px_20px_rgba(36,19,9,0.2)] transition hover:bg-[#FFF3E6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              <Calendar className="h-4 w-4" aria-hidden="true" />
+              <span>Book a Table</span>
+            </button>
+          }
+        />
+
+        <div className="w-full space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8 xl:px-10">
 
         {createdReservation && (
           <div
@@ -954,6 +993,7 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
             </button>
           </div>
         </div>
+        </div>
       </div>
     );
   }
@@ -962,37 +1002,26 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
   /* VIEW B: RESERVE A TABLE (default when user has NO active reservation) */
   /* ===================================================================== */
   return (
-    <form onSubmit={handleConfirmBooking} noValidate className="space-y-6">
-      {/* Header */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3.5">
-          <span
-            aria-hidden="true"
-            className="mt-1 h-12 w-1.5 shrink-0 rounded-full bg-[#E0530D]"
-          />
-          <div>
-            <h1 className="font-serif text-[28px] font-bold leading-tight text-[#241309] sm:text-[34px]">
-              Reserve a Table
-            </h1>
-            <p className="mt-1 text-sm text-[#6E5C50]">
-              Book your table for a great dine-in experience at MFC.
-            </p>
-          </div>
-        </div>
+    <form onSubmit={handleConfirmBooking} noValidate>
+      <ReservationsHero
+        title="Reserve a Table"
+        subtitle="Book your table for a great dine-in experience at MFC."
+        action={
+          customer && allReservations.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setViewModeOverride("list")}
+              className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-white/50 bg-white/15 px-4 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white hover:text-[#9A3312] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>My Reservations ({allReservations.length})</span>
+            </button>
+          ) : undefined
+        }
+      />
 
-        {customer && allReservations.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setViewModeOverride("list")}
-            className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-[#E4D4C5] bg-white px-4 text-xs font-bold text-[#241309] transition hover:border-[#E0530D] hover:text-[#C84E10]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>My Reservations ({allReservations.length})</span>
-          </button>
-        )}
-      </header>
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:items-start">
+      <div className="w-full px-4 py-6 sm:px-6 sm:py-8 lg:px-8 xl:px-10">
+      <div className="grid gap-6 lg:grid-cols-[minmax(360px,420px)_minmax(0,1fr)] lg:items-stretch">
         {/* Left: Reservation Form Card */}
         <section className="space-y-5 rounded-3xl border border-[#EFE3D7] bg-white p-5 shadow-[0_12px_32px_rgba(36,19,9,0.06)] sm:p-6">
           {/* Choose Branch */}
@@ -1288,7 +1317,7 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
         </section>
 
         {/* Right: Interactive Table Layout / List View Card */}
-        <section className="rounded-3xl border border-[#EFE3D7] bg-white p-5 shadow-[0_12px_32px_rgba(36,19,9,0.06)] sm:p-6">
+        <section className="flex flex-col rounded-3xl border border-[#EFE3D7] bg-white p-5 shadow-[0_12px_32px_rgba(36,19,9,0.06)] sm:p-6">
           {/* Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex rounded-full border border-[#E6D7C8] bg-[#FCF9F6] p-1">
@@ -1349,19 +1378,19 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
           )}
 
           {/* Content Area */}
-          <div className="mt-4">
+          <div className="mt-4 flex flex-1 flex-col">
             {checking ? (
-              <div className="flex min-h-[340px] flex-col items-center justify-center gap-2 rounded-2xl border border-[#ECE1D5] bg-[#FAF4EC] text-xs font-semibold text-[#6E5C50]">
+              <div className="flex min-h-[340px] flex-1 flex-col items-center justify-center gap-2 rounded-2xl border border-[#ECE1D5] bg-[#FAF4EC] text-xs font-semibold text-[#6E5C50]">
                 <Loader2 className="h-5 w-5 animate-spin text-[#E0530D]" aria-hidden="true" />
                 <span>Checking table availability…</span>
               </div>
             ) : availabilityError ? (
-              <div className="flex min-h-[300px] flex-col items-center justify-center gap-2 rounded-2xl border border-[#F3C8CD] bg-[#FEF2F2] px-6 text-center text-xs font-semibold text-[#991B1B]">
+              <div className="flex min-h-[300px] flex-1 flex-col items-center justify-center gap-2 rounded-2xl border border-[#F3C8CD] bg-[#FEF2F2] px-6 text-center text-xs font-semibold text-[#991B1B]">
                 <AlertCircle className="h-5 w-5" aria-hidden="true" />
                 <span>{availabilityError}</span>
               </div>
             ) : allTables.length === 0 ? (
-              <div className="flex min-h-[340px] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#E4D5C5] bg-[#FAF4EC] px-6 py-10 text-center">
+              <div className="flex min-h-[340px] flex-1 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#E4D5C5] bg-[#FAF4EC] px-6 py-10 text-center">
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF1E6] text-[#E0530D]">
                   <LayoutGrid className="h-6 w-6" aria-hidden="true" />
                 </span>
@@ -1374,8 +1403,8 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
               </div>
             ) : layoutMode === "layout" ? (
               <div
-                className={`relative min-h-[360px] overflow-hidden rounded-2xl border-2 border-[#D4C2AF] bg-[#F8EFE3] p-5 ${
-                  hasPositionedTables ? "h-[400px]" : ""
+                className={`relative min-h-[360px] flex-1 overflow-hidden rounded-2xl border-2 border-[#D4C2AF] bg-[#F8EFE3] p-5 ${
+                  hasPositionedTables ? "min-h-[460px]" : ""
                 }`}
               >
                 {hasPositionedTables ? (
@@ -1391,7 +1420,7 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
                     />
                   ))
                 ) : (
-                  <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
                     {visibleTables.map((table) => (
                       <InteractiveFloorTable
                         key={table.id}
@@ -1505,6 +1534,7 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
             </p>
           )}
         </section>
+      </div>
       </div>
     </form>
   );

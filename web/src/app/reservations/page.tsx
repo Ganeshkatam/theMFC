@@ -17,9 +17,7 @@ export default async function ReservationsPage() {
 
   return (
     <div className="min-h-[82vh] bg-[#FDF7F0] pb-20 md:pb-16">
-      <div className="mx-auto max-w-[1320px] px-4 py-6 sm:px-6 sm:py-9 lg:px-10">
-        <ReservationsClient branches={branches} />
-      </div>
+      <ReservationsClient branches={branches} />
     </div>
   );
 }
