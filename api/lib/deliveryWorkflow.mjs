@@ -56,6 +56,38 @@ export function generateVerificationCode() {
   return String(crypto.randomInt(100000, 1000000));
 }
 
+function getHandoverCodeSecret() {
+  const secret =
+    process.env.HANDOVER_CODE_SECRET?.trim() ||
+    process.env.SESSION_SECRET?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.DATABASE_URL?.trim() ||
+    "";
+  if (!secret) {
+    throw new Error("Server secret is required to derive handover verification codes.");
+  }
+  return secret;
+}
+
+/**
+ * Derives ONE deterministic, unpredictable 6-digit handover code per order
+ * using HMAC-SHA256 with a server-only secret so the customer always sees the
+ * same code without storing plaintext codes in PostgreSQL.
+ */
+export function deriveOrderVerificationCode(orderId, secretOverride) {
+  const id = String(orderId || "").trim();
+  if (!id) {
+    throw new Error("orderId is required to derive a handover verification code.");
+  }
+  const secret = secretOverride ? String(secretOverride) : getHandoverCodeSecret();
+  const digest = crypto
+    .createHmac("sha256", secret)
+    .update(`mfc:handover-code-v1:${id}`)
+    .digest();
+  const num = digest.readUInt32BE(0) % 900000;
+  return String(100000 + num);
+}
+
 export function hashVerificationCode(code) {
   return crypto
     .createHash("sha256")

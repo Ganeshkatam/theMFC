@@ -1,59 +1,173 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Star } from "lucide-react";
+import { Check, RefreshCw, Star, X } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { inferToastTone, useToast } from "@/components/feedback/ToastProvider";
 import { getPublicApiBase } from "@/lib/env";
 import type { OrderRecord } from "@/lib/api/schemas";
+import {
+  buildOrderCallout,
+  buildOrderProgressSteps,
+  formatFriendlyFulfillmentLabel,
+  formatLastUpdatedLabel,
+  getDisplayStatusCode,
+  getStatusPillTone,
+  isTerminalStatus,
+  resolveOrderPollDelayMs,
+  type OrderProgressStep,
+  type OrderTrackingSnapshot,
+} from "@/lib/orderProgress";
 
 interface OrderTrackingClientProps {
   initialOrder: OrderRecord;
   initialRedacted: boolean;
 }
 
-interface TrackingProjection {
-  overallStatus?: string;
-  completedAt?: string | null;
-  kitchen: { status: string; ready: boolean; updatedAt: string } | null;
-  pickup: { status: string; ready: boolean; handedOverAt: string | null } | null;
-  delivery: {
-    status: string;
-    pickedUpAt: string | null;
-    deliveredAt: string | null;
-    isVerified: boolean;
-    rider: { assigned?: boolean; firstName?: string };
-  } | null;
-  timeline: { status: string; message: string; timestamp: string }[];
-  rejectionReason?: string;
+interface TrackingProjection extends OrderTrackingSnapshot {
+  verificationCode?: string | null;
+  verificationCodeExpiresAt?: string | null;
 }
 
-const TERMINAL_ORDER_STATUSES = new Set([
-  "COMPLETED",
-  "REJECTED",
-  "CANCELLED",
-  "DELIVERED",
-  "HANDED_OVER",
-]);
+const FOCUS_POLL_THROTTLE_MS = 1_500;
 
-function isTerminalTrackingState(
-  order?: Pick<OrderRecord, "status"> | null,
-  tracking?: TrackingProjection | null
-): boolean {
-  if (order?.status && TERMINAL_ORDER_STATUSES.has(order.status.toUpperCase())) {
-    return true;
+function StepDot({ step }: { step: OrderProgressStep }) {
+  if (step.state === "completed") {
+    return (
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-[#228B4E] bg-[#228B4E]">
+        <Check className="h-3.5 w-3.5 text-white" strokeWidth={2.75} aria-hidden="true" />
+      </span>
+    );
   }
-  if (
-    tracking?.overallStatus &&
-    TERMINAL_ORDER_STATUSES.has(tracking.overallStatus.toUpperCase())
-  ) {
-    return true;
+  if (step.state === "cancelled") {
+    return (
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-[#C82333] bg-[#C82333]">
+        <X className="h-3.5 w-3.5 text-white" strokeWidth={2.75} aria-hidden="true" />
+      </span>
+    );
   }
-  if (tracking?.completedAt) return true;
-  if (tracking?.delivery?.status === "DELIVERED") return true;
-  if (tracking?.pickup?.handedOverAt) return true;
-  return false;
+  if (step.state === "current") {
+    return (
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-saffron bg-saffron ring-4 ring-saffron/15">
+        <span className="h-2.5 w-2.5 rounded-full bg-white" aria-hidden="true" />
+      </span>
+    );
+  }
+  return (
+    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-[#D6C5B5] bg-white" />
+  );
+}
+
+function TrackingProgressStepper({ steps }: { steps: OrderProgressStep[] }) {
+  return (
+    <div className="mt-5 rounded-[12px] border border-border-warm bg-white px-4 py-5">
+      {/* Horizontal stepper on tablet/desktop */}
+      <ol
+        aria-label="Order progress"
+        className="hidden w-full items-start justify-between gap-1 sm:flex"
+      >
+        {steps.map((step, idx) => {
+          const isLast = idx === steps.length - 1;
+          const leftActive =
+            step.state === "completed" ||
+            step.state === "current" ||
+            step.state === "cancelled";
+          const rightActive = step.state === "completed";
+
+          return (
+            <li key={step.key} className="flex min-w-0 flex-1 flex-col items-center">
+              <div className="flex w-full items-center">
+                <div
+                  aria-hidden="true"
+                  className={`h-[3px] flex-1 ${
+                    idx === 0
+                      ? "bg-transparent"
+                      : step.state === "cancelled"
+                        ? "bg-[#E89EA5]"
+                        : leftActive
+                          ? "bg-[#228B4E]"
+                          : "bg-[#E9DDD0]"
+                  }`}
+                />
+                <StepDot step={step} />
+                <div
+                  aria-hidden="true"
+                  className={`h-[3px] flex-1 ${
+                    isLast
+                      ? "bg-transparent"
+                      : rightActive
+                        ? "bg-[#228B4E]"
+                        : "bg-[#E9DDD0]"
+                  }`}
+                />
+              </div>
+              <p
+                className={`mt-2 text-center text-[11.5px] leading-tight ${
+                  step.state === "current"
+                    ? "font-bold text-saffron"
+                    : step.state === "cancelled"
+                      ? "font-bold text-[#991B1B]"
+                      : step.state === "completed"
+                        ? "font-semibold text-charcoal"
+                        : "font-medium text-grey"
+                }`}
+              >
+                {step.label}
+              </p>
+              {step.timestamp && (
+                <p className="mt-0.5 text-center text-[10.5px] tabular-nums text-grey">
+                  {step.timestamp}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+
+      {/* Compact vertical stepper on narrow mobile screens */}
+      <ol aria-label="Order progress" className="space-y-0 sm:hidden">
+        {steps.map((step, idx) => {
+          const isLast = idx === steps.length - 1;
+          return (
+            <li key={step.key} className="flex items-stretch gap-3">
+              <div className="flex flex-col items-center">
+                <StepDot step={step} />
+                {!isLast && (
+                  <div
+                    aria-hidden="true"
+                    className={`my-1 min-h-[18px] w-[3px] flex-1 rounded-full ${
+                      step.state === "completed" ? "bg-[#228B4E]" : "bg-[#E9DDD0]"
+                    }`}
+                  />
+                )}
+              </div>
+              <div className={`min-w-0 pt-1 ${isLast ? "pb-0.5" : "pb-3"}`}>
+                <p
+                  className={`text-sm leading-tight ${
+                    step.state === "current"
+                      ? "font-bold text-saffron"
+                      : step.state === "cancelled"
+                        ? "font-bold text-[#991B1B]"
+                        : step.state === "completed"
+                          ? "font-semibold text-charcoal"
+                          : "font-medium text-grey"
+                  }`}
+                >
+                  {step.label}
+                </p>
+                {step.timestamp && (
+                  <p className="mt-0.5 text-xs tabular-nums text-grey">
+                    {step.timestamp}
+                  </p>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
 }
 
 export function OrderTrackingClient({
@@ -66,8 +180,14 @@ export function OrderTrackingClient({
   const [tracking, setTracking] = useState<TrackingProjection | null>(null);
   const [orderToken, setOrderToken] = useState("");
   const [verifyCode, setVerifyCode] = useState("");
-  const [codeMsg, setCodeMsg] = useState("");
   const [pollWarning, setPollWarning] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [pollErrorCount, setPollErrorCount] = useState(0);
+  const [isTerminal, setIsTerminal] = useState<boolean>(() =>
+    isTerminalStatus(initialOrder.status, null)
+  );
   const [existingReview, setExistingReview] = useState<{
     id: string;
     reviewerName: string;
@@ -80,6 +200,7 @@ export function OrderTrackingClient({
   const [reviewComment, setReviewComment] = useState("");
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewMsg, setReviewMsgRaw] = useState("");
+
   const setReviewMsg = (msg: string) => {
     const tone = msg ? inferToastTone(msg) : "info";
     if (tone === "success") {
@@ -90,129 +211,266 @@ export function OrderTrackingClient({
     }
   };
 
-  useEffect(() => {
-    let token = "";
-    try {
-      token = window.sessionStorage.getItem(`mfc_order_token_${initialOrder.id}`) || "";
-    } catch {
+  // Refs shared between the polling effect and manual refresh handler
+  const orderIdRef = useRef(initialOrder.id);
+  const latestOrderStatusRef = useRef(initialOrder.status);
+  const latestTrackingRef = useRef<TrackingProjection | null>(null);
+  const tokenRef = useRef("");
+  const terminalRef = useRef(isTerminalStatus(initialOrder.status, null));
+  const reviewLoadedForTerminalRef = useRef(false);
+  const errorCountRef = useRef(0);
+  const inFlightRef = useRef(false);
+  const lastFetchAtRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const unmountedRef = useRef(false);
+
+  const clearPollTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const runPollRef = useRef<
+    (options?: { includeReview?: boolean; manual?: boolean }) => Promise<void>
+  >(async () => {});
+
+  const scheduleNextPoll = useCallback(() => {
+    clearPollTimer();
+    if (unmountedRef.current || terminalRef.current) return;
+    if (typeof document !== "undefined" && document.visibilityState !== "visible") {
       return;
     }
-    setOrderToken(token);
+    const delayMs = resolveOrderPollDelayMs({
+      status: latestOrderStatusRef.current,
+      tracking: latestTrackingRef.current,
+      errorCount: errorCountRef.current,
+    });
+    if (delayMs === null) return;
+    timerRef.current = window.setTimeout(() => {
+      void runPollRef.current({ includeReview: false, manual: false });
+    }, delayMs);
+  }, [clearPollTimer]);
 
-    let cancelled = false;
-    let pollId: number | null = null;
-    const stopPolling = () => {
-      if (pollId !== null) {
-        window.clearInterval(pollId);
-        pollId = null;
+  const runPoll = useCallback(
+    async ({
+      includeReview = false,
+      manual = false,
+    }: { includeReview?: boolean; manual?: boolean } = {}) => {
+      if (unmountedRef.current) return;
+      if (inFlightRef.current && !manual) return;
+
+      clearPollTimer();
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      inFlightRef.current = true;
+      lastFetchAtRef.current = Date.now();
+      if (manual) {
+        errorCountRef.current = 0;
+        setRefreshing(true);
       }
-    };
 
-    const loadAuthorized = async () => {
+      const headers: Record<string, string> = {};
+      if (tokenRef.current) headers["X-Order-Token"] = tokenRef.current;
+      const base = `${getPublicApiBase()}/orders/${encodeURIComponent(orderIdRef.current)}`;
+
+      const fetchReview = async () => {
+        try {
+          const revRes = await fetch(`${base}/review`, {
+            headers,
+            credentials: "include",
+            cache: "no-store",
+            signal: controller.signal,
+          });
+          if (!unmountedRef.current && !controller.signal.aborted && revRes.ok) {
+            const data = (await revRes.json()) as {
+              review?: typeof existingReview;
+              canReview?: boolean;
+            };
+            setExistingReview(data.review ?? null);
+            setCanReview(Boolean(data.canReview));
+          }
+        } catch {
+          // Review refresh is non-blocking for live order status
+        }
+      };
+
       try {
-        const headers: Record<string, string> = {};
-        if (token) headers["X-Order-Token"] = token;
+        const requests: [Promise<Response>, Promise<Response>] = [
+          fetch(base, {
+            headers,
+            credentials: "include",
+            cache: "no-store",
+            signal: controller.signal,
+          }),
+          fetch(`${base}/tracking`, {
+            headers,
+            credentials: "include",
+            cache: "no-store",
+            signal: controller.signal,
+          }),
+        ];
+        const reviewPromise = includeReview ? fetchReview() : null;
+        const [ordRes, trkRes] = await Promise.all(requests);
+        if (controller.signal.aborted || unmountedRef.current) return;
 
-        const [ordRes, trkRes, revRes] = await Promise.all([
-          fetch(`${getPublicApiBase()}/orders/${encodeURIComponent(initialOrder.id)}`, {
-            headers,
-            credentials: "include",
-            cache: "no-store",
-          }),
-          fetch(`${getPublicApiBase()}/orders/${encodeURIComponent(initialOrder.id)}/tracking`, {
-            headers,
-            credentials: "include",
-            cache: "no-store",
-          }),
-          fetch(`${getPublicApiBase()}/orders/${encodeURIComponent(initialOrder.id)}/review`, {
-            headers,
-            credentials: "include",
-            cache: "no-store",
-          }),
-        ]);
         let nextOrder: OrderRecord | null = null;
         let nextTracking: TrackingProjection | null = null;
-        if (!cancelled && ordRes.ok) {
+        let anyOk = false;
+
+        if (ordRes.ok) {
+          anyOk = true;
           const data = (await ordRes.json()) as {
             order?: OrderRecord;
             redacted?: boolean;
           };
           if (data.order) {
             nextOrder = data.order;
+            latestOrderStatusRef.current = data.order.status;
             setOrder(data.order);
             setRedacted(Boolean(data.redacted));
           }
         }
-        if (!cancelled && trkRes.ok) {
-          const data = (await trkRes.json()) as { tracking?: TrackingProjection };
+        if (trkRes.ok) {
+          anyOk = true;
+          const data = (await trkRes.json()) as {
+            tracking?: TrackingProjection;
+          };
           if (data.tracking) {
             nextTracking = data.tracking;
+            latestTrackingRef.current = data.tracking;
             setTracking(data.tracking);
+            if (isTerminalStatus(nextOrder?.status ?? latestOrderStatusRef.current, data.tracking)) {
+              setVerifyCode("");
+            } else if (data.tracking.verificationCode) {
+              setVerifyCode(data.tracking.verificationCode);
+            }
           }
         }
-        if (!cancelled && revRes.ok) {
-          const data = (await revRes.json()) as {
-            review?: typeof existingReview;
-            canReview?: boolean;
-          };
-          setExistingReview(data.review ?? null);
-          setCanReview(Boolean(data.canReview));
+
+        if (!anyOk) {
+          throw new Error("Order status endpoints unavailable");
         }
-        if (!cancelled) {
-          setPollWarning("");
-          if (isTerminalTrackingState(nextOrder, nextTracking)) {
-            stopPolling();
+
+        errorCountRef.current = 0;
+        setPollErrorCount(0);
+        setPollWarning("");
+        const now = Date.now();
+        setLastUpdatedAt(now);
+        setNowMs(now);
+
+        const nowTerminal = isTerminalStatus(
+          nextOrder?.status ?? latestOrderStatusRef.current,
+          nextTracking ?? latestTrackingRef.current
+        );
+        const transitionedToTerminal = !terminalRef.current && nowTerminal;
+        terminalRef.current = nowTerminal;
+        setIsTerminal(nowTerminal);
+
+        if (nowTerminal) {
+          setVerifyCode("");
+          clearPollTimer();
+          if (transitionedToTerminal && !includeReview && !reviewLoadedForTerminalRef.current) {
+            reviewLoadedForTerminalRef.current = true;
+            await fetchReview();
+          } else if (includeReview) {
+            reviewLoadedForTerminalRef.current = true;
           }
         }
-      } catch {
-        if (!cancelled) {
-          setPollWarning("Live updates are temporarily paused. Showing last known status.");
+        if (reviewPromise) {
+          await reviewPromise;
+        }
+      } catch (err) {
+        if (controller.signal.aborted || unmountedRef.current) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        errorCountRef.current += 1;
+        setPollErrorCount(errorCountRef.current);
+        setPollWarning(
+          "Live updates are temporarily paused. Retrying automatically."
+        );
+      } finally {
+        if (abortRef.current === controller) {
+          inFlightRef.current = false;
+          abortRef.current = null;
+        }
+        if (!unmountedRef.current) {
+          if (manual) setRefreshing(false);
+          scheduleNextPoll();
         }
       }
-    };
+    },
+    [clearPollTimer, scheduleNextPoll]
+  );
 
-    void loadAuthorized();
-    if (!isTerminalTrackingState(initialOrder, null)) {
-      pollId = window.setInterval(() => {
-        if (document.visibilityState === "visible") void loadAuthorized();
-      }, 15_000);
-    }
-    return () => {
-      cancelled = true;
-      stopPolling();
-    };
-  }, [initialOrder.id]);
+  runPollRef.current = runPoll;
 
-  const generateVerificationCode = async () => {
-    setCodeMsg("");
+  useEffect(() => {
+    unmountedRef.current = false;
+    orderIdRef.current = initialOrder.id;
+    latestOrderStatusRef.current = initialOrder.status;
+    latestTrackingRef.current = null;
+    terminalRef.current = isTerminalStatus(initialOrder.status, null);
+    reviewLoadedForTerminalRef.current = false;
+    errorCountRef.current = 0;
+
+    let token = "";
     try {
-      const headers: Record<string, string> = {};
-      if (orderToken) {
-        headers["X-Order-Token"] = orderToken;
-      } else {
-        try {
-          const csrf =
-            window.localStorage.getItem("mfc_customer_csrf") ||
-            window.sessionStorage.getItem("mfc_customer_csrf") ||
-            "";
-          if (csrf) headers["X-CSRF-Token"] = csrf;
-        } catch {}
-      }
-      const res = await fetch(
-        `${getPublicApiBase()}/orders/${encodeURIComponent(order.id)}/verification-code`,
-        { method: "POST", headers, credentials: "include" }
-      );
-      const data = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
-      if (!res.ok || !data.code) {
-        setCodeMsg(data.error || "Could not generate verification code.");
+      token = window.sessionStorage.getItem(`mfc_order_token_${initialOrder.id}`) || "";
+    } catch {
+      token = "";
+    }
+    tokenRef.current = token;
+    setOrderToken(token);
+
+    void runPollRef.current({ includeReview: true, manual: false });
+
+    const triggerImmediateWakePoll = () => {
+      if (unmountedRef.current || terminalRef.current) return;
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        clearPollTimer();
         return;
       }
-      setVerifyCode(data.code);
-      setCodeMsg("Share this 6-digit code only at pickup or delivery handover.");
-    } catch {
-      setCodeMsg("Couldn't connect right now. Please try again.");
-    }
-  };
+      if (Date.now() - lastFetchAtRef.current < FOCUS_POLL_THROTTLE_MS) {
+        scheduleNextPoll();
+        return;
+      }
+      void runPollRef.current({ includeReview: false, manual: false });
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        triggerImmediateWakePoll();
+      } else {
+        clearPollTimer();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", triggerImmediateWakePoll);
+    window.addEventListener("online", triggerImmediateWakePoll);
+
+    return () => {
+      unmountedRef.current = true;
+      clearPollTimer();
+      abortRef.current?.abort();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", triggerImmediateWakePoll);
+      window.removeEventListener("online", triggerImmediateWakePoll);
+    };
+  }, [initialOrder.id, initialOrder.status, clearPollTimer, scheduleNextPoll]);
+
+  // Lightweight relative timestamp ticker — runs only while active and tab visible
+  useEffect(() => {
+    if (!lastUpdatedAt || isTerminal) return;
+    const tickId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        setNowMs(Date.now());
+      }
+    }, 5_000);
+    return () => window.clearInterval(tickId);
+  }, [lastUpdatedAt, isTerminal]);
 
   const submitReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -263,15 +521,18 @@ export function OrderTrackingClient({
     }
   };
 
-  const displayStatus = tracking?.overallStatus || order.status;
+  const displayCode = getDisplayStatusCode(order, tracking);
+  const pillTone = getStatusPillTone(displayCode);
   const badgeStatus =
-    displayStatus === "REJECTED"
+    pillTone === "cancelled"
       ? "Error"
-      : displayStatus === "ACCEPTED" ||
-          displayStatus === "COMPLETED" ||
-          displayStatus === "READY_FOR_PICKUP"
+      : pillTone === "delivered"
         ? "Success"
         : "Warning";
+  const badgeLabel = formatFriendlyFulfillmentLabel(displayCode, order.fulfillment);
+  const callout = buildOrderCallout(order, tracking);
+  const progressSteps = buildOrderProgressSteps(order, tracking);
+  const lastUpdatedLabel = formatLastUpdatedLabel(lastUpdatedAt, nowMs);
 
   const paymentMethodLabel =
     order.paymentMethod === "cod"
@@ -287,39 +548,91 @@ export function OrderTrackingClient({
   const rejectionReason = order.rejectionReason || tracking?.rejectionReason || "";
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
-      <div className="mfc-card-shadow rounded-[16px] border border-border-warm bg-surface p-6 sm:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-warm pb-5">
-          <div>
+    <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+      <div className="mfc-card-shadow rounded-[16px] border border-border-warm bg-surface p-5 sm:p-8">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border-warm pb-5">
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wider text-grey">
               Order Reference
             </p>
-            <h1 className="mt-0.5 font-serif text-3xl font-bold text-charcoal tabular-nums">
+            <h1 className="mt-0.5 break-all font-serif text-2xl font-bold text-charcoal tabular-nums sm:text-3xl">
               {order.id}
             </h1>
           </div>
-          <StatusBadge
-            status={badgeStatus}
-            label={displayStatus.replaceAll("_", " ")}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            {!isTerminal && (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                  pollErrorCount > 0
+                    ? "border-[#F4DEC0] bg-[#FDF3E7] text-[#9e5705]"
+                    : "border-[#C9E7D2] bg-[#E6F4EA] text-[#14532D]"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 rounded-full ${
+                    pollErrorCount > 0
+                      ? "bg-[#D97706]"
+                      : "animate-pulse bg-[#16A34A] motion-reduce:animate-none"
+                  }`}
+                />
+                {pollErrorCount > 0 ? "Paused" : "Live"}
+              </span>
+            )}
+            <StatusBadge status={badgeStatus} label={badgeLabel} />
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-grey">
+          <span className="tabular-nums">
+            {lastUpdatedLabel
+              ? `Updated ${lastUpdatedLabel}`
+              : isTerminal
+                ? "Order completed"
+                : "Checking latest status..."}
+          </span>
+          <button
+            type="button"
+            onClick={() => void runPoll({ includeReview: true, manual: true })}
+            disabled={refreshing}
+            aria-busy={refreshing}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[8px] border border-border-warm bg-white px-3 text-xs font-semibold text-charcoal transition hover:bg-parchment focus-visible:outline-2 focus-visible:outline-saffron disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${
+                refreshing ? "animate-spin motion-reduce:animate-none" : ""
+              }`}
+              aria-hidden="true"
+            />
+            {refreshing ? "Refreshing..." : "Refresh"}
+          </button>
         </div>
 
         {pollWarning && (
-          <p className="mt-4 rounded-[10px] border border-[#F4DEC0] bg-[#FDF3E7] px-3 py-2 text-xs text-[#9e5705]">
+          <p
+            role="status"
+            aria-live="polite"
+            className="mt-3 rounded-[10px] border border-[#F4DEC0] bg-[#FDF3E7] px-3 py-2 text-xs text-[#9e5705]"
+          >
             {pollWarning}
           </p>
         )}
 
-        <div className="mt-5 rounded-[12px] border border-border-warm bg-parchment/70 p-4">
+        <div
+          role="status"
+          aria-live="polite"
+          className="mt-4 rounded-[12px] border border-border-warm bg-parchment/70 p-4"
+        >
           <p className="text-base font-semibold text-charcoal">
-            {order.customerMessage}
+            {callout.title}
           </p>
+          <p className="mt-0.5 text-sm text-grey">{callout.subtitle}</p>
           {rejectionReason && (
             <p className="mt-1 text-xs font-semibold text-[#991B1B]">
               Reason: {rejectionReason}
             </p>
           )}
-          <p className="mt-1 text-xs text-grey">
+          <p className="mt-2 text-xs text-grey">
             Fulfillment:{" "}
             <strong className="capitalize text-charcoal">
               {order.fulfillment.replaceAll("_", " ")}
@@ -336,6 +649,8 @@ export function OrderTrackingClient({
               : ""}
           </p>
         </div>
+
+        <TrackingProgressStepper steps={progressSteps} />
 
         {tracking && (tracking.kitchen || tracking.pickup || tracking.delivery) && (
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -371,33 +686,31 @@ export function OrderTrackingClient({
           </div>
         )}
 
-        {!redacted && order.status === "ACCEPTED" && (
-          <div className="mt-5 rounded-[12px] border border-border-warm bg-white p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold text-charcoal">
-                  Handover Verification Code
-                </p>
-                <p className="text-xs text-grey">
-                  Required to confirm pickup handover or delivery completion.
+        {!redacted &&
+          order.status === "ACCEPTED" &&
+          !isTerminal &&
+          (order.fulfillment === "delivery" || order.fulfillment === "pickup") &&
+          verifyCode && (
+            <div className="mt-5 rounded-[12px] border border-border-warm bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-charcoal">
+                    Handover Verification Code
+                  </p>
+                  <p className="text-xs text-grey">
+                    Share this code only at{" "}
+                    {order.fulfillment === "pickup" ? "pickup handover" : "delivery completion"}.
+                  </p>
+                </div>
+                <p
+                  aria-label="Handover verification code"
+                  className="font-mono text-2xl font-bold tracking-[0.25em] text-saffron tabular-nums"
+                >
+                  {verifyCode}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => void generateVerificationCode()}
-                className="min-h-[38px] rounded-[8px] bg-saffron px-3.5 text-xs font-semibold text-cream hover:bg-saffron-deep"
-              >
-                {verifyCode ? "Regenerate Code" : "Generate Code"}
-              </button>
             </div>
-            {verifyCode && (
-              <p className="mt-3 font-mono text-2xl font-bold tracking-[0.25em] text-saffron">
-                {verifyCode}
-              </p>
-            )}
-            {codeMsg && <p className="mt-1 text-xs text-grey">{codeMsg}</p>}
-          </div>
-        )}
+          )}
 
         {!redacted && order.customerName ? (
           <div className="mt-5 rounded-[12px] border border-border-warm bg-white p-4 text-xs text-grey">
@@ -448,26 +761,6 @@ export function OrderTrackingClient({
               : "In-store rates"}
           </span>
         </div>
-
-        {tracking && tracking.timeline.length > 0 && (
-          <div className="mt-6 border-t border-border-warm pt-5">
-            <h2 className="font-serif text-lg font-semibold text-charcoal">
-              Timeline
-            </h2>
-            <ul className="mt-3 space-y-2 text-xs">
-              {tracking.timeline.map((ev, idx) => (
-                <li key={`${ev.timestamp}-${idx}`} className="flex justify-between gap-3">
-                  <span className="text-charcoal">
-                    <strong>{ev.status}</strong> — {ev.message}
-                  </span>
-                  <span className="shrink-0 text-grey">
-                    {new Date(ev.timestamp).toLocaleTimeString()}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
 
         {!redacted && (existingReview || canReview) && (
           <div className="mt-6 rounded-[12px] border border-border-warm bg-parchment/60 p-5">

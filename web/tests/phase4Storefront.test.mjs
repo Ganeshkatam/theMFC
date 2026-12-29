@@ -55,11 +55,14 @@ test("Phase 4: no maroon aliases or hardcoded #4A0E14 remain in web/src", () => 
 
 test("Phase 4: OrderTrackingClient stops polling at terminal order states", () => {
   const trackingSrc = readSrc("app/orders/[orderId]/OrderTrackingClient.tsx");
-  assert.equal(trackingSrc.includes("TERMINAL_ORDER_STATUSES"), true);
-  assert.equal(trackingSrc.includes("isTerminalTrackingState"), true);
-  assert.equal(trackingSrc.includes("stopPolling()"), true);
-  assert.equal(trackingSrc.includes("COMPLETED"), true);
-  assert.equal(trackingSrc.includes("REJECTED"), true);
+  const progressSrc = readSrc("lib/orderProgress.ts");
+  assert.equal(progressSrc.includes("DELIVERED_STATUSES"), true);
+  assert.equal(progressSrc.includes("CANCELLED_STATUSES"), true);
+  assert.equal(progressSrc.includes("COMPLETED"), true);
+  assert.equal(progressSrc.includes("REJECTED"), true);
+  assert.equal(trackingSrc.includes("isTerminalStatus"), true);
+  assert.equal(trackingSrc.includes("resolveOrderPollDelayMs"), true);
+  assert.equal(trackingSrc.includes("clearPollTimer()"), true);
 });
 
 test("Phase 4: AccountClient removes unused branchName and /manager supports server redirect", () => {

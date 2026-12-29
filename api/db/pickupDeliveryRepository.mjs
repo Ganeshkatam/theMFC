@@ -3,8 +3,8 @@ import { getPool } from "./client.mjs";
 import {
   INITIAL_DELIVERY_STATUS,
   canReassignDelivery,
+  deriveOrderVerificationCode,
   evaluateDeliveryTransition,
-  generateVerificationCode,
   hashVerificationCode,
   verifySecretCodeConstantTime,
 } from "../lib/deliveryWorkflow.mjs";
@@ -12,7 +12,7 @@ import { enqueueOutboxEventTx } from "./outboxRepository.mjs";
 import { loadStopsByDeliveryIds } from "./multiBranchOrderRepository.mjs";
 import { isV1ParticipatingBranch } from "../lib/v1BranchScope.mjs";
 
-const VERIFICATION_CODE_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+const VERIFICATION_CODE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (wiped immediately upon delivery/handover)
 
 function mapDeliveryRow(r) {
   // Never expose verification_code_hash!
@@ -114,12 +114,15 @@ export async function initializeFulfillmentRecordTx(
 ) {
   if (fulfillment === "delivery") {
     const id = `dlv_${crypto.randomBytes(8).toString("hex")}`;
+    const code = deriveOrderVerificationCode(orderId);
+    const codeHash = hashVerificationCode(code);
+    const expiresAt = new Date(Date.now() + VERIFICATION_CODE_TTL_MS).toISOString();
     const res = await client.query(
-      `INSERT INTO deliveries (id, order_id, branch_id, status)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO deliveries (id, order_id, branch_id, status, verification_code_hash, verification_expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6::timestamptz)
        ON CONFLICT (order_id) DO NOTHING
        RETURNING id`,
-      [id, orderId, branchId, INITIAL_DELIVERY_STATUS]
+      [id, orderId, branchId, INITIAL_DELIVERY_STATUS, codeHash, expiresAt]
     );
     if (res.rowCount === 1) {
       await appendDeliveryEventTx(client, {
@@ -139,12 +142,15 @@ export async function initializeFulfillmentRecordTx(
 
   if (fulfillment === "pickup") {
     const id = `pkp_${crypto.randomBytes(8).toString("hex")}`;
+    const code = deriveOrderVerificationCode(orderId);
+    const codeHash = hashVerificationCode(code);
+    const expiresAt = new Date(Date.now() + VERIFICATION_CODE_TTL_MS).toISOString();
     const res = await client.query(
-      `INSERT INTO pickup_handovers (id, order_id, branch_id, status)
-       VALUES ($1, $2, $3, 'PENDING')
+      `INSERT INTO pickup_handovers (id, order_id, branch_id, status, verification_code_hash, verification_expires_at)
+       VALUES ($1, $2, $3, 'PENDING', $4, $5::timestamptz)
        ON CONFLICT (order_id) DO NOTHING
        RETURNING id`,
-      [id, orderId, branchId]
+      [id, orderId, branchId, codeHash, expiresAt]
     );
     return { pickupHandoverId: res.rows[0]?.id ?? null };
   }
@@ -152,39 +158,59 @@ export async function initializeFulfillmentRecordTx(
   return {};
 }
 
-// --- Customer Verification Code Issuance (returned ONCE to verified customer only) ---
+/**
+ * Ensures the SINGLE handover verification code exists for an active, undelivered order.
+ * - Never generates or returns a code once delivered, verified, handed over, or cancelled.
+ * - Idempotent: returns the exact same code per order instead of rotating it.
+ */
 export async function issueFulfillmentVerificationCode({ orderId, fulfillment }) {
-  const code = generateVerificationCode();
+  const code = deriveOrderVerificationCode(orderId);
   const codeHash = hashVerificationCode(code);
-  const expiresAt = new Date(Date.now() + VERIFICATION_CODE_TTL_MS).toISOString();
+  const defaultExpiresAt = new Date(Date.now() + VERIFICATION_CODE_TTL_MS).toISOString();
   const pool = getPool();
 
   if (fulfillment === "delivery") {
     const { rows } = await pool.query(
       `UPDATE deliveries
-       SET verification_code_hash = $2,
-           verification_expires_at = $3::timestamptz,
+       SET verification_code_hash = COALESCE(verification_code_hash, $2),
+           verification_expires_at = CASE
+             WHEN verification_code_hash IS NULL OR verification_expires_at IS NULL OR verification_expires_at <= NOW()
+             THEN $3::timestamptz
+             ELSE verification_expires_at
+           END,
            updated_at = NOW()
-       WHERE order_id = $1 AND status <> 'DELIVERED' AND verified_at IS NULL
-       RETURNING id`,
-      [orderId, codeHash, expiresAt]
+       WHERE order_id = $1 AND status <> 'DELIVERED' AND status <> 'CANCELLED' AND verified_at IS NULL
+       RETURNING verification_expires_at`,
+      [orderId, codeHash, defaultExpiresAt]
     );
     if (rows.length === 0) return null;
-    return { code, expiresAt };
+    const exp = rows[0]?.verification_expires_at;
+    return {
+      code,
+      expiresAt: exp instanceof Date ? exp.toISOString() : String(exp || defaultExpiresAt),
+    };
   }
 
   if (fulfillment === "pickup") {
     const { rows } = await pool.query(
       `UPDATE pickup_handovers
-       SET verification_code_hash = $2,
-           verification_expires_at = $3::timestamptz,
+       SET verification_code_hash = COALESCE(verification_code_hash, $2),
+           verification_expires_at = CASE
+             WHEN verification_code_hash IS NULL OR verification_expires_at IS NULL OR verification_expires_at <= NOW()
+             THEN $3::timestamptz
+             ELSE verification_expires_at
+           END,
            updated_at = NOW()
-       WHERE order_id = $1 AND status = 'PENDING'
-       RETURNING id`,
-      [orderId, codeHash, expiresAt]
+       WHERE order_id = $1 AND status = 'PENDING' AND handed_over_at IS NULL
+       RETURNING verification_expires_at`,
+      [orderId, codeHash, defaultExpiresAt]
     );
     if (rows.length === 0) return null;
-    return { code, expiresAt };
+    const exp = rows[0]?.verification_expires_at;
+    return {
+      code,
+      expiresAt: exp instanceof Date ? exp.toISOString() : String(exp || defaultExpiresAt),
+    };
   }
 
   return null;

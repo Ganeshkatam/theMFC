@@ -6,11 +6,16 @@ import { fileURLToPath } from "node:url";
 import {
   buildOrderCallout,
   buildOrderProgressSteps,
+  formatLastUpdatedLabel,
   formatOrderDisplayId,
   formatPaymentMethodLabel,
   getDisplayStatusCode,
   getOrderFilterGroup,
   isTerminalStatus,
+  ORDER_POLL_FAST_MS,
+  ORDER_POLL_MAX_BACKOFF_MS,
+  ORDER_POLL_NORMAL_MS,
+  resolveOrderPollDelayMs,
 } from "../src/lib/orderProgress.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -169,4 +174,106 @@ test("orders UI omits fabricated delivery fee, map tracking, and hardcoded branc
   assert.match(detailSrc, /\{order\.branchName &&/);
   assert.match(detailSrc, /\{paymentMethod &&/);
   assert.match(detailSrc, /mfc-order-accordion/);
+});
+
+test("resolveOrderPollDelayMs uses adaptive intervals, error backoff, and stops on terminal states", () => {
+  assert.equal(resolveOrderPollDelayMs({ status: "COMPLETED" }), null);
+  assert.equal(resolveOrderPollDelayMs({ status: "DELIVERED" }), null);
+  assert.equal(resolveOrderPollDelayMs({ status: "HANDED_OVER" }), null);
+  assert.equal(resolveOrderPollDelayMs({ status: "REJECTED" }), null);
+  assert.equal(resolveOrderPollDelayMs({ status: "CANCELLED" }), null);
+  assert.equal(
+    resolveOrderPollDelayMs({
+      status: "ACCEPTED",
+      tracking: {
+        overallStatus: "ACCEPTED",
+        kitchen: { status: "READY", ready: true, updatedAt: null },
+        pickup: null,
+        delivery: {
+          status: "DELIVERED",
+          pickedUpAt: null,
+          deliveredAt: "2026-12-28T15:12:00.000Z",
+          isVerified: true,
+        },
+        timeline: [],
+      },
+    }),
+    null
+  );
+
+  // Active waiting vs actively moving cadence
+  assert.equal(resolveOrderPollDelayMs({ status: "SUBMITTED" }), ORDER_POLL_NORMAL_MS);
+  assert.equal(resolveOrderPollDelayMs({ status: "ACCEPTED" }), ORDER_POLL_NORMAL_MS);
+  assert.equal(resolveOrderPollDelayMs({ status: "READY_FOR_PICKUP" }), ORDER_POLL_NORMAL_MS);
+  assert.equal(resolveOrderPollDelayMs({ status: "PREPARING" }), ORDER_POLL_FAST_MS);
+  assert.equal(
+    resolveOrderPollDelayMs({
+      status: "ACCEPTED",
+      tracking: {
+        overallStatus: "ACCEPTED",
+        kitchen: null,
+        pickup: null,
+        delivery: {
+          status: "PICKED_UP",
+          pickedUpAt: "2026-12-28T15:00:00.000Z",
+          deliveredAt: null,
+          isVerified: false,
+        },
+        timeline: [],
+      },
+    }),
+    ORDER_POLL_FAST_MS
+  );
+
+  // Exponential backoff capped at 45s
+  assert.equal(resolveOrderPollDelayMs({ status: "SUBMITTED", errorCount: 1 }), 24_000);
+  assert.equal(resolveOrderPollDelayMs({ status: "SUBMITTED", errorCount: 2 }), ORDER_POLL_MAX_BACKOFF_MS);
+  assert.equal(resolveOrderPollDelayMs({ status: "PREPARING", errorCount: 1 }), 16_000);
+  assert.equal(resolveOrderPollDelayMs({ status: "PREPARING", errorCount: 2 }), 32_000);
+  assert.equal(resolveOrderPollDelayMs({ status: "PREPARING", errorCount: 3 }), ORDER_POLL_MAX_BACKOFF_MS);
+
+  // Relative updated timestamp label
+  const base = Date.parse("2026-12-29T12:00:00.000Z");
+  assert.equal(formatLastUpdatedLabel(null, base), "");
+  assert.equal(formatLastUpdatedLabel(base - 2_000, base), "Just now");
+  assert.equal(formatLastUpdatedLabel(base - 18_000, base), "18s ago");
+  assert.equal(formatLastUpdatedLabel(base - 125_000, base), "2m ago");
+});
+
+test("order tracking clients implement smart live polling without Timeline or code generation", async () => {
+  const trackingSrc = await fs.readFile(
+    path.join(WEB_SRC, "app", "orders", "[orderId]", "OrderTrackingClient.tsx"),
+    "utf8"
+  );
+  const ordersSrc = await fs.readFile(
+    path.join(WEB_SRC, "app", "orders", "OrdersClient.tsx"),
+    "utf8"
+  );
+
+  // Smart adaptive polling invariants on /orders/[orderId]
+  assert.match(trackingSrc, /resolveOrderPollDelayMs/);
+  assert.match(trackingSrc, /new AbortController/);
+  assert.match(trackingSrc, /visibilitychange/);
+  assert.match(trackingSrc, /window\.addEventListener\("online"/);
+  assert.match(trackingSrc, /window\.addEventListener\("focus"/);
+  assert.doesNotMatch(trackingSrc, /order\.customerMessage/);
+  assert.doesNotMatch(trackingSrc, />\s*Timeline\s*</);
+  assert.doesNotMatch(trackingSrc, /Generate Code|Regenerate Code/);
+
+  // Smart polling invariants on /orders detail view
+  assert.match(ordersSrc, /resolveOrderPollDelayMs/);
+  assert.match(ordersSrc, /new AbortController/);
+  assert.match(ordersSrc, /visibilitychange/);
+  assert.match(ordersSrc, /window\.addEventListener\("online"/);
+  assert.doesNotMatch(ordersSrc, /window\.setInterval/);
+
+  // Handover callout text no longer tells users to generate codes
+  const acceptedCallout = buildOrderCallout({
+    id: "MFC500",
+    fulfillment: "delivery",
+    knownSubtotal: 299,
+    status: "ACCEPTED",
+    createdAt: "2026-12-29T10:00:00.000Z",
+  });
+  assert.doesNotMatch(acceptedCallout.subtitle, /generate/i);
 });

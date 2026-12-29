@@ -23,6 +23,7 @@ import {
   getDisplayStatusCode,
   getOrderFilterGroup,
   isTerminalStatus,
+  resolveOrderPollDelayMs,
   type CustomerOrderSummary,
   type OrderStatusFilter,
   type OrderTrackingSnapshot,
@@ -182,74 +183,145 @@ export function OrdersClient({
     if (!customer || !activeOrderId) return;
     let cancelled = false;
     let pollId: number | null = null;
+    let errorCount = 0;
+    let isTerminal = isTerminalStatus(
+      activeOrderSummaryStatus,
+      trackingMap[activeOrderId]
+    );
+    let lastStatus = activeOrderSummaryStatus;
+    let lastTracking: OrderTrackingSnapshot | null =
+      trackingMap[activeOrderId] ?? null;
+    let lastFetchAt = 0;
+    let activeController: AbortController | null = null;
 
     const stopPolling = () => {
       if (pollId !== null) {
-        window.clearInterval(pollId);
+        window.clearTimeout(pollId);
         pollId = null;
       }
     };
 
+    const scheduleNext = () => {
+      stopPolling();
+      if (cancelled || isTerminal || document.visibilityState !== "visible") {
+        return;
+      }
+      const delayMs = resolveOrderPollDelayMs({
+        status: lastStatus,
+        tracking: lastTracking,
+        errorCount,
+      });
+      if (delayMs === null) return;
+      pollId = window.setTimeout(() => {
+        void loadDetail(false);
+      }, delayMs);
+    };
+
     const loadDetail = async (isInitial: boolean) => {
+      stopPolling();
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+      lastFetchAt = Date.now();
       if (isInitial) setLoadingDetail(true);
       try {
         const [ordRes, trkRes] = await Promise.all([
-          authedFetch(`/orders/${encodeURIComponent(activeOrderId)}`),
-          authedFetch(`/orders/${encodeURIComponent(activeOrderId)}/tracking`),
+          authedFetch(`/orders/${encodeURIComponent(activeOrderId)}`, {
+            signal: controller.signal,
+          }),
+          authedFetch(`/orders/${encodeURIComponent(activeOrderId)}/tracking`, {
+            signal: controller.signal,
+          }),
         ]);
+        if (controller.signal.aborted || cancelled) return;
+
         let fetchedOrder: CustomerOrderSummary | null = null;
         let fetchedTracking: OrderTrackingSnapshot | null = null;
+        let anyOk = false;
 
-        if (!cancelled && ordRes.ok) {
+        if (ordRes.ok) {
+          anyOk = true;
           const data = (await ordRes.json()) as { order?: CustomerOrderSummary };
           if (data.order) {
             fetchedOrder = data.order;
+            lastStatus = data.order.status;
             setDetailOrder(data.order);
             setOrders((prev) =>
               prev.map((o) => (o.id === data.order!.id ? { ...o, ...data.order } : o))
             );
           }
         }
-        if (!cancelled && trkRes.ok) {
+        if (trkRes.ok) {
+          anyOk = true;
           const data = (await trkRes.json()) as {
             tracking?: OrderTrackingSnapshot;
           };
           if (data.tracking) {
             fetchedTracking = data.tracking;
+            lastTracking = data.tracking;
             setTrackingMap((prev) => ({
               ...prev,
               [activeOrderId]: data.tracking!,
             }));
           }
         }
-        if (
-          !cancelled &&
-          isTerminalStatus(
-            fetchedOrder?.status ?? activeOrderSummaryStatus,
-            fetchedTracking
-          )
-        ) {
-          stopPolling();
+        if (!anyOk) {
+          errorCount += 1;
+        } else {
+          errorCount = 0;
         }
-      } catch {
-        // Keep last known order summary quietly
+        isTerminal = isTerminalStatus(
+          fetchedOrder?.status ?? lastStatus,
+          fetchedTracking ?? lastTracking
+        );
+      } catch (err) {
+        if (controller.signal.aborted || cancelled) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        errorCount += 1;
       } finally {
-        if (!cancelled && isInitial) setLoadingDetail(false);
+        if (activeController === controller) {
+          activeController = null;
+        }
+        if (!cancelled) {
+          if (isInitial) setLoadingDetail(false);
+          scheduleNext();
+        }
+      }
+    };
+
+    const handleWake = () => {
+      if (cancelled || isTerminal) return;
+      if (document.visibilityState !== "visible") {
+        stopPolling();
+        return;
+      }
+      if (Date.now() - lastFetchAt < 1_500) {
+        scheduleNext();
+        return;
+      }
+      void loadDetail(false);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        handleWake();
+      } else {
+        stopPolling();
       }
     };
 
     void loadDetail(true);
-    if (!isTerminalStatus(activeOrderSummaryStatus, trackingMap[activeOrderId])) {
-      pollId = window.setInterval(() => {
-        if (document.visibilityState === "visible") {
-          void loadDetail(false);
-        }
-      }, 15_000);
-    }
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", handleWake);
+    window.addEventListener("online", handleWake);
 
     return () => {
       cancelled = true;
       stopPolling();
+      activeController?.abort();
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", handleWake);
+      window.removeEventListener("online", handleWake);
     };
     // Intentionally keyed by customer + selected order id
     // eslint-disable-next-line react-hooks/exhaustive-deps

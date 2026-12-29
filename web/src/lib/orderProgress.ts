@@ -73,6 +73,51 @@ export const DELIVERED_STATUSES = new Set([
 
 export const CANCELLED_STATUSES = new Set(["REJECTED", "CANCELLED"]);
 
+export const ORDER_POLL_FAST_MS = 8_000;
+export const ORDER_POLL_NORMAL_MS = 12_000;
+export const ORDER_POLL_MAX_BACKOFF_MS = 45_000;
+
+export function resolveOrderPollDelayMs({
+  status,
+  tracking,
+  errorCount = 0,
+}: {
+  status?: string | null;
+  tracking?: OrderTrackingSnapshot | null;
+  errorCount?: number;
+}): number | null {
+  if (isTerminalStatus(status, tracking)) {
+    return null;
+  }
+  const code = getDisplayStatusCode({ status: status ?? "" }, tracking);
+  const base =
+    code === "OUT_FOR_DELIVERY" ||
+    code === "PICKED_UP" ||
+    code === "PREPARING" ||
+    code === "IN_PROGRESS"
+      ? ORDER_POLL_FAST_MS
+      : ORDER_POLL_NORMAL_MS;
+  const safeErrors = Math.max(0, Math.floor(errorCount));
+  if (safeErrors === 0) return base;
+  return Math.min(
+    ORDER_POLL_MAX_BACKOFF_MS,
+    base * 2 ** Math.min(safeErrors, 3)
+  );
+}
+
+export function formatLastUpdatedLabel(
+  updatedAtMs: number | null,
+  nowMs: number = Date.now()
+): string {
+  if (!updatedAtMs || !Number.isFinite(updatedAtMs)) return "";
+  const diffSec = Math.max(0, Math.floor((nowMs - updatedAtMs) / 1000));
+  if (diffSec < 5) return "Just now";
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  return formatShortTime(new Date(updatedAtMs).toISOString()) ?? "";
+}
+
 export function isTerminalStatus(
   status?: string | null,
   tracking?: OrderTrackingSnapshot | null
@@ -436,7 +481,7 @@ export function buildOrderCallout(
   if (code === "ACCEPTED" || code === "CONFIRMED") {
     return {
       title: "Your order is confirmed",
-      subtitle: "Open live tracking to check updates or generate your handover code.",
+      subtitle: "Open live tracking to check updates and view your handover code.",
       icon: "preparing",
       actionLabel: "Live Tracking",
     };

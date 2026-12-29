@@ -2797,19 +2797,22 @@ const server = http.createServer(async (req, res) => {
 
       const providedToken = String(req.headers["x-order-token"] || "").trim();
       const storedHash = await getOrderAccessHash(orderId);
+      let authorizedCustomer = false;
       let authorized = false;
 
       if (providedToken && storedHash) {
         const candidateBuf = Buffer.from(sha256(providedToken));
         const storedBuf = Buffer.from(storedHash);
-        authorized =
+        authorizedCustomer =
           candidateBuf.length === storedBuf.length &&
           crypto.timingSafeEqual(candidateBuf, storedBuf);
+        authorized = authorizedCustomer;
       }
-      if (!authorized && order.customerId) {
+      if (!authorizedCustomer && order.customerId) {
         // Safe, read-only GET endpoint: enforce authenticated ownership without CSRF check.
         const customerSession = await readCustomerAuth(req);
         if (customerSession?.customer?.id === order.customerId) {
+          authorizedCustomer = true;
           authorized = true;
         }
       }
@@ -2831,8 +2834,38 @@ const server = http.createServer(async (req, res) => {
         getOrderOrchestration(orderId),
       ]);
       if (!tracking) return sendJson(req, res, 404, { error: "Order not found." });
+      const safeTracking = sanitizeTrackingForCustomer(tracking, orchestration);
+
+      // Automatically provide the single handover verification code to the
+      // authorized customer ONLY while the order is active and not yet delivered/handed over.
+      const isTerminal =
+        order.status !== "ACCEPTED" ||
+        safeTracking?.overallStatus === "COMPLETED" ||
+        safeTracking?.overallStatus === "REJECTED" ||
+        safeTracking?.overallStatus === "CANCELLED" ||
+        Boolean(safeTracking?.completedAt) ||
+        safeTracking?.delivery?.status === "DELIVERED" ||
+        safeTracking?.delivery?.status === "CANCELLED" ||
+        Boolean(safeTracking?.delivery?.deliveredAt) ||
+        Boolean(safeTracking?.pickup?.handedOverAt);
+
+      if (
+        authorizedCustomer &&
+        !isTerminal &&
+        (order.fulfillment === "delivery" || order.fulfillment === "pickup")
+      ) {
+        const issued = await issueFulfillmentVerificationCode({
+          orderId,
+          fulfillment: order.fulfillment,
+        });
+        if (issued?.code) {
+          safeTracking.verificationCode = issued.code;
+          safeTracking.verificationCodeExpiresAt = issued.expiresAt;
+        }
+      }
+
       return sendJson(req, res, 200, {
-        tracking: sanitizeTrackingForCustomer(tracking, orchestration),
+        tracking: safeTracking,
       });
     }
 
