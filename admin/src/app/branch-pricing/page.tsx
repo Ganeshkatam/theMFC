@@ -25,6 +25,17 @@ import {
   SurfaceCard,
 } from "@/components/ui/SurfaceCard";
 import { apiFetch } from "@/lib/api";
+import { useScrollLoadMore } from "@/lib/useProgressiveItems";
+
+const BRANCH_CATALOGUE_LIMIT = 25;
+
+interface BranchCatalogueSummary {
+  total: number;
+  overrides: number;
+  global: number;
+  unavailable: number;
+  restricted: number;
+}
 import { BasePricingTab } from "@/features/pricing/BasePricingTab";
 import { BulkUpdatesTab } from "@/features/pricing/BulkUpdatesTab";
 import { PriceHistoryTab } from "@/features/pricing/PriceHistoryTab";
@@ -40,8 +51,6 @@ import {
 
 type PricingTab = "overrides" | "base" | "bulk" | "history";
 type StatusFilter = "all" | "override" | "global" | "unavailable";
-
-const PAGE_SIZE = 20;
 
 const TABS: { id: PricingTab; label: string; icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }> }[] = [
   { id: "overrides", label: "Branch Overrides", icon: MapPin },
@@ -68,10 +77,16 @@ function BranchPricingInner() {
   const activeBranchObj = branches.find((b) => b.id === branchId) ?? null;
 
   const [items, setItems] = useState<BranchCatalogueItem[]>([]);
+  const [allCategories, setAllCategories] = useState<string[]>([]);
+  const [serverSummary, setServerSummary] = useState<BranchCatalogueSummary | null>(null);
+  const [totalItemsCount, setTotalItemsCount] = useState(0);
+  const [hasMoreItems, setHasMoreItems] = useState(false);
+  const [nextItemsOffset, setNextItemsOffset] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [page, setPage] = useState(1);
   const [historyRefreshToken, setHistoryRefreshToken] = useState(0);
 
   const [loading, setLoading] = useState(true);
@@ -89,43 +104,113 @@ function BranchPricingInner() {
   const [savingVariantId, setSavingVariantId] = useState<number | null>(null);
 
   const hasLoadedBranchRef = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
-  const loadCatalogue = useCallback(async (isManualRefresh = false) => {
-    if (!branchId) {
-      setLoading(false);
-      return;
-    }
-    const isSameBranchLoaded = hasLoadedBranchRef.current === branchId;
-    if (!isSameBranchLoaded) {
-      setLoading(true);
-      setError("");
-    } else if (isManualRefresh) {
-      setRefreshing(true);
-    }
-    try {
-      const data = await apiFetch<{ items: BranchCatalogueItem[] }>(
-        `/admin/v1/branches/${encodeURIComponent(branchId)}/catalogue`
-      );
-      setItems(data.items || []);
-      setError("");
-      hasLoadedBranchRef.current = branchId;
-    } catch (err) {
-      if (!isSameBranchLoaded) {
-        setError(err instanceof Error ? err.message : "Failed to load branch pricing.");
-      } else {
-        setStatusMsg(err instanceof Error ? err.message : "Could not refresh branch pricing.");
+  useEffect(() => {
+    const trimmed = search.trim();
+    const t = window.setTimeout(() => setDebouncedSearch(trimmed), trimmed ? 220 : 0);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  const loadCatalogue = useCallback(
+    async (isManualRefresh = false, append = false, offset = 0) => {
+      if (!branchId) {
+        setLoading(false);
+        return;
       }
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [branchId, setStatusMsg]);
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      const isSameBranchLoaded = hasLoadedBranchRef.current === branchId;
+      if (append) {
+        setLoadingMore(true);
+      } else if (isManualRefresh && isSameBranchLoaded) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+        setError("");
+      }
+      try {
+        const params = new URLSearchParams();
+        params.set("limit", String(BRANCH_CATALOGUE_LIMIT));
+        params.set("offset", String(offset));
+        if (debouncedSearch) params.set("q", debouncedSearch);
+        if (categoryFilter !== "all") params.set("category", categoryFilter);
+        if (statusFilter !== "all") params.set("status", statusFilter);
+
+        const data = await apiFetch<{
+          categories?: string[];
+          items: BranchCatalogueItem[];
+          pagination?: { total: number; offset: number; limit: number; hasMore: boolean; nextOffset: number };
+          summary?: BranchCatalogueSummary;
+        }>(
+          `/admin/v1/branches/${encodeURIComponent(branchId)}/catalogue?${params.toString()}`,
+          { signal: controller.signal }
+        );
+        if (controller.signal.aborted) return;
+
+        if (Array.isArray(data.categories)) {
+          setAllCategories(data.categories);
+        }
+        if (data.summary) setServerSummary(data.summary);
+
+        const incoming = data.items || [];
+        if (append) {
+          setItems((prev) => {
+            const seen = new Set(prev.map((i) => i.id));
+            return [...prev, ...incoming.filter((i) => !seen.has(i.id))];
+          });
+        } else {
+          setItems(incoming);
+        }
+        if (data.pagination) {
+          setTotalItemsCount(data.pagination.total);
+          setHasMoreItems(data.pagination.hasMore);
+          setNextItemsOffset(data.pagination.nextOffset);
+        } else {
+          setTotalItemsCount(incoming.length);
+          setHasMoreItems(false);
+          setNextItemsOffset(incoming.length);
+        }
+        setError("");
+        hasLoadedBranchRef.current = branchId;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (!append && !isSameBranchLoaded) {
+          setError(err instanceof Error ? err.message : "Failed to load branch pricing.");
+        } else if (!append) {
+          setStatusMsg(err instanceof Error ? err.message : "Could not refresh branch pricing.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          setRefreshing(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [branchId, debouncedSearch, categoryFilter, statusFilter, setStatusMsg]
+  );
+
+  const loadMoreItems = useCallback(() => {
+    if (!hasMoreItems || loadingMore || loading) return;
+    void loadCatalogue(false, true, nextItemsOffset);
+  }, [hasMoreItems, loadingMore, loading, loadCatalogue, nextItemsOffset]);
+
+  const itemsSentinelRef = useScrollLoadMore({
+    hasMore: hasMoreItems,
+    loading: loading || loadingMore,
+    onLoadMore: loadMoreItems,
+  });
 
   useEffect(() => {
     setEditingItem(null);
     setModalError("");
-    setPage(1);
-    void loadCatalogue(false);
+    void loadCatalogue(false, false, 0);
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [loadCatalogue]);
 
   useEffect(() => {
@@ -136,10 +221,6 @@ function BranchPricingInner() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [editingItem]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [search, categoryFilter, statusFilter]);
 
   const saveOverride = async (
     item: BranchCatalogueItem,
@@ -262,11 +343,13 @@ function BranchPricingInner() {
   };
 
   const categories = useMemo(() => {
+    if (allCategories.length > 0) return allCategories;
     const unique = Array.from(new Set(items.map((it) => it.category).filter(Boolean)));
     return unique.sort((a, b) => a.localeCompare(b));
-  }, [items]);
+  }, [allCategories, items]);
 
   const counts = useMemo(() => {
+    if (serverSummary) return serverSummary;
     let overrides = 0;
     let global = 0;
     let unavailable = 0;
@@ -278,23 +361,7 @@ function BranchPricingInner() {
       else if (!it.available) unavailable += 1;
     }
     return { total: items.length, overrides, global, unavailable, restricted };
-  }, [items]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return items.filter((it) => {
-      if (categoryFilter !== "all" && it.category !== categoryFilter) return false;
-      if (statusFilter === "override" && it.priceSource !== "branch-item-override") return false;
-      if (statusFilter === "global" && it.priceSource === "branch-item-override") return false;
-      if (statusFilter === "unavailable" && it.available) return false;
-      if (!q) return true;
-      return (
-        it.name.toLowerCase().includes(q) ||
-        it.category.toLowerCase().includes(q) ||
-        formatCategoryLabel(it.category).toLowerCase().includes(q)
-      );
-    });
-  }, [items, search, categoryFilter, statusFilter]);
+  }, [serverSummary, items]);
 
   const hasFilters =
     Boolean(search.trim()) || categoryFilter !== "all" || statusFilter !== "all";
@@ -305,14 +372,9 @@ function BranchPricingInner() {
     setStatusFilter("all");
   };
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const pagedItems = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filtered.slice(start, start + PAGE_SIZE);
-  }, [filtered, safePage]);
-  const rangeStart = filtered.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
-  const rangeEnd = Math.min(safePage * PAGE_SIZE, filtered.length);
+  const pagedItems = items;
+  const shownItemsCount = items.length;
+  const displayTotalItems = totalItemsCount || items.length;
 
   const openPriceModal = (it: BranchCatalogueItem) => {
     const savedOverrideRate = it.branchOverride?.overrideRate ?? null;
@@ -892,29 +954,15 @@ function BranchPricingInner() {
             )}
           </SurfaceCard>
 
-          {!loading && !error && totalPages > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs text-muted shadow-xs">
-              <span className="tabular-nums">
-                Showing {rangeStart}–{rangeEnd} of {filtered.length} · Page {safePage}/{totalPages}
-              </span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={safePage <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="rounded-full border border-border bg-card px-3.5 py-1.5 font-semibold text-ink transition hover:bg-subtle disabled:opacity-40"
-                >
-                  Prev
-                </button>
-                <button
-                  type="button"
-                  disabled={safePage >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="rounded-full border border-border bg-card px-3.5 py-1.5 font-semibold text-ink transition hover:bg-subtle disabled:opacity-40"
-                >
-                  Next
-                </button>
-              </div>
+          {!loading && !error && hasMoreItems && (
+            <div
+              ref={itemsSentinelRef}
+              aria-live="polite"
+              className="flex items-center justify-center py-3 text-xs font-medium text-muted tabular-nums"
+            >
+              {loadingMore
+                ? `Loading more items (${shownItemsCount} of ${displayTotalItems})…`
+                : `Showing ${shownItemsCount} of ${displayTotalItems} items — scroll for more`}
             </div>
           )}
         </>

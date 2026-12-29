@@ -12,8 +12,7 @@ import {
   WidgetHeader,
 } from "@/components/ui/SurfaceCard";
 import { apiFetch, AuditLogEntry } from "@/lib/api";
-
-const PAGE_SIZE = 15;
+import { useProgressiveItems } from "@/lib/useProgressiveItems";
 
 type ActionCategory = "all" | "auth" | "orders" | "catalog" | "staff";
 
@@ -55,7 +54,6 @@ export function AuditView() {
 
   const [localSearch, setLocalSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<ActionCategory>("all");
-  const [page, setPage] = useState(1);
   const hasLoadedRef = React.useRef(false);
 
   const loadLogs = useCallback(async () => {
@@ -97,15 +95,16 @@ export function AuditView() {
     });
   }, [logs, localSearch, searchQuery, categoryFilter]);
 
-  useEffect(() => {
-    setPage(1);
-  }, [localSearch, searchQuery, categoryFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const pagedLogs = useMemo(() => {
-    const start = (page - 1) * PAGE_SIZE;
-    return filtered.slice(start, start + PAGE_SIZE);
-  }, [filtered, page]);
+  const {
+    visibleItems: pagedLogs,
+    hasMore: hasMoreLogs,
+    sentinelRef: logsSentinelRef,
+    shownCount: shownLogsCount,
+  } = useProgressiveItems({
+    items: filtered,
+    batchSize: 25,
+    resetKey: `${localSearch}|${searchQuery}|${categoryFilter}`,
+  });
 
   return (
     <div className="space-y-6">
@@ -217,29 +216,13 @@ export function AuditView() {
               ))}
             </div>
 
-            {totalPages > 1 && (
-              <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-muted">
-                <span>
-                  Page {page} of {totalPages}
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="rounded-full border border-border bg-card px-3 py-1 font-semibold text-ink disabled:opacity-40"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="rounded-full border border-border bg-card px-3 py-1 font-semibold text-ink disabled:opacity-40"
-                  >
-                    Next
-                  </button>
-                </div>
+            {hasMoreLogs && (
+              <div
+                ref={logsSentinelRef}
+                aria-live="polite"
+                className="mt-3 flex items-center justify-center border-t border-border pt-3 text-xs font-medium text-muted tabular-nums"
+              >
+                Loading more events ({shownLogsCount} of {filtered.length})…
               </div>
             )}
           </>

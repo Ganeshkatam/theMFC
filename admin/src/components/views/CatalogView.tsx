@@ -36,6 +36,18 @@ import {
   MenuCategory,
   MenuItem,
 } from "@/lib/api";
+import { useScrollLoadMore } from "@/lib/useProgressiveItems";
+
+const CATALOG_PAGE_LIMIT = 20;
+
+interface CatalogSummary {
+  total: number;
+  sold: number;
+  notSold: number;
+  available: number;
+  unavailable: number;
+  lowStock: number;
+}
 
 interface CatalogBranch {
   id: string;
@@ -43,13 +55,6 @@ interface CatalogBranch {
   shortName: string;
   badge?: string;
   active: boolean;
-}
-
-function resolvePageSize(width: number): number {
-  if (width < 768) return 6;
-  if (width < 1024) return 9;
-  if (width < 1280) return 12;
-  return 15;
 }
 
 function ProductCardImage({ src, alt }: { src?: string; alt: string }) {
@@ -83,6 +88,11 @@ export function CatalogView() {
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [catalogBranches, setCatalogBranches] = useState<CatalogBranch[]>([]);
+  const [serverSummary, setServerSummary] = useState<CatalogSummary | null>(null);
+  const [serverTotal, setServerTotal] = useState(0);
+  const [hasMoreMenu, setHasMoreMenu] = useState(false);
+  const [nextOffset, setNextOffset] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -99,19 +109,8 @@ export function CatalogView() {
   const [bulkSelectedIds, setBulkSelectedIds] = useState<Set<string>>(() => new Set());
   const [bulkSaving, setBulkSaving] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(12);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const syncPageSize = () => {
-      setPageSize(resolvePageSize(window.innerWidth));
-    };
-    syncPageSize();
-    window.addEventListener("resize", syncPageSize);
-    return () => window.removeEventListener("resize", syncPageSize);
-  }, []);
 
   // Add modal state
   const [addOpen, setAddOpen] = useState(false);
@@ -134,37 +133,117 @@ export function CatalogView() {
   const [editImageUrl, setEditImageUrl] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
   const hasLoadedRef = useRef(false);
-
-  const loadMenu = useCallback(async () => {
-    if (!hasLoadedRef.current) {
-      setLoading(true);
-      setError("");
-    }
-    try {
-      const data = await apiFetch<{
-        branches?: CatalogBranch[];
-        items: MenuItem[];
-        categories: MenuCategory[];
-      }>("/admin/catalog");
-      const branchList = data.branches || [];
-      setCatalogBranches(branchList);
-      setNewBranchIds((prev) =>
-        prev.length > 0 ? prev : branchList.map((b) => b.id)
-      );
-      setMenu(data.items || []);
-      setCategories(data.categories || []);
-      setError("");
-      hasLoadedRef.current = true;
-    } catch (err) {
-      if (!hasLoadedRef.current) {
-        setError(err instanceof Error ? err.message : "Failed to load products.");
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const abortRef = useRef<AbortController | null>(null);
 
   const activeBranchFilter = localBranchFilter || selectedBranchId || "all";
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  useEffect(() => {
+    const raw = (localSearch || searchQuery).trim();
+    const t = window.setTimeout(() => setDebouncedQuery(raw), raw ? 220 : 0);
+    return () => window.clearTimeout(t);
+  }, [localSearch, searchQuery]);
+
+  const buildCatalogUrl = useCallback(
+    (offset: number) => {
+      const params = new URLSearchParams();
+      params.set("limit", String(CATALOG_PAGE_LIMIT));
+      params.set("offset", String(offset));
+      if (activeBranchFilter !== "all") params.set("branchId", activeBranchFilter);
+      if (debouncedQuery) params.set("q", debouncedQuery);
+      if (categoryFilter !== "all") params.set("category", categoryFilter);
+      if (dietFilter !== "all") params.set("diet", dietFilter);
+      if (floorFilter !== "all") params.set("floor", floorFilter);
+      if (availabilityFilter !== "all") params.set("availability", availabilityFilter);
+      return `/admin/catalog?${params.toString()}`;
+    },
+    [
+      activeBranchFilter,
+      debouncedQuery,
+      categoryFilter,
+      dietFilter,
+      floorFilter,
+      availabilityFilter,
+    ]
+  );
+
+  const loadMenu = useCallback(
+    async ({ append = false, offset = 0 }: { append?: boolean; offset?: number } = {}) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      if (append) {
+        setLoadingMore(true);
+      } else if (!hasLoadedRef.current) {
+        setLoading(true);
+        setError("");
+      } else {
+        setLoading(true);
+        setError("");
+      }
+      try {
+        const data = await apiFetch<{
+          branches?: CatalogBranch[];
+          items: MenuItem[];
+          categories: MenuCategory[];
+          pagination?: { total: number; offset: number; limit: number; hasMore: boolean; nextOffset: number };
+          summary?: CatalogSummary;
+        }>(buildCatalogUrl(offset), { signal: controller.signal });
+        if (controller.signal.aborted) return;
+
+        const branchList = data.branches || [];
+        setCatalogBranches(branchList);
+        setNewBranchIds((prev) =>
+          prev.length > 0 ? prev : branchList.map((b) => b.id)
+        );
+        setCategories(data.categories || []);
+        const incoming = data.items || [];
+        if (append) {
+          setMenu((prev) => {
+            const seen = new Set(prev.map((m) => m.id));
+            return [...prev, ...incoming.filter((m) => !seen.has(m.id))];
+          });
+        } else {
+          setMenu(incoming);
+        }
+        if (data.summary) setServerSummary(data.summary);
+        if (data.pagination) {
+          setServerTotal(data.pagination.total);
+          setHasMoreMenu(data.pagination.hasMore);
+          setNextOffset(data.pagination.nextOffset);
+        } else {
+          setServerTotal(incoming.length);
+          setHasMoreMenu(false);
+          setNextOffset(incoming.length);
+        }
+        setError("");
+        hasLoadedRef.current = true;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (!append) {
+          setError(err instanceof Error ? err.message : "Failed to load products.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [buildCatalogUrl]
+  );
+
+  const loadMoreMenu = useCallback(() => {
+    if (!hasMoreMenu || loadingMore || loading) return;
+    void loadMenu({ append: true, offset: nextOffset });
+  }, [hasMoreMenu, loadingMore, loading, loadMenu, nextOffset]);
+
+  const menuSentinelRef = useScrollLoadMore({
+    hasMore: hasMoreMenu,
+    loading: loading || loadingMore,
+    onLoadMore: loadMoreMenu,
+  });
+
   const activeBranchObj = useMemo(
     () =>
       activeBranchFilter !== "all"
@@ -178,7 +257,10 @@ export function CatalogView() {
   }, [activeBranchFilter]);
 
   useEffect(() => {
-    void loadMenu();
+    void loadMenu({ append: false, offset: 0 });
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [loadMenu]);
 
   useEffect(() => {
@@ -542,6 +624,7 @@ export function CatalogView() {
   );
 
   const scopeCounts = useMemo(() => {
+    if (serverSummary) return serverSummary;
     let total = 0;
     let sold = 0;
     let notSold = 0;
@@ -574,57 +657,7 @@ export function CatalogView() {
       unavailable: Math.max(0, sold - available),
       lowStock,
     };
-  }, [menu, activeBranchFilter, isItemLowStock]);
-
-  const filtered = useMemo(() => {
-    const q = (localSearch || searchQuery).trim().toLowerCase();
-    return menu.filter((m) => {
-      const bInfo = getBranchInfo(m);
-      if (activeBranchFilter !== "all" && bInfo) {
-        if (availabilityFilter === "not_sold") {
-          if (bInfo.visible) return false;
-        } else if (availabilityFilter === "low_stock") {
-          if (!isItemLowStock(bInfo)) return false;
-        } else if (availabilityFilter === "available") {
-          if (!bInfo.visible || !bInfo.available) return false;
-        } else if (availabilityFilter === "sold_out") {
-          if (!bInfo.visible || bInfo.available) return false;
-        } else if (!bInfo.visible) {
-          // Default branch view shows items this branch sells
-          return false;
-        }
-      } else {
-        if (availabilityFilter === "available" && !m.available) return false;
-        if (availabilityFilter === "sold_out" && m.available) return false;
-        if (availabilityFilter === "not_sold") {
-          if (!Array.isArray(m.branches) || !m.branches.some((b) => !b.visible)) return false;
-        }
-        if (availabilityFilter === "low_stock") {
-          if (!Array.isArray(m.branches) || !m.branches.some((b) => isItemLowStock(b))) return false;
-        }
-      }
-      if (categoryFilter !== "all" && m.category !== categoryFilter) return false;
-      if (dietFilter !== "all" && m.dietary !== dietFilter) return false;
-      if (floorFilter !== "all" && m.floor !== floorFilter) return false;
-      if (!q) return true;
-      return (
-        m.name.toLowerCase().includes(q) ||
-        m.category.toLowerCase().includes(q) ||
-        (m.description ?? "").toLowerCase().includes(q)
-      );
-    });
-  }, [
-    menu,
-    activeBranchFilter,
-    getBranchInfo,
-    isItemLowStock,
-    localSearch,
-    searchQuery,
-    categoryFilter,
-    dietFilter,
-    floorFilter,
-    availabilityFilter,
-  ]);
+  }, [serverSummary, menu, activeBranchFilter, isItemLowStock]);
 
   const hasActiveFilters =
     Boolean(localSearch.trim()) ||
@@ -641,18 +674,9 @@ export function CatalogView() {
     setAvailabilityFilter("all");
   };
 
-  useEffect(() => {
-    setPage(1);
-  }, [activeBranchFilter, localSearch, searchQuery, categoryFilter, dietFilter, floorFilter, availabilityFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const pagedMenu = useMemo(() => {
-    const start = (safePage - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, safePage, pageSize]);
-  const rangeStart = filtered.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
-  const rangeEnd = Math.min(safePage * pageSize, filtered.length);
+  const pagedMenu = menu;
+  const shownMenuCount = menu.length;
+  const totalMenuCount = serverTotal || menu.length;
 
   return (
     <div className="space-y-3.5 sm:space-y-5">
@@ -1462,30 +1486,16 @@ export function CatalogView() {
         </SurfaceCard>
       )}
 
-      {/* Pagination */}
-      {!loading && !error && totalPages > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-white px-3.5 py-2.5 text-xs text-muted shadow-xs sm:px-4 sm:py-3">
-          <span className="tabular-nums">
-            Showing {rangeStart}–{rangeEnd} of {filtered.length} · Page {safePage}/{totalPages}
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={safePage <= 1}
-              onClick={() => setPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
-              className="rounded-full border border-border bg-white px-3 py-1.5 font-semibold text-ink transition hover:bg-subtle disabled:opacity-40 sm:px-3.5"
-            >
-              Prev
-            </button>
-            <button
-              type="button"
-              disabled={safePage >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="rounded-full border border-border bg-white px-3 py-1.5 font-semibold text-ink transition hover:bg-subtle disabled:opacity-40 sm:px-3.5"
-            >
-              Next
-            </button>
-          </div>
+      {/* On-demand network fetch sentinel as user scrolls down */}
+      {!loading && !error && hasMoreMenu && (
+        <div
+          ref={menuSentinelRef}
+          aria-live="polite"
+          className="flex items-center justify-center py-4 text-xs font-medium text-muted tabular-nums"
+        >
+          {loadingMore
+            ? `Loading more products (${shownMenuCount} of ${totalMenuCount})…`
+            : `Showing ${shownMenuCount} of ${totalMenuCount} products — scroll for more`}
         </div>
       )}
 

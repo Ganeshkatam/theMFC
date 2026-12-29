@@ -281,6 +281,14 @@ import {
 } from "./db/cataloguePricingRepository.mjs";
 import { resolveEffectiveItem, resolveEffectiveLinePrice } from "./lib/pricingEngine.mjs";
 import {
+  computeAdminCatalogSummary,
+  computeBranchCatalogueSummary,
+  filterAdminCatalogItems,
+  filterBranchCatalogueItems,
+  parseCatalogWindow,
+  sliceCatalogWindow,
+} from "./lib/catalogPaging.mjs";
+import {
   bulkUpdateBranchInventory,
   listBranchInventoryMovements,
 } from "./db/branchInventoryRepository.mjs";
@@ -2970,6 +2978,27 @@ const server = http.createServer(async (req, res) => {
           branches: branchIdentities,
         };
       });
+      const win = parseCatalogWindow(url.searchParams);
+      if (win) {
+        const branchFilter = (url.searchParams.get("branchId") || "all").trim() || "all";
+        const summary = computeAdminCatalogSummary(items, branchFilter);
+        const filteredItems = filterAdminCatalogItems(items, url.searchParams);
+        const { items: windowItems, pagination } = sliceCatalogWindow(filteredItems, win);
+        return sendJson(req, res, 200, {
+          branches: permittedBranches.map((b) => ({
+            id: b.id,
+            name: b.name,
+            shortName: b.shortName,
+            badge: b.badge,
+            active: b.active !== false,
+          })),
+          categories: filterV1RestaurantCategories(store.categories || []),
+          items: windowItems,
+          pagination,
+          summary,
+          updatedAt: store.updatedAt,
+        });
+      }
       return sendJson(req, res, 200, {
         branches: permittedBranches.map((b) => ({
           id: b.id,
@@ -4656,6 +4685,23 @@ const server = http.createServer(async (req, res) => {
         return sendJson(req, res, 404, { error: "Branch not found." });
       }
       const items = await listBranchCatalogue(branchId, store);
+      const win = parseCatalogWindow(url.searchParams);
+      if (win) {
+        const categories = Array.from(
+          new Set(items.map((it) => it.category).filter(Boolean))
+        ).sort((a, b) => a.localeCompare(b));
+        const summary = computeBranchCatalogueSummary(items);
+        const filteredItems = filterBranchCatalogueItems(items, url.searchParams);
+        const { items: windowItems, pagination } = sliceCatalogWindow(filteredItems, win);
+        return sendJson(req, res, 200, {
+          branchId,
+          categories,
+          items: windowItems,
+          pagination,
+          summary,
+          updatedAt: store.updatedAt,
+        });
+      }
       return sendJson(req, res, 200, {
         branchId,
         items,

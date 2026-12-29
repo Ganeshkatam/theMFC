@@ -10,6 +10,9 @@ import {
   SurfaceCard,
 } from "@/components/ui/SurfaceCard";
 import { apiFetch } from "@/lib/api";
+import { useScrollLoadMore } from "@/lib/useProgressiveItems";
+
+const BASE_PRICING_LIMIT = 25;
 import {
   formatCategoryLabel,
   formatRate,
@@ -33,13 +36,18 @@ export function BasePricingTab({
   onBasePriceChanged,
 }: BasePricingTabProps) {
   const [items, setItems] = useState<CatalogItemRecord[]>([]);
+  const [allCategories, setAllCategories] = useState<string[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextOffset, setNextOffset] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
 
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [rateInput, setRateInput] = useState("");
@@ -48,34 +56,104 @@ export function BasePricingTab({
   const [saving, setSaving] = useState(false);
 
   const hasLoadedRef = useRef(false);
-
-  const loadBasePricing = useCallback(async (isManual = false) => {
-    if (!hasLoadedRef.current) {
-      setLoading(true);
-      setError("");
-    } else if (isManual) {
-      setRefreshing(true);
-    }
-    try {
-      const data = await apiFetch<{ items: CatalogItemRecord[] }>("/admin/catalog");
-      setItems(data.items || []);
-      setError("");
-      hasLoadedRef.current = true;
-    } catch (err) {
-      if (!hasLoadedRef.current) {
-        setError(err instanceof Error ? err.message : "Failed to load base pricing.");
-      } else {
-        onNotify(err instanceof Error ? err.message : "Could not refresh base pricing.");
-      }
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [onNotify]);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    void loadBasePricing(false);
+    const trimmed = search.trim();
+    const t = window.setTimeout(() => setDebouncedSearch(trimmed), trimmed ? 220 : 0);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  const loadBasePricing = useCallback(
+    async (isManual = false, append = false, offset = 0) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      if (append) {
+        setLoadingMore(true);
+      } else if (isManual && hasLoadedRef.current) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+        setError("");
+      }
+      try {
+        const params = new URLSearchParams();
+        params.set("limit", String(BASE_PRICING_LIMIT));
+        params.set("offset", String(offset));
+        if (debouncedSearch) params.set("q", debouncedSearch);
+        if (categoryFilter !== "all") params.set("category", categoryFilter);
+
+        const data = await apiFetch<{
+          categories?: { id: string }[];
+          items: CatalogItemRecord[];
+          pagination?: { total: number; offset: number; limit: number; hasMore: boolean; nextOffset: number };
+        }>(`/admin/catalog?${params.toString()}`, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+
+        if (Array.isArray(data.categories) && data.categories.length > 0) {
+          setAllCategories(
+            Array.from(new Set(data.categories.map((c) => c.id).filter(Boolean))).sort((a, b) =>
+              a.localeCompare(b)
+            )
+          );
+        }
+        const incoming = data.items || [];
+        if (append) {
+          setItems((prev) => {
+            const seen = new Set(prev.map((i) => i.id));
+            return [...prev, ...incoming.filter((i) => !seen.has(i.id))];
+          });
+        } else {
+          setItems(incoming);
+        }
+        if (data.pagination) {
+          setTotalCount(data.pagination.total);
+          setHasMore(data.pagination.hasMore);
+          setNextOffset(data.pagination.nextOffset);
+        } else {
+          setTotalCount(incoming.length);
+          setHasMore(false);
+          setNextOffset(incoming.length);
+        }
+        setError("");
+        hasLoadedRef.current = true;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (!append && !hasLoadedRef.current) {
+          setError(err instanceof Error ? err.message : "Failed to load base pricing.");
+        } else if (!append) {
+          onNotify(err instanceof Error ? err.message : "Could not refresh base pricing.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          setRefreshing(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [debouncedSearch, categoryFilter, onNotify]
+  );
+
+  useEffect(() => {
+    void loadBasePricing(false, false, 0);
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [loadBasePricing]);
+
+  const loadMore = useCallback(() => {
+    if (!hasMore || loadingMore || loading) return;
+    void loadBasePricing(false, true, nextOffset);
+  }, [hasMore, loadingMore, loading, loadBasePricing, nextOffset]);
+
+  const sentinelRef = useScrollLoadMore({
+    hasMore,
+    loading: loading || loadingMore,
+    onLoadMore: loadMore,
+  });
 
   useEffect(() => {
     if (!editTarget) return;
@@ -86,36 +164,16 @@ export function BasePricingTab({
     return () => window.removeEventListener("keydown", onKey);
   }, [editTarget]);
 
-  useEffect(() => {
-    setPage(1);
-  }, [search, categoryFilter]);
-
   const categories = useMemo(() => {
+    if (allCategories.length > 0) return allCategories;
     return Array.from(new Set(items.map((i) => i.category).filter(Boolean))).sort((a, b) =>
       a.localeCompare(b)
     );
-  }, [items]);
+  }, [allCategories, items]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return items.filter((it) => {
-      if (categoryFilter !== "all" && it.category !== categoryFilter) return false;
-      if (!q) return true;
-      return (
-        it.name.toLowerCase().includes(q) ||
-        it.category.toLowerCase().includes(q) ||
-        formatCategoryLabel(it.category).toLowerCase().includes(q)
-      );
-    });
-  }, [items, search, categoryFilter]);
-
-  const pageSize = 20;
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const paged = useMemo(
-    () => filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
-    [filtered, safePage]
-  );
+  const paged = items;
+  const shownCount = items.length;
+  const displayTotal = totalCount || items.length;
 
   const openItemEdit = (item: CatalogItemRecord) => {
     setEditTarget({ kind: "item", item });
@@ -353,29 +411,15 @@ export function BasePricingTab({
         )}
       </SurfaceCard>
 
-      {!loading && !error && totalPages > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs text-muted shadow-xs">
-          <span className="tabular-nums">
-            Page {safePage}/{totalPages} · {filtered.length} items
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={safePage <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded-full border border-border bg-card px-3.5 py-1.5 font-semibold text-ink hover:bg-subtle disabled:opacity-40"
-            >
-              Prev
-            </button>
-            <button
-              type="button"
-              disabled={safePage >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="rounded-full border border-border bg-card px-3.5 py-1.5 font-semibold text-ink hover:bg-subtle disabled:opacity-40"
-            >
-              Next
-            </button>
-          </div>
+      {!loading && !error && hasMore && (
+        <div
+          ref={sentinelRef}
+          aria-live="polite"
+          className="flex items-center justify-center py-3 text-xs font-medium text-muted tabular-nums"
+        >
+          {loadingMore
+            ? `Loading more items (${shownCount} of ${displayTotal})…`
+            : `Showing ${shownCount} of ${displayTotal} items — scroll for more`}
         </div>
       )}
 

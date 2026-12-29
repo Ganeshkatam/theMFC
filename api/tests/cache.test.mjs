@@ -267,11 +267,11 @@ test("7b. Store version tracking includes branch override tables and admin mutat
   );
   const addNewSlice = catalogView.slice(
     catalogView.indexOf("const addNewItem ="),
-    catalogView.indexOf("const filtered =")
+    catalogView.indexOf("const scopeCounts =")
   );
   const saveOverrideSlice = branchPricing.slice(
     branchPricing.indexOf("const saveOverride ="),
-    branchPricing.indexOf("const filtered =")
+    branchPricing.indexOf("const categories =")
   );
 
   assert.ok(!saveEditSlice.includes("loadMenu()"), "saveEdit must not reload full catalogue");
