@@ -3,6 +3,7 @@
 import React from "react";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { SurfaceCard } from "./SurfaceCard";
+import { AdminAnimatedNumber } from "@/components/motion/AdminMotion";
 
 export function MetricCard({
   label,
@@ -113,7 +114,7 @@ export function MetricCard({
                 : "text-[30px] sm:text-[34px] font-extrabold"
             } ${valueColor}`}
           >
-            {value}
+            <AdminAnimatedNumber value={value} />
           </p>
           <p
             className={`mt-3 text-xs ${

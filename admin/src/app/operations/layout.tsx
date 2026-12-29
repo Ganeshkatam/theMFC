@@ -13,6 +13,11 @@ import {
 import { useAdmin } from "@/components/AdminProvider";
 import { WorkspaceGuard } from "@/components/workspace/WorkspaceGuard";
 import { WorkspaceAccountMenu } from "@/components/workspace/WorkspaceAccountMenu";
+import {
+  AdminMotionScope,
+  AdminNavBarMotion,
+  AdminPageTransition,
+} from "@/components/motion/AdminMotion";
 import { resolveAdminAccess } from "@/lib/authz";
 
 const OPS_NAV = [
@@ -40,7 +45,7 @@ export default function OperationsWorkspaceLayout({
 
   return (
     <WorkspaceGuard workspace="operations" workspaceTitle="Order & Handover Desk">
-      <div className="min-h-screen bg-[#FAF8F5] text-ink">
+      <AdminMotionScope className="min-h-screen bg-[#FAF8F5] text-ink">
         {/* Independent compact POS / Counter Desk header */}
         <header className="sticky top-0 z-30 border-b border-border bg-white/95 backdrop-blur-md">
           <div className="mx-auto flex h-16 w-full max-w-[1680px] items-center justify-between gap-3 px-4 sm:px-6">
@@ -68,6 +73,7 @@ export default function OperationsWorkspaceLayout({
               {access.canCreateAssistedOrder && pathname !== "/operations/new-order" && (
                 <Link
                   href="/operations/new-order"
+                  data-gsap-nav=""
                   className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-3.5 text-xs font-bold text-white transition hover:bg-brand-hover"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -82,34 +88,37 @@ export default function OperationsWorkspaceLayout({
             aria-label="Operations desk sections"
             className="border-t border-border/70 bg-white"
           >
-            <div className="mx-auto flex w-full max-w-[1680px] items-center gap-1.5 overflow-x-auto px-4 py-2 no-scrollbar sm:px-6">
-              {OPS_NAV.map((item) => {
-                const Icon = item.icon;
-                const active =
-                  pathname === item.href || pathname.startsWith(`${item.href}/`);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition ${
-                      active
-                        ? "bg-brand text-white shadow-xs"
-                        : "text-muted hover:bg-subtle hover:text-ink"
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </div>
+            <AdminNavBarMotion>
+              <div className="mx-auto flex w-full max-w-[1680px] items-center gap-1.5 overflow-x-auto px-4 py-2 no-scrollbar sm:px-6">
+                {OPS_NAV.map((item) => {
+                  const Icon = item.icon;
+                  const active =
+                    pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      data-gsap-nav=""
+                      className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition ${
+                        active
+                          ? "bg-brand text-white shadow-xs"
+                          : "text-muted hover:bg-subtle hover:text-ink"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            </AdminNavBarMotion>
           </nav>
         </header>
 
         <main className="mx-auto w-full max-w-[1680px] px-4 py-5 sm:px-6">
-          {children}
+          <AdminPageTransition routeKey={pathname}>{children}</AdminPageTransition>
         </main>
-      </div>
+      </AdminMotionScope>
     </WorkspaceGuard>
   );
 }

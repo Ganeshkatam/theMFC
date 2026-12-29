@@ -10,6 +10,10 @@ import React, {
   useState,
 } from "react";
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
+
+gsap.registerPlugin(useGSAP);
 
 export type ToastTone = "success" | "error" | "warning" | "info";
 
@@ -121,8 +125,33 @@ function ToastCard({
   onDismiss: (id: string) => void;
 }) {
   const [paused, setPaused] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
   const style = TONE_STYLES[item.tone];
   const Icon = style.Icon;
+
+  useGSAP(
+    () => {
+      const el = cardRef.current;
+      if (!el) return;
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        gsap.fromTo(
+          el,
+          { autoAlpha: 0, y: 18, scale: 0.96 },
+          {
+            autoAlpha: 1,
+            y: 0,
+            scale: 1,
+            duration: 0.28,
+            ease: "back.out(1.6)",
+            clearProps: "transform,visibility",
+          }
+        );
+      });
+      return () => mm.revert();
+    },
+    { scope: cardRef }
+  );
 
   useEffect(() => {
     if (item.durationMs <= 0 || paused) return;
@@ -132,6 +161,7 @@ function ToastCard({
 
   return (
     <div
+      ref={cardRef}
       data-toast-tone={item.tone}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}

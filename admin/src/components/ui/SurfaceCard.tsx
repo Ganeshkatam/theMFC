@@ -19,7 +19,10 @@ export function SurfaceCard({
       ? "border-border/80 bg-[#FAF6F1] shadow-[0_2px_10px_rgba(32,28,29,0.03)]"
       : "relative overflow-hidden border-border bg-card shadow-[0_2px_12px_rgba(32,28,29,0.04)]";
   return (
-    <section className={`rounded-[20px] border p-5 sm:p-6 ${toneClass} ${className}`}>
+    <section
+      data-gsap-stagger=""
+      className={`rounded-[20px] border p-5 sm:p-6 ${toneClass} ${className}`}
+    >
       {children}
     </section>
   );

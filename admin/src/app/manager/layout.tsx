@@ -22,6 +22,10 @@ import { useAdmin } from "@/components/AdminProvider";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { WorkspaceGuard } from "@/components/workspace/WorkspaceGuard";
 import { WorkspaceAccountMenu } from "@/components/workspace/WorkspaceAccountMenu";
+import {
+  AdminMotionScope,
+  AdminPageTransition,
+} from "@/components/motion/AdminMotion";
 import { resolveAdminAccess } from "@/lib/authz";
 
 const MANAGER_GROUPS = [
@@ -104,6 +108,7 @@ export default function ManagerWorkspaceLayout({
                   <li key={item.href}>
                     <Link
                       href={item.href}
+                      data-gsap-nav=""
                       onClick={() => setDrawerOpen(false)}
                       className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
                         active
@@ -133,7 +138,7 @@ export default function ManagerWorkspaceLayout({
 
   return (
     <WorkspaceGuard workspace="manager" workspaceTitle="Branch Manager Console">
-      <div className="flex min-h-screen bg-[#F7F7F8] text-ink">
+      <AdminMotionScope className="flex min-h-screen bg-[#F7F7F8] text-ink">
         {/* Desktop Persistent Sidebar */}
         <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-r border-border bg-white lg:block">
           {navContent}
@@ -201,10 +206,10 @@ export default function ManagerWorkspaceLayout({
           </header>
 
           <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 sm:px-6">
-            {children}
+            <AdminPageTransition routeKey={pathname}>{children}</AdminPageTransition>
           </main>
         </div>
-      </div>
+      </AdminMotionScope>
     </WorkspaceGuard>
   );
 }

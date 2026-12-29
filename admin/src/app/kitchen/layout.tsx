@@ -7,6 +7,11 @@ import { BellRing, ChefHat, Clock, Flame, History, Layers, MapPin } from "lucide
 import { useAdmin } from "@/components/AdminProvider";
 import { WorkspaceGuard } from "@/components/workspace/WorkspaceGuard";
 import { WorkspaceAccountMenu } from "@/components/workspace/WorkspaceAccountMenu";
+import {
+  AdminMotionScope,
+  AdminNavBarMotion,
+  AdminPageTransition,
+} from "@/components/motion/AdminMotion";
 import { resolveAdminAccess } from "@/lib/authz";
 
 const KDS_TABS = [
@@ -51,7 +56,7 @@ export default function KitchenWorkspaceLayout({
 
   return (
     <WorkspaceGuard workspace="kitchen" workspaceTitle="Kitchen Display">
-      <div className="min-h-screen bg-[#F3F4F6] text-ink">
+      <AdminMotionScope className="min-h-screen bg-[#F3F4F6] text-ink">
         {/* Independent high-contrast KDS bar */}
         <header className="sticky top-0 z-30 border-b border-[#2F3542] bg-[#161920] text-white">
           <div className="mx-auto flex h-14 w-full max-w-[1920px] items-center justify-between gap-3 px-4 sm:px-6">
@@ -85,33 +90,36 @@ export default function KitchenWorkspaceLayout({
             aria-label="Kitchen stations"
             className="border-t border-white/10 bg-[#1C1F26]"
           >
-            <div className="mx-auto flex w-full max-w-[1920px] items-center gap-1.5 overflow-x-auto px-4 py-2 no-scrollbar sm:px-6">
-              {KDS_TABS.map((tab) => {
-                const Icon = tab.icon;
-                const active = pathname === tab.href;
-                return (
-                  <Link
-                    key={tab.href}
-                    href={tab.href}
-                    className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 text-xs font-bold transition ${
-                      active
-                        ? "bg-brand text-white"
-                        : "text-white/75 hover:bg-white/10 hover:text-white"
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                    {tab.label}
-                  </Link>
-                );
-              })}
-            </div>
+            <AdminNavBarMotion>
+              <div className="mx-auto flex w-full max-w-[1920px] items-center gap-1.5 overflow-x-auto px-4 py-2 no-scrollbar sm:px-6">
+                {KDS_TABS.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = pathname === tab.href;
+                  return (
+                    <Link
+                      key={tab.href}
+                      href={tab.href}
+                      data-gsap-nav=""
+                      className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 text-xs font-bold transition ${
+                        active
+                          ? "bg-brand text-white"
+                          : "text-white/75 hover:bg-white/10 hover:text-white"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                      {tab.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            </AdminNavBarMotion>
           </nav>
         </header>
 
         <main className="mx-auto w-full max-w-[1920px] px-4 py-4 sm:px-6 sm:py-5">
-          {children}
+          <AdminPageTransition routeKey={pathname}>{children}</AdminPageTransition>
         </main>
-      </div>
+      </AdminMotionScope>
     </WorkspaceGuard>
   );
 }

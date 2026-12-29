@@ -24,6 +24,11 @@ import { useAdmin } from "@/components/AdminProvider";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { WorkspaceGuard } from "@/components/workspace/WorkspaceGuard";
 import { WorkspaceAccountMenu } from "@/components/workspace/WorkspaceAccountMenu";
+import {
+  AdminMotionScope,
+  AdminNavBarMotion,
+  AdminPageTransition,
+} from "@/components/motion/AdminMotion";
 
 const OWNER_NAV = [
   { href: "/owner/overview", label: "Overview", icon: Home },
@@ -53,7 +58,7 @@ export default function OwnerWorkspaceLayout({
 
   return (
     <WorkspaceGuard workspace="owner" workspaceTitle="Owner Executive Console">
-      <div className="min-h-screen bg-page text-ink">
+      <AdminMotionScope className="min-h-screen bg-page text-ink">
         <div className="sticky top-0 z-30 bg-page/95 backdrop-blur-md">
           <header className="border-b border-border/80 bg-white/95 shadow-[0_2px_14px_rgba(28,31,38,0.04)]">
             <div className="mx-auto flex h-16 w-full max-w-[1920px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-7">
@@ -104,34 +109,37 @@ export default function OwnerWorkspaceLayout({
             aria-label="Owner console sections"
             className="mx-auto w-full max-w-[1920px] px-4 py-2.5 sm:px-6 lg:px-7"
           >
-            <div className="flex items-center gap-0.5 overflow-x-auto rounded-full border border-border bg-white p-1 shadow-[0_2px_10px_rgba(28,31,38,0.03)] no-scrollbar lg:justify-between">
-              {OWNER_NAV.map((item) => {
-                const Icon = item.icon;
-                const active =
-                  pathname === item.href || pathname.startsWith(`${item.href}/`);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-semibold transition 2xl:gap-1.5 2xl:px-3 2xl:text-xs ${
-                      active
-                        ? "bg-brand text-white shadow-xs"
-                        : "text-ink/80 hover:bg-subtle hover:text-ink"
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </div>
+            <AdminNavBarMotion>
+              <div className="flex items-center gap-0.5 overflow-x-auto rounded-full border border-border bg-white p-1 shadow-[0_2px_10px_rgba(28,31,38,0.03)] no-scrollbar lg:justify-between">
+                {OWNER_NAV.map((item) => {
+                  const Icon = item.icon;
+                  const active =
+                    pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      data-gsap-nav=""
+                      className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-semibold transition 2xl:gap-1.5 2xl:px-3 2xl:text-xs ${
+                        active
+                          ? "bg-brand text-white shadow-xs"
+                          : "text-ink/80 hover:bg-subtle hover:text-ink"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            </AdminNavBarMotion>
           </nav>
         </div>
 
         <main className="mx-auto w-full max-w-[1920px] px-4 pb-10 pt-2 sm:px-6 lg:px-7">
-          {children}
+          <AdminPageTransition routeKey={pathname}>{children}</AdminPageTransition>
         </main>
-      </div>
+      </AdminMotionScope>
     </WorkspaceGuard>
   );
 }

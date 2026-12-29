@@ -31,6 +31,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -345,7 +346,11 @@ private fun MfcRiderAppRoot(
                         }
                     },
                 ) { innerPadding ->
-                    MfcAppBackground(modifier = Modifier.padding(innerPadding)) {
+                    MfcAppBackground(
+                        modifier = Modifier
+                            .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding)
+                    ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             AnimatedContent(
                                 targetState = innerKey,
