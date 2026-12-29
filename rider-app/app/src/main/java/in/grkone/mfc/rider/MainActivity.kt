@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -49,6 +50,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -221,6 +223,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenDialer = { phone -> openDialer(phone) },
                     onOpenMaps = { target -> openMaps(target) },
+                    onOpenExternalUrl = { url -> openExternalUrl(url) },
                 )
             }
         }
@@ -247,6 +250,13 @@ class MainActivity : ComponentActivity() {
             putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
         }
         runCatching { startActivity(intent) }
+    }
+
+    private fun openExternalUrl(url: String) {
+        if (!url.startsWith("https://", ignoreCase = true)) return
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
     }
 
     private fun openDialer(phone: String) {
@@ -300,6 +310,7 @@ private fun MfcRiderAppRoot(
     onSyncLocationPermission: () -> Unit,
     onOpenDialer: (String) -> Unit,
     onOpenMaps: (String) -> Unit,
+    onOpenExternalUrl: (String) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -525,6 +536,7 @@ private fun MfcRiderAppRoot(
                                         SecondaryScreen.SETTINGS -> SettingsScreen(
                                             notificationsEnabled = notificationsEnabled,
                                             locationEnabled = state.locationPermissionGranted,
+                                            isCheckingUpdate = state.isCheckingUpdate,
                                             themeMode = state.themeMode,
                                             onBack = { viewModel.navigateBack() },
                                             onOpenNotificationSettings = onRequestNotificationSettings,
@@ -532,6 +544,7 @@ private fun MfcRiderAppRoot(
                                             onSelectTheme = viewModel::setThemeMode,
                                             onOpenHelp = { viewModel.openSecondary(SecondaryScreen.HELP_SUPPORT) },
                                             onOpenReportIssue = { viewModel.openSecondary(SecondaryScreen.REPORT_ISSUE) },
+                                            onCheckForUpdate = { viewModel.checkForAppUpdate(manual = true) },
                                             onLogout = viewModel::logout,
                                         )
                                     }
@@ -665,6 +678,51 @@ private fun MfcRiderAppRoot(
                 }
             }
         }
+    }
+
+    val update = state.availableUpdate
+    if (update != null && update.isUpdateAvailable(BuildConfig.VERSION_CODE)) {
+        val force = update.isForceUpdate(BuildConfig.VERSION_CODE)
+        AlertDialog(
+            onDismissRequest = { if (!force) viewModel.dismissAvailableUpdate() },
+            containerColor = MfcColors.Card,
+            title = {
+                Text(
+                    text = if (force) "Update Required" else "Update Available",
+                    fontWeight = FontWeight.Bold,
+                    color = MfcColors.Espresso,
+                )
+            },
+            text = {
+                Text(
+                    text = "MFC Rider ${update.latestVersionName} is available (you have ${BuildConfig.VERSION_NAME}).\n\n${update.releaseNotes}",
+                    fontSize = 13.5.sp,
+                    color = MfcColors.Ink,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        update.downloadUrl?.let(onOpenExternalUrl)
+                        if (!force) viewModel.dismissAvailableUpdate()
+                    },
+                    enabled = !update.downloadUrl.isNullOrBlank(),
+                ) {
+                    Text(
+                        text = if (update.downloadUrl.isNullOrBlank()) "Contact Branch" else "Update Now",
+                        color = MfcColors.Saffron,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = if (!force) {
+                {
+                    TextButton(onClick = { viewModel.dismissAvailableUpdate() }) {
+                        Text("Later", color = MfcColors.Muted, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            } else null,
+        )
     }
 }
 

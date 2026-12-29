@@ -795,6 +795,39 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, { releaseId: RELEASE_ID });
     }
 
+    if (req.method === "GET" && pathname === "/rider/app-version") {
+      const latestVersionCode = Math.max(
+        1,
+        Number.parseInt(process.env.RIDER_APP_LATEST_VERSION_CODE || "2", 10) || 2
+      );
+      const minSupportedVersionCode = Math.max(
+        1,
+        Math.min(
+          latestVersionCode,
+          Number.parseInt(process.env.RIDER_APP_MIN_VERSION_CODE || "1", 10) || 1
+        )
+      );
+      const latestVersionName = String(
+        process.env.RIDER_APP_LATEST_VERSION_NAME || "2.0.0"
+      ).trim();
+      const rawUrl = String(process.env.RIDER_APP_DOWNLOAD_URL || "").trim();
+      const downloadUrl = /^https:\/\//i.test(rawUrl) ? rawUrl : null;
+      const releaseNotes = String(
+        process.env.RIDER_APP_RELEASE_NOTES ||
+          "Performance improvements, stability fixes, and updated delivery screens."
+      )
+        .trim()
+        .slice(0, 500);
+      return sendJson(req, res, 200, {
+        platform: "android",
+        latestVersionCode,
+        latestVersionName,
+        minSupportedVersionCode,
+        downloadUrl,
+        releaseNotes,
+      });
+    }
+
     // --- Public Media Proxy (hides Supabase origin & works with private buckets) ---
     if ((req.method === "GET" || req.method === "HEAD") && pathname.startsWith("/media/")) {
       const remainder = pathname.slice("/media/".length);

@@ -212,6 +212,11 @@ class RiderApiClient(
         return RiderJson.parseBranches(obj.optJSONArray("branches"))
     }
 
+    suspend fun fetchAppVersion(): RiderAppUpdateInfo {
+        val obj = request("GET", "/rider/app-version", includeAuth = false)
+        return RiderJson.parseAppUpdateInfo(obj)
+    }
+
     private suspend fun request(
         method: String,
         path: String,

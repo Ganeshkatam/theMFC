@@ -314,6 +314,7 @@ fun ReportIssueScreen(
 fun SettingsScreen(
     notificationsEnabled: Boolean,
     locationEnabled: Boolean,
+    isCheckingUpdate: Boolean = false,
     themeMode: MfcRiderThemeMode,
     onBack: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
@@ -321,6 +322,7 @@ fun SettingsScreen(
     onSelectTheme: (MfcRiderThemeMode) -> Unit,
     onOpenHelp: () -> Unit,
     onOpenReportIssue: () -> Unit,
+    onCheckForUpdate: () -> Unit = {},
     onLogout: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -402,7 +404,12 @@ fun SettingsScreen(
                     HorizontalDivider(color = MfcColors.DividerWarm)
                     MenuLinkRow(Icons.Rounded.Description, "Report an Issue", null, onClick = onOpenReportIssue)
                     HorizontalDivider(color = MfcColors.DividerWarm)
-                    MenuLinkRow(Icons.Rounded.Info, "About App", "Version ${BuildConfig.VERSION_NAME}", onClick = {}, showChevron = false)
+                    MenuLinkRow(
+                        Icons.Rounded.Info,
+                        "Check for Updates",
+                        if (isCheckingUpdate) "Checking…" else "Version ${BuildConfig.VERSION_NAME}",
+                        onClick = onCheckForUpdate,
+                    )
                 }
             }
 

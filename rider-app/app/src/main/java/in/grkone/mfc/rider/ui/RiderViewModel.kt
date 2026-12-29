@@ -9,10 +9,12 @@ import android.net.NetworkRequest
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.messaging.FirebaseMessaging
+import `in`.grkone.mfc.rider.BuildConfig
 import `in`.grkone.mfc.rider.data.ApiException
 import `in`.grkone.mfc.rider.data.BranchContact
 import `in`.grkone.mfc.rider.data.DeliveryStatus
 import `in`.grkone.mfc.rider.data.RiderApiClient
+import `in`.grkone.mfc.rider.data.RiderAppUpdateInfo
 import `in`.grkone.mfc.rider.data.RiderDelivery
 import `in`.grkone.mfc.rider.data.RiderIssueReport
 import `in`.grkone.mfc.rider.data.RiderNotification
@@ -67,6 +69,8 @@ data class RiderUiState(
     val isSyncing: Boolean = false,
     val isActionBusy: Boolean = false,
     val isResendingOtp: Boolean = false,
+    val isCheckingUpdate: Boolean = false,
+    val availableUpdate: RiderAppUpdateInfo? = null,
     val locationPermissionGranted: Boolean = false,
     val locationSharingActive: Boolean = false,
     val riderLatitude: Double? = null,
@@ -169,6 +173,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         }
         bootstrapSession()
         loadBranchContacts()
+        checkForAppUpdate(manual = false)
     }
 
     override fun onCleared() {
@@ -253,6 +258,47 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { api.fetchBranchContacts() }
                 .onSuccess { list -> _uiState.update { it.copy(branchContacts = list) } }
         }
+    }
+
+    fun checkForAppUpdate(manual: Boolean = false) {
+        viewModelScope.launch {
+            if (manual) _uiState.update { it.copy(isCheckingUpdate = true) }
+            try {
+                val info = api.fetchAppVersion()
+                val currentCode = BuildConfig.VERSION_CODE
+                if (info.isUpdateAvailable(currentCode)) {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = info,
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = null,
+                            notice = if (manual) "You're on the latest version (${BuildConfig.VERSION_NAME})." else it.notice,
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                if (manual) {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            notice = "Could not check for updates right now.",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun dismissAvailableUpdate() {
+        val current = _uiState.value.availableUpdate ?: return
+        if (current.isForceUpdate(BuildConfig.VERSION_CODE)) return
+        _uiState.update { it.copy(availableUpdate = null) }
     }
 
     private fun bootstrapSession() {

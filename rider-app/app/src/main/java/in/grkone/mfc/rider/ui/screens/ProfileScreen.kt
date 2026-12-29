@@ -636,7 +636,7 @@ fun ProfileScreen(
                                                     .background(mode.previewAccent)
                                             )
                                         }
-                                        AnimatedVisibility(
+                                        androidx.compose.animation.AnimatedVisibility(
                                             visible = selected,
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)

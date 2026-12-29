@@ -92,6 +92,20 @@ data class RiderIssueReport(
     val createdAt: String? = null,
 )
 
+data class RiderAppUpdateInfo(
+    val latestVersionCode: Int,
+    val latestVersionName: String,
+    val minSupportedVersionCode: Int,
+    val downloadUrl: String?,
+    val releaseNotes: String,
+) {
+    fun isUpdateAvailable(currentVersionCode: Int): Boolean =
+        latestVersionCode > currentVersionCode
+
+    fun isForceUpdate(currentVersionCode: Int): Boolean =
+        minSupportedVersionCode > currentVersionCode
+}
+
 enum class DeliveryStatus(val wireValue: String, val label: String) {
     UNASSIGNED("UNASSIGNED", "Unassigned"),
     ASSIGNED("ASSIGNED", "Assigned"),
@@ -404,6 +418,17 @@ internal object RiderJson {
         description = obj.optString("description"),
         status = obj.optString("status", "open"),
         createdAt = obj.optNullableString("createdAt"),
+    )
+
+    fun parseAppUpdateInfo(obj: JSONObject): RiderAppUpdateInfo = RiderAppUpdateInfo(
+        latestVersionCode = obj.optInt("latestVersionCode", 1),
+        latestVersionName = obj.optString("latestVersionName", "1.0.0"),
+        minSupportedVersionCode = obj.optInt("minSupportedVersionCode", 1),
+        downloadUrl = obj.optNullableString("downloadUrl"),
+        releaseNotes = obj.optString(
+            "releaseNotes",
+            "Performance improvements and bug fixes."
+        ),
     )
 
     private fun JSONObject.optNullableString(key: String): String? {
