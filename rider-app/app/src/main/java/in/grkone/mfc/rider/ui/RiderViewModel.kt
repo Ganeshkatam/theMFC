@@ -139,6 +139,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
 
     private var pollingJob: Job? = null
     private var heartbeatJob: Job? = null
+    private var lastUpdateCheckMs = 0L
     private val timeFormatter = DateTimeFormatter.ofPattern("hh:mm a")
     private val connectivityManager =
         application.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -261,12 +262,17 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun checkForAppUpdate(manual: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!manual && lastUpdateCheckMs > 0L && now - lastUpdateCheckMs < UPDATE_CHECK_INTERVAL_MS) {
+            return
+        }
         viewModelScope.launch {
             if (manual) _uiState.update { it.copy(isCheckingUpdate = true) }
             try {
                 val info = api.fetchAppVersion()
+                lastUpdateCheckMs = System.currentTimeMillis()
                 val currentCode = BuildConfig.VERSION_CODE
-                if (info.isUpdateAvailable(currentCode)) {
+                if (info.isUpdateAvailable(currentCode, BuildConfig.VERSION_NAME)) {
                     _uiState.update {
                         it.copy(
                             isCheckingUpdate = false,
@@ -352,6 +358,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     fun startForegroundPolling() {
         foregroundActive = true
         syncLocationTracking()
+        checkForAppUpdate(manual = false)
         if (heartbeatJob?.isActive != true) {
             sendHeartbeatNow("foreground")
             heartbeatJob = viewModelScope.launch {
@@ -903,4 +910,8 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     fun clearNotice() = _uiState.update { it.copy(notice = null) }
     fun clearLoginError() = _uiState.update { it.copy(loginError = null) }
     fun clearOtpError() = _uiState.update { it.copy(otpError = null) }
+
+    companion object {
+        private const val UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000L
+    }
 }

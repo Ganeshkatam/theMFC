@@ -67,6 +67,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import `in`.grkone.mfc.rider.BuildConfig
 import `in`.grkone.mfc.rider.ui.components.MfcRiderWordmark
 import `in`.grkone.mfc.rider.ui.components.OfflineBanner
 import `in`.grkone.mfc.rider.ui.components.StorefrontLineArt
@@ -344,6 +345,12 @@ fun LoginScreen(
                     modifier = Modifier
                         .padding(horizontal = 8.dp, vertical = 12.dp)
                         .mfcEntrance(delayMs = 220, offsetYDp = 16f),
+                )
+                Text(
+                    text = "Version ${BuildConfig.VERSION_NAME}",
+                    fontSize = 11.sp,
+                    color = MfcColors.Muted,
+                    modifier = Modifier.padding(bottom = 12.dp),
                 )
             }
         }

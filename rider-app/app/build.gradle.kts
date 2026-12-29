@@ -32,8 +32,8 @@ android {
         applicationId = "in.grkone.mfc.rider"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 1
+        versionName = "1.0.0"
 
         buildConfigField("String", "API_BASE_URL", "\"https://api.mfc.grkone.in\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

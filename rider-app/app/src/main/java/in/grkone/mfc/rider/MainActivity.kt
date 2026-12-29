@@ -681,7 +681,7 @@ private fun MfcRiderAppRoot(
     }
 
     val update = state.availableUpdate
-    if (update != null && update.isUpdateAvailable(BuildConfig.VERSION_CODE)) {
+    if (update != null && update.isUpdateAvailable(BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)) {
         val force = update.isForceUpdate(BuildConfig.VERSION_CODE)
         AlertDialog(
             onDismissRequest = { if (!force) viewModel.dismissAvailableUpdate() },

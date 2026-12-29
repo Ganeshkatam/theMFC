@@ -516,6 +516,93 @@ function buildNamedCookieHeader(req, name, token, maxAgeSeconds) {
   return parts.join("; ");
 }
 
+const RIDER_RELEASES_REPO = "Ganeshkatam/theMFC";
+const RIDER_RELEASE_CACHE_TTL_MS = 5 * 60 * 1000;
+let riderReleaseCache = { expiresAt: 0, value: null };
+
+async function fetchLatestRiderRelease() {
+  const now = Date.now();
+  if (riderReleaseCache.value && riderReleaseCache.expiresAt > now) {
+    return riderReleaseCache.value;
+  }
+
+  const fallback = {
+    platform: "android",
+    latestVersionCode: 1,
+    latestVersionName: "1.0.0",
+    minSupportedVersionCode: 1,
+    downloadUrl: null,
+    releaseNotes: "Performance improvements, stability fixes, and updated delivery screens.",
+  };
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const resp = await fetch(
+      `https://api.github.com/repos/${RIDER_RELEASES_REPO}/releases?per_page=10`,
+      {
+        headers: {
+          Accept: "application/vnd.github+json",
+          "User-Agent": "theMFC-API/1.0",
+        },
+        signal: controller.signal,
+      }
+    );
+    clearTimeout(timer);
+    if (!resp.ok) return riderReleaseCache.value || fallback;
+
+    const list = await resp.json();
+    if (!Array.isArray(list)) return riderReleaseCache.value || fallback;
+
+    const match = list.find(
+      (r) =>
+        r &&
+        !r.draft &&
+        !r.prerelease &&
+        typeof r.tag_name === "string" &&
+        /^rider-v\d+\.\d+\.\d+/i.test(r.tag_name)
+    );
+    if (!match) {
+      riderReleaseCache = { expiresAt: now + RIDER_RELEASE_CACHE_TTL_MS, value: fallback };
+      return fallback;
+    }
+
+    const versionName = match.tag_name.replace(/^rider-v/i, "").trim();
+    const apkAsset = Array.isArray(match.assets)
+      ? match.assets.find(
+          (a) =>
+            a &&
+            typeof a.browser_download_url === "string" &&
+            a.browser_download_url.startsWith("https://") &&
+            /\.apk$/i.test(String(a.name || ""))
+        )
+      : null;
+
+    const bodyLines = String(match.body || "")
+      .replace(/\r\n/g, "\n")
+      .split("\n")
+      .filter((l) => l.trim().length > 0)
+      .slice(0, 6)
+      .join("\n")
+      .slice(0, 500);
+
+    const value = {
+      platform: "android",
+      latestVersionCode: 1,
+      latestVersionName: versionName,
+      minSupportedVersionCode: 1,
+      downloadUrl: apkAsset?.browser_download_url ?? null,
+      releaseNotes:
+        bodyLines ||
+        "Performance improvements, stability fixes, and updated delivery screens.",
+    };
+    riderReleaseCache = { expiresAt: now + RIDER_RELEASE_CACHE_TTL_MS, value };
+    return value;
+  } catch {
+    return riderReleaseCache.value || fallback;
+  }
+}
+
 function buildCookieHeader(req, token, maxAgeSeconds) {
   return buildNamedCookieHeader(req, COOKIE_NAME, token, maxAgeSeconds);
 }
@@ -796,36 +883,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "GET" && pathname === "/rider/app-version") {
-      const latestVersionCode = Math.max(
-        1,
-        Number.parseInt(process.env.RIDER_APP_LATEST_VERSION_CODE || "2", 10) || 2
-      );
-      const minSupportedVersionCode = Math.max(
-        1,
-        Math.min(
-          latestVersionCode,
-          Number.parseInt(process.env.RIDER_APP_MIN_VERSION_CODE || "1", 10) || 1
-        )
-      );
-      const latestVersionName = String(
-        process.env.RIDER_APP_LATEST_VERSION_NAME || "2.0.0"
-      ).trim();
-      const rawUrl = String(process.env.RIDER_APP_DOWNLOAD_URL || "").trim();
-      const downloadUrl = /^https:\/\//i.test(rawUrl) ? rawUrl : null;
-      const releaseNotes = String(
-        process.env.RIDER_APP_RELEASE_NOTES ||
-          "Performance improvements, stability fixes, and updated delivery screens."
-      )
-        .trim()
-        .slice(0, 500);
-      return sendJson(req, res, 200, {
-        platform: "android",
-        latestVersionCode,
-        latestVersionName,
-        minSupportedVersionCode,
-        downloadUrl,
-        releaseNotes,
-      });
+      const info = await fetchLatestRiderRelease();
+      return sendJson(req, res, 200, info);
     }
 
     // --- Public Media Proxy (hides Supabase origin & works with private buckets) ---

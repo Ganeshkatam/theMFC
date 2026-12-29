@@ -99,11 +99,23 @@ data class RiderAppUpdateInfo(
     val downloadUrl: String?,
     val releaseNotes: String,
 ) {
-    fun isUpdateAvailable(currentVersionCode: Int): Boolean =
-        latestVersionCode > currentVersionCode
+    fun isUpdateAvailable(currentVersionCode: Int, currentVersionName: String = "1.0.0"): Boolean =
+        latestVersionCode > currentVersionCode || compareSemver(latestVersionName, currentVersionName) > 0
 
     fun isForceUpdate(currentVersionCode: Int): Boolean =
         minSupportedVersionCode > currentVersionCode
+
+    private fun compareSemver(a: String, b: String): Int {
+        val pa = a.removePrefix("v").trim().split(".").map { it.toIntOrNull() ?: 0 }
+        val pb = b.removePrefix("v").trim().split(".").map { it.toIntOrNull() ?: 0 }
+        val maxLen = maxOf(pa.size, pb.size, 3)
+        for (i in 0 until maxLen) {
+            val va = pa.getOrElse(i) { 0 }
+            val vb = pb.getOrElse(i) { 0 }
+            if (va != vb) return va.compareTo(vb)
+        }
+        return 0
+    }
 }
 
 enum class DeliveryStatus(val wireValue: String, val label: String) {

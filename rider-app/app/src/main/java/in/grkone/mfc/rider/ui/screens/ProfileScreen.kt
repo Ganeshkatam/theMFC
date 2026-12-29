@@ -74,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import `in`.grkone.mfc.rider.BuildConfig
 import `in`.grkone.mfc.rider.data.displayGender
 import `in`.grkone.mfc.rider.data.initials
 import `in`.grkone.mfc.rider.ui.OrderFilter
@@ -807,6 +808,15 @@ fun ProfileScreen(
                     fontSize = 15.sp,
                 )
             }
+
+            Text(
+                text = "MFC Rider · Version ${BuildConfig.VERSION_NAME}",
+                fontSize = 11.5.sp,
+                color = MfcColors.Muted,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 2.dp),
+            )
         }
     }
 }
