@@ -3,6 +3,7 @@ import test from "node:test";
 import sharp from "sharp";
 import {
   MAX_RAW_UPLOAD_BYTES,
+  MAX_STORED_WEBP_BYTES,
   optimizeImageToWebp,
 } from "../lib/imageOptimizer.mjs";
 
@@ -44,8 +45,10 @@ test("optimizeImageToWebp downscales oversized images preserving aspect ratio an
 
   const out = await optimizeImageToWebp(bigPng);
   assert.equal(out.contentType, "image/webp");
-  assert.equal(out.width, 1600);
-  assert.equal(out.height, 1200);
+  assert.equal(out.width, 1200);
+  assert.equal(out.height, 900);
+  assert.equal(MAX_STORED_WEBP_BYTES, 300 * 1024);
+  assert.ok(out.outputBytes <= MAX_STORED_WEBP_BYTES);
 
   await assert.rejects(
     () => optimizeImageToWebp(Buffer.alloc(0)),

@@ -9,14 +9,15 @@
 import sharp from "sharp";
 
 export const MAX_RAW_UPLOAD_BYTES = 20 * 1024 * 1024;
-export const MAX_STORED_WEBP_BYTES = 5 * 1024 * 1024;
+export const MAX_STORED_WEBP_BYTES = 300 * 1024;
 export const MAX_UPLOAD_REQUEST_BODY_BYTES = 30 * 1024 * 1024;
 
 const COMPRESSION_LADDER = Object.freeze([
-  { maxDim: 1600, quality: 82, effort: 4 },
-  { maxDim: 1400, quality: 74, effort: 4 },
-  { maxDim: 1200, quality: 65, effort: 4 },
-  { maxDim: 1024, quality: 58, effort: 4 },
+  { maxDim: 1200, quality: 78, effort: 6 },
+  { maxDim: 1024, quality: 70, effort: 6 },
+  { maxDim: 900, quality: 62, effort: 6 },
+  { maxDim: 800, quality: 54, effort: 6 },
+  { maxDim: 720, quality: 46, effort: 6 },
 ]);
 
 export async function optimizeImageToWebp(
