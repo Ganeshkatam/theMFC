@@ -289,6 +289,11 @@ import {
   sliceCatalogWindow,
 } from "./lib/catalogPaging.mjs";
 import {
+  MAX_RAW_UPLOAD_BYTES,
+  MAX_UPLOAD_REQUEST_BODY_BYTES,
+  optimizeImageToWebp,
+} from "./lib/imageOptimizer.mjs";
+import {
   bulkUpdateBranchInventory,
   listBranchInventoryMovements,
 } from "./db/branchInventoryRepository.mjs";
@@ -3423,7 +3428,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const body = await readBody(req, 8 * 1024 * 1024);
+      const body = await readBody(req, MAX_UPLOAD_REQUEST_BODY_BYTES);
       const bucket = resolveMediaBucket(body.purpose);
       if (!bucket) {
         return sendJson(req, res, 400, {
@@ -3431,23 +3436,27 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const allowedTypes = new Map([
-        ["image/webp", "webp"],
-        ["image/png", "png"],
-        ["image/jpeg", "jpg"],
-      ]);
-      const ext = allowedTypes.get(String(body.contentType || "").toLowerCase());
-      if (!ext) {
+      const rawType = String(body.contentType || "").toLowerCase();
+      if (!["image/webp", "image/png", "image/jpeg", "image/jpg"].includes(rawType)) {
         return sendJson(req, res, 400, {
           error: "Only WebP, PNG, and JPEG images are supported.",
         });
       }
 
       const b64 = String(body.base64 || "").replace(/^data:[^;]+;base64,/, "");
-      const buffer = Buffer.from(b64, "base64");
-      if (!buffer.length || buffer.length > 5 * 1024 * 1024) {
+      const rawBuffer = Buffer.from(b64, "base64");
+      if (!rawBuffer.length || rawBuffer.length > MAX_RAW_UPLOAD_BYTES) {
         return sendJson(req, res, 400, {
-          error: "Image must be non-empty and under 5 MB.",
+          error: "Image must be non-empty and under 20 MB.",
+        });
+      }
+
+      let optimized;
+      try {
+        optimized = await optimizeImageToWebp(rawBuffer);
+      } catch (err) {
+        return sendJson(req, res, 400, {
+          error: err instanceof Error ? err.message : "Invalid image file.",
         });
       }
 
@@ -3457,7 +3466,7 @@ const server = http.createServer(async (req, res) => {
         .replace(/[^a-z0-9-]+/g, "-")
         .replace(/(^-|-$)/g, "")
         .slice(0, 48) || "dish";
-      const objectPath = `${safeStem}-${Date.now().toString(36)}.${ext}`;
+      const objectPath = `${safeStem}-${Date.now().toString(36)}.${optimized.ext}`;
       const supabaseUrl = resolveExplicitSupabaseOrigin();
       if (!supabaseUrl) {
         return sendJson(req, res, 503, {
@@ -3472,10 +3481,10 @@ const server = http.createServer(async (req, res) => {
           headers: {
             Authorization: `Bearer ${serviceKey}`,
             apikey: serviceKey,
-            "Content-Type": body.contentType,
+            "Content-Type": optimized.contentType,
             "x-upsert": "true",
           },
-          body: buffer,
+          body: optimized.buffer,
         }
       );
 
@@ -3490,7 +3499,7 @@ const server = http.createServer(async (req, res) => {
         actor: auth.user,
         action: "MEDIA_IMAGE_UPLOADED",
         targetId: `${bucket}/${objectPath}`,
-        details: `bucket=${bucket} ${buffer.length} bytes`,
+        details: `bucket=${bucket} in=${optimized.inputFormat}:${optimized.inputBytes}B out=webp:${optimized.outputBytes}B ${optimized.width}x${optimized.height} q=${optimized.quality}`,
       });
 
       return sendJson(req, res, 201, { url: publicUrl, bucket, objectPath });

@@ -12,7 +12,7 @@ import { apiFetch } from "@/lib/api";
 import { useToast } from "@/components/ui/ToastProvider";
 
 const ALLOWED_MIME_TYPES = ["image/webp", "image/png", "image/jpeg"] as const;
-const DEFAULT_MAX_SIZE_BYTES = 5 * 1024 * 1024;
+const DEFAULT_MAX_SIZE_BYTES = 20 * 1024 * 1024;
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -53,7 +53,7 @@ export function MediaUpload({
   onChange,
   purpose = "menu",
   label = "Image",
-  hint = "WebP, PNG, or JPEG · max 5 MB",
+  hint = "WebP, PNG, or JPEG · max 20 MB",
   placeholder = "Paste an MFC /media/ or /images/ path",
   previewAlt = "Uploaded media preview",
   required = false,
