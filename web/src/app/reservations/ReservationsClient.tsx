@@ -157,7 +157,7 @@ function ReservationsHero({
     <section className="relative overflow-hidden bg-[linear-gradient(90deg,#8F2E0D_0%,#9B3310_42%,#B34918_100%)] text-white">
       <Image
         src="/images/reservations/reservations-hero.webp"
-        alt="Warm wooden dining tables set for guests at MFC"
+        alt="Warm wooden dining table with white lilies set for guests at MFC"
         fill
         priority
         sizes="100vw"
@@ -165,7 +165,7 @@ function ReservationsHero({
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(143,46,13,0.96)_0%,rgba(143,46,13,0.88)_36%,rgba(143,46,13,0.22)_66%,rgba(36,19,9,0.24)_100%)]"
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(120,24,6,0.52)_0%,rgba(120,24,6,0.28)_38%,rgba(0,0,0,0)_68%)]"
       />
       <div className="relative z-10 flex min-h-[170px] w-full flex-col justify-center gap-4 px-4 py-7 sm:min-h-[200px] sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:min-h-[228px] lg:px-8 xl:px-10">
         <div className="max-w-xl">

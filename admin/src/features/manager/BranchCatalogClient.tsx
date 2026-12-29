@@ -15,6 +15,8 @@ interface BranchCatItem {
   id: string;
   name: string;
   category: string;
+  rate?: number | null;
+  available?: boolean;
   globalRate: number | null;
   globalAvailable: boolean;
   effectiveRate: number | null;
@@ -24,6 +26,31 @@ interface BranchCatItem {
   stockQty?: number | null;
   lowStockThreshold?: number | null;
   effectiveLowStockThreshold?: number | null;
+}
+
+function normalizeBranchCatItem(raw: BranchCatItem): BranchCatItem {
+  const rawRate = raw.effectiveRate ?? raw.rate ?? raw.globalRate ?? null;
+  const effectiveRate =
+    typeof rawRate === "number" && Number.isFinite(rawRate) ? rawRate : null;
+  const effectiveAvailable = Boolean(
+    raw.effectiveAvailable ?? raw.available ?? raw.globalAvailable ?? false
+  );
+  const effectiveStockQty = raw.effectiveStockQty ?? raw.stockQty ?? null;
+  const effectiveLowStockThreshold =
+    raw.effectiveLowStockThreshold ?? raw.lowStockThreshold ?? 5;
+  return {
+    ...raw,
+    effectiveRate,
+    effectiveAvailable,
+    effectiveStockQty,
+    effectiveLowStockThreshold,
+  };
+}
+
+function formatEffectivePrice(rate: number | null | undefined): string {
+  return typeof rate === "number" && Number.isFinite(rate)
+    ? formatInr(rate)
+    : "Unlisted";
 }
 
 type StockFilter = "all" | "available" | "unavailable" | "low_or_out";
@@ -73,7 +100,7 @@ export function BranchCatalogClient() {
       const res = await apiFetch<{ items: BranchCatItem[] }>(
         `/admin/v1/branches/${encodeURIComponent(branchId)}/catalogue`
       );
-      setItems(res.items || []);
+      setItems((res.items || []).map(normalizeBranchCatItem));
       setSelectedIds(new Set());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load branch catalogue.");
@@ -102,11 +129,11 @@ export function BranchCatalogClient() {
       setItems((prev) =>
         prev.map((it) =>
           it.id === item.id
-            ? {
+            ? normalizeBranchCatItem({
                 ...it,
                 ...(res.item || {}),
-                effectiveAvailable: res.item?.effectiveAvailable ?? next,
-              }
+                effectiveAvailable: res.item?.effectiveAvailable ?? res.item?.available ?? next,
+              })
             : it
         )
       );
@@ -185,18 +212,19 @@ export function BranchCatalogClient() {
       setItems((prev) =>
         prev.map((it) =>
           it.id === editing.id
-            ? {
+            ? normalizeBranchCatItem({
                 ...it,
                 ...(res.item || {}),
                 stockQty: res.item?.stockQty ?? nextStockQty,
-                effectiveStockQty: res.item?.effectiveStockQty ?? nextStockQty,
+                effectiveStockQty: res.item?.effectiveStockQty ?? res.item?.stockQty ?? nextStockQty,
                 lowStockThreshold:
                   res.item?.lowStockThreshold ?? nextThreshold ?? it.lowStockThreshold,
                 effectiveLowStockThreshold:
                   res.item?.effectiveLowStockThreshold ??
+                  res.item?.lowStockThreshold ??
                   nextThreshold ??
                   it.effectiveLowStockThreshold,
-              }
+              })
             : it
         )
       );
@@ -500,7 +528,7 @@ export function BranchCatalogClient() {
                           <p className="mt-0.5 text-[11px] capitalize text-muted">
                             {item.category} ·{" "}
                             <span className="font-bold tabular-nums text-ink">
-                              {item.effectiveRate !== null ? formatInr(item.effectiveRate) : "Unlisted"}
+                              {formatEffectivePrice(item.effectiveRate)}
                             </span>
                           </p>
                         </div>
@@ -589,7 +617,7 @@ export function BranchCatalogClient() {
                         <td className="px-4 py-3 font-semibold text-ink">{item.name}</td>
                         <td className="px-4 py-3 capitalize text-muted">{item.category}</td>
                         <td className="px-4 py-3 font-bold tabular-nums text-ink">
-                          {item.effectiveRate !== null ? formatInr(item.effectiveRate) : "Unlisted"}
+                          {formatEffectivePrice(item.effectiveRate)}
                         </td>
                         <td className="px-4 py-3">
                           <span

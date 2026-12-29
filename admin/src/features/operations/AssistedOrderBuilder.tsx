@@ -25,6 +25,9 @@ interface CatalogueVariant {
   id: number;
   label: string;
   multiplier: number;
+  rate?: number | null;
+  available?: boolean;
+  stockQty?: number | null;
   effectiveRate: number | null;
   effectiveAvailable: boolean;
   effectiveStockQty?: number | null;
@@ -35,10 +38,37 @@ interface CatalogueItem {
   name: string;
   category: string;
   unit?: string;
+  rate?: number | null;
+  available?: boolean;
+  stockQty?: number | null;
   effectiveRate: number | null;
   effectiveAvailable: boolean;
   effectiveStockQty?: number | null;
   variants?: CatalogueVariant[];
+}
+
+function normalizeCatalogueItem(raw: CatalogueItem): CatalogueItem {
+  const rawRate = raw.effectiveRate ?? raw.rate ?? null;
+  const effectiveRate =
+    typeof rawRate === "number" && Number.isFinite(rawRate) ? rawRate : null;
+  return {
+    ...raw,
+    effectiveRate,
+    effectiveAvailable: Boolean(raw.effectiveAvailable ?? raw.available ?? false),
+    effectiveStockQty: raw.effectiveStockQty ?? raw.stockQty ?? null,
+    variants: Array.isArray(raw.variants)
+      ? raw.variants.map((v) => {
+          const vRate = v.effectiveRate ?? v.rate ?? null;
+          return {
+            ...v,
+            effectiveRate:
+              typeof vRate === "number" && Number.isFinite(vRate) ? vRate : null,
+            effectiveAvailable: Boolean(v.effectiveAvailable ?? v.available ?? false),
+            effectiveStockQty: v.effectiveStockQty ?? v.stockQty ?? null,
+          };
+        })
+      : raw.variants,
+  };
 }
 
 interface OpenSession {
@@ -126,7 +156,7 @@ export function AssistedOrderBuilder() {
           `/admin/v1/branches/${encodeURIComponent(activeBranchId)}/sessions`
         ).catch(() => ({ sessions: [] })),
       ]);
-      setItems(catRes.items || []);
+      setItems((catRes.items || []).map(normalizeCatalogueItem));
       setSessions((sesRes.sessions || []).filter((s) => s.status === "open"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load branch menu.");
@@ -482,7 +512,9 @@ export function AssistedOrderBuilder() {
                       {availableVariants.length === 0 && (
                         <div className="mt-1.5 flex items-center justify-between text-xs">
                           <span className="font-extrabold tabular-nums text-brand">
-                            {it.effectiveRate !== null ? formatInr(it.effectiveRate) : "Unlisted"}
+                            {typeof it.effectiveRate === "number" && Number.isFinite(it.effectiveRate)
+                              ? formatInr(it.effectiveRate)
+                              : "Unlisted"}
                           </span>
                           {it.effectiveStockQty !== null && it.effectiveStockQty !== undefined && (
                             <span
@@ -516,7 +548,7 @@ export function AssistedOrderBuilder() {
                               <span className="ml-2 shrink-0 tabular-nums text-brand">
                                 {vOos
                                   ? "Sold out"
-                                  : v.effectiveRate !== null
+                                  : typeof v.effectiveRate === "number" && Number.isFinite(v.effectiveRate)
                                   ? `+ ${formatInr(v.effectiveRate)}`
                                   : "+ Add"}
                               </span>
