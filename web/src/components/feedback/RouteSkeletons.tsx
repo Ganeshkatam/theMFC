@@ -36,52 +36,39 @@ function SkeletonShell({
   );
 }
 
-function DarkSkeletonBlock({
-  className = "",
-}: {
-  className?: string;
-}) {
-  return (
-    <div
-      aria-hidden="true"
-      className={`mfc-shimmer-dark rounded-xl ${className}`}
-    />
-  );
-}
-
-/** Matches the full-bleed homepage hero, categories bento, and popular dishes rail. */
+/** Matches the homepage hero layout, categories bento, and popular dishes rail using a neutral light skeleton (no dark hero color background). */
 export function HomePageSkeleton() {
   return (
     <SkeletonShell label="Loading Manikanta Food Court" bgClass="bg-[#FFF9F3]">
-      {/* 1. Full-Bleed Dark Hero Skeleton */}
+      {/* 1. Neutral Light Hero Skeleton */}
       <section
         aria-hidden="true"
-        className="relative flex min-h-[100svh] w-full flex-col justify-center overflow-hidden bg-[linear-gradient(110deg,#1A0D06_0%,#2C1408_55%,#3B1B0A_100%)] pt-[78px]"
+        className="relative flex min-h-[100svh] w-full flex-col justify-center overflow-hidden border-b border-[#EFE3D7] bg-[#FFF9F3] pt-[78px]"
       >
-        <div className="relative z-10 grid w-full flex-1 grid-cols-1 items-center gap-8 px-4 pb-20 pt-6 sm:px-8 sm:pb-24 sm:pt-10 lg:grid-cols-12 lg:gap-6 lg:px-12 xl:px-16">
+        <div className="relative z-10 grid w-full flex-1 grid-cols-1 items-center gap-8 px-4 pb-16 pt-6 sm:px-8 sm:pb-20 sm:pt-10 lg:grid-cols-12 lg:gap-6 lg:px-12 xl:px-16">
           {/* Left editorial stack */}
           <div className="lg:col-span-5">
-            <div className="h-[2.5px] w-16 rounded-full bg-[#F97316]/70" />
+            <SkeletonBlock className="h-[3px] w-16 rounded-full" />
             <div className="mt-5 space-y-3">
-              <DarkSkeletonBlock className="h-10 w-[62%] rounded-2xl sm:h-12 xl:h-14" />
-              <DarkSkeletonBlock className="h-10 w-[88%] rounded-2xl sm:h-12 xl:h-14" />
+              <SkeletonBlock className="h-10 w-[62%] rounded-2xl sm:h-12 xl:h-14" />
+              <SkeletonBlock className="h-10 w-[88%] rounded-2xl sm:h-12 xl:h-14" />
             </div>
             <div className="mt-5 space-y-2.5">
-              <DarkSkeletonBlock className="h-4 w-[90%] rounded-full" />
-              <DarkSkeletonBlock className="h-4 w-[66%] rounded-full" />
+              <SkeletonBlock className="h-4 w-[90%] rounded-full" />
+              <SkeletonBlock className="h-4 w-[66%] rounded-full" />
             </div>
 
             <div className="mt-7 flex flex-wrap items-center gap-3 sm:mt-8">
-              <div className="h-12 w-40 rounded-full bg-[#D9480F]/60 sm:w-44" />
-              <DarkSkeletonBlock className="h-12 w-36 rounded-full border border-white/15 sm:w-40" />
+              <SkeletonBlock className="h-12 w-40 rounded-full sm:w-44" />
+              <SkeletonBlock className="h-12 w-36 rounded-full border border-[#EFE3D7] sm:w-40" />
             </div>
 
-            <div className="mt-8 grid max-w-lg grid-cols-3 divide-x divide-white/15 sm:mt-11">
+            <div className="mt-8 grid max-w-lg grid-cols-3 divide-x divide-[#EFE3D7] sm:mt-11">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="flex flex-col items-center gap-2 px-3">
-                  <DarkSkeletonBlock className="h-7 w-7 rounded-full" />
-                  <DarkSkeletonBlock className="h-3 w-16 rounded-full" />
-                  <DarkSkeletonBlock className="h-2.5 w-12 rounded-full" />
+                  <SkeletonBlock className="h-7 w-7 rounded-full" />
+                  <SkeletonBlock className="h-3 w-16 rounded-full" />
+                  <SkeletonBlock className="h-2.5 w-12 rounded-full" />
                 </div>
               ))}
             </div>
@@ -90,24 +77,12 @@ export function HomePageSkeleton() {
           {/* Right platter composition placeholder */}
           <div className="relative flex items-center justify-center lg:col-span-7">
             <div className="relative flex aspect-[4/3] w-full max-w-[600px] items-center justify-center">
-              <div className="absolute inset-4 rounded-full bg-[radial-gradient(circle,rgba(245,139,63,0.16)_0%,rgba(245,139,63,0)_72%)]" />
-              <DarkSkeletonBlock className="h-[72%] w-[72%] rounded-full border border-white/10" />
-              <DarkSkeletonBlock className="absolute left-4 bottom-8 hidden h-[28%] w-[28%] rounded-full border border-white/10 sm:block" />
-              <DarkSkeletonBlock className="absolute right-6 top-8 hidden h-[26%] w-[26%] rounded-full border border-white/10 sm:block" />
+              <SkeletonBlock className="h-[72%] w-[72%] rounded-full border border-[#EFE3D7]" />
+              <SkeletonBlock className="absolute bottom-8 left-4 hidden h-[28%] w-[28%] rounded-full border border-[#EFE3D7] sm:block" />
+              <SkeletonBlock className="absolute right-6 top-8 hidden h-[26%] w-[26%] rounded-full border border-[#EFE3D7] sm:block" />
             </div>
           </div>
         </div>
-
-        {/* Crisp curved burnt-orange wave into warm cream */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 1440 72"
-          preserveAspectRatio="none"
-          className="pointer-events-none absolute inset-x-0 bottom-0 block h-[40px] w-full sm:h-[56px]"
-        >
-          <path d="M0,18 C420,66 1020,66 1440,8 L1440,72 L0,72 Z" fill="#C85012" />
-          <path d="M0,34 C440,72 1000,72 1440,26 L1440,72 L0,72 Z" fill="#FFF9F3" />
-        </svg>
       </section>
 
       {/* 2. Categories Bento Skeleton */}
