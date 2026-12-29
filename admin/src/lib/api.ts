@@ -381,28 +381,54 @@ function shouldTriggerSessionExpiry(path: string): boolean {
   return !NON_EXPIRY_AUTH_PATHS.some((p) => cleanPath === p);
 }
 
+const inFlightGets = new Map<string, Promise<unknown>>();
+
 export async function apiFetch<T>(
   path: string,
   init: RequestInit = {}
 ): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    credentials: "include",
-    cache: "no-store",
-    headers: authHeaders((init.headers as Record<string, string>) || {}),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    if (res.status === 401 && shouldTriggerSessionExpiry(path)) {
-      unauthorizedHandler?.();
+  const method = (init.method || "GET").toUpperCase();
+  const canDedupe = method === "GET" && !init.signal && !init.body;
+  const dedupeKey = canDedupe ? `${getStoredToken() ? "auth" : "anon"}:${path}` : "";
+
+  if (canDedupe) {
+    const existing = inFlightGets.get(dedupeKey);
+    if (existing) {
+      return existing as Promise<T>;
     }
-    const err = new Error(data.error || `Request failed (${res.status})`) as Error & {
-      status?: number;
-    };
-    err.status = res.status;
-    throw err;
   }
-  return sanitizeMediaUrlsDeep(data) as T;
+
+  const exec = (async (): Promise<T> => {
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      credentials: "include",
+      cache: "no-store",
+      headers: authHeaders((init.headers as Record<string, string>) || {}),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 401 && shouldTriggerSessionExpiry(path)) {
+        unauthorizedHandler?.();
+      }
+      const err = new Error(data.error || `Request failed (${res.status})`) as Error & {
+        status?: number;
+      };
+      err.status = res.status;
+      throw err;
+    }
+    return sanitizeMediaUrlsDeep(data) as T;
+  })();
+
+  if (canDedupe) {
+    inFlightGets.set(dedupeKey, exec);
+    exec.finally(() => {
+      if (inFlightGets.get(dedupeKey) === exec) {
+        inFlightGets.delete(dedupeKey);
+      }
+    }).catch(() => {});
+  }
+
+  return exec;
 }
 
 export function formatDisplayName(name: string): string {

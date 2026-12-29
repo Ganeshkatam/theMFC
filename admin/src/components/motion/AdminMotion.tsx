@@ -113,11 +113,11 @@ export function AdminPageTransition({
       mm.add("(prefers-reduced-motion: no-preference)", () => {
         gsap.fromTo(
           el,
-          { autoAlpha: 0, y: 12 },
+          { autoAlpha: 0, y: 8 },
           {
             autoAlpha: 1,
             y: 0,
-            duration: 0.34,
+            duration: 0.2,
             ease: "power2.out",
             clearProps: "transform,visibility",
           }
@@ -129,13 +129,12 @@ export function AdminPageTransition({
         if (staggerTargets.length > 0) {
           gsap.fromTo(
             staggerTargets,
-            { autoAlpha: 0, y: 10 },
+            { autoAlpha: 0, y: 6 },
             {
               autoAlpha: 1,
               y: 0,
-              duration: 0.32,
-              stagger: { each: 0.04, from: "start" },
-              delay: 0.04,
+              duration: 0.18,
+              stagger: { each: 0.018, from: "start" },
               ease: "power2.out",
               clearProps: "transform,visibility",
             }

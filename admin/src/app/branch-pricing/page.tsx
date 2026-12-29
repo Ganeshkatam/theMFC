@@ -27,7 +27,7 @@ import {
 import { apiFetch } from "@/lib/api";
 import { useScrollLoadMore } from "@/lib/useProgressiveItems";
 
-const BRANCH_CATALOGUE_LIMIT = 25;
+const BRANCH_CATALOGUE_LIMIT = 80;
 
 interface BranchCatalogueSummary {
   total: number;
@@ -108,7 +108,7 @@ function BranchPricingInner() {
 
   useEffect(() => {
     const trimmed = search.trim();
-    const t = window.setTimeout(() => setDebouncedSearch(trimmed), trimmed ? 220 : 0);
+    const t = window.setTimeout(() => setDebouncedSearch(trimmed), trimmed ? 140 : 0);
     return () => window.clearTimeout(t);
   }, [search]);
 

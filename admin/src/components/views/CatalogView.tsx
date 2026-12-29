@@ -38,7 +38,7 @@ import {
 } from "@/lib/api";
 import { useScrollLoadMore } from "@/lib/useProgressiveItems";
 
-const CATALOG_PAGE_LIMIT = 20;
+const CATALOG_PAGE_LIMIT = 80;
 
 interface CatalogSummary {
   total: number;
@@ -139,7 +139,7 @@ export function CatalogView() {
   const [debouncedQuery, setDebouncedQuery] = useState("");
   useEffect(() => {
     const raw = (localSearch || searchQuery).trim();
-    const t = window.setTimeout(() => setDebouncedQuery(raw), raw ? 220 : 0);
+    const t = window.setTimeout(() => setDebouncedQuery(raw), raw ? 140 : 0);
     return () => window.clearTimeout(t);
   }, [localSearch, searchQuery]);
 

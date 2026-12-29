@@ -2958,7 +2958,9 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/admin/catalog" && req.method === "GET") {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(req, res, 401, { error: "Authentication required." });
-      const store = await getFreshStore();
+      const win = parseCatalogWindow(url.searchParams);
+      const isScrollContinuation = Boolean(win && win.offset > 0);
+      const store = isScrollContinuation ? await getStore() : await getFreshStore();
       const participating = filterV1ParticipatingBranches(store.branches || []);
       let permittedBranches = participating;
       if (auth.user.role !== "owner") {
@@ -2976,7 +2978,12 @@ const server = http.createServer(async (req, res) => {
       const overridesByBranch = new Map();
       await Promise.all(
         permittedBranches.map(async (b) => {
-          overridesByBranch.set(b.id, await loadBranchOverrides(b.id));
+          overridesByBranch.set(
+            b.id,
+            isScrollContinuation
+              ? await loadBranchOverridesCached(b.id)
+              : await loadBranchOverrides(b.id)
+          );
         })
       );
       const items = (store.menu || []).map((item) => {
@@ -3032,12 +3039,12 @@ const server = http.createServer(async (req, res) => {
           branches: branchIdentities,
         };
       });
-      const win = parseCatalogWindow(url.searchParams);
-      if (win) {
+      const winCheck = parseCatalogWindow(url.searchParams);
+      if (winCheck) {
         const branchFilter = (url.searchParams.get("branchId") || "all").trim() || "all";
         const summary = computeAdminCatalogSummary(items, branchFilter);
         const filteredItems = filterAdminCatalogItems(items, url.searchParams);
-        const { items: windowItems, pagination } = sliceCatalogWindow(filteredItems, win);
+        const { items: windowItems, pagination } = sliceCatalogWindow(filteredItems, winCheck);
         return sendJson(req, res, 200, {
           branches: permittedBranches.map((b) => ({
             id: b.id,
@@ -4738,12 +4745,15 @@ const server = http.createServer(async (req, res) => {
       const branchId = decodeURIComponent(branchCatalogueMatch[1]);
       const ok = await authorizeBranch(branchId, "catalogue.view");
       if (!ok) return;
-      const store = await getFreshStore();
+      const win = parseCatalogWindow(url.searchParams);
+      const isScrollContinuation = Boolean(win && win.offset > 0);
+      const store = isScrollContinuation ? await getStore() : await getFreshStore();
       if (!store.branches.some((b) => b.id === branchId)) {
         return sendJson(req, res, 404, { error: "Branch not found." });
       }
-      const items = await listBranchCatalogue(branchId, store);
-      const win = parseCatalogWindow(url.searchParams);
+      const items = await listBranchCatalogue(branchId, store, {
+        useCache: isScrollContinuation,
+      });
       if (win) {
         const categories = Array.from(
           new Set(items.map((it) => it.category).filter(Boolean))

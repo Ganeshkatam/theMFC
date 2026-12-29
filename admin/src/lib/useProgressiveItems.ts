@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
  */
 export function useProgressiveItems<T>({
   items,
-  batchSize = 20,
+  batchSize = 60,
   resetKey,
 }: {
   items: readonly T[];
@@ -41,7 +41,7 @@ export function useProgressiveItems<T>({
           setVisibleCount((prev) => Math.min(items.length, prev + safeBatch));
         }
       },
-      { rootMargin: "400px 0px" }
+      { rootMargin: "1000px 0px" }
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -69,7 +69,7 @@ export function useScrollLoadMore({
   hasMore,
   loading,
   onLoadMore,
-  rootMargin = "360px 0px",
+  rootMargin = "1000px 0px",
 }: {
   hasMore: boolean;
   loading: boolean;

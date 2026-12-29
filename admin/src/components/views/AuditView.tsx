@@ -102,7 +102,7 @@ export function AuditView() {
     shownCount: shownLogsCount,
   } = useProgressiveItems({
     items: filtered,
-    batchSize: 25,
+    batchSize: 60,
     resetKey: `${localSearch}|${searchQuery}|${categoryFilter}`,
   });
 

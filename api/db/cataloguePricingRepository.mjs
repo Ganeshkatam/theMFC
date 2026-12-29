@@ -170,8 +170,10 @@ export async function loadBranchOverridesCached(branchId) {
   };
 }
 
-export async function listBranchCatalogue(branchId, store) {
-  const { itemOverridesById, variantOverridesById } = await loadBranchOverrides(branchId);
+export async function listBranchCatalogue(branchId, store, { useCache = false } = {}) {
+  const { itemOverridesById, variantOverridesById } = useCache
+    ? await loadBranchOverridesCached(branchId)
+    : await loadBranchOverrides(branchId);
   const items = (store.menu || []).map((item) => {
     const itemOverride = itemOverridesById.get(item.id) ?? null;
     const effective = resolveEffectiveItem({

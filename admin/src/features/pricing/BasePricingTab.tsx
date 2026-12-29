@@ -12,7 +12,7 @@ import {
 import { apiFetch } from "@/lib/api";
 import { useScrollLoadMore } from "@/lib/useProgressiveItems";
 
-const BASE_PRICING_LIMIT = 25;
+const BASE_PRICING_LIMIT = 80;
 import {
   formatCategoryLabel,
   formatRate,
@@ -60,7 +60,7 @@ export function BasePricingTab({
 
   useEffect(() => {
     const trimmed = search.trim();
-    const t = window.setTimeout(() => setDebouncedSearch(trimmed), trimmed ? 220 : 0);
+    const t = window.setTimeout(() => setDebouncedSearch(trimmed), trimmed ? 140 : 0);
     return () => window.clearTimeout(t);
   }, [search]);
 
