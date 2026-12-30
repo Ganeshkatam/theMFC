@@ -44,6 +44,12 @@ import {
   parseCheckoutDraft,
   serializeCheckoutDraft,
 } from "@/lib/deploymentUpdateCore";
+import {
+  classifyOrderSubmitOutcome,
+  clearStoredCheckoutIdempotency,
+  readStoredCheckoutIdempotency,
+  resolveCheckoutIdempotencyKey,
+} from "@/lib/checkoutIdempotency";
 import type { OrderQuote } from "@/lib/api/schemas";
 import type { Branch } from "@/lib/types";
 
@@ -137,7 +143,7 @@ export function CheckoutClient({
   initialTable?: string;
 }) {
   const router = useRouter();
-  const { customer, loading: authLoading, authedFetch } = useCustomerAuth();
+  const { customer, loading: authLoading, authedFetch, clearLocalSession } = useCustomerAuth();
   const {
     entries,
     totalQuantity,
@@ -206,8 +212,20 @@ export function CheckoutClient({
   const hasUnavailableItems = quoteUnavailableItems.length > 0;
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
+  const submittingRef = useRef(false);
   const draftHydratedRef = useRef(false);
+
+  // Drop any stale checkout idempotency key belonging to a different customer
+  useEffect(() => {
+    try {
+      const existing = readStoredCheckoutIdempotency(window.sessionStorage);
+      if (existing && (!customer?.id || existing.customerId !== customer.id)) {
+        clearStoredCheckoutIdempotency(window.sessionStorage);
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, [customer?.id]);
 
   // Restore non-sensitive checkout form draft across smooth updates/reloads
   useEffect(() => {
@@ -586,7 +604,7 @@ export function CheckoutClient({
       handleContinueToReview();
       return;
     }
-    if (submitting) return;
+    if (submittingRef.current || submitting) return;
     if (!validateDetailsStep()) return;
     if (deliveryCodDisabled) {
       setErrorMsg(
@@ -597,6 +615,7 @@ export function CheckoutClient({
     }
 
     setErrorMsg("");
+    submittingRef.current = true;
     setSubmitting(true);
 
     // Ensure any debounced cart edits are persisted before server-cart checkout
@@ -669,34 +688,67 @@ export function CheckoutClient({
       })),
     };
 
-    const signature = JSON.stringify(requestBody);
-    if (!idempotencyRef.current || idempotencyRef.current.signature !== signature) {
-      const key =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `mfc-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-      idempotencyRef.current = { signature, key };
-    }
+    const storage = typeof window !== "undefined" ? window.sessionStorage : null;
+    const { record: idempotencyRecord } = resolveCheckoutIdempotencyKey({
+      storage,
+      input: {
+        customerId: customer?.id || "",
+        branchId:
+          quote?.branchId ||
+          (dineInEligibility.ok ? dineInEligibility.branchId : null) ||
+          selectedBranchId ||
+          null,
+        fulfillment,
+        paymentMethod,
+        dineInSessionId: dineInEligibility.ok ? dineInEligibility.sessionId : null,
+        dineInTableId: dineInEligibility.ok ? dineInEligibility.tableId : null,
+        couponCode: appliedCouponCode || null,
+        customerName: requestBody.customerName,
+        customerPhone: requestBody.customerPhone,
+        deliveryAddress: requestBody.deliveryAddress,
+        instructions: requestBody.instructions,
+        items: requestBody.items,
+      },
+    });
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 25_000);
 
     try {
       const res = await fetch(`${apiBase}/orders`, {
         method: "POST",
         credentials: "include",
+        signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": idempotencyRef.current.key,
+          "Idempotency-Key": idempotencyRecord.key,
         },
         body: JSON.stringify(requestBody),
       });
 
-      const payload = (await res.json()) as {
+      const payload = (await res.json().catch(() => ({}))) as {
         order?: { id: string };
         accessToken?: string;
+        code?: string;
         error?: string;
+        idempotentReplay?: boolean;
       };
 
-      if (!res.ok || !payload.order) {
-        setErrorMsg(payload.error || "Something went wrong. Please try again.");
+      const outcome = classifyOrderSubmitOutcome({
+        status: res.status,
+        payload,
+      });
+
+      if (outcome.clearKey) {
+        clearStoredCheckoutIdempotency(storage);
+      }
+      if (outcome.clearSession) {
+        clearLocalSession();
+      }
+
+      if (outcome.action !== "clear_and_navigate" || !payload.order?.id) {
+        setErrorMsg(outcome.message || "Something went wrong. Please try again.");
+        submittingRef.current = false;
         setSubmitting(false);
         return;
       }
@@ -712,17 +764,30 @@ export function CheckoutClient({
         }
       }
 
-      idempotencyRef.current = null;
-      try {
-        window.sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
-      } catch {
-        // Ignore storage restrictions
+      if (outcome.clearDraft) {
+        try {
+          window.sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
+        } catch {
+          // Ignore storage restrictions
+        }
       }
       await refreshCart();
       router.push(`/orders/${payload.order.id}`);
-    } catch {
-      setErrorMsg("We couldn't reach MFC right now. Please check your internet and try again.");
+    } catch (err) {
+      const timedOut =
+        err instanceof Error && err.name === "AbortError";
+      const outcome = classifyOrderSubmitOutcome({
+        networkError: !timedOut,
+        timedOut,
+      });
+      setErrorMsg(
+        outcome.message ||
+          "We couldn't reach MFC right now. Please check your internet and try again."
+      );
+      submittingRef.current = false;
       setSubmitting(false);
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   };
 

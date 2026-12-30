@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { getPublicApiBase } from "@/lib/env";
+import { clearStoredCheckoutIdempotency } from "@/lib/checkoutIdempotency";
 import { AUTH_MESSAGES } from "@/lib/authMessages";
 import {
   flushPendingCustomerPushCleanups,
@@ -251,6 +252,9 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   const clearLocalSession = useCallback(() => {
     setCustomer(null);
     persistCsrf("");
+    if (typeof window !== "undefined") {
+      clearStoredCheckoutIdempotency(window.sessionStorage);
+    }
   }, [persistCsrf]);
 
   const updateProfile = useCallback(
@@ -323,6 +327,9 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     } finally {
       setCustomer(null);
       persistCsrf("");
+      if (typeof window !== "undefined") {
+        clearStoredCheckoutIdempotency(window.sessionStorage);
+      }
     }
     return { ok, error };
   }, [csrfToken, persistCsrf]);
