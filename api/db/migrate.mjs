@@ -105,7 +105,7 @@ export async function runMigrationsAndSeed() {
     await client.query(`
       UPDATE branches SET latitude = 17.9265, longitude = 83.4285
       WHERE id = 'thagarapuvalasa' AND (latitude IS NULL OR longitude IS NULL);
-      UPDATE branches SET latitude = 17.9216, longitude = 83.4263
+      UPDATE branches SET latitude = 17.923140113856725, longitude = 83.42044015019819
       WHERE id = 'sangivalasa' AND (latitude IS NULL OR longitude IS NULL);
     `);
     await client.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS idempotency_key TEXT;");

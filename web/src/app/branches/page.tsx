@@ -103,7 +103,7 @@ export default async function BranchesPage() {
           aria-hidden="true"
           viewBox="0 0 1440 120"
           preserveAspectRatio="none"
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[44px] w-full sm:h-[64px] lg:h-[84px]"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[28px] w-full sm:h-[38px] lg:h-[46px]"
         >
           <path
             d="M0,48 C260,112 520,10 820,58 C1080,100 1280,44 1440,68 L1440,120 L0,120 Z"
@@ -121,11 +121,11 @@ export default async function BranchesPage() {
           />
         </svg>
 
-        <div className="relative mx-auto grid w-full max-w-[1440px] items-end gap-4 px-4 pb-10 pt-8 sm:px-6 sm:pb-12 sm:pt-10 lg:min-h-[300px] lg:grid-cols-[minmax(0,1fr)_minmax(380px,540px)] lg:gap-8 lg:px-10 lg:pb-8 lg:pt-8 xl:min-h-[330px] xl:grid-cols-[minmax(0,1fr)_minmax(440px,620px)]">
+        <div className="relative z-20 mx-auto flex w-full max-w-[1440px] items-center px-4 pb-10 pt-5 sm:px-6 sm:pb-10 sm:pt-6 md:min-h-[240px] lg:min-h-[268px] lg:px-10 lg:pb-12 lg:pt-7 xl:min-h-[285px]">
           {/* Left: Eyebrow, Heading, Subtitle & CTAs */}
-          <div className="relative z-20 min-w-0 pb-2 lg:self-center lg:pb-8">
+          <div className="min-w-0 max-w-full sm:max-w-[340px] md:max-w-[400px] lg:max-w-[500px] xl:max-w-[560px]">
             <div className="flex items-center gap-3">
-              <span className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#C2410C]">
+              <span className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#C2410C] sm:text-xs">
                 Locations
               </span>
               <span
@@ -136,13 +136,13 @@ export default async function BranchesPage() {
 
             <h1
               id="locations-hero-heading"
-              className="mt-2.5 text-balance font-serif text-[clamp(2.1rem,1.4rem+2.2vw,3.35rem)] font-bold leading-[1.08] tracking-tight text-[#241309]"
+              className="mt-2 text-balance font-serif text-[clamp(1.85rem,1.35rem+1.8vw,2.95rem)] font-bold leading-[1.06] tracking-tight text-[#241309]"
             >
               Find Your{" "}
               <span className="text-[#C2410C]">Nearest MFC</span>
             </h1>
 
-            <p className="mt-3 max-w-md text-[14.5px] leading-relaxed text-[#3F332B] sm:text-[15.5px]">
+            <p className="mt-2 max-w-md text-[13.5px] leading-relaxed text-[#3F332B] sm:text-[14.5px] lg:text-[15px]">
               Visit, order, or reserve at your nearest branch.
               {branches.length > 0 && (
                 <>
@@ -153,10 +153,10 @@ export default async function BranchesPage() {
               )}
             </p>
 
-            <div className="mt-6 flex flex-wrap items-center gap-3">
+            <div className="mt-4 flex flex-wrap items-center gap-2 sm:mt-5 sm:gap-3">
               <a
                 href="#our-branches-heading"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[linear-gradient(90deg,#EA580C_0%,#B83B09_100%)] px-6 text-sm font-bold text-white shadow-[0_6px_18px_rgba(184,59,9,0.28)] transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full bg-[linear-gradient(90deg,#EA580C_0%,#B83B09_100%)] px-4 text-[13.5px] font-bold text-white shadow-[0_6px_18px_rgba(184,59,9,0.28)] transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:gap-2 sm:px-6 sm:text-sm"
               >
                 <MapPin className="h-4 w-4" aria-hidden="true" />
                 View Branches
@@ -164,22 +164,22 @@ export default async function BranchesPage() {
               </a>
               <a
                 href="#find-us-map"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border-[1.5px] border-[#C96B33] bg-[#FFFCF8]/95 px-6 text-sm font-bold text-[#B83B09] shadow-[0_2px_10px_rgba(36,19,9,0.06)] transition hover:bg-[#FFF1E1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border-[1.5px] border-[#C96B33] bg-[#FFFCF8]/95 px-4 text-[13.5px] font-bold text-[#B83B09] shadow-[0_2px_10px_rgba(36,19,9,0.06)] transition hover:bg-[#FFF1E1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron sm:gap-2 sm:px-6 sm:text-sm"
               >
                 <MapIcon className="h-4 w-4" aria-hidden="true" />
                 Open Map
               </a>
             </div>
           </div>
+        </div>
 
-          {/* Right: Clean Transparent Storefront Cutout + subtle dashed route pin */}
-          <div className="relative z-0 flex items-end justify-center lg:justify-end">
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 180 120"
-              fill="none"
-              className="pointer-events-none absolute -left-24 bottom-16 hidden h-24 w-40 lg:block"
-            >
+        {/* Right: Clean Transparent Storefront Cutout flush to the right & bottom edges (tablet/desktop only) */}
+        <div className="pointer-events-none relative z-0 hidden w-full justify-end sm:absolute sm:inset-y-0 sm:right-0 sm:flex sm:w-auto sm:items-end">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -left-20 bottom-10 hidden h-20 w-36 xl:block"
+          >
+            <svg viewBox="0 0 180 120" fill="none" className="h-full w-full">
               <path
                 d="M6,108 C52,92 84,66 138,48"
                 stroke="#D99B66"
@@ -189,23 +189,20 @@ export default async function BranchesPage() {
                 opacity="0.7"
               />
             </svg>
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute -left-10 bottom-36 hidden h-10 w-10 items-center justify-center rounded-full bg-white/80 text-[#EA580C] shadow-[0_4px_14px_rgba(234,88,12,0.18)] lg:flex"
-            >
-              <MapPin className="h-5 w-5 fill-[#EA580C] text-white" />
+            <span className="absolute left-[92px] top-[14px] flex h-9 w-9 items-center justify-center rounded-full bg-white/85 text-[#EA580C] shadow-[0_4px_14px_rgba(234,88,12,0.18)]">
+              <MapPin className="h-4 w-4 fill-[#EA580C] text-white" />
             </span>
-
-            <Image
-              src="/images/branches/branches-storefront.webp"
-              alt="MFC Manikanta Food Court storefront"
-              width={1572}
-              height={994}
-              priority
-              sizes="(max-width: 1024px) 92vw, 620px"
-              className="h-auto w-full max-w-[420px] select-none object-contain object-bottom lg:max-w-[540px] xl:max-w-[620px]"
-            />
           </div>
+
+          <Image
+            src="/images/branches/branches-storefront.webp"
+            alt="MFC Manikanta Food Court storefront"
+            width={1572}
+            height={994}
+            priority
+            sizes="(max-width: 639px) 260px, (max-width: 1023px) 360px, 460px"
+            className="h-[155px] w-auto max-w-[85vw] select-none object-contain object-right-bottom sm:h-[82%] sm:max-w-[50vw] md:h-[92%] md:max-w-[52vw] lg:h-[96%] lg:max-w-[54vw]"
+          />
         </div>
       </section>
 

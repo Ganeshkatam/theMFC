@@ -670,15 +670,10 @@ private fun MfcRiderAppRoot(
                                         val branchInfo = state.branchContacts.firstOrNull {
                                             it.id.equals(navDelivery.branchId, ignoreCase = true)
                                         }
-                                        val fallbackBranchCoords = when (navDelivery.branchId.lowercase()) {
-                                            "thagarapuvalasa" -> 17.9265 to 83.4285
-                                            "sangivalasa" -> 17.9216 to 83.4263
-                                            else -> null
-                                        }
                                         NavigateScreen(
                                             delivery = navDelivery,
-                                            branchLatitude = branchInfo?.latitude ?: fallbackBranchCoords?.first,
-                                            branchLongitude = branchInfo?.longitude ?: fallbackBranchCoords?.second,
+                                            branchLatitude = branchInfo?.latitude,
+                                            branchLongitude = branchInfo?.longitude,
                                             riderLatitude = state.riderLatitude,
                                             riderLongitude = state.riderLongitude,
                                             onBack = { viewModel.navigateBack() },
@@ -691,19 +686,14 @@ private fun MfcRiderAppRoot(
                                         val branchInfo = state.branchContacts.firstOrNull {
                                             it.id.equals(selected.branchId, ignoreCase = true)
                                         }
-                                        val fallbackBranchCoords = when (selected.branchId.lowercase()) {
-                                            "thagarapuvalasa" -> 17.9265 to 83.4285
-                                            "sangivalasa" -> 17.9216 to 83.4263
-                                            else -> null
-                                        }
                                         OrderDetailScreen(
                                             delivery = selected,
                                             isBusy = state.isActionBusy,
                                             isOnline = state.isOnline,
                                             locationSharingActive = state.locationSharingActive,
                                             locationPermissionGranted = state.locationPermissionGranted,
-                                            branchLatitude = branchInfo?.latitude ?: fallbackBranchCoords?.first,
-                                            branchLongitude = branchInfo?.longitude ?: fallbackBranchCoords?.second,
+                                            branchLatitude = branchInfo?.latitude,
+                                            branchLongitude = branchInfo?.longitude,
                                             riderLatitude = state.riderLatitude,
                                             riderLongitude = state.riderLongitude,
                                             onRequestLocationPermission = onRequestLocationPermission,
