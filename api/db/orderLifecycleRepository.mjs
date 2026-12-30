@@ -425,6 +425,68 @@ function mapPaymentEventRow(r) {
  *   - Backed by unique partial index `idx_payment_events_single_paid`
  *   - Immutable `payment_events` audit entry written atomically in same transaction
  */
+const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9._:-]{8,128}$/;
+
+export function normalizePaymentIdempotencyKey(raw) {
+  if (raw === undefined || raw === null) return { ok: true, key: null };
+  const trimmed = String(raw).trim();
+  if (!trimmed) return { ok: true, key: null };
+  if (!IDEMPOTENCY_KEY_RE.test(trimmed)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_IDEMPOTENCY_KEY",
+      error: "Idempotency-Key must be 8 to 128 characters using letters, numbers, '.', '_', ':', or '-'.",
+    };
+  }
+  return { ok: true, key: trimmed };
+}
+
+export function computePaymentRequestFingerprint({
+  orderId,
+  deliveryId = null,
+  branchId = null,
+  actorType,
+  actorId,
+  amountInr = null,
+  note = null,
+}) {
+  const normalizedAmount =
+    amountInr !== undefined && amountInr !== null && Number.isFinite(Number(amountInr))
+      ? Math.round(Number(amountInr))
+      : null;
+  const normalizedNote =
+    typeof note === "string" && note.trim() ? note.trim().slice(0, 500) : null;
+  const canonical = JSON.stringify({
+    orderId: String(orderId || ""),
+    deliveryId: deliveryId ? String(deliveryId) : null,
+    branchId: branchId ? String(branchId) : null,
+    actorType: String(actorType || ""),
+    actorId: String(actorId || ""),
+    amountInr: normalizedAmount,
+    note: normalizedNote,
+  });
+  return crypto.createHash("sha256").update(canonical).digest("hex");
+}
+
+function mapReplayPaymentResult(ev, order = null) {
+  const paidAtIso =
+    ev.created_at instanceof Date
+      ? ev.created_at.toISOString()
+      : String(ev.created_at || new Date().toISOString());
+  return {
+    ok: true,
+    idempotentReplay: true,
+    eventId: ev.id,
+    orderId: ev.order_id,
+    paymentMethod: ev.payment_method,
+    paymentStatus: ev.to_status,
+    amountInr: Number(ev.amount_inr || 0),
+    paidAt: paidAtIso,
+    ...(order ? { order } : {}),
+  };
+}
+
 export async function collectOrderPayment({
   orderId = null,
   deliveryId = null,
@@ -433,15 +495,23 @@ export async function collectOrderPayment({
   actor,
   amountInr = undefined,
   note = null,
+  idempotencyKey = null,
 }) {
+  const keyCheck = normalizePaymentIdempotencyKey(idempotencyKey);
+  if (!keyCheck.ok) return keyCheck;
+  const cleanIdempotencyKey = keyCheck.key;
+  const cleanNote =
+    typeof note === "string" && note.trim() ? note.trim().slice(0, 500) : null;
+
   const pool = getPool();
   const client = await pool.connect();
+  let targetOrderId = orderId;
+  let requestFingerprint = null;
 
   try {
     await client.query("BEGIN");
 
     // Canonical parent-order-first lock order: orders -> deliveries
-    let targetOrderId = orderId;
     let deliveryStatus = null;
 
     if (actorType === "rider") {
@@ -508,6 +578,39 @@ export async function collectOrderPayment({
       };
     }
 
+    if (cleanIdempotencyKey) {
+      requestFingerprint = computePaymentRequestFingerprint({
+        orderId: row.id,
+        deliveryId: actorType === "rider" ? deliveryId : null,
+        branchId: branchId ?? null,
+        actorType,
+        actorId: String(actor?.id || ""),
+        amountInr,
+        note: cleanNote,
+      });
+      const existingRes = await client.query(
+        `SELECT id, order_id, payment_method, to_status, amount_inr, created_at, request_fingerprint
+         FROM payment_events
+         WHERE idempotency_key = $1
+         LIMIT 1`,
+        [cleanIdempotencyKey]
+      );
+      if (existingRes.rows.length > 0) {
+        const ev = existingRes.rows[0];
+        await client.query("ROLLBACK");
+        if (ev.order_id === row.id && ev.request_fingerprint === requestFingerprint) {
+          const order = await getOrderById(row.id);
+          return mapReplayPaymentResult(ev, order);
+        }
+        return {
+          ok: false,
+          status: 409,
+          code: "IDEMPOTENCY_KEY_REUSED",
+          error: "This idempotency key was already used for a different payment request.",
+        };
+      }
+    }
+
     // Recompute authoritative payable total from order_items inside the transaction
     const itemsAgg = await client.query(
       `SELECT COUNT(*)::int AS item_count,
@@ -540,9 +643,6 @@ export async function collectOrderPayment({
       await client.query("ROLLBACK");
       return check;
     }
-
-    const cleanNote =
-      typeof note === "string" && note.trim() ? note.trim().slice(0, 500) : null;
 
     const upd = await client.query(
       `UPDATE orders
@@ -579,8 +679,9 @@ export async function collectOrderPayment({
     await client.query(
       `INSERT INTO payment_events (
         id, order_id, branch_id, actor_type, actor_id, actor_email,
-        payment_method, from_status, to_status, amount_inr, note
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'paid',$9,$10)`,
+        payment_method, from_status, to_status, amount_inr, note,
+        idempotency_key, request_fingerprint
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'paid',$9,$10,$11,$12)`,
       [
         evId,
         row.id,
@@ -592,6 +693,8 @@ export async function collectOrderPayment({
         check.fromStatus,
         check.amountInr,
         cleanNote,
+        cleanIdempotencyKey,
+        requestFingerprint,
       ]
     );
 
@@ -605,6 +708,7 @@ export async function collectOrderPayment({
     const order = await getOrderById(row.id);
     return {
       ok: true,
+      idempotentReplay: false,
       eventId: evId,
       orderId: row.id,
       paymentMethod: row.payment_method,
@@ -616,6 +720,28 @@ export async function collectOrderPayment({
   } catch (err) {
     await client.query("ROLLBACK");
     if (err?.code === "23505") {
+      if (cleanIdempotencyKey && targetOrderId && requestFingerprint) {
+        const freshRes = await pool.query(
+          `SELECT id, order_id, payment_method, to_status, amount_inr, created_at, request_fingerprint
+           FROM payment_events
+           WHERE idempotency_key = $1
+           LIMIT 1`,
+          [cleanIdempotencyKey]
+        );
+        if (freshRes.rows.length > 0) {
+          const ev = freshRes.rows[0];
+          if (ev.order_id === targetOrderId && ev.request_fingerprint === requestFingerprint) {
+            const order = await getOrderById(targetOrderId);
+            return mapReplayPaymentResult(ev, order);
+          }
+          return {
+            ok: false,
+            status: 409,
+            code: "IDEMPOTENCY_KEY_REUSED",
+            error: "This idempotency key was already used for a different payment request.",
+          };
+        }
+      }
       return {
         ok: false,
         status: 409,

@@ -420,9 +420,32 @@ fun ConfirmDeliveryScreen(
                         }
                     }
 
+                    AnimatedVisibility(
+                        visible = delivery.isCodPending,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(MfcColors.SaffronTint, RoundedCornerShape(12.dp))
+                                .border(1.dp, MfcColors.Saffron.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = "Collect ${delivery.displayAmount} COD payment above before completing delivery.",
+                                color = MfcColors.SaffronDeep,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+
                     Button(
                         onClick = { onSubmitOtp(otp) },
-                        enabled = otp.length == 6 && !isBusy && isOnline,
+                        enabled = otp.length == 6 && !delivery.isCodPending && !isBusy && isOnline,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)

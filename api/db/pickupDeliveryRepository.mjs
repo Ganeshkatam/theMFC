@@ -719,11 +719,13 @@ export async function transitionRiderDelivery({
       await client.query("ROLLBACK");
       return { ok: false, status: 404, code: "DELIVERY_NOT_FOUND", error: "Delivery not found." };
     }
+    const orderLockClause = nextStatus === "DELIVERED" ? "FOR UPDATE" : "FOR SHARE";
     const ordCheck = await client.query(
-      "SELECT status FROM orders WHERE id = $1 FOR SHARE",
+      `SELECT status, payment_method, payment_status FROM orders WHERE id = $1 ${orderLockClause}`,
       [delLookup.rows[0].order_id]
     );
-    if (ordCheck.rows[0]?.status === "REJECTED") {
+    const parentOrder = ordCheck.rows[0] ?? null;
+    if (parentOrder?.status === "REJECTED") {
       await client.query("ROLLBACK");
       return {
         ok: false,
@@ -802,8 +804,19 @@ export async function transitionRiderDelivery({
       }
     }
 
-    // Delivery completion requires single-use customer verification code
+    // Delivery completion requires COD payment first, then single-use customer verification code
     if (check.to === "DELIVERED") {
+      const paymentMethod = String(parentOrder?.payment_method || "cod").toLowerCase();
+      const paymentStatus = String(parentOrder?.payment_status || "unpaid").toLowerCase();
+      if (paymentMethod === "cod" && paymentStatus !== "paid") {
+        await client.query("ROLLBACK");
+        return {
+          ok: false,
+          status: 409,
+          code: "COD_PAYMENT_REQUIRED",
+          error: "Collect the COD payment before completing this delivery.",
+        };
+      }
       if (delivery.verified_at) {
         await client.query("ROLLBACK");
         return {

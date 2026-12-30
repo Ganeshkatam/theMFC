@@ -12,7 +12,11 @@ import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
-class ApiException(val statusCode: Int, message: String) : IOException(message)
+class ApiException(
+    val statusCode: Int,
+    message: String,
+    val code: String? = null,
+) : IOException(message)
 
 data class MeResponse(
     val rider: RiderProfile,
@@ -129,12 +133,22 @@ class RiderApiClient(
         request("POST", "/rider/deliveries/$encoded/deliver", payload)
     }
 
-    suspend fun collectCodPayment(deliveryId: String, amountInr: Double) {
+    suspend fun collectCodPayment(
+        deliveryId: String,
+        amountInr: Double,
+        idempotencyKey: String,
+        note: String = SessionStore.DEFAULT_COD_NOTE,
+    ) {
         val encoded = encodeSegment(deliveryId)
         val payload = JSONObject()
             .put("amountInr", amountInr)
-            .put("note", "Collected by rider via MFC Rider app")
-        request("POST", "/rider/deliveries/$encoded/payment/collect", payload)
+            .put("note", note)
+        request(
+            method = "POST",
+            path = "/rider/deliveries/$encoded/payment/collect",
+            body = payload,
+            extraHeaders = mapOf("Idempotency-Key" to idempotencyKey),
+        )
     }
 
     suspend fun resendDeliveryOtp(deliveryId: String): String {
@@ -241,10 +255,17 @@ class RiderApiClient(
         path: String,
         body: JSONObject? = null,
         includeAuth: Boolean = true,
+        extraHeaders: Map<String, String> = emptyMap(),
     ): JSONObject = withContext(Dispatchers.IO) {
         val builder = Request.Builder()
             .url("$baseUrl$path")
             .header("Accept", "application/json")
+
+        for ((headerName, headerValue) in extraHeaders) {
+            if (headerValue.isNotBlank()) {
+                builder.header(headerName, headerValue)
+            }
+        }
 
         if (includeAuth) {
             val token = sessionStore.getToken()
@@ -271,7 +292,8 @@ class RiderApiClient(
             if (!response.isSuccessful) {
                 val message = json.optString("error").takeIf { it.isNotBlank() }
                     ?: "Request failed (${response.code})"
-                throw ApiException(response.code, message)
+                val code = json.optString("code").takeIf { it.isNotBlank() }
+                throw ApiException(response.code, message, code)
             }
             json
         }

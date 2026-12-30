@@ -5547,6 +5547,9 @@ const server = http.createServer(async (req, res) => {
         });
       }
       const body = await readBody(req);
+      const idempotencyKey =
+        req.headers["idempotency-key"] ??
+        (typeof body.idempotencyKey === "string" ? body.idempotencyKey : null);
       const result = await collectOrderPayment({
         orderId,
         branchId,
@@ -5554,6 +5557,7 @@ const server = http.createServer(async (req, res) => {
         actor: auth.user,
         amountInr: body.amountInr,
         note: typeof body.note === "string" ? body.note : null,
+        idempotencyKey,
       });
       if (!result.ok) {
         return sendJson(req, res, result.status, {
@@ -5561,14 +5565,19 @@ const server = http.createServer(async (req, res) => {
           error: result.error,
         });
       }
-      await appendAuditLog({
-        actor: auth.user,
-        action: "PAYMENT_COLLECTED",
-        targetId: orderId,
-        details: `${result.paymentMethod} INR ${result.amountInr}`,
-      });
+      if (!result.idempotentReplay) {
+        await appendAuditLog({
+          actor: auth.user,
+          action: "PAYMENT_COLLECTED",
+          targetId: orderId,
+          details: `${result.paymentMethod} INR ${result.amountInr}`,
+        });
+      } else {
+        res.setHeader("Idempotent-Replayed", "true");
+      }
       return sendJson(req, res, 200, {
         ok: true,
+        ...(result.idempotentReplay ? { idempotentReplay: true } : {}),
         eventId: result.eventId,
         orderId: result.orderId,
         paymentMethod: result.paymentMethod,
@@ -7081,12 +7090,16 @@ const server = http.createServer(async (req, res) => {
       if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
       const deliveryId = decodeURIComponent(riderPaymentCollectMatch[1]);
       const body = await readBody(req);
+      const idempotencyKey =
+        req.headers["idempotency-key"] ??
+        (typeof body.idempotencyKey === "string" ? body.idempotencyKey : null);
       const result = await collectOrderPayment({
         deliveryId,
         actorType: "rider",
         actor: session.rider,
         amountInr: body.amountInr,
         note: typeof body.note === "string" ? body.note : null,
+        idempotencyKey,
       });
       if (!result.ok) {
         return sendJson(req, res, result.status, {
@@ -7094,8 +7107,12 @@ const server = http.createServer(async (req, res) => {
           error: result.error,
         });
       }
+      if (result.idempotentReplay) {
+        res.setHeader("Idempotent-Replayed", "true");
+      }
       return sendJson(req, res, 200, {
         ok: true,
+        ...(result.idempotentReplay ? { idempotentReplay: true } : {}),
         eventId: result.eventId,
         orderId: result.orderId,
         paymentMethod: result.paymentMethod,

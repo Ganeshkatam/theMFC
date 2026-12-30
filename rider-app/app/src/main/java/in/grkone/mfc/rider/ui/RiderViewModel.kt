@@ -20,6 +20,7 @@ import `in`.grkone.mfc.rider.BuildConfig
 import `in`.grkone.mfc.rider.data.ApiException
 import `in`.grkone.mfc.rider.data.BranchContact
 import `in`.grkone.mfc.rider.data.DeliveryStatus
+import `in`.grkone.mfc.rider.data.PendingCodRequest
 import `in`.grkone.mfc.rider.data.RiderApiClient
 import `in`.grkone.mfc.rider.data.RiderAppUpdateInfo
 import `in`.grkone.mfc.rider.data.RiderDelivery
@@ -41,6 +42,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.util.UUID
+import kotlin.math.roundToLong
 
 enum class RiderTab { HOME, ORDERS, PROFILE }
 enum class OrderFilter { ASSIGNED, PICKED_UP, COMPLETED }
@@ -776,10 +779,31 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
 
     fun collectCod(delivery: RiderDelivery, closeSheetOnSuccess: Boolean = false) {
         val amount = delivery.collectibleAmountInr ?: return
+        val existingPending = sessionStore.getPendingCodRequest(delivery.id)
+        val pendingRequest = if (
+            existingPending != null &&
+            existingPending.amountInr.roundToLong() == amount.roundToLong()
+        ) {
+            existingPending
+        } else {
+            PendingCodRequest(
+                deliveryId = delivery.id,
+                amountInr = amount,
+                idempotencyKey = "cod-${UUID.randomUUID()}",
+                note = SessionStore.DEFAULT_COD_NOTE,
+            ).also { sessionStore.savePendingCodRequest(it) }
+        }
+
         viewModelScope.launch {
             _uiState.update { it.copy(isActionBusy = true) }
             try {
-                api.collectCodPayment(delivery.id, amount)
+                api.collectCodPayment(
+                    deliveryId = pendingRequest.deliveryId,
+                    amountInr = pendingRequest.amountInr,
+                    idempotencyKey = pendingRequest.idempotencyKey,
+                    note = pendingRequest.note,
+                )
+                sessionStore.clearPendingCodRequest(delivery.id)
                 val deliveries = api.fetchDeliveries()
                 _uiState.update {
                     it.copy(
@@ -793,6 +817,9 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                 syncLocationTracking()
             } catch (err: Exception) {
                 if (handleSessionExpiryIfNeeded(err)) return@launch
+                if (err is ApiException && shouldClearPendingCodOnError(err)) {
+                    sessionStore.clearPendingCodRequest(delivery.id)
+                }
                 _uiState.update {
                     it.copy(
                         isActionBusy = false,
@@ -803,6 +830,19 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun shouldClearPendingCodOnError(err: ApiException): Boolean {
+        if (err.statusCode in listOf(400, 403, 404)) return true
+        if (err.statusCode == 409) {
+            return err.code in setOf(
+                "PAYMENT_ALREADY_COLLECTED",
+                "IDEMPOTENCY_KEY_REUSED",
+                "ORDER_CANCELLED",
+                "INVALID_PAYMENT_STATE",
+            )
+        }
+        return false
+    }
+
     fun submitDeliveryOtp(deliveryId: String, otp: String) {
         val clean = otp.filter { it.isDigit() }
         if (clean.length != 6) {
@@ -810,6 +850,12 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val matching = _uiState.value.deliveries.firstOrNull { it.id == deliveryId }
+        if (matching?.isCodPending == true) {
+            _uiState.update {
+                it.copy(otpError = "Collect the COD payment (${matching.displayAmount}) before verifying the OTP.")
+            }
+            return
+        }
         val orderRef = matching?.orderId ?: deliveryId
         val paidLabel = matching?.let {
             if (it.paymentStatus == "paid" || it.paymentCollectedAmountInr != null) it.displayAmount else null

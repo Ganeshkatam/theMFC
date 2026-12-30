@@ -4,14 +4,23 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+data class PendingCodRequest(
+    val deliveryId: String,
+    val amountInr: Double,
+    val idempotencyKey: String,
+    val note: String,
+)
+
 /**
- * Encrypts the rider bearer session token and push token at rest using Android Keystore (AES-256-GCM).
+ * Encrypts the rider bearer session token, push token, and pending COD idempotency
+ * records at rest using Android Keystore (AES-256-GCM).
  */
 class SessionStore(context: Context) {
     private val prefs = context.getSharedPreferences("mfc_rider_secure_prefs", Context.MODE_PRIVATE)
@@ -45,6 +54,36 @@ class SessionStore(context: Context) {
             editor.putString(KEY_PUSH_TOKEN, encrypt(token))
         }
         editor.apply()
+    }
+
+    fun getPendingCodRequest(deliveryId: String): PendingCodRequest? {
+        val raw = decrypt(prefs.getString("$KEY_PENDING_COD_PREFIX$deliveryId", null)) ?: return null
+        return runCatching {
+            val obj = JSONObject(raw)
+            val key = obj.optString("idempotencyKey").takeIf { it.isNotBlank() } ?: return null
+            val amount = obj.optDouble("amountInr", Double.NaN).takeIf { it.isFinite() && it > 0.0 } ?: return null
+            val note = obj.optString("note").ifBlank { DEFAULT_COD_NOTE }
+            PendingCodRequest(
+                deliveryId = deliveryId,
+                amountInr = amount,
+                idempotencyKey = key,
+                note = note,
+            )
+        }.getOrNull()
+    }
+
+    fun savePendingCodRequest(request: PendingCodRequest) {
+        val payload = JSONObject()
+            .put("deliveryId", request.deliveryId)
+            .put("amountInr", request.amountInr)
+            .put("idempotencyKey", request.idempotencyKey)
+            .put("note", request.note)
+            .toString()
+        prefs.edit().putString("$KEY_PENDING_COD_PREFIX${request.deliveryId}", encrypt(payload)).apply()
+    }
+
+    fun clearPendingCodRequest(deliveryId: String) {
+        prefs.edit().remove("$KEY_PENDING_COD_PREFIX$deliveryId").apply()
     }
 
     fun clearAll() {
@@ -102,6 +141,8 @@ class SessionStore(context: Context) {
         private const val IV_SIZE_BYTES = 12
         private const val KEY_TOKEN = "token_enc"
         private const val KEY_PUSH_TOKEN = "push_token_enc"
+        private const val KEY_PENDING_COD_PREFIX = "pending_cod_enc_"
         private const val KEY_THEME_MODE = "theme_mode"
+        const val DEFAULT_COD_NOTE = "Collected by rider via MFC Rider app"
     }
 }
