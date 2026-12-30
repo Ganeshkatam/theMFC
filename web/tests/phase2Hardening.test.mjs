@@ -31,7 +31,7 @@ test("getPublicApiBase returns empty string in production when unset, never loca
   }
 });
 
-test("resolvePrimaryBranch uses explicit active/config semantics without assuming order", () => {
+test("resolvePrimaryBranch uses explicit active/config semantics and never selects inactive branches", () => {
   const branches = [
     { id: "sangivalasa", slug: "sangivalasa", active: true, address: "Sangivalasa Rd" },
     { id: "thagarapuvalasa", slug: "thagarapuvalasa", active: true, address: "Bheemili Rd" },
@@ -50,8 +50,25 @@ test("resolvePrimaryBranch uses explicit active/config semantics without assumin
   ];
   assert.equal(resolvePrimaryBranch(withInactive, "sangivalasa")?.id, "thagarapuvalasa");
 
-  // Empty array returns null
+  // Canonical inactive falls back to first remaining active branch
+  const canonicalInactive = [
+    { id: "thagarapuvalasa", slug: "thagarapuvalasa", active: false },
+    { id: "sangivalasa", slug: "sangivalasa", active: true },
+  ];
+  assert.equal(resolvePrimaryBranch(canonicalInactive, undefined)?.id, "sangivalasa");
+
+  // All inactive branches MUST return null (never silently select an inactive branch)
+  const allInactive = [
+    { id: "thagarapuvalasa", slug: "thagarapuvalasa", active: false },
+    { id: "sangivalasa", slug: "sangivalasa", active: false },
+  ];
+  assert.equal(resolvePrimaryBranch(allInactive, undefined), null);
+  assert.equal(resolvePrimaryBranch(allInactive, "thagarapuvalasa"), null);
+
+  // Empty array / nullish input returns null
   assert.equal(resolvePrimaryBranch([]), null);
+  assert.equal(resolvePrimaryBranch(null), null);
+  assert.equal(resolvePrimaryBranch(undefined), null);
 });
 
 test("serializeJsonLd escapes '<' to prevent inline script tag breakout", () => {
@@ -65,19 +82,29 @@ test("serializeJsonLd escapes '<' to prevent inline script tag breakout", () => 
   assert.deepEqual(JSON.parse(serialized), input);
 });
 
-test("layout.tsx, FinalCtaSection.tsx, and ManagerDashboard.tsx remove unsafe hardcoded defaults", async () => {
-  const [layoutSrc, ctaSrc, managerSrc, authSrc, globalErrorSrc] = await Promise.all([
+test("layout.tsx, page.tsx, FinalCtaSection.tsx, and ManagerDashboard.tsx remove unsafe defaults", async () => {
+  const [layoutSrc, homeSrc, ctaSrc, managerSrc, authSrc, globalErrorSrc, proxySrc] = await Promise.all([
     fs.readFile(path.join(WEB_SRC, "app", "layout.tsx"), "utf8"),
+    fs.readFile(path.join(WEB_SRC, "app", "page.tsx"), "utf8"),
     fs.readFile(path.join(WEB_SRC, "components", "home", "FinalCtaSection.tsx"), "utf8"),
     fs.readFile(path.join(WEB_SRC, "components", "ManagerDashboard.tsx"), "utf8"),
     fs.readFile(path.join(WEB_SRC, "components", "CustomerAuthContext.tsx"), "utf8"),
     fs.readFile(path.join(WEB_SRC, "app", "global-error.tsx"), "utf8"),
+    fs.readFile(path.join(WEB_SRC, "proxy.ts"), "utf8"),
   ]);
 
   assert.doesNotMatch(layoutSrc, /\+918083444888|Door No\. 1-49-163/);
   assert.match(layoutSrc, /resolvePrimaryBranch\(store\.branches\)/);
   assert.match(layoutSrc, /serializeJsonLd\(jsonLd\)/);
+  assert.match(layoutSrc, /headerStore\.get\("x-nonce"\)\s*\|\|\s*undefined/);
   assert.match(layoutSrc, /nonce=\{nonce\}/);
+  // Confirm x-nonce is not yet claimed as active CSP enforcement inside proxy.ts (Phase 5 scope)
+  assert.doesNotMatch(proxySrc, /Content-Security-Policy/i);
+
+  // HomePage must never fall back to store.branches[0] when no active branch exists
+  assert.match(homeSrc, /resolvePrimaryBranch\(store\.branches\)/);
+  assert.doesNotMatch(homeSrc, /store\.branches\[0\]/);
+  assert.match(homeSrc, /!primaryBranch/);
 
   assert.doesNotMatch(ctaSrc, /\+91 80834 44888|918083444888/);
 

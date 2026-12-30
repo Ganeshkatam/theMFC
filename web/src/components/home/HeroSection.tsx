@@ -5,7 +5,7 @@ import type { Branch, BrandInfo } from "@/lib/types";
 
 interface HeroSectionProps {
   brand: BrandInfo;
-  flagship: Branch;
+  flagship?: Branch | null;
 }
 
 const PILLARS = [

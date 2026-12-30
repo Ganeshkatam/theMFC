@@ -16,12 +16,20 @@ export default async function HomePage() {
   // Tiered homepage loading: only core store data blocks SSR.
   // Below-the-fold Gallery and Reviews load on demand with expiry-checked TTL caches.
   const store = await readStore();
-  const flagship = resolvePrimaryBranch(store.branches) ?? store.branches[0];
+  const primaryBranch = resolvePrimaryBranch(store.branches);
 
   return (
     <>
+      {!primaryBranch && (
+        <div
+          role="status"
+          className="border-b border-[#F3D7B6] bg-[#FFF4E6] px-4 py-3 text-center text-xs font-semibold text-[#9A3412] sm:text-sm"
+        >
+          No branches are currently active. You can browse our menu; ordering resumes once a branch opens.
+        </div>
+      )}
       {/* 1. Hero Section */}
-      <HeroSection brand={store.brand} flagship={flagship} />
+      <HeroSection brand={store.brand} flagship={primaryBranch} />
       {/* 2. Quick Ordering & Restaurant Categories (no branch selector) */}
       <RestaurantCategoriesSection categories={store.categories} />
       {/* 3. Popular This Week */}

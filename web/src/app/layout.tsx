@@ -73,6 +73,8 @@ export default async function RootLayout({
     (route) => pathname === route || pathname.startsWith(`${route}/`)
   );
 
+  // Optional nonce hook for Phase 5 CSP pipeline (no header is emitted yet by proxy.ts).
+  // When absent, React omits the nonce attribute and no CSP enforcement is active.
   const nonce = headerStore.get("x-nonce") || undefined;
   const primaryBranch = resolvePrimaryBranch(store.branches);
   const sameAs = [

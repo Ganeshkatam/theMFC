@@ -4,9 +4,9 @@ const DEFAULT_PRIMARY_BRANCH_ID = "thagarapuvalasa";
 
 /**
  * Resolves the primary/flagship branch from active DB-backed branch rows without
- * assuming arbitrary array order. Matches optional NEXT_PUBLIC_PRIMARY_BRANCH_ID
- * first, then the canonical backend primary ID ("thagarapuvalasa"), then the
- * first active branch.
+ * assuming arbitrary array order. Returns null when no active branch exists.
+ * Matches optional NEXT_PUBLIC_PRIMARY_BRANCH_ID first, then the canonical
+ * backend primary ID ("thagarapuvalasa"), then the first active branch.
  */
 export function resolvePrimaryBranch<
   T extends Partial<Branch> & { id: string; active?: boolean },
@@ -17,11 +17,11 @@ export function resolvePrimaryBranch<
   if (!Array.isArray(branches) || branches.length === 0) return null;
 
   const activeBranches = branches.filter((b) => b.active !== false);
-  const pool = activeBranches.length > 0 ? activeBranches : branches;
+  if (activeBranches.length === 0) return null;
 
   const preferredId = configuredPrimaryId?.trim().toLowerCase();
   if (preferredId) {
-    const match = pool.find(
+    const match = activeBranches.find(
       (b) =>
         b.id.toLowerCase() === preferredId ||
         (typeof b.slug === "string" && b.slug.toLowerCase() === preferredId)
@@ -29,12 +29,12 @@ export function resolvePrimaryBranch<
     if (match) return match;
   }
 
-  const canonical = pool.find(
+  const canonical = activeBranches.find(
     (b) =>
       b.id.toLowerCase() === DEFAULT_PRIMARY_BRANCH_ID ||
       (typeof b.slug === "string" && b.slug.toLowerCase() === DEFAULT_PRIMARY_BRANCH_ID)
   );
-  return canonical ?? pool[0] ?? null;
+  return canonical ?? activeBranches[0] ?? null;
 }
 
 /**
