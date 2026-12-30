@@ -122,3 +122,15 @@ test("server.mjs enforces owner auth on global pricing routes and strict integer
   assert.ok(serverSrc.includes('"/admin/v1/pricing/bulk"'));
   assert.ok(serverSrc.includes('"/admin/v1/pricing/audit-logs"'));
 });
+
+test("listUnifiedCataloguePriceAuditLogs guards ::bigint cast with CASE to prevent 22P02 on item IDs", async () => {
+  const repoSrc = await fs.readFile(
+    path.join(__dirname, "..", "db", "cataloguePricingRepository.mjs"),
+    "utf-8"
+  );
+  assert.match(
+    repoSrc,
+    /mv\.id\s*=\s*CASE\s+WHEN\s+l\.entity_type\s*=\s*'variant'\s+AND\s+l\.entity_id\s*~\s*'\^\[0-9\]\{1,18\}\$'\s+THEN\s+l\.entity_id::bigint\s+END/i
+  );
+  assert.doesNotMatch(repoSrc, /AND\s+mv\.id\s*=\s*l\.entity_id::bigint/i);
+});

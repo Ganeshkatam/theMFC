@@ -1077,9 +1077,10 @@ export async function listUnifiedCataloguePriceAuditLogs({
      LEFT JOIN branches b ON b.id = l.branch_id
      LEFT JOIN menu_items mi ON l.entity_type = 'item' AND mi.id = l.entity_id
      LEFT JOIN menu_item_variants mv
-       ON l.entity_type = 'variant'
-      AND l.entity_id ~ '^[0-9]+$'
-      AND mv.id = l.entity_id::bigint
+       ON mv.id = CASE
+            WHEN l.entity_type = 'variant' AND l.entity_id ~ '^[0-9]{1,18}$'
+            THEN l.entity_id::bigint
+          END
      LEFT JOIN menu_items vm ON vm.id = mv.menu_item_id
      ${whereSql}
      ORDER BY l.created_at DESC
