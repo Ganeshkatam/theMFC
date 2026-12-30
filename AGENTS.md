@@ -64,6 +64,6 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 - **Version-based releases only:** Create a GitHub Release for the Rider App only when explicitly requested and a new semantic version is intentionally cut (`versionName` bumped and `versionCode` incremented in `rider-app/app/build.gradle.kts`).
 - **Never release on every rebuild:** Ordinary debug builds, bug-fix rebuilds, or local APK exports must **not** create, overwrite, or replace a GitHub Release or tag.
-- **Tag & asset contract:** Use tag format `rider-v<MAJOR.MINOR.PATCH>` matching `versionName`, and attach the built `MFCrider.apk`. Never delete or overwrite an already-published version tag unless the user explicitly asks.
+- **Tag & asset contract:** Use tag format `rider-v<MAJOR.MINOR.PATCH>` matching `versionName`, and attach the versioned APK named `MFCrider_v<MAJOR.MINOR.PATCH>.apk` (e.g., `MFCrider_v1.0.1.apk`). Never delete or overwrite an already-published version tag unless the user explicitly asks.
 - **Zero-env update checker:** `GET /rider/app-version` reads the latest published `rider-vX.Y.Z` GitHub Release automatically. Do **not** introduce separate `RIDER_APP_*` environment variables for version tracking.
 - **Explicit approval required:** Never push, tag, or publish a GitHub Release automatically.

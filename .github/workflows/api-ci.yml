@@ -226,7 +226,8 @@ jobs:
           ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
       - name: Verify APK exists, is non-empty, and contains no credential files
         run: |
-          APK="rider-app/app/build/outputs/MFCrider/debug/MFCrider.apk"
+          APK=$(find rider-app/app/build/outputs/MFCrider/debug -maxdepth 1 -name 'MFCrider_v*.apk' | head -n 1)
+          test -n "$APK"
           test -s "$APK"
           SIZE=$(wc -c < "$APK")
           echo "Verified APK: $APK ($SIZE bytes)"
@@ -238,6 +239,6 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mfc-rider-debug-apk
-          path: rider-app/app/build/outputs/MFCrider/debug/MFCrider.apk
+          path: rider-app/app/build/outputs/MFCrider/debug/MFCrider_v*.apk
           if-no-files-found: error
           retention-days: 7

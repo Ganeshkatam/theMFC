@@ -124,10 +124,11 @@ androidComponents {
     onVariants { variant ->
         val variantName = variant.name.replaceFirstChar { it.uppercase() }
         val apkDir = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.APK)
+        val versionedApkName = "MFCrider_v${android.defaultConfig.versionName}.apk"
         val copyNamedApk = tasks.register<Copy>("export${variantName}MfcRiderApk") {
             from(apkDir) {
                 include("*.apk")
-                rename { "MFCrider.apk" }
+                rename { versionedApkName }
             }
             into(layout.buildDirectory.dir("outputs/MFCrider/${variant.name}"))
         }
