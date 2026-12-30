@@ -22,8 +22,10 @@ import {
   Sandwich,
   Search,
   Soup,
+  Sparkles,
   Star,
   Tag,
+  TicketPercent,
   Utensils,
   UtensilsCrossed,
   Wheat,
@@ -36,9 +38,19 @@ import type {
   MenuCategory,
   MenuCategoryId,
   MenuItem,
+  PublicOffer,
 } from "@/lib/types";
 import { formatMenuItemRate } from "@/lib/format";
 import { getMenuItemImage } from "@/lib/images";
+import { toFrontendMediaUrl } from "@/lib/mediaUrl";
+import {
+  buildCouponHintsByItem,
+  formatShortNoteTag,
+  resolveCardPrimaryBadge,
+  resolveCardSecondaryBadge,
+  type CardPrimaryBadge,
+  type CouponHint,
+} from "@/lib/menuBadges";
 import {
   DEFAULT_MENU_QUERY,
   MENU_AVAILABILITY_OPTIONS,
@@ -60,6 +72,8 @@ import {
 } from "@/lib/v1Scope";
 import { useCart } from "./CartContext";
 import { usePatchedMenuItems } from "./CataloguePatchContext";
+import { MenuBagBar } from "./MenuBagBar";
+import { MenuOffersStrip } from "./MenuOffersStrip";
 import { ProductDetailModal } from "./ProductDetailModal";
 
 export interface MenuPaginationMeta {
@@ -121,11 +135,59 @@ function getCartLineKey(productId: string, packMultiplier?: number): string {
   return `${productId}::${packMultiplier ?? 1}`;
 }
 
+function CardBadgePill({
+  badge,
+  className = "",
+}: {
+  badge: CardPrimaryBadge;
+  className?: string;
+}) {
+  if (badge.kind === "offer") {
+    return (
+      <span
+        className={`inline-flex max-w-full items-center gap-1 truncate rounded-full bg-[#C2410C] px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs ${className}`}
+      >
+        <Tag className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+        <span className="truncate">{badge.label}</span>
+      </span>
+    );
+  }
+  if (badge.kind === "combo") {
+    return (
+      <span
+        className={`inline-flex max-w-full items-center gap-1 truncate rounded-full bg-[#18181B]/92 px-2 py-0.5 text-[10px] font-bold text-[#FCD34D] shadow-2xs ${className}`}
+      >
+        <Sparkles className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+        <span className="truncate">{badge.label}</span>
+      </span>
+    );
+  }
+  if (badge.kind === "special") {
+    return (
+      <span
+        className={`inline-flex max-w-full items-center gap-1 truncate rounded-full bg-[#B45309] px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs ${className}`}
+      >
+        <ChefHat className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+        <span className="truncate">{badge.label}</span>
+      </span>
+    );
+  }
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full bg-[#FEF3C7]/95 px-2 py-0.5 text-[10px] font-bold text-[#92400E] shadow-2xs ${className}`}
+    >
+      <Star className="h-2.5 w-2.5 shrink-0 fill-[#EA580C] text-[#EA580C]" aria-hidden="true" />
+      <span>{badge.label}</span>
+    </span>
+  );
+}
+
 function MenuDishCard({
   item,
   isAdded,
   selectedVariantIdx,
   cartQtyMap,
+  couponHint,
   onSelectVariant,
   onOpenDetail,
   onAdd,
@@ -136,6 +198,7 @@ function MenuDishCard({
   isAdded: boolean;
   selectedVariantIdx: number | undefined;
   cartQtyMap: Map<string, number>;
+  couponHint?: CouponHint;
   onSelectVariant: (idx: number) => void;
   onOpenDetail: () => void;
   onAdd: () => void;
@@ -167,20 +230,27 @@ function MenuDishCard({
   const showOffer =
     !activeVariant &&
     Boolean(item.activeOffer && item.activeOffer.discountInr > 0);
+  const primaryBadge = resolveCardPrimaryBadge(
+    item,
+    showOffer && item.activeOffer ? item.activeOffer.offerLabel : null
+  );
+  const secondaryBadge = resolveCardSecondaryBadge(item, primaryBadge);
+  const shortNote = formatShortNoteTag(item.note);
+  const showCouponHint = !showOffer && Boolean(couponHint);
 
   return (
     <article
-      className={`group flex h-full flex-col overflow-hidden rounded-[16px] border bg-[#FFFCF8] p-1.5 shadow-[0_6px_20px_rgba(42,24,16,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-[#D95B16]/45 hover:shadow-[0_12px_28px_rgba(42,24,16,0.08)] sm:rounded-[20px] sm:p-2.5 ${
+      className={`group flex h-full flex-col overflow-hidden rounded-[16px] border bg-white p-1.5 shadow-[0_4px_16px_rgba(24,24,27,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-[#EA580C]/45 hover:shadow-[0_12px_26px_rgba(24,24,27,0.09)] sm:rounded-[20px] sm:p-2.5 ${
         totalInCartQty > 0
-          ? "border-[#D95B16]/55 ring-1 ring-[#D95B16]/15"
-          : "border-[#EFE1D2]"
+          ? "border-[#EA580C]/55 ring-1 ring-[#EA580C]/15"
+          : "border-[#E4E4E7]"
       }`}
     >
       <button
         type="button"
         onClick={onOpenDetail}
         aria-label={`View details for ${item.name}`}
-        className="relative aspect-[4/3] w-full cursor-pointer overflow-hidden rounded-[12px] bg-[#FDF7F0] text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#C84E10] sm:rounded-[14px]"
+        className="relative aspect-[4/3] w-full cursor-pointer overflow-hidden rounded-[12px] bg-[#F4F4F5] text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#C2410C] sm:rounded-[14px]"
       >
         <img
           src={getMenuItemImage(item)}
@@ -189,35 +259,23 @@ function MenuDishCard({
           className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
         />
 
-        {(showOffer && item.activeOffer) || item.featured ? (
+        {primaryBadge ? (
           <div className="pointer-events-none absolute left-2 top-2 flex max-w-[calc(100%-4.5rem)] flex-nowrap items-center gap-1 overflow-hidden">
-            {showOffer && item.activeOffer ? (
-              <span className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-[#C2410C] px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
-                <Tag className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{item.activeOffer.offerLabel}</span>
-              </span>
-            ) : null}
-            {item.featured ? (
-              <span
-                className={`items-center gap-1 rounded-full bg-[#FBE7C6]/95 px-2 py-0.5 text-[10.5px] font-bold text-[#8A4A0B] shadow-2xs ${
-                  showOffer && item.activeOffer ? "hidden sm:inline-flex" : "inline-flex"
-                }`}
-              >
-                <Star className="h-2.5 w-2.5 shrink-0 fill-[#D95B16] text-[#D95B16]" aria-hidden="true" />
-                Popular
-              </span>
+            <CardBadgePill badge={primaryBadge} />
+            {secondaryBadge ? (
+              <CardBadgePill badge={secondaryBadge} className="hidden sm:inline-flex" />
             ) : null}
           </div>
         ) : null}
 
         {!canOrder ? (
-          <span className="absolute right-2 top-2 rounded-full bg-[#2A1810]/85 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+          <span className="absolute right-2 top-2 rounded-full bg-[#18181B]/85 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
             Sold Out
           </span>
         ) : totalInCartQty > 0 ? (
           <span
             aria-label={`${totalInCartQty} in bag`}
-            className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-[#C84E10] px-2 py-0.5 text-[10px] font-bold text-white shadow-sm tabular-nums"
+            className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-[#C2410C] px-2 py-0.5 text-[10px] font-bold text-white shadow-sm tabular-nums"
           >
             {totalInCartQty} in bag
           </span>
@@ -243,10 +301,32 @@ function MenuDishCard({
             type="button"
             onClick={onOpenDetail}
             title={item.name}
-            className="line-clamp-1 w-full cursor-pointer text-left text-[13px] font-bold leading-snug text-[#241309] transition hover:text-[#C84E10] sm:text-[14.5px]"
+            className="line-clamp-1 w-full cursor-pointer text-left text-[13px] font-bold leading-snug text-[#18181B] transition hover:text-[#C2410C] sm:text-[14.5px]"
           >
             {item.name}
           </button>
+
+          {item.description ? (
+            <p className="mt-0.5 line-clamp-2 text-[11px] leading-[1.35] text-[#52525B] sm:mt-1 sm:text-[11.5px]">
+              {item.description}
+            </p>
+          ) : null}
+
+          {(shortNote || showCouponHint) && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              {shortNote ? (
+                <span className="inline-flex max-w-full truncate rounded-md bg-[#F4F4F5] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#52525B] sm:text-[10px]">
+                  {shortNote}
+                </span>
+              ) : null}
+              {showCouponHint && couponHint ? (
+                <span className="inline-flex max-w-full items-center gap-0.5 truncate rounded-md border border-dashed border-[#EA580C]/45 bg-[#FFF7F0] px-1.5 py-0.5 text-[9.5px] font-bold text-[#C2410C] sm:text-[10px]">
+                  <TicketPercent className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{couponHint.label}</span>
+                </span>
+              ) : null}
+            </div>
+          )}
 
           {variants.length > 0 && (
             <div
@@ -266,10 +346,10 @@ function MenuDishCard({
                     onClick={() => onSelectVariant(idx)}
                     className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold transition disabled:cursor-not-allowed disabled:opacity-45 disabled:line-through ${
                       selected
-                        ? "border-[#C84E10] bg-[#FDEEE2] text-[#C84E10]"
+                        ? "border-[#C2410C] bg-[#FFF1E6] text-[#C2410C]"
                         : variantQty > 0
-                          ? "border-[#D96A2C]/60 bg-[#FFF5EC] text-[#C84E10]"
-                          : "border-[#E5D5C5] bg-white text-[#6B5A50] hover:border-[#C84E10]/50"
+                          ? "border-[#EA580C]/60 bg-[#FFF7F0] text-[#C2410C]"
+                          : "border-[#E4E4E7] bg-white text-[#52525B] hover:border-[#C2410C]/50"
                     }`}
                   >
                     {variant.shortLabel}
@@ -281,21 +361,21 @@ function MenuDishCard({
           )}
         </div>
 
-        <div className="mt-2 flex items-center justify-between gap-1.5 sm:mt-2.5 sm:gap-2">
+        <div className="mt-2.5 flex items-center justify-between gap-1.5 sm:gap-2">
           <div className="min-w-0">
             {displayRate !== null ? (
               <div className="flex flex-wrap items-baseline gap-1">
-                <span className="text-[14px] font-bold text-[#241309] tabular-nums sm:text-[15.5px]">
+                <span className="text-[14px] font-extrabold text-[#18181B] tabular-nums sm:text-[15.5px]">
                   ₹{displayRate}
                 </span>
                 {showOffer && item.activeOffer && (
-                  <span className="text-[10.5px] font-semibold text-[#8A786D] line-through tabular-nums sm:text-[11px]">
+                  <span className="text-[10.5px] font-semibold text-[#71717A] line-through tabular-nums sm:text-[11px]">
                     ₹{item.activeOffer.originalPrice}
                   </span>
                 )}
               </div>
             ) : (
-              <span className="text-[11px] font-semibold text-[#6B5A50] sm:text-xs">
+              <span className="text-[11px] font-semibold text-[#52525B] sm:text-xs">
                 {formatMenuItemRate(item)}
               </span>
             )}
@@ -305,7 +385,7 @@ function MenuDishCard({
             <div
               role="group"
               aria-label={`Quantity in bag for ${item.name}`}
-              className="inline-flex min-h-[30px] shrink-0 items-center gap-0.5 rounded-full border-[1.5px] border-[#C84E10] bg-[#FFF5EC] px-1 text-[11.5px] font-bold text-[#C84E10] shadow-2xs sm:min-h-[34px] sm:gap-1 sm:px-1.5 sm:text-[12.5px]"
+              className="inline-flex min-h-[30px] shrink-0 items-center gap-0.5 rounded-full border-[1.5px] border-[#C2410C] bg-[#FFF7F0] px-1 text-[11.5px] font-bold text-[#C2410C] shadow-2xs sm:min-h-[34px] sm:gap-1 sm:px-1.5 sm:text-[12.5px]"
             >
               <button
                 type="button"
@@ -313,7 +393,7 @@ function MenuDishCard({
                 onClick={() =>
                   onUpdateQty(item, activeCartQty - 1, activePackMultiplier)
                 }
-                className="flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-[#C84E10] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#C84E10] sm:h-[26px] sm:w-[26px]"
+                className="flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-[#C2410C] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#C2410C] sm:h-[26px] sm:w-[26px]"
               >
                 <Minus className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -327,7 +407,7 @@ function MenuDishCard({
                 onClick={() =>
                   onUpdateQty(item, activeCartQty + 1, activePackMultiplier)
                 }
-                className="flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-[#C84E10] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#C84E10] disabled:opacity-40 sm:h-[26px] sm:w-[26px]"
+                className="flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-[#C2410C] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#C2410C] disabled:opacity-40 sm:h-[26px] sm:w-[26px]"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -337,10 +417,10 @@ function MenuDishCard({
               type="button"
               disabled={!canOrder}
               onClick={onAdd}
-              className={`inline-flex min-h-[30px] shrink-0 items-center justify-center gap-0.5 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-[34px] sm:gap-1 sm:px-3.5 sm:text-[12.5px] ${
+              className={`inline-flex min-h-[30px] shrink-0 items-center justify-center gap-0.5 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-[34px] sm:gap-1 sm:px-3.5 sm:text-[12.5px] ${
                 isAdded
                   ? "border border-leaf bg-leaf text-white"
-                  : "border-[1.5px] border-[#D96A2C] bg-[#FFFCF8] text-[#C84E10] hover:bg-[#C84E10] hover:text-white"
+                  : "border-[1.5px] border-[#EA580C] bg-white text-[#C2410C] hover:bg-[#EA580C] hover:text-white"
               }`}
             >
               {isAdded ? (
@@ -546,31 +626,208 @@ function HorizontalScrollBar({
   );
 }
 
+function ComboSpotlightSection({
+  items,
+  cartQtyMap,
+  couponHintsByItem,
+  addedId,
+  onOpenDetail,
+  onAdd,
+  onUpdateQty,
+}: {
+  items: MenuItem[];
+  cartQtyMap: Map<string, number>;
+  couponHintsByItem: Map<string, CouponHint>;
+  addedId: string | null;
+  onOpenDetail: (item: MenuItem) => void;
+  onAdd: (item: MenuItem) => void;
+  onUpdateQty: (item: MenuItem, nextQty: number, packMultiplier?: number) => void;
+}) {
+  if (items.length === 0) return null;
+
+  return (
+    <section
+      aria-label="Combos and family packs"
+      className="overflow-hidden rounded-[22px] bg-[linear-gradient(135deg,#18181B_0%,#2E150A_65%,#3F1B0B_100%)] p-4 text-white shadow-[0_14px_34px_rgba(24,24,27,0.16)] sm:p-6"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[#FCD34D]">
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
+            Share &amp; Save
+          </span>
+          <h2 className="mt-2 font-serif text-[23px] font-bold leading-tight text-white sm:text-[28px]">
+            Combos &amp; Family Packs
+          </h2>
+          <p className="mt-0.5 text-xs text-white/75 sm:text-[13px]">
+            Generous MFC buckets, platters &amp; family biryani packs ready for sharing.
+          </p>
+        </div>
+        <span className="text-xs font-semibold text-white/70 tabular-nums">
+          {items.length} packs
+        </span>
+      </div>
+
+      <div className="no-scrollbar mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible lg:grid-cols-4">
+        {items.map((item) => {
+          const qty = cartQtyMap.get(getCartLineKey(item.id, undefined)) ?? 0;
+          const couponHint = couponHintsByItem.get(item.id);
+          const primaryBadge = resolveCardPrimaryBadge(
+            item,
+            item.activeOffer && item.activeOffer.discountInr > 0
+              ? item.activeOffer.offerLabel
+              : null
+          );
+          const isAdded = addedId === item.id;
+          const shortNote = formatShortNoteTag(item.note);
+
+          return (
+            <article
+              key={item.id}
+              className="group flex w-[78%] min-w-[235px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-white/12 bg-white/8 p-2 backdrop-blur-xs transition hover:border-[#FB923C]/50 hover:bg-white/12 sm:w-auto sm:min-w-0"
+            >
+              <button
+                type="button"
+                onClick={() => onOpenDetail(item)}
+                aria-label={`View details for ${item.name}`}
+                className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-black/30 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FB923C]"
+              >
+                <img
+                  src={getMenuItemImage(item)}
+                  alt={item.name}
+                  loading="eager"
+                  className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                />
+                {primaryBadge ? (
+                  <div className="pointer-events-none absolute left-2 top-2">
+                    <CardBadgePill badge={primaryBadge} />
+                  </div>
+                ) : null}
+                {qty > 0 && (
+                  <span className="absolute right-2 top-2 rounded-full bg-[#EA580C] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                    {qty} in bag
+                  </span>
+                )}
+              </button>
+
+              <div className="flex flex-1 flex-col justify-between px-1 pb-1 pt-2.5">
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenDetail(item)}
+                    className="line-clamp-1 w-full text-left text-[13.5px] font-bold text-white transition hover:text-[#FDBA74] sm:text-[14.5px]"
+                  >
+                    {item.name}
+                  </button>
+                  <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-white/75">
+                    {shortNote || item.description}
+                  </p>
+                  {couponHint && (
+                    <span className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-dashed border-[#FCD34D]/50 bg-[#FCD34D]/12 px-1.5 py-0.5 text-[10px] font-bold text-[#FCD34D]">
+                      <TicketPercent className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                      <span>{couponHint.label}</span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  <span className="text-[16px] font-extrabold text-white tabular-nums">
+                    {item.rate !== null ? `₹${item.rate}` : formatMenuItemRate(item)}
+                  </span>
+
+                  {qty > 0 ? (
+                    <div
+                      role="group"
+                      aria-label={`Quantity in bag for ${item.name}`}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#EA580C] px-1.5 text-xs font-bold text-white"
+                    >
+                      <button
+                        type="button"
+                        aria-label={`Decrease quantity of ${item.name}`}
+                        onClick={() => onUpdateQty(item, qty - 1)}
+                        className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-white/20"
+                      >
+                        <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <span className="min-w-[14px] text-center tabular-nums">{qty}</span>
+                      <button
+                        type="button"
+                        disabled={!item.available || qty >= 50}
+                        aria-label={`Increase quantity of ${item.name}`}
+                        onClick={() => onUpdateQty(item, qty + 1)}
+                        className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-white/20 disabled:opacity-40"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!item.available}
+                      onClick={() => onAdd(item)}
+                      className={`inline-flex min-h-[32px] items-center gap-1 rounded-full px-3.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FB923C] disabled:opacity-45 ${
+                        isAdded
+                          ? "bg-leaf text-white"
+                          : "bg-white text-[#C2410C] hover:bg-[#EA580C] hover:text-white"
+                      }`}
+                    >
+                      {isAdded ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          Added
+                        </>
+                      ) : (
+                        <>
+                          Add
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function CategoryCarouselRow({
-  category,
+  id,
+  label,
+  subtitle,
   items,
   addedId,
   packIdxById,
   cartQtyMap,
+  couponHintsByItem,
   eagerFirstFive,
   onSelectVariant,
   onOpenDetail,
   onAdd,
   onUpdateQty,
   onViewAll,
+  accentBar = "bg-[#EA580C]",
 }: {
-  category: MenuCategory;
+  id: string;
+  label: string;
+  subtitle?: string;
   items: MenuItem[];
   addedId: string | null;
   packIdxById: Record<string, number>;
   cartQtyMap: Map<string, number>;
+  couponHintsByItem: Map<string, CouponHint>;
   eagerFirstFive: boolean;
   onSelectVariant: (itemId: string, vIdx: number) => void;
   onOpenDetail: (item: MenuItem) => void;
   onAdd: (item: MenuItem) => void;
   onUpdateQty: (item: MenuItem, nextQty: number, packMultiplier?: number) => void;
-  onViewAll: () => void;
+  onViewAll?: () => void;
+  accentBar?: string;
 }) {
+  const category = { id, label };
   const trackRef = useRef<HTMLDivElement>(null);
   const prevBtnRef = useRef<HTMLButtonElement>(null);
   const nextBtnRef = useRef<HTMLButtonElement>(null);
@@ -602,20 +859,27 @@ function CategoryCarouselRow({
     <section
       aria-roledescription="carousel"
       aria-label={`${category.label} dishes`}
-      className="space-y-4"
+      className="space-y-3.5"
     >
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="h-7 w-1.5 rounded-full bg-[#D94F04]" />
-          <h2
-            id={`menu-cat-${category.id}`}
-            className="font-serif text-[26px] font-bold leading-none text-[#241309] sm:text-[30px]"
-          >
-            {category.label}
-          </h2>
-          <span className="text-xs font-semibold text-[#6B5A50] tabular-nums">
-            ({items.length})
-          </span>
+      <div className="flex items-start justify-between gap-4 sm:items-center">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <span aria-hidden="true" className={`h-6 w-1.5 shrink-0 rounded-full sm:h-7 ${accentBar}`} />
+            <h2
+              id={`menu-cat-${category.id}`}
+              className="font-serif text-[23px] font-bold leading-none text-[#18181B] sm:text-[28px]"
+            >
+              {category.label}
+            </h2>
+            <span className="text-xs font-semibold text-[#71717A] tabular-nums">
+              ({items.length})
+            </span>
+          </div>
+          {subtitle ? (
+            <p className="mt-1 pl-4 text-xs text-[#52525B] sm:pl-[18px] sm:text-[13px]">
+              {subtitle}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
@@ -627,7 +891,7 @@ function CategoryCarouselRow({
                 disabled={!canLeft}
                 onClick={() => scrollTrack(-1)}
                 aria-label={`Previous ${category.label} dishes`}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#DECBB8] bg-[#FFFCF8] text-[#241309] touch-manipulation transition hover:border-[#C84E10] hover:text-[#C84E10] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E4E4E7] bg-white text-[#18181B] touch-manipulation transition hover:border-[#EA580C] hover:text-[#C2410C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -637,21 +901,23 @@ function CategoryCarouselRow({
                 disabled={!canRight}
                 onClick={() => scrollTrack(1)}
                 aria-label={`Next ${category.label} dishes`}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#DECBB8] bg-[#FFFCF8] text-[#241309] touch-manipulation transition hover:border-[#C84E10] hover:text-[#C84E10] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E4E4E7] bg-white text-[#18181B] touch-manipulation transition hover:border-[#EA580C] hover:text-[#C2410C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={onViewAll}
-            className="inline-flex shrink-0 items-center gap-1.5 text-sm font-bold text-[#C84E10] transition hover:underline"
-          >
-            <span>View All</span>
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </button>
+          {onViewAll && (
+            <button
+              type="button"
+              onClick={onViewAll}
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#C2410C] transition hover:underline sm:gap-1.5 sm:text-sm"
+            >
+              <span>View All</span>
+              <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -659,7 +925,7 @@ function CategoryCarouselRow({
         {canLeft && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r from-[#FDF7F0] to-transparent"
+            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r from-white to-transparent"
           />
         )}
         <div
@@ -674,13 +940,14 @@ function CategoryCarouselRow({
               role="group"
               aria-roledescription="slide"
               aria-label={`${idx + 1} of ${items.length}`}
-              className="w-[46%] min-w-[158px] max-w-[205px] shrink-0 snap-start sm:w-[220px] sm:max-w-none lg:w-[calc((100%-64px)/5)]"
+              className="w-[46%] min-w-[158px] max-w-[210px] shrink-0 snap-start sm:w-[225px] sm:max-w-none lg:w-[calc((100%-64px)/5)]"
             >
               <MenuDishCard
                 item={item}
                 isAdded={addedId === item.id}
                 selectedVariantIdx={packIdxById[item.id]}
                 cartQtyMap={cartQtyMap}
+                couponHint={couponHintsByItem.get(item.id)}
                 onSelectVariant={(vIdx) => onSelectVariant(item.id, vIdx)}
                 onOpenDetail={() => onOpenDetail(item)}
                 onAdd={() => onAdd(item)}
@@ -693,7 +960,7 @@ function CategoryCarouselRow({
         {canRight && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-[#FDF7F0] to-transparent"
+            className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-white to-transparent"
           />
         )}
       </div>
@@ -704,6 +971,7 @@ function CategoryCarouselRow({
 export function MenuExplorer({
   categories,
   items: rawItems,
+  offers = [],
   defaultFloor = "all",
   defaultCategory,
   initialState,
@@ -712,6 +980,7 @@ export function MenuExplorer({
 }: {
   categories: MenuCategory[];
   items: MenuItem[];
+  offers?: PublicOffer[];
   defaultFloor?: "all" | FloorType;
   defaultCategory?: MenuCategoryId;
   initialState?: MenuQueryState;
@@ -851,6 +1120,46 @@ export function MenuExplorer({
     queryState.category === "all" &&
     queryState.sort === "popular" &&
     !activeFilters;
+
+  const couponHintsByItem = useMemo(
+    () => buildCouponHintsByItem(items, offers),
+    [items, offers]
+  );
+
+  const categoryCountById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of filterV1RestaurantMenu(items)) {
+      if (!scopedCatIds.has(item.category)) continue;
+      if (queryState.availability === "available" && !item.available) continue;
+      map.set(item.category, (map.get(item.category) ?? 0) + 1);
+    }
+    return map;
+  }, [items, scopedCatIds, queryState.availability]);
+
+  const popularSpotlightItems = useMemo(() => {
+    if (!showGroupedSections) return [];
+    return filterV1RestaurantMenu(items)
+      .filter((item) => scopedCatIds.has(item.category) && item.featured && item.available)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [showGroupedSections, items, scopedCatIds]);
+
+  const comboSpotlightItems = useMemo(() => {
+    if (!showGroupedSections) return [];
+    return filterV1RestaurantMenu(items)
+      .filter((item) => scopedCatIds.has(item.category) && item.isChefCombo && item.available)
+      .sort(
+        (a, b) =>
+          (a.comboSortOrder ?? 999) - (b.comboSortOrder ?? 999) ||
+          a.name.localeCompare(b.name)
+      );
+  }, [showGroupedSections, items, scopedCatIds]);
+
+  const activeCategorySubtitle =
+    queryState.ids.length === 0 &&
+    queryState.categories.length === 0 &&
+    queryState.category !== "all"
+      ? scopedCategories.find((c) => c.id === queryState.category)?.subtitle
+      : undefined;
 
   const groupedByCategory = useMemo(() => {
     if (!showGroupedSections) return [];
@@ -1014,106 +1323,142 @@ export function MenuExplorer({
 
   return (
     <div className="space-y-6">
-      {/* Category Chips + Separate Search / Diet / Sort / Offers Controls */}
-      <div className="flex flex-col gap-4 sm:gap-5">
-        {/* Horizontal Database-Driven Category Chips with scroll hints & controls */}
-        {!compact && !defaultCategory && scopedCategories.length > 1 && (
-          <HorizontalScrollBar
-            ariaLabel="Scroll menu categories"
-            className="flex items-center gap-2.5 pb-1"
-            fadeBg="from-[#FDF7F0]"
-          >
-            <div
-              role="tablist"
-              aria-label="Menu categories"
-              className="flex items-center gap-2.5"
-              onKeyDown={(e) => {
-                const count = scopedCategories.length + 1;
-                const currentIdx =
-                  queryState.category === "all" &&
-                  queryState.categories.length === 0 &&
-                  queryState.ids.length === 0
-                    ? 0
-                    : Math.max(
-                        0,
-                        scopedCategories.findIndex(
-                          (c) => c.id === queryState.category
-                        ) + 1
-                      );
-                let nextIdx: number | null = null;
-                if (e.key === "ArrowRight") nextIdx = (currentIdx + 1) % count;
-                else if (e.key === "ArrowLeft")
-                  nextIdx = (currentIdx - 1 + count) % count;
-                else if (e.key === "Home") nextIdx = 0;
-                else if (e.key === "End") nextIdx = count - 1;
-                if (nextIdx === null) return;
-                e.preventDefault();
-                const targetCat =
-                  nextIdx === 0 ? "all" : scopedCategories[nextIdx - 1].id;
-                applyPatch({ category: targetCat, categories: [], ids: [] });
-                tabRefs.current[nextIdx]?.focus();
-              }}
-            >
-              <button
-                ref={(el) => {
-                  tabRefs.current[0] = el;
-                }}
-                type="button"
-                role="tab"
-                aria-controls="menu-results-panel"
-                aria-selected={
-                  queryState.category === "all" &&
-                  queryState.categories.length === 0 &&
-                  queryState.ids.length === 0
-                }
-                tabIndex={
-                  queryState.category === "all" &&
-                  queryState.categories.length === 0 &&
-                  queryState.ids.length === 0
-                    ? 0
-                    : -1
-                }
-                onClick={() => applyPatch({ category: "all", categories: [], ids: [] })}
-                className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-5 text-[13.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] ${
-                  queryState.category === "all" &&
-                  queryState.categories.length === 0 &&
-                  queryState.ids.length === 0
-                    ? "border-[#C6470E] bg-[linear-gradient(90deg,#D95E18_0%,#B83B0B_100%)] text-white shadow-[0_6px_16px_rgba(184,59,11,0.22)]"
-                    : "border-[#E6D5C3] bg-[#FFFCF8] text-[#241309] hover:border-[#D95B16] hover:text-[#C84E10]"
-                }`}
-              >
-                <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden={true} />
-                <span>All</span>
-              </button>
+      {/* Live Active Offers Strip */}
+      {!compact && !defaultCategory && offers.length > 0 && (
+        <MenuOffersStrip
+          offers={offers}
+          onFilterByOfferHref={(href) => {
+            if (syncUrl) {
+              router.push(href, { scroll: false });
+            }
+          }}
+        />
+      )}
 
-              {scopedCategories.map((cat, idx) => {
-                const active = queryState.category === cat.id;
-                const Icon = CATEGORY_ICONS[cat.id] || Utensils;
-                return (
-                  <button
-                    key={cat.id}
-                    ref={(el) => {
-                      tabRefs.current[idx + 1] = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    aria-controls="menu-results-panel"
-                    aria-selected={active}
-                    tabIndex={active ? 0 : -1}
-                    onClick={() => applyPatch({ category: cat.id, categories: [], ids: [] })}
-                    className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-[13.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] ${
-                      active
-                        ? "border-[#C6470E] bg-[linear-gradient(90deg,#D95E18_0%,#B83B0B_100%)] text-white shadow-[0_6px_16px_rgba(184,59,11,0.22)]"
-                        : "border-[#E6D5C3] bg-[#FFFCF8] text-[#241309] hover:border-[#D95B16] hover:text-[#C84E10]"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden={true} />
-                    <span>{cat.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </HorizontalScrollBar>
+      {/* Sticky Category Photo Pills (mobile+desktop) + Search / Diet / Sort / Offers Controls */}
+      <div className="flex flex-col gap-3.5 sm:gap-4">
+        {/* Sticky compact photo category pill bar */}
+        {!compact && !defaultCategory && scopedCategories.length > 1 && (
+          <div className="sticky top-[84px] z-20 -mx-4 border-b border-[#E4E4E7]/85 bg-white/95 px-4 py-2.5 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-12 lg:px-12">
+            <HorizontalScrollBar
+              ariaLabel="Scroll menu categories"
+              className="flex items-center gap-2 pb-0.5"
+              fadeBg="from-white"
+            >
+              <div
+                role="tablist"
+                aria-label="Menu categories"
+                className="flex items-center gap-2"
+                onKeyDown={(e) => {
+                  const count = scopedCategories.length + 1;
+                  const currentIdx =
+                    queryState.category === "all" &&
+                    queryState.categories.length === 0 &&
+                    queryState.ids.length === 0
+                      ? 0
+                      : Math.max(
+                          0,
+                          scopedCategories.findIndex(
+                            (c) => c.id === queryState.category
+                          ) + 1
+                        );
+                  let nextIdx: number | null = null;
+                  if (e.key === "ArrowRight") nextIdx = (currentIdx + 1) % count;
+                  else if (e.key === "ArrowLeft")
+                    nextIdx = (currentIdx - 1 + count) % count;
+                  else if (e.key === "Home") nextIdx = 0;
+                  else if (e.key === "End") nextIdx = count - 1;
+                  if (nextIdx === null) return;
+                  e.preventDefault();
+                  const targetCat =
+                    nextIdx === 0 ? "all" : scopedCategories[nextIdx - 1].id;
+                  applyPatch({ category: targetCat, categories: [], ids: [] });
+                  tabRefs.current[nextIdx]?.focus();
+                }}
+              >
+                <button
+                  ref={(el) => {
+                    tabRefs.current[0] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-controls="menu-results-panel"
+                  aria-selected={
+                    queryState.category === "all" &&
+                    queryState.categories.length === 0 &&
+                    queryState.ids.length === 0
+                  }
+                  tabIndex={
+                    queryState.category === "all" &&
+                    queryState.categories.length === 0 &&
+                    queryState.ids.length === 0
+                      ? 0
+                      : -1
+                  }
+                  onClick={() => applyPatch({ category: "all", categories: [], ids: [] })}
+                  className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border pl-3 pr-3.5 text-[13px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] ${
+                    queryState.category === "all" &&
+                    queryState.categories.length === 0 &&
+                    queryState.ids.length === 0
+                      ? "border-[#C2410C] bg-[linear-gradient(90deg,#EA580C_0%,#C2410C_100%)] text-white shadow-[0_6px_16px_rgba(194,65,12,0.24)]"
+                      : "border-[#E4E4E7] bg-[#FAFAFA] text-[#18181B] hover:border-[#EA580C] hover:bg-white hover:text-[#C2410C]"
+                  }`}
+                >
+                  <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden={true} />
+                  <span>All</span>
+                </button>
+
+                {scopedCategories.map((cat, idx) => {
+                  const active = queryState.category === cat.id;
+                  const Icon = CATEGORY_ICONS[cat.id] || Utensils;
+                  const thumbUrl = toFrontendMediaUrl(cat.imageUrl);
+                  const count = categoryCountById.get(cat.id) ?? 0;
+                  return (
+                    <button
+                      key={cat.id}
+                      ref={(el) => {
+                        tabRefs.current[idx + 1] = el;
+                      }}
+                      type="button"
+                      role="tab"
+                      aria-controls="menu-results-panel"
+                      aria-selected={active}
+                      tabIndex={active ? 0 : -1}
+                      onClick={() => applyPatch({ category: cat.id, categories: [], ids: [] })}
+                      className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border py-1 pl-1.5 pr-3 text-[13px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] ${
+                        active
+                          ? "border-[#C2410C] bg-[linear-gradient(90deg,#EA580C_0%,#C2410C_100%)] text-white shadow-[0_6px_16px_rgba(194,65,12,0.24)]"
+                          : "border-[#E4E4E7] bg-[#FAFAFA] text-[#18181B] hover:border-[#EA580C] hover:bg-white hover:text-[#C2410C]"
+                      }`}
+                    >
+                      {thumbUrl ? (
+                        <img
+                          src={thumbUrl}
+                          alt=""
+                          aria-hidden="true"
+                          className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-black/10"
+                        />
+                      ) : (
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/80 text-[#C2410C]">
+                          <Icon className="h-3.5 w-3.5" aria-hidden={true} />
+                        </span>
+                      )}
+                      <span>{cat.label}</span>
+                      {count > 0 && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${
+                            active ? "bg-white/20 text-white" : "bg-[#E4E4E7]/70 text-[#52525B]"
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </HorizontalScrollBar>
+          </div>
         )}
 
         {/* Second Row: Search + Separate Diet, Sort, Availability & Offers Controls */}
@@ -1131,16 +1476,16 @@ export function MenuExplorer({
             className="relative flex-1 lg:max-w-[400px]"
           >
             <Search
-              className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B5A50]"
+              className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#52525B]"
               aria-hidden="true"
             />
             <input
               type="search"
               value={searchDraft}
               onChange={(e) => setSearchDraft(e.target.value)}
-              placeholder="Search dishes..."
+              placeholder="Search dishes or categories..."
               aria-label="Search menu items"
-              className="h-11 w-full rounded-full border border-[#E5D5C5] bg-[#FFFCF8] pl-11 pr-9 text-sm text-[#241309] placeholder:text-[#8E7D73] focus:border-[#D95B16] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D95B16]/15"
+              className="h-11 w-full rounded-full border border-[#E4E4E7] bg-[#FAFAFA] pl-11 pr-9 text-sm text-[#18181B] placeholder:text-[#71717A] focus:border-[#EA580C] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#EA580C]/15"
             />
             {searchDraft && (
               <button
@@ -1150,7 +1495,7 @@ export function MenuExplorer({
                   setSearchDraft("");
                   applyPatch({ q: "" });
                 }}
-                className="absolute right-3 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-[#6B5A50] hover:bg-[#F3E6D8]"
+                className="absolute right-3 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-[#52525B] hover:bg-[#F4F4F5]"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -1208,10 +1553,10 @@ export function MenuExplorer({
               type="button"
               aria-pressed={queryState.offer}
               onClick={() => applyPatch({ offer: !queryState.offer })}
-              className={`inline-flex min-h-[42px] items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] ${
+              className={`inline-flex min-h-[42px] items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] ${
                 queryState.offer
-                  ? "border-[#C2410C] bg-[#FFF0E0] text-[#C2410C]"
-                  : "border-[#E3D0BC] bg-[#FFFCF8] text-[#241309] hover:border-[#D95B16]"
+                  ? "border-[#C2410C] bg-[#FFF1E6] text-[#C2410C]"
+                  : "border-[#E4E4E7] bg-white text-[#18181B] hover:border-[#EA580C]"
               }`}
             >
               <Tag className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1342,15 +1687,51 @@ export function MenuExplorer({
           actionVariant="outline"
         />
       ) : showGroupedSections ? (
-        <div className="space-y-10">
+        <div className="space-y-10 sm:space-y-12">
+          {/* Dark Value Showcase: Combos & Family Packs */}
+          <ComboSpotlightSection
+            items={comboSpotlightItems}
+            cartQtyMap={cartQtyMap}
+            couponHintsByItem={couponHintsByItem}
+            addedId={addedId}
+            onOpenDetail={(item) => setActiveItem(item)}
+            onAdd={handleAdd}
+            onUpdateQty={handleUpdateQty}
+          />
+
+          {/* Popular Picks Showcase (real featured=true items) */}
+          {popularSpotlightItems.length > 0 && (
+            <CategoryCarouselRow
+              id="popular-picks"
+              label="Popular Picks"
+              subtitle="Chef-highlighted favourites loved across our kitchens"
+              items={popularSpotlightItems}
+              addedId={addedId}
+              packIdxById={packIdxById}
+              cartQtyMap={cartQtyMap}
+              couponHintsByItem={couponHintsByItem}
+              eagerFirstFive={true}
+              accentBar="bg-[#F59E0B]"
+              onSelectVariant={(itemId, vIdx) =>
+                setPackIdxById((prev) => ({ ...prev, [itemId]: vIdx }))
+              }
+              onOpenDetail={(item) => setActiveItem(item)}
+              onAdd={handleAdd}
+              onUpdateQty={handleUpdateQty}
+            />
+          )}
+
           {groupedByCategory.map(({ category, items: catItems }, groupIdx) => (
             <CategoryCarouselRow
               key={category.id}
-              category={category}
+              id={category.id}
+              label={category.label}
+              subtitle={category.subtitle}
               items={catItems}
               addedId={addedId}
               packIdxById={packIdxById}
               cartQtyMap={cartQtyMap}
+              couponHintsByItem={couponHintsByItem}
               eagerFirstFive={groupIdx === 0}
               onSelectVariant={(itemId, vIdx) =>
                 setPackIdxById((prev) => ({ ...prev, [itemId]: vIdx }))
@@ -1401,18 +1782,25 @@ export function MenuExplorer({
         </div>
       ) : (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <span aria-hidden="true" className="h-7 w-1.5 rounded-full bg-[#D94F04]" />
-              <h2 className="font-serif text-[26px] font-bold leading-none text-[#241309] sm:text-[30px]">
-                {activeCategoryLabel}
-              </h2>
-              <span className="text-sm font-semibold text-[#6B5A50] tabular-nums">
-                ({pagination.total})
-              </span>
+          <div className="flex flex-wrap items-start justify-between gap-2 sm:items-center">
+            <div>
+              <div className="flex items-center gap-3">
+                <span aria-hidden="true" className="h-7 w-1.5 rounded-full bg-[#EA580C]" />
+                <h2 className="font-serif text-[25px] font-bold leading-none text-[#18181B] sm:text-[30px]">
+                  {activeCategoryLabel}
+                </h2>
+                <span className="text-sm font-semibold text-[#71717A] tabular-nums">
+                  ({pagination.total})
+                </span>
+              </div>
+              {activeCategorySubtitle ? (
+                <p className="mt-1 pl-[18px] text-xs text-[#52525B] sm:text-[13px]">
+                  {activeCategorySubtitle}
+                </p>
+              ) : null}
             </div>
 
-            <p className="text-xs font-medium text-[#6B5A50] tabular-nums">
+            <p className="text-xs font-medium text-[#52525B] tabular-nums">
               Showing {displayedItems.length} of {pagination.total} items
             </p>
           </div>
@@ -1425,7 +1813,7 @@ export function MenuExplorer({
                   idx >= 10
                     ? {
                         contentVisibility: "auto",
-                        containIntrinsicSize: "auto none auto 280px",
+                        containIntrinsicSize: "auto none auto 310px",
                       }
                     : undefined
                 }
@@ -1435,6 +1823,7 @@ export function MenuExplorer({
                   isAdded={addedId === item.id}
                   selectedVariantIdx={packIdxById[item.id]}
                   cartQtyMap={cartQtyMap}
+                  couponHint={couponHintsByItem.get(item.id)}
                   onSelectVariant={(vIdx) =>
                     setPackIdxById((prev) => ({ ...prev, [item.id]: vIdx }))
                   }
@@ -1475,6 +1864,8 @@ export function MenuExplorer({
         </div>
       )}
       </div>
+
+      {!compact && <MenuBagBar />}
 
       <ProductDetailModal
         item={activeItem}

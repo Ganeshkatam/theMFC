@@ -179,12 +179,12 @@ export function StorefrontPageSkeleton() {
 /** Matches /menu, /menu/[category], /food-court, and /search. */
 export function MenuPageSkeleton() {
   return (
-    <SkeletonShell label="Loading menu" bgClass="bg-[#FDF7F0]">
-      <div className="hidden h-[280px] w-full bg-[#3A1B0E]/90 md:block lg:h-[330px]">
-        <div className="mx-auto flex h-full max-w-[1440px] flex-col justify-center gap-4 px-8 lg:px-12">
-          <div className="h-12 w-64 rounded-2xl bg-white/15" />
-          <div className="h-4 w-96 max-w-full rounded-full bg-white/12" />
-          <div className="mt-2 flex gap-4">
+    <SkeletonShell label="Loading menu" bgClass="bg-white">
+      <div className="h-[156px] w-full bg-[#2B1208] sm:h-[190px] md:h-[265px] lg:h-[305px]">
+        <div className="mx-auto flex h-full max-w-[1440px] flex-col justify-center gap-3 px-4 sm:px-6 md:px-8 lg:px-12">
+          <div className="h-9 w-48 rounded-2xl bg-white/15 sm:h-12 sm:w-64" />
+          <div className="h-4 w-80 max-w-full rounded-full bg-white/12" />
+          <div className="mt-1 hidden gap-4 sm:flex">
             <div className="h-4 w-28 rounded-full bg-white/12" />
             <div className="h-4 w-32 rounded-full bg-white/12" />
             <div className="h-4 w-24 rounded-full bg-white/12" />
@@ -193,6 +193,20 @@ export function MenuPageSkeleton() {
       </div>
 
       <div className="mx-auto max-w-[1440px] space-y-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-12">
+        {/* Active offers strip skeleton */}
+        <div className="no-scrollbar flex gap-3 overflow-hidden">
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="h-[116px] w-[280px] shrink-0 rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] p-3.5 lg:flex-1"
+            >
+              <SkeletonBlock className="h-5 w-20 rounded-full" />
+              <SkeletonBlock className="mt-3 h-4 w-40" />
+              <SkeletonBlock className="mt-5 h-6 w-24 rounded-lg" />
+            </div>
+          ))}
+        </div>
+
         {/* Category pills above search + filter pills (matches MenuExplorer) */}
         <div className="no-scrollbar flex gap-2.5 overflow-hidden pb-1">
           {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
@@ -214,10 +228,11 @@ export function MenuPageSkeleton() {
           {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
             <div
               key={i}
-              className="rounded-[16px] border border-[#EFE1D2] bg-[#FFFCF8] p-1.5 sm:rounded-[20px] sm:p-2.5"
+              className="rounded-[16px] border border-[#E4E4E7] bg-white p-1.5 sm:rounded-[20px] sm:p-2.5"
             >
               <SkeletonBlock className="aspect-[4/3] w-full rounded-[12px] sm:rounded-[14px]" />
               <SkeletonBlock className="mt-2.5 h-4 w-3/4" />
+              <SkeletonBlock className="mt-1.5 h-3 w-full" />
               <div className="mt-2.5 flex items-center justify-between gap-2">
                 <SkeletonBlock className="h-5 w-14" />
                 <SkeletonBlock className="h-[30px] w-16 rounded-full sm:h-[34px]" />

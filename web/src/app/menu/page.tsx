@@ -60,44 +60,41 @@ export default async function MenuPage({
     (!isV1RestaurantCategory(queryState.category) || !activeCatSet.has(queryState.category));
 
   return (
-    <div className="min-h-[80vh] bg-[#FDF7F0]">
-      {/* Accessible page title on mobile where hero is intentionally hidden */}
-      <h1 className="sr-only md:hidden">Our Menu</h1>
-
-      {/* Full-Bleed Dark Hero Banner (tablet/desktop only) */}
-      <section className="relative hidden overflow-hidden bg-[#210D04] text-white md:block">
+    <div className="min-h-[80vh] bg-white pb-28 lg:pb-16">
+      {/* Compact Dark Hero Banner (mobile + tablet + desktop) */}
+      <section className="relative overflow-hidden bg-[#1D0C05] text-white">
         <Image
           src="/images/menu-hero-bg.webp"
           alt="Steaming Hyderabadi chicken dum biryani in a copper handi with whole spices"
           fill
           priority
-          sizes="(max-width: 767px) 0vw, 100vw"
-          className="pointer-events-none select-none object-cover object-right"
+          sizes="100vw"
+          className="pointer-events-none select-none object-cover object-right opacity-85 md:opacity-100"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(26,10,4,0.82)_0%,rgba(26,10,4,0.52)_42%,rgba(26,10,4,0.08)_72%,rgba(26,10,4,0)_100%)]"
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(24,10,4,0.92)_0%,rgba(24,10,4,0.72)_48%,rgba(24,10,4,0.28)_100%)] md:bg-[linear-gradient(90deg,rgba(26,10,4,0.86)_0%,rgba(26,10,4,0.54)_42%,rgba(26,10,4,0.1)_72%,rgba(26,10,4,0)_100%)]"
         />
 
-        <div className="relative z-10 mx-auto flex min-h-[280px] max-w-[1440px] items-center px-8 pb-16 pt-12 lg:min-h-[330px] lg:px-12 lg:pb-20 lg:pt-14">
+        <div className="relative z-10 mx-auto flex min-h-[156px] max-w-[1440px] items-center px-4 pb-8 pt-6 sm:min-h-[190px] sm:px-6 md:min-h-[265px] md:px-8 md:pb-14 md:pt-10 lg:min-h-[305px] lg:px-12 lg:pb-18 lg:pt-12">
           <div className="max-w-xl">
-            <h1 className="font-serif text-[clamp(2.5rem,1.4rem+2.8vw,3.85rem)] font-bold leading-[1.06] tracking-[-0.02em] text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.35)]">
-              Our <span className="text-[#F58B3F]">Menu</span>
+            <h1 className="font-serif text-[clamp(2rem,1.4rem+2.2vw,3.75rem)] font-bold leading-[1.06] tracking-[-0.02em] text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.35)]">
+              Our <span className="text-[#FB923C]">Menu</span>
             </h1>
-            <p className="mt-2.5 max-w-md text-[15.5px] leading-relaxed text-[#F5E6D6] sm:text-[16.5px]">
-              Explore a wide range of freshly prepared restaurant favourites at MFC.
+            <p className="mt-1.5 max-w-md text-[13.5px] leading-relaxed text-[#F5E6D6] sm:mt-2.5 sm:text-[15.5px] lg:text-[16.5px]">
+              Freshly prepared biryanis, charcoal kababs, curries, buckets &amp; more — straight from MFC kitchens.
             </p>
 
-            <ul className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 text-[13px] font-medium text-[#FAF0E6] sm:text-[13.5px]">
+            <ul className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11.5px] font-medium text-[#FAF0E6] sm:mt-5 sm:gap-x-5 sm:text-[13px] lg:text-[13.5px]">
               {MENU_HIGHLIGHTS.map(({ label, Icon }, idx) => (
                 <li
                   key={label}
-                  className={`inline-flex items-center gap-2 ${
+                  className={`inline-flex items-center gap-1.5 sm:gap-2 ${
                     idx > 0 ? "sm:border-l sm:border-white/25 sm:pl-5" : ""
                   }`}
                 >
                   <Icon
-                    className="h-4 w-4 shrink-0 text-[#F58B3F]"
+                    className="h-3.5 w-3.5 shrink-0 text-[#FB923C] sm:h-4 sm:w-4"
                     strokeWidth={1.85}
                     aria-hidden="true"
                   />
@@ -110,25 +107,26 @@ export default async function MenuPage({
 
         <svg
           aria-hidden="true"
-          viewBox="0 0 1440 58"
+          viewBox="0 0 1440 48"
           preserveAspectRatio="none"
-          className="pointer-events-none absolute inset-x-0 bottom-0 block h-[40px] w-full lg:h-[52px]"
+          className="pointer-events-none absolute inset-x-0 bottom-0 block h-[20px] w-full sm:h-[30px] md:h-[40px] lg:h-[46px]"
         >
           <path
-            d="M0,12 C420,56 1020,56 1440,6 L1440,58 L0,58 Z"
-            fill="#C85012"
+            d="M0,10 C420,46 1020,46 1440,6 L1440,48 L0,48 Z"
+            fill="#EA580C"
           />
           <path
-            d="M0,26 C440,62 1000,62 1440,20 L1440,58 L0,58 Z"
-            fill="#FDF7F0"
+            d="M0,22 C440,52 1000,52 1440,18 L1440,48 L0,48 Z"
+            fill="#FFFFFF"
           />
         </svg>
       </section>
 
-      <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8 lg:px-12">
+      <div className="mx-auto max-w-[1440px] px-4 pt-5 sm:px-6 sm:pt-7 lg:px-12">
         <MenuExplorer
           categories={categories}
           items={allItems}
+          offers={store.offers ?? []}
           initialState={queryState}
           initialInvalidCategory={invalidCategory}
         />
