@@ -58,7 +58,7 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
   return (
     <section
       aria-label="MFC Hero Banner"
-      className="relative flex w-full flex-col justify-center overflow-hidden bg-[#FDF2E5] pt-[84px] lg:min-h-[680px] xl:min-h-[760px] 2xl:min-h-[820px]"
+      className="relative flex w-full flex-col justify-center overflow-hidden bg-[#FDF2E5] pt-[84px] lg:min-h-[665px] xl:min-h-[745px] 2xl:min-h-[805px]"
     >
       {/* Cream-to-Burnt-Orange Split Curve Background with subtle heritage sketch */}
       <Image
@@ -77,9 +77,9 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
         className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(253,242,229,0.92)_0%,rgba(253,242,229,0.82)_42%,rgba(253,242,229,0.18)_74%,rgba(194,65,12,0.08)_100%)] lg:hidden"
       />
 
-      <div className="relative z-10 mx-auto grid w-full max-w-[1560px] flex-1 grid-cols-1 items-center gap-6 px-4 pb-10 pt-5 sm:gap-8 sm:px-8 sm:pb-12 sm:pt-8 lg:grid-cols-12 lg:gap-2 lg:px-10 lg:pb-12 lg:pt-6 xl:px-14">
+      <div className="relative z-10 grid w-full flex-1 grid-cols-1 items-center gap-6 px-4 pb-10 pt-5 sm:gap-8 sm:px-8 sm:pb-12 sm:pt-8 lg:grid-cols-[minmax(350px,4fr)_minmax(0,9fr)] lg:gap-0 lg:pb-[25px] lg:pl-6 lg:pr-0 lg:pt-6 xl:pl-7 2xl:pl-10">
         {/* Left Editorial Column */}
-        <div className="lg:col-span-5">
+        <div className="relative z-10 lg:self-start lg:pt-4 xl:pt-6">
           <h1 className="font-serif text-[44px] font-bold leading-[1.0] tracking-[-0.025em] text-[#351608] sm:text-[60px] md:text-[68px] lg:text-[64px] xl:text-[78px] 2xl:text-[86px]">
             <span className="relative inline-block">
               Authentic
@@ -132,12 +132,12 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
           </h1>
 
           {/* Subtitle */}
-          <p className="mt-5 max-w-md text-[15px] font-medium leading-relaxed text-[#4B2B18] sm:mt-6 sm:text-[17px] xl:text-[18px]">
+          <p className="mt-4 max-w-md text-[15px] font-medium leading-relaxed text-[#4B2B18] sm:mt-5 sm:text-[16.5px] xl:text-[17.5px]">
             From signature biryanis to smoky tandoori grills, experience the true taste of MFC.
           </p>
 
           {/* Primary & Secondary CTAs */}
-          <div className="mt-6 flex flex-wrap items-center gap-3 sm:mt-7 sm:gap-3.5">
+          <div className="mt-5 flex flex-wrap items-center gap-3 sm:mt-6 sm:gap-3.5">
             <Link
               href="/menu"
               className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#D94F04] px-6 py-3 text-sm font-bold text-white shadow-[0_10px_24px_rgba(217,79,4,0.28)] transition hover:bg-[#B83B0B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C] sm:gap-2.5 sm:px-7 sm:text-[15px]"
@@ -157,7 +157,7 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
           </div>
 
           {/* 3-Pillar Feature Strip */}
-          <div className="mt-7 grid max-w-[460px] grid-cols-3 divide-x divide-[#C9AE97]/75 sm:mt-9">
+          <div className="mt-5 grid max-w-[420px] grid-cols-3 divide-x divide-[#C9AE97]/75 sm:mt-7">
             {PILLARS.map((pillar, idx) => (
               <div
                 key={pillar.label}
@@ -176,16 +176,16 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
           </div>
         </div>
 
-        {/* Right Full Extracted Food Spread (transparent RGBA WebP, never cropped) */}
-        <div className="relative flex w-full items-center justify-center lg:col-span-7 lg:-ml-4 lg:justify-end xl:-ml-8">
-          <div className="relative aspect-[1522/1009] w-full max-w-[620px] lg:max-w-none lg:translate-y-2">
+        {/* Right Full Extracted Food Spread (transparent RGBA WebP, tucked slightly to right edge per user mockup) */}
+        <div className="relative flex w-full items-center justify-center lg:justify-end lg:self-center">
+          <div className="relative aspect-[1469/881] w-full max-w-[780px] lg:-ml-24 lg:w-[calc(100%+6rem)] lg:max-w-[1160px] lg:translate-x-10 lg:-translate-y-9 xl:-ml-36 xl:w-[calc(100%+9rem)] xl:max-w-[1320px] xl:translate-x-12 xl:-translate-y-12 2xl:max-w-[1440px]">
             <Image
               src="/images/hero-spread.webp"
               alt="Signature MFC spread featuring chicken dum biryani in a copper handi, butter chicken curry, tandoori wings, butter naans in a basket, and paneer tikka"
               fill
               priority
-              sizes="(max-width: 1024px) 96vw, 64vw"
-              className="object-contain object-center drop-shadow-[0_24px_34px_rgba(38,14,4,0.34)] lg:object-bottom"
+              sizes="(max-width: 1024px) 98vw, 76vw"
+              className="object-contain object-center drop-shadow-[0_24px_34px_rgba(38,14,4,0.34)] lg:object-right"
             />
           </div>
         </div>
