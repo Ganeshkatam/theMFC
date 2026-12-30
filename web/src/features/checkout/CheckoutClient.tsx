@@ -25,7 +25,6 @@ import {
   User,
   Wallet,
 } from "lucide-react";
-import { WhatsAppIcon } from "@/components/ui/WhatsAppIcon";
 import { useCart } from "@/components/CartContext";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
 import { DeliveryFeeInfoPopover } from "@/components/DeliveryFeeInfoPopover";
@@ -148,7 +147,6 @@ export function CheckoutClient({
     updateQty,
     refreshCart,
     flushPendingSync,
-    buildWhatsAppUrl,
   } = useCart();
   const { activeLocation, openPicker, saveAddress } = useLocation();
 
@@ -1429,7 +1427,7 @@ export function CheckoutClient({
               </>
             ) : (
               <p className="text-xs text-[#6E5C50]">
-                Couldn&apos;t load the order total right now. You can still send your order via WhatsApp below.
+                Couldn&apos;t load the order total right now. Please try again in a moment.
               </p>
             )}
           </div>
@@ -1623,18 +1621,6 @@ export function CheckoutClient({
                 </>
               )}
             </button>
-          )}
-
-          {step === 2 && (
-            <a
-              href={buildWhatsAppUrl(branches, instructions)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-2xl border border-[#E6D7C8] bg-[#FCF9F6] px-4 text-xs font-bold text-[#C84E10] transition hover:border-[#E0530D]"
-            >
-              <WhatsAppIcon className="h-4 w-4" />
-              Order via WhatsApp Instead
-            </a>
           )}
         </aside>
       </div>

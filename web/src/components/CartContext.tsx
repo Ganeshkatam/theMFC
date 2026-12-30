@@ -15,7 +15,7 @@ import { useToast } from "@/components/feedback/ToastProvider";
 import { groupCartEntries, type CartFulfillmentGroup } from "@/lib/cartGroups";
 import { computeCartCounts } from "@/lib/cartLineCore";
 import { buildAuthHref } from "@/lib/safeRedirect";
-import type { Branch, MenuItem } from "@/lib/types";
+import type { MenuItem } from "@/lib/types";
 
 const SYNC_DEBOUNCE_MS = 450;
 
@@ -88,7 +88,6 @@ interface CartContextValue {
   setSelectedBranchId: (id: string) => void;
   fulfillmentMode: FulfillmentMode;
   setFulfillmentMode: (mode: FulfillmentMode) => void;
-  buildWhatsAppUrl: (branches: Branch[], customerNote?: string) => string;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -854,40 +853,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return computeCartCounts(entries);
   }, [entries, serverTotals]);
 
-  const buildWhatsAppUrl = (branches: Branch[], customerNote?: string) => {
-    const branch =
-      branches.find((b) => b.id === selectedBranchId) ?? branches[0];
-    const phone = branch?.whatsappPhone || "918083444888";
-
-    const lines = [
-      `Namaskaram MFC!`,
-      `I would like to place a *${fulfillmentMode === "delivery" ? "Delivery" : "Pickup"}* order inquiry:`,
-      "",
-      ...entries.map((e) => {
-        const rateLabel =
-          e.item.rate !== null
-            ? `₹${e.item.rate} ${e.item.unit}`
-            : "In-store rate";
-        return `• ${e.quantity} × ${e.item.name} (${rateLabel})`;
-      }),
-    ];
-
-    if (stats.knownSubtotal > 0) {
-      lines.push(
-        "",
-        `Reference subtotal (listed items): ₹${stats.knownSubtotal}${stats.hasUnlistedRates ? " + in-store rate items" : ""}`
-      );
-    }
-
-    if (customerNote?.trim()) {
-      lines.push("", `Note: ${customerNote.trim()}`);
-    }
-
-    lines.push("", "Please confirm availability and final in-store total.");
-
-    return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`;
-  };
-
   return (
     <CartContext.Provider
       value={{
@@ -913,7 +878,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         setSelectedBranchId,
         fulfillmentMode,
         setFulfillmentMode,
-        buildWhatsAppUrl,
       }}
     >
       {children}
