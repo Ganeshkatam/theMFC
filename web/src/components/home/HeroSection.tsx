@@ -178,7 +178,7 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
 
         {/* Right Full Extracted Food Spread (transparent RGBA WebP, tucked slightly to right edge per user mockup) */}
         <div className="relative flex w-full items-center justify-center lg:justify-end lg:self-center">
-          <div className="relative aspect-[1469/881] w-full max-w-[780px] lg:-ml-24 lg:w-[calc(100%+6rem)] lg:max-w-[1160px] lg:translate-x-10 lg:-translate-y-9 xl:-ml-36 xl:w-[calc(100%+9rem)] xl:max-w-[1320px] xl:translate-x-12 xl:-translate-y-12 2xl:max-w-[1440px]">
+          <div className="relative aspect-[1469/881] w-full max-w-[680px] lg:-ml-8 lg:w-[calc(100%+2rem)] lg:max-w-[960px] lg:translate-x-10 lg:-translate-y-9 xl:-ml-12 xl:w-[calc(100%+3rem)] xl:max-w-[1080px] xl:translate-x-12 xl:-translate-y-12 2xl:max-w-[1180px]">
             <Image
               src="/images/hero-spread.webp"
               alt="Signature MFC spread featuring chicken dum biryani in a copper handi, butter chicken curry, tandoori wings, butter naans in a basket, and paneer tikka"
