@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronLeft, ChevronRight, Heart, Minus, Plus } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Heart, Minus, Pause, Play, Plus } from "lucide-react";
 import type { MenuCategory, MenuItem } from "@/lib/types";
 import { filterV1RestaurantCategories, filterV1RestaurantMenu } from "@/lib/v1Scope";
 import { useCart } from "@/components/CartContext";
@@ -19,6 +19,7 @@ interface MenuLedgerSectionProps {
 const FAV_STORAGE_KEY = "mfc_favorites_v1";
 const FAV_EVENT = "mfc-favorites-sync";
 const EMPTY_FAVS = "[]";
+const AUTO_SCROLL_INTERVAL_MS = 4500;
 
 function subscribeFavs(callback: () => void) {
   window.addEventListener("storage", callback);
@@ -97,6 +98,11 @@ export function MenuLedgerSection({ categories, items: rawItems }: MenuLedgerSec
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
+  const activePageRef = useRef(0);
+  const totalPagesRef = useRef(1);
 
   const rawFavs = useSyncExternalStore(
     subscribeFavs,
@@ -202,6 +208,8 @@ export function MenuLedgerSection({ categories, items: rawItems }: MenuLedgerSec
         ? 0
         : Math.min(pages - 1, Math.round(el.scrollLeft / step));
 
+    activePageRef.current = current;
+    totalPagesRef.current = pages;
     setTotalPages(pages);
     setActivePage(current);
     setCanScrollLeft(el.scrollLeft > 4);
@@ -218,21 +226,68 @@ export function MenuLedgerSection({ categories, items: rawItems }: MenuLedgerSec
     return () => window.removeEventListener("resize", onResize);
   }, [showcaseItems.length, syncScrollMetrics]);
 
-  const scrollToPage = (pageIndex: number) => {
+  const scrollToPage = useCallback((pageIndex: number) => {
     const el = trackRef.current;
     if (!el) return;
+    const pages = totalPagesRef.current;
     const styles = getComputedStyle(el);
     const gap = parseFloat(styles.columnGap || styles.gap || "20") || 20;
     const step = el.clientWidth + gap;
-    const clamped = Math.max(0, Math.min(totalPages - 1, pageIndex));
+    const clamped = Math.max(0, Math.min(pages - 1, pageIndex));
     const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-    const targetLeft =
-      clamped >= totalPages - 1 ? maxScroll : clamped * step;
+    const targetLeft = clamped >= pages - 1 ? maxScroll : clamped * step;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollTo({
       left: targetLeft,
-      behavior: "smooth",
+      behavior: prefersReduced ? "auto" : "smooth",
     });
-  };
+  }, []);
+
+  // Auto-advance carousel gently; pauses on hover, focus, modal open, hidden tab, or reduced motion.
+  useEffect(() => {
+    if (totalPages <= 1 || isPaused || isHovered || isFocused || selectedItem) {
+      return;
+    }
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (motionQuery.matches) return;
+
+    let intervalId: number | null = null;
+    const stop = () => {
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
+        intervalId = null;
+      }
+    };
+    const start = () => {
+      stop();
+      if (document.hidden || motionQuery.matches) return;
+      intervalId = window.setInterval(() => {
+        if (document.hidden) return;
+        const next = (activePageRef.current + 1) % Math.max(1, totalPagesRef.current);
+        scrollToPage(next);
+      }, AUTO_SCROLL_INTERVAL_MS);
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) stop();
+      else start();
+    };
+    const onMotionChange = () => {
+      if (motionQuery.matches) stop();
+      else start();
+    };
+
+    start();
+    document.addEventListener("visibilitychange", onVisibility);
+    motionQuery.addEventListener("change", onMotionChange);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+      motionQuery.removeEventListener("change", onMotionChange);
+    };
+  }, [totalPages, isPaused, isHovered, isFocused, selectedItem, scrollToPage]);
 
   const handleTrackKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "ArrowRight") {
@@ -325,6 +380,14 @@ export function MenuLedgerSection({ categories, items: rawItems }: MenuLedgerSec
           role="region"
           aria-roledescription="carousel"
           aria-label="Popular dishes carousel"
+          onMouseEnter={() => setIsHovered(true)}
+          onMouseLeave={() => setIsHovered(false)}
+          onFocusCapture={() => setIsFocused(true)}
+          onBlurCapture={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setIsFocused(false);
+            }
+          }}
         >
           {/* Left Floating Chevron — hidden until user scrolls right */}
           {canScrollLeft && (
@@ -526,26 +589,43 @@ export function MenuLedgerSection({ categories, items: rawItems }: MenuLedgerSec
             </div>
           )}
 
-          {/* Pagination Dots */}
+          {/* Pagination Dots + Auto-Scroll Toggle */}
           {totalPages > 1 && (
-            <div className="mt-5 flex items-center justify-center gap-2.5">
-              {Array.from({ length: totalPages }).map((_, idx) => {
-                const isCurrent = idx === activePage;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    aria-label={`Go to slide ${idx + 1}`}
-                    aria-current={isCurrent ? "true" : undefined}
-                    onClick={() => scrollToPage(idx)}
-                    className={`h-2.5 rounded-full transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F] ${
-                      isCurrent
-                        ? "w-7 bg-[#D9480F]"
-                        : "w-3.5 bg-[#F4CEB2] hover:bg-[#D9480F]/60"
-                    }`}
-                  />
-                );
-              })}
+            <div className="mt-5 flex items-center justify-center gap-3">
+              <div className="flex items-center gap-2.5">
+                {Array.from({ length: totalPages }).map((_, idx) => {
+                  const isCurrent = idx === activePage;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      aria-label={`Go to slide ${idx + 1}`}
+                      aria-current={isCurrent ? "true" : undefined}
+                      onClick={() => scrollToPage(idx)}
+                      className={`h-2.5 rounded-full transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F] ${
+                        isCurrent
+                          ? "w-7 bg-[#D9480F]"
+                          : "w-3.5 bg-[#F4CEB2] hover:bg-[#D9480F]/60"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                aria-pressed={isPaused}
+                aria-label={isPaused ? "Resume auto-scroll" : "Pause auto-scroll"}
+                title={isPaused ? "Resume auto-scroll" : "Pause auto-scroll"}
+                onClick={() => setIsPaused((p) => !p)}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#F0D6C0] bg-white text-[#D9480F] transition hover:border-[#D9480F] hover:bg-[#FFF5EC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9480F]"
+              >
+                {isPaused ? (
+                  <Play className="h-3.5 w-3.5 translate-x-[0.5px]" aria-hidden="true" />
+                ) : (
+                  <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
             </div>
           )}
         </div>
