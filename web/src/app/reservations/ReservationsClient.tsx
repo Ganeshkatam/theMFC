@@ -167,7 +167,7 @@ function ReservationsHero({
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(120,24,6,0.52)_0%,rgba(120,24,6,0.28)_38%,rgba(0,0,0,0)_68%)]"
       />
-      <div className="relative z-10 flex min-h-[170px] w-full flex-col justify-center gap-4 px-4 py-7 sm:min-h-[200px] sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:min-h-[228px] lg:px-8 xl:px-10">
+      <div className="relative z-10 flex min-h-[176px] w-full flex-col justify-center gap-4 px-4 pb-11 pt-7 sm:min-h-[208px] sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:pb-14 sm:pt-8 lg:min-h-[236px] lg:px-8 lg:pb-16 lg:pt-9 xl:px-10">
         <div className="max-w-xl">
           <div className="flex items-start gap-3">
             <span
@@ -733,7 +733,7 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
           }
         />
 
-        <div className="w-full space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8 xl:px-10">
+        <div className="relative z-20 -mt-7 w-full space-y-6 px-4 pb-8 pt-0 sm:-mt-9 sm:px-6 sm:pb-10 lg:-mt-10 lg:px-8 xl:px-10">
 
         {createdReservation && (
           <div
@@ -1020,7 +1020,7 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
         }
       />
 
-      <div className="w-full px-4 py-6 sm:px-6 sm:py-8 lg:px-8 xl:px-10">
+      <div className="relative z-20 -mt-7 w-full px-4 pb-8 pt-0 sm:-mt-9 sm:px-6 sm:pb-10 lg:-mt-10 lg:px-8 xl:px-10">
       <div className="grid gap-6 lg:grid-cols-[minmax(360px,420px)_minmax(0,1fr)] lg:items-stretch">
         {/* Left: Reservation Form Card */}
         <section className="space-y-5 rounded-3xl border border-[#EFE3D7] bg-white p-5 shadow-[0_12px_32px_rgba(36,19,9,0.06)] sm:p-6">

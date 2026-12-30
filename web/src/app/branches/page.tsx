@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ArrowDown,
   Bike,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Clock,
   ExternalLink,
@@ -96,43 +96,75 @@ export default async function BranchesPage() {
       {/* Hero Band */}
       <section
         aria-labelledby="locations-hero-heading"
-        className="border-b border-[#EFE1D2] bg-[radial-gradient(circle_at_85%_35%,rgba(234,88,12,0.08)_0%,rgba(255,245,232,0)_52%),linear-gradient(180deg,#FFF5E8_0%,#FCF6EA_100%)]"
+        className="relative overflow-hidden bg-[linear-gradient(125deg,#FFF9F0_0%,#FFF2E0_54%,#FCE6C8_100%)]"
       >
-        <div className="mx-auto grid w-full max-w-[1920px] items-center gap-5 px-3 pb-5 pt-6 sm:px-5 sm:pb-6 sm:pt-7 lg:grid-cols-[minmax(0,1fr)_minmax(290px,420px)_220px] lg:gap-6 lg:px-6 lg:pb-6 lg:pt-7 xl:grid-cols-[minmax(0,1.05fr)_minmax(360px,520px)_240px] xl:gap-8 xl:px-7">
-          {/* Left: Heading & Primary Actions */}
-          <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#D94F04]">
-              Locations
-            </p>
+        {/* Decorative warm amber & burnt-orange flowing wave curves along the bottom */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1440 120"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[44px] w-full sm:h-[64px] lg:h-[84px]"
+        >
+          <path
+            d="M0,48 C260,112 520,10 820,58 C1080,100 1280,44 1440,68 L1440,120 L0,120 Z"
+            fill="#F3A664"
+            fillOpacity="0.45"
+          />
+          <path
+            d="M0,74 C290,22 590,118 930,68 C1180,32 1330,86 1440,56 L1440,120 L0,120 Z"
+            fill="#E2641D"
+          />
+          <path
+            d="M0,96 C320,62 660,122 1020,84 C1240,60 1360,92 1440,78 L1440,120 L0,120 Z"
+            fill="#CC4A0A"
+            fillOpacity="0.72"
+          />
+        </svg>
+
+        <div className="relative mx-auto grid w-full max-w-[1440px] items-end gap-4 px-4 pb-10 pt-8 sm:px-6 sm:pb-12 sm:pt-10 lg:min-h-[300px] lg:grid-cols-[minmax(0,1fr)_minmax(380px,540px)] lg:gap-8 lg:px-10 lg:pb-8 lg:pt-8 xl:min-h-[330px] xl:grid-cols-[minmax(0,1fr)_minmax(440px,620px)]">
+          {/* Left: Eyebrow, Heading, Subtitle & CTAs */}
+          <div className="relative z-20 min-w-0 pb-2 lg:self-center lg:pb-8">
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-extrabold uppercase tracking-[0.18em] text-[#C2410C]">
+                Locations
+              </span>
+              <span
+                aria-hidden="true"
+                className="h-[3px] w-10 rounded-full bg-[#EA580C]"
+              />
+            </div>
+
             <h1
               id="locations-hero-heading"
-              className="mt-1.5 text-balance font-serif text-[34px] font-bold leading-tight tracking-tight text-[#241309] sm:text-[42px] lg:text-[46px] xl:text-[50px]"
+              className="mt-2.5 text-balance font-serif text-[clamp(2.1rem,1.4rem+2.2vw,3.35rem)] font-bold leading-[1.08] tracking-tight text-[#241309]"
             >
-              Find Your Nearest MFC
+              Find Your{" "}
+              <span className="text-[#C2410C]">Nearest MFC</span>
             </h1>
-            <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-[#4E433A] sm:text-[15.5px]">
+
+            <p className="mt-3 max-w-md text-[14.5px] leading-relaxed text-[#3F332B] sm:text-[15.5px]">
               Visit, order, or reserve at your nearest branch.
               {branches.length > 0 && (
                 <>
-                  {" "}
-                  Currently serving from {branches.length}{" "}
+                  <br className="hidden sm:inline" /> Currently serving from{" "}
+                  {branches.length}{" "}
                   {branches.length === 1 ? "location" : "locations"}.
                 </>
               )}
             </p>
 
-            <div className="mt-5 flex flex-wrap items-center gap-3">
+            <div className="mt-6 flex flex-wrap items-center gap-3">
               <a
                 href="#our-branches-heading"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[linear-gradient(90deg,#EA580C_0%,#C2410C_100%)] px-6 text-sm font-bold text-white shadow-[0_6px_16px_rgba(194,65,12,0.24)] transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[linear-gradient(90deg,#EA580C_0%,#B83B09_100%)] px-6 text-sm font-bold text-white shadow-[0_6px_18px_rgba(184,59,9,0.28)] transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
               >
                 <MapPin className="h-4 w-4" aria-hidden="true" />
                 View Branches
-                <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
               </a>
               <a
                 href="#find-us-map"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border-[1.5px] border-[#D98249] bg-[#FFFCF8] px-6 text-sm font-bold text-[#C2410C] transition hover:bg-[#FFF1E1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border-[1.5px] border-[#C96B33] bg-[#FFFCF8]/95 px-6 text-sm font-bold text-[#B83B09] shadow-[0_2px_10px_rgba(36,19,9,0.06)] transition hover:bg-[#FFF1E1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
               >
                 <MapIcon className="h-4 w-4" aria-hidden="true" />
                 Open Map
@@ -140,62 +172,38 @@ export default async function BranchesPage() {
             </div>
           </div>
 
-          {/* Middle (Desktop): Live Backend Branch Quick-Links */}
-          {branches.length > 0 && (
-            <div className="hidden min-w-0 space-y-2.5 lg:block">
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#7A6A5C]">
-                Live Branch Status
-              </p>
-              <div className="grid gap-2.5">
-                {branches.slice(0, 3).map((b) => (
-                  <Link
-                    key={b.id}
-                    href={`/branches/${b.slug}`}
-                    className="group flex items-center justify-between gap-3 rounded-2xl border border-[#EEDEC9] bg-[#FFFCF8]/95 px-4 py-3 shadow-[0_4px_14px_rgba(36,19,9,0.04)] transition hover:border-[#D98249] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate font-serif text-[16px] font-bold text-[#241309] group-hover:text-[#C2410C]">
-                          {b.shortName || b.name}
-                        </span>
-                        {b.liveStatus && (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#EFE1D2] bg-white px-2 py-0.5 text-[10.5px] font-semibold text-[#3D2E25]">
-                            <span
-                              className={`h-1.5 w-1.5 rounded-full ${
-                                b.liveStatus.isOpen ? "bg-leaf" : "bg-[#DC2626]"
-                              }`}
-                            />
-                            {b.liveStatus.label}
-                          </span>
-                        )}
-                      </div>
-                      {b.hoursSummary && (
-                        <p className="mt-0.5 flex items-center gap-1.5 truncate text-[12px] text-[#6E6055]">
-                          <Clock className="h-3 w-3 shrink-0 text-[#D94F04]" aria-hidden="true" />
-                          <span className="truncate">{b.hoursSummary}</span>
-                        </p>
-                      )}
-                    </div>
-                    <ChevronRight
-                      className="h-4 w-4 shrink-0 text-[#D94F04] transition-transform group-hover:translate-x-0.5"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                ))}
-              </div>
-            </div>
-          )}
+          {/* Right: Clean Transparent Storefront Cutout + subtle dashed route pin */}
+          <div className="relative z-0 flex items-end justify-center lg:justify-end">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 180 120"
+              fill="none"
+              className="pointer-events-none absolute -left-24 bottom-16 hidden h-24 w-40 lg:block"
+            >
+              <path
+                d="M6,108 C52,92 84,66 138,48"
+                stroke="#D99B66"
+                strokeWidth="2.5"
+                strokeDasharray="6 7"
+                strokeLinecap="round"
+                opacity="0.7"
+              />
+            </svg>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -left-10 bottom-36 hidden h-10 w-10 items-center justify-center rounded-full bg-white/80 text-[#EA580C] shadow-[0_4px_14px_rgba(234,88,12,0.18)] lg:flex"
+            >
+              <MapPin className="h-5 w-5 fill-[#EA580C] text-white" />
+            </span>
 
-          {/* Right: Map Pin Illustration */}
-          <div className="flex justify-center lg:justify-end">
             <Image
-              src="/images/empty/no-addresses.webp"
-              alt="Folded map with MFC location pin"
-              width={1149}
-              height={854}
+              src="/images/branches/branches-storefront.webp"
+              alt="MFC Manikanta Food Court storefront"
+              width={1572}
+              height={994}
               priority
-              unoptimized
-              className="h-auto w-full max-w-[200px] select-none object-contain sm:max-w-[230px] lg:max-w-[215px] xl:max-w-[235px]"
+              sizes="(max-width: 1024px) 92vw, 620px"
+              className="h-auto w-full max-w-[420px] select-none object-contain object-bottom lg:max-w-[540px] xl:max-w-[620px]"
             />
           </div>
         </div>

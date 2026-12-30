@@ -44,16 +44,28 @@ export default async function ContactPage() {
 
   return (
     <div className="min-h-[80vh] overflow-x-clip bg-[#FCF6EA] text-[#241309]">
-      <div className="mx-auto max-w-[1320px] px-4 pb-16 pt-5 sm:px-6 sm:pt-6 lg:px-10 lg:pb-20 lg:pt-6">
-        {/* Hero Band */}
-        <section
-          aria-labelledby="contact-page-heading"
-          className="grid items-center gap-4 pb-5 sm:gap-6 lg:grid-cols-12 lg:pb-6"
-        >
-          <div className="lg:col-span-6">
+      {/* Full-bleed Hero Band */}
+      <section
+        aria-labelledby="contact-page-heading"
+        className="relative overflow-hidden bg-[#FDEBD3]"
+      >
+        <Image
+          src="/images/contact/contact-hero.webp"
+          alt="MFC support channels featuring headphones, phone, chat bubble, envelope, and storefront sketch"
+          fill
+          priority
+          sizes="100vw"
+          className="pointer-events-none select-none object-cover object-right"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(253,239,220,0.92)_0%,rgba(253,239,220,0.72)_45%,rgba(253,239,220,0)_76%)] lg:bg-[linear-gradient(90deg,rgba(253,239,220,0.45)_0%,rgba(253,239,220,0.18)_36%,rgba(253,239,220,0)_60%)]"
+        />
+        <div className="relative z-10 mx-auto flex min-h-[170px] max-w-[1320px] flex-col justify-center px-4 py-7 sm:min-h-[205px] sm:px-6 lg:min-h-[236px] lg:px-10">
+          <div className="max-w-lg">
             <h1
               id="contact-page-heading"
-              className="text-balance font-serif text-[32px] font-bold leading-tight tracking-tight text-[#241309] sm:text-[40px] lg:text-[44px]"
+              className="text-balance font-serif text-[clamp(2rem,1.4rem+1.6vw,2.75rem)] font-bold leading-tight tracking-tight text-[#241309]"
             >
               Contact Us
             </h1>
@@ -63,23 +75,13 @@ export default async function ContactPage() {
             </p>
             <span
               aria-hidden="true"
-              className="mt-3 block h-1 w-14 rounded-full bg-[#EA580C]"
+              className="mt-3.5 block h-1 w-14 rounded-full bg-[#EA580C]"
             />
           </div>
+        </div>
+      </section>
 
-          <div className="flex justify-center lg:col-span-6 lg:justify-end">
-            <Image
-              src="/images/contact/contact-support.webp"
-              alt="Customer support channels: call, WhatsApp chat, and email"
-              width={1592}
-              height={1160}
-              priority
-              unoptimized
-              className="h-auto w-full max-w-[210px] select-none object-contain sm:max-w-[240px] lg:max-w-[260px]"
-            />
-          </div>
-        </section>
-
+      <div className="mx-auto max-w-[1320px] px-4 pb-16 pt-6 sm:px-6 sm:pt-7 lg:px-10 lg:pb-20 lg:pt-8">
         {/* Main Two-Column Content */}
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Left: Get in Touch */}
