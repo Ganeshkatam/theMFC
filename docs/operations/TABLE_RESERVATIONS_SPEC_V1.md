@@ -53,7 +53,13 @@ Every transition commits atomically with its `reservation_audit_logs` record ins
   - `POST /admin/v1/branches/:branchId/reservations/:id/action` — executes `approve`, `reject`, `assign_table`, `reschedule`, `check_in`, `complete`, or `no_show`.
 
 ## 5. Applications & UI
-- **Customer Website (`/reservations`):** branch selection across active V1 outlets, date/time/guest selector, live availability view, booking submission, reference confirmation, reservation history and cancellation for eligible statuses.
+- **Customer Website (`/reservations`):** branch selection across active V1 outlets, date/time/guest selector, live availability view, booking submission, reference confirmation, inline reservation history (**My Reservations**, primary experience) and cancellation for eligible statuses.
+  - **Accessible dropdown controls (Phase 1):** All reservation selectors use the shared `CustomDropdown` combobox/listbox primitive (zero native `<select>` elements):
+    - **Duration:** `id="resv-duration"`, `ariaLabel="Reservation duration"`, `variant="pill"`, `align="right"`, `buttonClassName="min-h-[36px] min-w-[92px] rounded-lg px-2.5 py-1 text-[11px] font-semibold"`, fed by `RESERVATION_DURATION_OPTIONS` (`60`, `90`, `120` min). Preserves `durationMinutes` state and availability-request query parameter.
+    - **Floor / section filter:** `id="resv-section-filter"`, `ariaLabel="Filter by floor or section"`, `variant="pill"`, `align="left"`, `buttonClassName="min-h-[38px] max-w-[220px] rounded-xl px-3 text-xs font-bold"`, rendered conditionally when `sections.length > 0`. Filters both **Table Layout** and **List View**.
+  - **Keyboard interaction & accessibility:** Supports `Enter` / `Space` to open, `ArrowDown` / `ArrowUp` to navigate options (updating `aria-activedescendant`), `Home` / `End` to jump to boundaries, `Enter` to commit selection, `Escape` to dismiss, and focus restoration to the combobox trigger. Options enforce `min-h-[40px]` touch targets.
+  - **Responsive behavior (`360px`, `390px`, `1440px`):** `align="left"` on the section filter prevents left-edge clipping when the toolbar wraps at `360px` / `390px`; `align="right"` + `min-w-[92px]` keeps the duration control compact without width jitter at desktop widths (`1440px`). Neither parent card clips `z-50` popovers (`overflow-hidden` omitted), and vertical placement flips upward automatically near the viewport bottom.
+  - **Cross-route navigation contract:** Inline **My Reservations** stays the primary management view on `/reservations`. The booking confirmation banner includes a secondary **View in My Account** link to `/account?tab=reservations` so customers can reach the unified Account hub directly.
 - **Admin Dashboard (`/tables` → `ReservationsQueueCard`):** branch-scoped queue for reviewing, approving, rejecting, assigning tables, rescheduling, checking in (creating an active dine-in session), completing and marking no-shows.
 
 ## 6. Acceptance criteria
@@ -64,5 +70,12 @@ Every transition commits atomically with its `reservation_audit_logs` record ins
 5. `check_in` creates a real `OPEN` `dine_in_session` linked to `dine_in_session_id`.
 6. Customer cancellation succeeds on `PENDING`/`CONFIRMED` and fails on `CHECKED_IN`/`COMPLETED`.
 7. `reservation_audit_logs` rejects `UPDATE` and `DELETE` under both `mfc_app_role` (`42501`) and superuser trigger.
+8. Zero native `<select>` elements exist in `ReservationsClient.tsx`; both `CustomDropdown` controls pass keyboard navigation, focus return, and non-clipping checks at `360px`, `390px`, and `1440px`.
+9. `/account?tab=reservations` remains reachable via the confirmation banner's **View in My Account** link.
 
-*Verified in disposable PostgreSQL E2E: `api/tests/e2e/reservations.e2e.mjs` (7/7 checks) and unit tests `api/tests/reservationPolicy.test.mjs`.*
+## 7. Known limitations (Phase 1)
+- `CustomDropdown.tsx:161` carries a pre-existing `react-hooks/exhaustive-deps` lint warning (scheduled for Phase 4 lint cleanup).
+- Floor/section filter E2E coverage uses a mocked `/reservations/availability` response because the live test database may not have multi-section dining tables seeded.
+- Unrelated pre-existing `storefront.spec.ts` failures (homepage `View Full Menu` selector, `/menu/biryani` redirect timing, missing live `T1` table on `/qr`) are tracked outside Phase 1.
+
+*Verified in disposable PostgreSQL E2E: `api/tests/e2e/reservations.e2e.mjs` (7/7 checks), unit tests `api/tests/reservationPolicy.test.mjs`, `web/tests/reservationSlots.test.mjs` + `web/tests/customDropdown.test.mjs` (`97/97` web unit suite passing), and Playwright reservation keyboard/clipping tests (`4/4` passing across desktop `1440×900`, mobile `390×844`, and `360px`).*

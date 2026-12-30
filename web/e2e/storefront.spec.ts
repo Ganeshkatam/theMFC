@@ -131,6 +131,173 @@ test.describe("MFC Customer Web — Phase 5 Release Certification", () => {
     }
   });
 
+  test("Reservations dropdowns support keyboard navigation, focus return, and no clipping", async ({
+    page,
+  }) => {
+    const requestedDurations: string[] = [];
+    const mockTables = [
+      {
+        id: "tbl_gf_1",
+        tableCode: "G1",
+        label: "Window Booth",
+        capacity: 4,
+        section: "Ground Floor",
+        floorOrder: 1,
+        posX: 25,
+        posY: 40,
+        status: "available",
+      },
+      {
+        id: "tbl_ff_1",
+        tableCode: "F1",
+        label: "Balcony Table",
+        capacity: 4,
+        section: "First Floor",
+        floorOrder: 2,
+        posX: 60,
+        posY: 45,
+        status: "available",
+      },
+      {
+        id: "tbl_gp_1",
+        tableCode: "P1",
+        label: "Garden Corner",
+        capacity: 6,
+        section: "Garden Patio",
+        floorOrder: 3,
+        posX: 80,
+        posY: 65,
+        status: "available",
+      },
+    ];
+
+    await page.route("**/reservations/availability*", async (route) => {
+      const url = new URL(route.request().url());
+      requestedDurations.push(url.searchParams.get("durationMinutes") || "");
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          available: true,
+          statusReason: "AVAILABLE",
+          totalTableCount: mockTables.length,
+          matchingCapacityCount: mockTables.length,
+          reservedTableCount: 0,
+          availableTableCount: mockTables.length,
+          maxTableCapacity: 6,
+          sections: ["Ground Floor", "First Floor", "Garden Patio"],
+          tables: mockTables,
+          allTables: mockTables,
+        }),
+      });
+    });
+
+    const assertListboxInViewport = async (listbox: ReturnType<Page["getByRole"]>) => {
+      const vp = page.viewportSize();
+      expect(vp).not.toBeNull();
+      const box = await listbox.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x, "listbox left edge clipped").toBeGreaterThanOrEqual(-1);
+      expect(box!.x + box!.width, "listbox right edge clipped").toBeLessThanOrEqual(vp!.width + 1);
+      expect(box!.y, "listbox top edge clipped").toBeGreaterThanOrEqual(-1);
+      expect(box!.y + box!.height, "listbox bottom edge clipped").toBeLessThanOrEqual(vp!.height + 1);
+    };
+
+    const verifyDropdownKeyboard = async (
+      name: string,
+      expectedFirstText: string,
+      expectedLastText: string
+    ) => {
+      const trigger = page.getByRole("combobox", { name });
+      await expect(trigger).toBeVisible();
+      await trigger.scrollIntoViewIfNeeded();
+      await trigger.focus();
+
+      // Enter opens and Escape closes returning focus
+      await page.keyboard.press("Enter");
+      let listbox = page.getByRole("listbox", { name });
+      await expect(listbox).toBeVisible();
+      await expect(trigger).toHaveAttribute("aria-expanded", "true");
+      await assertListboxInViewport(listbox);
+      await assertNoHorizontalOverflow(page);
+      await page.keyboard.press("Escape");
+      await expect(listbox).toBeHidden();
+      await expect(trigger).toBeFocused();
+
+      // Space opens, ArrowDown / ArrowUp / Home / End navigate, Enter selects
+      await page.keyboard.press(" ");
+      listbox = page.getByRole("listbox", { name });
+      await expect(listbox).toBeVisible();
+
+      const beforeId = await trigger.getAttribute("aria-activedescendant");
+      await page.keyboard.press("ArrowDown");
+      const afterDownId = await trigger.getAttribute("aria-activedescendant");
+      expect(afterDownId).toBeTruthy();
+      expect(afterDownId).not.toBe(beforeId);
+
+      await page.keyboard.press("ArrowUp");
+      const afterUpId = await trigger.getAttribute("aria-activedescendant");
+      expect(afterUpId).toBe(beforeId);
+
+      await page.keyboard.press("Home");
+      const homeId = await trigger.getAttribute("aria-activedescendant");
+      expect(homeId).toMatch(/-opt-0$/);
+
+      await page.keyboard.press("End");
+      const endId = await trigger.getAttribute("aria-activedescendant");
+      expect(endId).not.toBe(homeId);
+
+      await page.keyboard.press("Enter");
+      await expect(listbox).toBeHidden();
+      await expect(trigger).toBeFocused();
+      await expect(trigger).toContainText(expectedLastText);
+
+      // Reopen and jump back to first option via Home + Enter
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("listbox", { name })).toBeVisible();
+      await page.keyboard.press("Home");
+      await page.keyboard.press("Enter");
+      await expect(trigger).toContainText(expectedFirstText);
+      await expect(trigger).toBeFocused();
+    };
+
+    await page.goto("/reservations", { waitUntil: "domcontentloaded" });
+    await assertNoHorizontalOverflow(page);
+    await expect(page.getByRole("button", { name: /Window Booth \(G1\)/i })).toBeVisible();
+
+    // Test both dropdowns at project default viewport (1440x900 desktop or 390x844 mobile)
+    await verifyDropdownKeyboard("Reservation duration", "60 min", "120 min");
+    expect(requestedDurations.some((d) => d === "120")).toBe(true);
+    expect(requestedDurations.some((d) => d === "60")).toBe(true);
+
+    await verifyDropdownKeyboard(
+      "Filter by floor or section",
+      "All Sections",
+      "Garden Patio"
+    );
+
+    // Confirm section filter applies to both Table Layout and List View
+    const sectionTrigger = page.getByRole("combobox", { name: "Filter by floor or section" });
+    await sectionTrigger.click();
+    await page.getByRole("option", { name: "First Floor" }).click();
+    await expect(page.getByRole("button", { name: /Balcony Table \(F1\)/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Window Booth \(G1\)/i })).toBeHidden();
+
+    await page.getByRole("button", { name: /List View/i }).click();
+    await expect(page.getByRole("button", { name: /Balcony Table \(F1\)/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Garden Corner \(P1\)/i })).toBeHidden();
+
+    // Narrow phone viewport check (360px)
+    await page.setViewportSize({ width: 360, height: 740 });
+    await sectionTrigger.scrollIntoViewIfNeeded();
+    await sectionTrigger.focus();
+    await page.keyboard.press("Enter");
+    await assertListboxInViewport(page.getByRole("listbox", { name: "Filter by floor or section" }));
+    await assertNoHorizontalOverflow(page);
+    await page.keyboard.press("Escape");
+    await expect(sectionTrigger).toBeFocused();
+  });
+
   test("Authenticated customer journey: login, PostgreSQL cart persists across reload, checkout & account", async ({
     page,
   }) => {

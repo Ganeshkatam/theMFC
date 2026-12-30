@@ -750,13 +750,21 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
                 submitted ({createdReservation.status}).
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setCreatedReservation(null)}
-              className="font-bold text-[#14663B] underline-offset-2 hover:underline"
-            >
-              Dismiss
-            </button>
+            <div className="flex items-center gap-3">
+              <Link
+                href="/account?tab=reservations"
+                className="font-bold text-[#14663B] underline-offset-2 hover:underline"
+              >
+                View in My Account
+              </Link>
+              <button
+                type="button"
+                onClick={() => setCreatedReservation(null)}
+                className="font-bold text-[#14663B] underline-offset-2 hover:underline"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         )}
 
@@ -1085,19 +1093,22 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
             </div>
 
             <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-[#6E5C50]">
-              <span>Duration</span>
-              <select
-                aria-label="Reservation duration"
-                value={durationMinutes}
-                onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                className="rounded-lg border border-[#E4D8CC] bg-[#FCF9F6] px-2.5 py-1 text-[11px] font-semibold text-[#241309] outline-none focus:border-[#E0530D]"
-              >
-                {RESERVATION_DURATION_OPTIONS.map((mins) => (
-                  <option key={mins} value={mins}>
-                    {mins} min
-                  </option>
-                ))}
-              </select>
+              <label htmlFor="resv-duration">Duration</label>
+              <CustomDropdown
+                id="resv-duration"
+                name="durationMinutes"
+                ariaLabel="Reservation duration"
+                variant="pill"
+                align="right"
+                value={String(durationMinutes)}
+                onChange={(val) => setDurationMinutes(Number(val))}
+                options={RESERVATION_DURATION_OPTIONS.map((mins) => ({
+                  value: String(mins),
+                  label: `${mins} min`,
+                }))}
+                className="w-auto shrink-0"
+                buttonClassName="min-h-[36px] min-w-[92px] rounded-lg px-2.5 py-1 text-[11px] font-semibold"
+              />
             </div>
           </div>
 
@@ -1350,19 +1361,21 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
             </div>
 
             {sections.length > 0 && (
-              <select
-                aria-label="Filter by floor or section"
+              <CustomDropdown
+                id="resv-section-filter"
+                name="selectedSection"
+                ariaLabel="Filter by floor or section"
+                variant="pill"
+                align="left"
                 value={selectedSection}
-                onChange={(e) => setSelectedSection(e.target.value)}
-                className="min-h-[38px] rounded-xl border border-[#DFD2C5] bg-white px-3 text-xs font-bold text-[#241309] outline-none focus:border-[#E0530D]"
-              >
-                <option value="all">All Sections</option>
-                {sections.map((sec) => (
-                  <option key={sec} value={sec}>
-                    {sec}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setSelectedSection(val)}
+                options={[
+                  { value: "all", label: "All Sections" },
+                  ...sections.map((sec) => ({ value: sec, label: sec })),
+                ]}
+                className="w-auto shrink-0"
+                buttonClassName="min-h-[38px] max-w-[220px] rounded-xl px-3 text-xs font-bold"
+              />
             )}
           </div>
 

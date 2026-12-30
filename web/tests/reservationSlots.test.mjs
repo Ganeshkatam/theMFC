@@ -80,12 +80,21 @@ test("describeServerReservationOutcome is strictly server-authoritative", () => 
   assert.match(confirmed.title, /confirmed/i);
 });
 
-test("ReservationsClient avoids instant-confirmation promises and links to My Account Reservations", async () => {
+test("ReservationsClient avoids instant-confirmation promises, uses CustomDropdown, and links to My Account Reservations", async () => {
   const src = await fs.readFile(
     path.join(WEB_SRC, "app", "reservations", "ReservationsClient.tsx"),
     "utf8"
   );
   assert.doesNotMatch(src, /instant confirmation|guaranteed table|immediately confirmed/i);
   assert.match(src, /\/account\?tab=reservations/);
+  assert.match(src, /View in My Account/);
   assert.match(src, /filterReservationBranches/);
+  assert.doesNotMatch(src, /<select\b/);
+  assert.match(src, /id="resv-duration"/);
+  assert.match(src, /ariaLabel="Reservation duration"/);
+  assert.match(src, /variant="pill"[\s\S]*?align="right"[\s\S]*?RESERVATION_DURATION_OPTIONS/);
+  assert.match(src, /RESERVATION_DURATION_OPTIONS\.map/);
+  assert.match(src, /id="resv-section-filter"/);
+  assert.match(src, /ariaLabel="Filter by floor or section"/);
+  assert.match(src, /id="resv-section-filter"[\s\S]*?variant="pill"[\s\S]*?align="left"/);
 });
