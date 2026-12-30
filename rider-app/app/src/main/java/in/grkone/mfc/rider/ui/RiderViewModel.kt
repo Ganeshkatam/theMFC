@@ -236,6 +236,34 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun changeRiderPassword(currentPassword: String, newPassword: String, onDone: (Boolean) -> Unit = {}) {
+        if (currentPassword.isEmpty() || newPassword.length < 8 || newPassword.length > 128) {
+            _uiState.update { it.copy(notice = "New password must be between 8 and 128 characters.") }
+            onDone(false)
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isActionBusy = true) }
+            try {
+                val msg = api.changePassword(currentPassword, newPassword)
+                _uiState.update { it.copy(isActionBusy = false, notice = msg) }
+                onDone(true)
+            } catch (err: Exception) {
+                if (handleSessionExpiryIfNeeded(err)) {
+                    onDone(false)
+                    return@launch
+                }
+                _uiState.update {
+                    it.copy(
+                        isActionBusy = false,
+                        notice = err.message ?: "Could not update password.",
+                    )
+                }
+                onDone(false)
+            }
+        }
+    }
+
     fun uploadRiderAvatar(uri: Uri) {
         if (_uiState.value.rider == null) return
         viewModelScope.launch {

@@ -56,6 +56,8 @@ import {
   RIDER_PRESENCE_POLICY,
 } from "./lib/riderPresence.mjs";
 import {
+  adminResetRiderPassword,
+  changeRiderPassword,
   createRider,
   createRiderSession,
   findActiveRiderSession,
@@ -6410,6 +6412,43 @@ const server = http.createServer(async (req, res) => {
       return sendJson(req, res, 200, updated);
     }
 
+    const branchRiderResetPwMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/riders\/([^/]+)\/reset-password$/
+    );
+    if (req.method === "POST" && branchRiderResetPwMatch) {
+      const branchId = decodeURIComponent(branchRiderResetPwMatch[1]);
+      const riderId = decodeURIComponent(branchRiderResetPwMatch[2]);
+      const ok = await authorizeBranch(branchId, "deliveries.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+      const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
+      if (newPassword.length < 8 || newPassword.length > 128) {
+        return sendJson(req, res, 400, {
+          code: "INVALID_PASSWORD",
+          error: "Temporary password must be between 8 and 128 characters.",
+        });
+      }
+      const newPasswordHash = hashPassword(newPassword);
+      const result = await adminResetRiderPassword({
+        branchId,
+        riderId,
+        newPasswordHash,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      await appendAuditLog({
+        actor: ok.auth.user,
+        action: "RIDER_PASSWORD_RESET",
+        targetId: riderId,
+        details: `${branchId}: password reset and all active sessions revoked`,
+      });
+      return sendJson(req, res, 200, { ok: true, sessionsRevoked: true });
+    }
+
     const branchRiderIssuesMatch = pathname.match(
       /^\/admin\/v1\/branches\/([^/]+)\/rider-issues$/
     );
@@ -6840,6 +6879,49 @@ const server = http.createServer(async (req, res) => {
         });
       }
       return sendJson(req, res, 200, { ok: true, rider: updated });
+    }
+
+    if (req.method === "POST" && pathname === "/rider/me/change-password") {
+      const session = await readRiderAuth(req);
+      if (!session) return sendJson(req, res, 401, { error: "Authentication required." });
+      const body = await readBody(req);
+      const currentPassword = typeof body.currentPassword === "string" ? body.currentPassword : "";
+      const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
+      if (!currentPassword) {
+        return sendJson(req, res, 400, {
+          code: "CURRENT_PASSWORD_REQUIRED",
+          error: "Enter your current password.",
+        });
+      }
+      if (newPassword.length < 8 || newPassword.length > 128) {
+        return sendJson(req, res, 400, {
+          code: "INVALID_PASSWORD",
+          error: "New password must be between 8 and 128 characters.",
+        });
+      }
+      if (newPassword === currentPassword) {
+        return sendJson(req, res, 400, {
+          code: "PASSWORD_UNCHANGED",
+          error: "New password must be different from your current password.",
+        });
+      }
+      const result = await changeRiderPassword({
+        riderId: session.rider.id,
+        currentSessionId: session.sessionId,
+        currentPassword,
+        newPasswordHash: hashPassword(newPassword),
+        verifyPasswordFn: verifyPassword,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      return sendJson(req, res, 200, {
+        ok: true,
+        message: "Password updated successfully.",
+      });
     }
 
     if (req.method === "POST" && pathname === "/rider/me/avatar") {

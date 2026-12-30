@@ -626,10 +626,15 @@ private fun MfcRiderAppRoot(
                                         )
                                         SecondaryScreen.SETTINGS -> SettingsScreen(
                                             isCheckingUpdate = state.isCheckingUpdate,
+                                            isBusy = state.isActionBusy,
+                                            isOnline = state.isOnline,
                                             onBack = { viewModel.navigateBack() },
                                             onOpenHelp = { viewModel.openSecondary(SecondaryScreen.HELP_SUPPORT) },
                                             onOpenReportIssue = { viewModel.openSecondary(SecondaryScreen.REPORT_ISSUE) },
                                             onCheckForUpdate = { viewModel.checkForAppUpdate(manual = true) },
+                                            onChangePassword = { curPw, newPw, onDone ->
+                                                viewModel.changeRiderPassword(curPw, newPw, onDone)
+                                            },
                                             onLogout = viewModel::logout,
                                         )
                                     }

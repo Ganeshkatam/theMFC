@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { KeyRound, X } from "lucide-react";
 import { apiFetch, GENDER_OPTIONS, type Branch, type GenderValue } from "@/lib/api";
 import { getBranchLabel } from "@/lib/branchScope";
 import type { RiderRecord } from "./deliveryTypes";
@@ -26,6 +26,11 @@ export function EditRiderModal({
   const [gender, setGender] = useState<"" | GenderValue>("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  const [showResetPw, setShowResetPw] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState("");
 
   useEffect(() => {
     if (!rider) return;
@@ -33,6 +38,10 @@ export function EditRiderModal({
     setPhone(rider.phone || "");
     setGender((rider.gender as GenderValue) || "");
     setFormError("");
+    setShowResetPw(false);
+    setNewPassword("");
+    setConfirmPassword("");
+    setResetError("");
   }, [rider]);
 
   useEffect(() => {
@@ -81,6 +90,38 @@ export function EditRiderModal({
       setFormError(err instanceof Error ? err.message : "Could not update rider.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (resetting) return;
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      setResetError("Temporary password must be 8 to 128 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setResetError("Passwords do not match.");
+      return;
+    }
+    setResetting(true);
+    setResetError("");
+    try {
+      await apiFetch(
+        `/admin/v1/branches/${encodeURIComponent(rider.branchId)}/riders/${encodeURIComponent(rider.id)}/reset-password`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ newPassword }),
+        }
+      );
+      setNewPassword("");
+      setConfirmPassword("");
+      setShowResetPw(false);
+      onNotify(`Password reset for ${rider.name}. Active sessions were signed out.`);
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : "Could not reset password.");
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -183,6 +224,61 @@ export function EditRiderModal({
           >
             {saving ? "Saving…" : "Save Changes"}
           </button>
+        </div>
+
+        <div className="mt-5 border-t border-border pt-4 text-xs">
+          <button
+            type="button"
+            onClick={() => {
+              setShowResetPw((v) => !v);
+              setResetError("");
+              setNewPassword("");
+              setConfirmPassword("");
+            }}
+            className="inline-flex items-center gap-1.5 font-semibold text-[#991B1B] hover:underline"
+          >
+            <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+            {showResetPw ? "Hide password reset" : "Reset rider password"}
+          </button>
+
+          {showResetPw && (
+            <div className="mt-3 space-y-2.5 rounded-xl border border-[#F3C8CD] bg-[#FCECED]/45 p-3.5">
+              <p className="text-[11px] leading-relaxed text-[#7F1D1D]">
+                Existing passwords are never shown. Setting a new temporary password immediately signs out all active sessions for this rider.
+              </p>
+              {resetError && (
+                <p className="text-[11px] font-semibold text-[#991B1B]">{resetError}</p>
+              )}
+              <input
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                placeholder="New temporary password (min 8 chars)"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full rounded-lg border border-border bg-white px-3 py-2 text-xs text-ink outline-none focus:border-brand"
+              />
+              <input
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                placeholder="Confirm temporary password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full rounded-lg border border-border bg-white px-3 py-2 text-xs text-ink outline-none focus:border-brand"
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={resetting}
+                  onClick={() => void handleResetPassword()}
+                  className="rounded-full bg-[#991B1B] px-4 py-1.5 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                >
+                  {resetting ? "Resetting…" : "Confirm Password Reset"}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </form>
     </div>

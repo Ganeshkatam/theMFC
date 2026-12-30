@@ -92,6 +92,14 @@ class RiderApiClient(
         return RiderJson.parseProfile(obj.getJSONObject("rider"))
     }
 
+    suspend fun changePassword(currentPassword: String, newPassword: String): String {
+        val payload = JSONObject()
+            .put("currentPassword", currentPassword)
+            .put("newPassword", newPassword)
+        val obj = request("POST", "/rider/me/change-password", payload)
+        return obj.optString("message").ifBlank { "Password updated successfully." }
+    }
+
     suspend fun uploadAvatar(base64: String, contentType: String = "image/jpeg"): RiderProfile {
         val payload = JSONObject()
             .put("base64", base64)

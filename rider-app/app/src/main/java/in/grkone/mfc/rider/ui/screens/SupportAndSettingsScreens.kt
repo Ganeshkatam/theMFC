@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SupportAgent
@@ -64,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.grkone.mfc.rider.BuildConfig
@@ -485,12 +487,21 @@ fun PreferencesScreen(
 @Composable
 fun SettingsScreen(
     isCheckingUpdate: Boolean = false,
+    isBusy: Boolean = false,
+    isOnline: Boolean = true,
     onBack: () -> Unit,
     onOpenHelp: () -> Unit,
     onOpenReportIssue: () -> Unit,
     onCheckForUpdate: () -> Unit = {},
+    onChangePassword: (currentPassword: String, newPassword: String, onDone: (Boolean) -> Unit) -> Unit = { _, _, _ -> },
     onLogout: () -> Unit,
 ) {
+    var showChangePasswordDialog by rememberSaveable { mutableStateOf(false) }
+    var currentPassword by rememberSaveable { mutableStateOf("") }
+    var newPassword by rememberSaveable { mutableStateOf("") }
+    var confirmPassword by rememberSaveable { mutableStateOf("") }
+    var passwordError by rememberSaveable { mutableStateOf("") }
+
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeaderBar(title = "Settings", onBack = onBack)
 
@@ -508,6 +519,14 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, MfcColors.BorderWarm),
             ) {
                 Column {
+                    MenuLinkRow(Icons.Rounded.Lock, "Change Password", "Update your account password") {
+                        currentPassword = ""
+                        newPassword = ""
+                        confirmPassword = ""
+                        passwordError = ""
+                        showChangePasswordDialog = true
+                    }
+                    HorizontalDivider(color = MfcColors.DividerWarm)
                     MenuLinkRow(Icons.Rounded.SupportAgent, "Help & Support", "Guidelines & branch contact", onClick = onOpenHelp)
                     HorizontalDivider(color = MfcColors.DividerWarm)
                     MenuLinkRow(Icons.Rounded.Description, "Report an Issue", "Delivery, payment, or app problem", onClick = onOpenReportIssue)
@@ -535,6 +554,122 @@ fun SettingsScreen(
                 Text("Log Out", color = MfcColors.SaffronDeep, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
         }
+    }
+
+    if (showChangePasswordDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isBusy) showChangePasswordDialog = false },
+            containerColor = MfcColors.Card,
+            shape = RoundedCornerShape(20.dp),
+            title = {
+                Text(
+                    text = "Change Password",
+                    fontWeight = FontWeight.Bold,
+                    color = MfcColors.Espresso,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (passwordError.isNotBlank()) {
+                        Text(
+                            text = passwordError,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MfcColors.Danger,
+                        )
+                    }
+                    OutlinedTextField(
+                        value = currentPassword,
+                        onValueChange = { currentPassword = it; passwordError = "" },
+                        label = { Text("Current Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MfcColors.Saffron,
+                            unfocusedBorderColor = MfcColors.BorderWarm,
+                            focusedContainerColor = MfcColors.InputBg,
+                            unfocusedContainerColor = MfcColors.InputBg,
+                            focusedTextColor = MfcColors.Espresso,
+                            unfocusedTextColor = MfcColors.Espresso,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = newPassword,
+                        onValueChange = { newPassword = it; passwordError = "" },
+                        label = { Text("New Password (min 8 chars)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MfcColors.Saffron,
+                            unfocusedBorderColor = MfcColors.BorderWarm,
+                            focusedContainerColor = MfcColors.InputBg,
+                            unfocusedContainerColor = MfcColors.InputBg,
+                            focusedTextColor = MfcColors.Espresso,
+                            unfocusedTextColor = MfcColors.Espresso,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = confirmPassword,
+                        onValueChange = { confirmPassword = it; passwordError = "" },
+                        label = { Text("Confirm New Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MfcColors.Saffron,
+                            unfocusedBorderColor = MfcColors.BorderWarm,
+                            focusedContainerColor = MfcColors.InputBg,
+                            unfocusedContainerColor = MfcColors.InputBg,
+                            focusedTextColor = MfcColors.Espresso,
+                            unfocusedTextColor = MfcColors.Espresso,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        when {
+                            currentPassword.isEmpty() -> passwordError = "Enter your current password."
+                            newPassword.length < 8 -> passwordError = "New password must be at least 8 characters."
+                            newPassword != confirmPassword -> passwordError = "Passwords do not match."
+                            newPassword == currentPassword -> passwordError = "Choose a different password."
+                            else -> {
+                                onChangePassword(currentPassword, newPassword) { ok ->
+                                    if (ok) {
+                                        currentPassword = ""
+                                        newPassword = ""
+                                        confirmPassword = ""
+                                        showChangePasswordDialog = false
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    enabled = !isBusy && isOnline,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MfcColors.Saffron,
+                        contentColor = Color.White,
+                    ),
+                ) {
+                    Text(if (isBusy) "Updating…" else "Update", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showChangePasswordDialog = false },
+                    enabled = !isBusy,
+                ) {
+                    Text("Cancel", color = MfcColors.Muted, fontWeight = FontWeight.SemiBold)
+                }
+            },
+        )
     }
 }
 

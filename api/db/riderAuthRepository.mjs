@@ -8,6 +8,7 @@ import {
   resolveRiderPresence,
 } from "../lib/riderPresence.mjs";
 import { isValidRiderStatus } from "../lib/deliveryWorkflow.mjs";
+import { appendRiderNotificationTx } from "./riderOpsRepository.mjs";
 
 const RIDER_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
@@ -274,6 +275,124 @@ export async function updateRiderAccountStatus({
     if (err?.code === "23505") {
       return { conflict: true, error: "Another rider already uses this mobile number." };
     }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function adminResetRiderPassword({ branchId, riderId, newPasswordHash }) {
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const memRes = await client.query(
+      `SELECT m.rider_id, b.short_name AS branch_name
+       FROM rider_branch_memberships m
+       LEFT JOIN branches b ON b.id = m.branch_id
+       WHERE m.rider_id = $1 AND m.branch_id = $2
+       FOR UPDATE OF m`,
+      [riderId, branchId]
+    );
+    if (memRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { ok: false, status: 404, code: "RIDER_NOT_FOUND", error: "Rider not found in this branch." };
+    }
+
+    const upd = await client.query(
+      `UPDATE riders
+       SET password_hash = $2, updated_at = NOW()
+       WHERE id = $1
+       RETURNING id`,
+      [riderId, newPasswordHash]
+    );
+    if (upd.rowCount !== 1) {
+      await client.query("ROLLBACK");
+      return { ok: false, status: 404, code: "RIDER_NOT_FOUND", error: "Rider not found." };
+    }
+
+    // Revoke every active session & push token immediately so old credentials cannot persist
+    await client.query(
+      `UPDATE rider_sessions SET revoked_at = NOW() WHERE rider_id = $1 AND revoked_at IS NULL`,
+      [riderId]
+    );
+    await client.query(
+      `UPDATE rider_device_tokens SET active = FALSE, updated_at = NOW() WHERE rider_id = $1 AND active = TRUE`,
+      [riderId]
+    );
+
+    const branchName = memRes.rows[0]?.branch_name || branchId;
+    await appendRiderNotificationTx(client, {
+      riderId,
+      category: "branch",
+      title: "Password reset by branch",
+      body: `Your password was reset by ${branchName}. Please sign in with your new temporary password.`,
+    });
+
+    await client.query("COMMIT");
+    await Promise.all([
+      authSessionCache.invalidateAllRiderSessions(riderId),
+      clearRiderPresence(riderId),
+    ]);
+    return { ok: true, sessionsRevoked: true };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function changeRiderPassword({
+  riderId,
+  currentSessionId = null,
+  currentPassword,
+  newPasswordHash,
+  verifyPasswordFn,
+}) {
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const curRes = await client.query(
+      `SELECT id, status, password_hash FROM riders WHERE id = $1 FOR UPDATE`,
+      [riderId]
+    );
+    const rider = curRes.rows[0];
+    if (!rider || rider.status !== "active") {
+      await client.query("ROLLBACK");
+      return { ok: false, status: 403, code: "ACCOUNT_REVOKED", error: "Rider account is not active." };
+    }
+    if (!verifyPasswordFn(currentPassword, rider.password_hash)) {
+      await client.query("ROLLBACK");
+      return { ok: false, status: 403, code: "INVALID_CURRENT_PASSWORD", error: "Current password is incorrect." };
+    }
+
+    await client.query(
+      `UPDATE riders SET password_hash = $2, updated_at = NOW() WHERE id = $1`,
+      [riderId, newPasswordHash]
+    );
+
+    // Revoke all other sessions while preserving the current authenticated session
+    if (currentSessionId) {
+      await client.query(
+        `UPDATE rider_sessions
+         SET revoked_at = NOW()
+         WHERE rider_id = $1 AND id <> $2 AND revoked_at IS NULL`,
+        [riderId, currentSessionId]
+      );
+    } else {
+      await client.query(
+        `UPDATE rider_sessions SET revoked_at = NOW() WHERE rider_id = $1 AND revoked_at IS NULL`,
+        [riderId]
+      );
+    }
+
+    await client.query("COMMIT");
+    await authSessionCache.invalidateAllRiderSessions(riderId);
+    return { ok: true };
+  } catch (err) {
+    await client.query("ROLLBACK");
     throw err;
   } finally {
     client.release();
