@@ -17,6 +17,7 @@ import {
   Loader2,
   MapPin,
   MessageSquare,
+  RefreshCw,
   Trash2,
   Users,
   XCircle,
@@ -32,7 +33,9 @@ import {
   buildBranchTimeSlots,
   describeServerReservationOutcome,
   filterReservationBranches,
+  formatIstDateString,
   getReservationDateBounds,
+  resolveInitialReservationDate,
 } from "@/lib/reservationSlots";
 import { buildAuthHref } from "@/lib/safeRedirect";
 import type { Branch } from "@/lib/types";
@@ -321,7 +324,13 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
 
   // Booking form state
   const [branchId, setBranchId] = useState(eligibleBranches[0]?.id ?? "");
-  const [dateStr, setDateStr] = useState(dateBounds.minDate);
+  const [dateStr, setDateStr] = useState(() =>
+    resolveInitialReservationDate(
+      eligibleBranches[0] ?? null,
+      RESERVATION_DEFAULT_DURATION_MINUTES
+    )
+  );
+  const [dateManuallySelected, setDateManuallySelected] = useState(false);
   const [timeVal, setTimeVal] = useState("");
   const [durationMinutes, setDurationMinutes] = useState<number>(
     RESERVATION_DEFAULT_DURATION_MINUTES
@@ -335,6 +344,7 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
   const [layoutMode, setLayoutMode] = useState<LayoutMode>("layout");
   const [selectedSection, setSelectedSection] = useState<string>("all");
   const [checking, setChecking] = useState(false);
+  const [availabilityTick, setAvailabilityTick] = useState(0);
   const [availabilityMeta, setAvailabilityMeta] =
     useState<AvailabilitySummary | null>(null);
   const [availabilityError, setAvailabilityError] = useState("");
@@ -473,6 +483,26 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
     [timeSlots, effectiveTimeVal]
   );
 
+  const shorterTodaySlots = useMemo(() => {
+    if (!selectedBranch || timeSlots.length > 0 || durationMinutes <= 60) {
+      return [];
+    }
+    return buildBranchTimeSlots(selectedBranch, dateStr, 60);
+  }, [selectedBranch, timeSlots.length, durationMinutes, dateStr]);
+
+  const nextBookableDate = useMemo(() => {
+    if (!selectedBranch || timeSlots.length > 0) return "";
+    const tomorrow = formatIstDateString(snapshotNowMs + 24 * 60 * 60_000);
+    if (
+      dateStr < tomorrow &&
+      tomorrow <= dateBounds.maxDate &&
+      buildBranchTimeSlots(selectedBranch, tomorrow, durationMinutes, snapshotNowMs).length > 0
+    ) {
+      return tomorrow;
+    }
+    return "";
+  }, [selectedBranch, timeSlots.length, dateStr, dateBounds.maxDate, durationMinutes, snapshotNowMs]);
+
   const overlappingReservation = useMemo(() => {
     if (!selectedSlot || activeReservations.length === 0) return null;
     const startMs = Date.parse(selectedSlot.startIso);
@@ -557,7 +587,7 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
     })();
 
     return () => controller.abort();
-  }, [selectedBranch, selectedSlot, durationMinutes, guestCount]);
+  }, [selectedBranch, selectedSlot, durationMinutes, guestCount, availabilityTick]);
 
   const allTables: LayoutTable[] = useMemo(() => {
     if (Array.isArray(availabilityMeta?.allTables) && availabilityMeta.allTables.length > 0) {
@@ -1051,6 +1081,12 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
                 setBranchId(val);
                 setSelectedTableId("");
                 setSelectedSection("all");
+                if (!dateManuallySelected) {
+                  const nextBranch = eligibleBranches.find((b) => b.id === val) ?? null;
+                  setDateStr(
+                    resolveInitialReservationDate(nextBranch, durationMinutes)
+                  );
+                }
               }}
               options={eligibleBranches.map((b) => ({
                 value: b.id,
@@ -1076,7 +1112,10 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
                 min={dateBounds.minDate}
                 max={dateBounds.maxDate}
                 value={dateStr}
-                onChange={(e) => setDateStr(e.target.value)}
+                onChange={(e) => {
+                  setDateManuallySelected(true);
+                  setDateStr(e.target.value);
+                }}
                 aria-label="Reservation date"
                 className="min-h-[46px] w-full rounded-xl border border-[#DFD2C5] bg-white px-3 text-xs font-semibold text-[#241309] outline-none transition focus:border-[#E0530D]"
               />
@@ -1297,7 +1336,14 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
 
           <button
             type="submit"
-            disabled={submitting || Boolean(overlappingReservation)}
+            disabled={
+              submitting ||
+              checking ||
+              !selectedSlot ||
+              Boolean(overlappingReservation) ||
+              availabilityMeta?.statusReason === "ALL_TABLES_RESERVED" ||
+              availabilityMeta?.statusReason === "EXCEEDS_MAX_CAPACITY"
+            }
             className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#E0530D] px-6 text-[15px] font-bold text-white shadow-[0_8px_20px_rgba(224,83,13,0.25)] transition hover:bg-[#C84E10] disabled:cursor-not-allowed disabled:opacity-55"
           >
             {submitting ? (
@@ -1360,34 +1406,85 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
               </button>
             </div>
 
-            {sections.length > 0 && (
-              <CustomDropdown
-                id="resv-section-filter"
-                name="selectedSection"
-                ariaLabel="Filter by floor or section"
-                variant="pill"
-                align="left"
-                value={selectedSection}
-                onChange={(val) => setSelectedSection(val)}
-                options={[
-                  { value: "all", label: "All Sections" },
-                  ...sections.map((sec) => ({ value: sec, label: sec })),
-                ]}
-                className="w-auto shrink-0"
-                buttonClassName="min-h-[38px] max-w-[220px] rounded-xl px-3 text-xs font-bold"
-              />
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {sections.length > 0 && (
+                <CustomDropdown
+                  id="resv-section-filter"
+                  name="selectedSection"
+                  ariaLabel="Filter by floor or section"
+                  variant="pill"
+                  align="left"
+                  value={selectedSection}
+                  onChange={(val) => setSelectedSection(val)}
+                  options={[
+                    { value: "all", label: "All Sections" },
+                    ...sections.map((sec) => ({ value: sec, label: sec })),
+                  ]}
+                  className="w-auto shrink-0"
+                  buttonClassName="min-h-[38px] max-w-[220px] rounded-xl px-3 text-xs font-bold"
+                />
+              )}
+
+              {selectedSlot && (
+                <button
+                  type="button"
+                  disabled={checking}
+                  onClick={() => setAvailabilityTick((t) => t + 1)}
+                  aria-label="Refresh availability"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DFD2C5] bg-white px-3 text-xs font-bold text-[#241309] transition hover:border-[#E0530D] hover:text-[#C84E10] disabled:opacity-55"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${checking ? "animate-spin text-[#E0530D]" : ""}`}
+                    aria-hidden="true"
+                  />
+                  <span>Check Availability</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Availability Count Summary */}
           {!checking && !availabilityError && availabilityMeta && allTables.length > 0 && (
-            <p className="mt-3 text-xs font-semibold text-[#574940]">
-              {availabilityMeta.availableTableCount ?? 0} of{" "}
-              {availabilityMeta.matchingCapacityCount ?? 0} suitable tables available
-              {availabilityMeta.reservedTableCount
-                ? ` · ${availabilityMeta.reservedTableCount} occupied for this slot`
-                : ""}
-            </p>
+            <div className="mt-3 space-y-2">
+              <p
+                role="status"
+                aria-live="polite"
+                className="text-xs font-semibold text-[#574940]"
+              >
+                {availabilityMeta.availableTableCount ?? 0} of{" "}
+                {availabilityMeta.matchingCapacityCount ?? 0} suitable tables available
+                {availabilityMeta.reservedTableCount
+                  ? ` · ${availabilityMeta.reservedTableCount} occupied for this slot`
+                  : ""}
+              </p>
+
+              {availabilityMeta.statusReason === "EXCEEDS_MAX_CAPACITY" && (
+                <p
+                  role="alert"
+                  className="flex items-center gap-2 rounded-xl border border-[#F4D6B8] bg-[#FFF6EC] px-3 py-2 text-xs font-semibold text-[#7C2D12]"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0 text-[#E0530D]" aria-hidden="true" />
+                  <span>
+                    No single table seats {guestCount} guests at this branch
+                    {availabilityMeta.maxTableCapacity
+                      ? ` (largest table seats ${availabilityMeta.maxTableCapacity}).`
+                      : "."}
+                  </span>
+                </p>
+              )}
+
+              {availabilityMeta.statusReason === "ALL_TABLES_RESERVED" && (
+                <p
+                  role="alert"
+                  className="flex items-center gap-2 rounded-xl border border-[#F3C8CD] bg-[#FEF2F2] px-3 py-2 text-xs font-semibold text-[#991B1B]"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    All suitable tables are already reserved for this time slot. Try another time or date.
+                  </span>
+                </p>
+              )}
+            </div>
           )}
 
           {/* Content Area */}
@@ -1398,9 +1495,52 @@ export function ReservationsClient({ branches }: { branches: Branch[] }) {
                 <span>Checking table availability…</span>
               </div>
             ) : availabilityError ? (
-              <div className="flex min-h-[300px] flex-1 flex-col items-center justify-center gap-2 rounded-2xl border border-[#F3C8CD] bg-[#FEF2F2] px-6 text-center text-xs font-semibold text-[#991B1B]">
+              <div className="flex min-h-[300px] flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-[#F3C8CD] bg-[#FEF2F2] px-6 text-center text-xs font-semibold text-[#991B1B]">
                 <AlertCircle className="h-5 w-5" aria-hidden="true" />
                 <span>{availabilityError}</span>
+                <button
+                  type="button"
+                  onClick={() => setAvailabilityTick((t) => t + 1)}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#DC2626]/40 bg-white px-4 text-xs font-bold text-[#991B1B] hover:bg-[#FEE2E2]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Retry</span>
+                </button>
+              </div>
+            ) : !selectedSlot ? (
+              <div className="flex min-h-[340px] flex-1 flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-[#E4D5C5] bg-[#FAF4EC] px-6 py-10 text-center">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF1E6] text-[#E0530D]">
+                  <Clock className="h-6 w-6" aria-hidden="true" />
+                </span>
+                <h2 className="mt-1 font-serif text-xl font-bold text-[#241309]">
+                  No {durationMinutes}-min slots left on {formatShortDate(dateStr)}
+                </h2>
+                <p className="max-w-sm text-xs leading-relaxed text-[#6E5C50]">
+                  {selectedBranch?.name || "This branch"} doesn&apos;t have remaining {durationMinutes}-minute booking windows for this date. Switch to a shorter duration or check the next open day to view live tables.
+                </p>
+                <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+                  {shorterTodaySlots.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setDurationMinutes(60)}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#E0530D] bg-white px-4 text-xs font-bold text-[#C84E10] hover:bg-[#FFF5EB]"
+                    >
+                      Try 60 min today
+                    </button>
+                  )}
+                  {nextBookableDate && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDateManuallySelected(true);
+                        setDateStr(nextBookableDate);
+                      }}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#E0530D] px-4 text-xs font-bold text-white hover:bg-[#C84E10]"
+                    >
+                      Check {formatShortDate(nextBookableDate)}
+                    </button>
+                  )}
+                </div>
               </div>
             ) : allTables.length === 0 ? (
               <div className="flex min-h-[340px] flex-1 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#E4D5C5] bg-[#FAF4EC] px-6 py-10 text-center">

@@ -135,6 +135,31 @@ export function buildBranchTimeSlots(
   return slots;
 }
 
+/**
+ * Returns today (IST) when at least one valid slot remains; otherwise advances
+ * to tomorrow (if within the 90-day window and slots exist) so late-evening
+ * visitors immediately see bookable availability and published tables.
+ */
+export function resolveInitialReservationDate(
+  branch: ReservationBranchLike | null | undefined,
+  durationMinutes = RESERVATION_DEFAULT_DURATION_MINUTES,
+  nowMs = Date.now()
+): string {
+  const { minDate, maxDate } = getReservationDateBounds(nowMs);
+  if (!branch) return minDate;
+  if (buildBranchTimeSlots(branch, minDate, durationMinutes, nowMs).length > 0) {
+    return minDate;
+  }
+  const tomorrow = formatIstDateString(nowMs + 24 * 60 * 60_000);
+  if (
+    tomorrow <= maxDate &&
+    buildBranchTimeSlots(branch, tomorrow, durationMinutes, nowMs).length > 0
+  ) {
+    return tomorrow;
+  }
+  return minDate;
+}
+
 export function describeServerReservationOutcome(status?: string | null): {
   isConfirmed: boolean;
   title: string;

@@ -67,3 +67,9 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - **Tag & asset contract:** Use tag format `rider-v<MAJOR.MINOR.PATCH>` matching `versionName`, and attach the versioned APK named `MFCrider_v<MAJOR.MINOR.PATCH>.apk` (e.g., `MFCrider_v1.0.1.apk`). Never delete or overwrite an already-published version tag unless the user explicitly asks.
 - **Zero-env update checker:** `GET /rider/app-version` reads the latest published `rider-vX.Y.Z` GitHub Release automatically. Do **not** introduce separate `RIDER_APP_*` environment variables for version tracking.
 - **Explicit approval required:** Never push, tag, or publish a GitHub Release automatically.
+
+## Local Server Policy
+
+- **Never start or restart local servers:** Do not run `next dev`, `next start`, `npm run dev`, `npm run start`, API servers, or any background preview server daemon — even after builds or visual edits.
+- **Verify without serving:** Use static/build checks (`npm test`, `tsc --noEmit`, `eslint`, `npm run build`) to verify changes instead of launching a local server.
+- **Explicit override only:** Only start a local server if the user explicitly asks to start it in that specific turn.

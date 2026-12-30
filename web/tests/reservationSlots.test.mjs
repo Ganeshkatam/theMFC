@@ -8,6 +8,7 @@ import {
   describeServerReservationOutcome,
   filterReservationBranches,
   getReservationDateBounds,
+  resolveInitialReservationDate,
   toIstTimestampIso,
 } from "../src/lib/reservationSlots.ts";
 
@@ -80,6 +81,27 @@ test("describeServerReservationOutcome is strictly server-authoritative", () => 
   assert.match(confirmed.title, /confirmed/i);
 });
 
+test("resolveInitialReservationDate keeps today when slots remain and advances to tomorrow late at night", () => {
+  const branch = {
+    id: "thagarapuvalasa",
+    name: "Thagarapuvalasa",
+    openHour: 8,
+    openMinute: 0,
+    closeHour: 22,
+    closeMinute: 30,
+  };
+  // 10:00 IST -> plenty of slots today
+  const morningMs = Date.parse("2026-12-30T04:30:00.000Z");
+  assert.equal(resolveInitialReservationDate(branch, 90, morningMs), "2026-12-30");
+
+  // 21:02 IST -> no 90-min slot left today (21:30 + 90m = 23:00 > 22:30), advances to tomorrow
+  const nightMs = Date.parse("2026-12-30T15:32:00.000Z");
+  assert.equal(resolveInitialReservationDate(branch, 90, nightMs), "2026-12-31");
+
+  // 21:02 IST with 60-min duration -> 21:30-22:30 still open today
+  assert.equal(resolveInitialReservationDate(branch, 60, nightMs), "2026-12-30");
+});
+
 test("ReservationsClient avoids instant-confirmation promises, uses CustomDropdown, and links to My Account Reservations", async () => {
   const src = await fs.readFile(
     path.join(WEB_SRC, "app", "reservations", "ReservationsClient.tsx"),
@@ -97,4 +119,9 @@ test("ReservationsClient avoids instant-confirmation promises, uses CustomDropdo
   assert.match(src, /id="resv-section-filter"/);
   assert.match(src, /ariaLabel="Filter by floor or section"/);
   assert.match(src, /id="resv-section-filter"[\s\S]*?variant="pill"[\s\S]*?align="left"/);
+  assert.match(src, /resolveInitialReservationDate/);
+  assert.match(src, /Check Availability/);
+  assert.match(src, /Try 60 min today/);
+  assert.match(src, /EXCEEDS_MAX_CAPACITY/);
+  assert.match(src, /ALL_TABLES_RESERVED/);
 });
