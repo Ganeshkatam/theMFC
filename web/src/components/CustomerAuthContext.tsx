@@ -334,14 +334,19 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       if (["POST", "PUT", "PATCH", "DELETE"].includes(method) && csrfToken) {
         headers.set("X-CSRF-Token", csrfToken);
       }
-      return fetch(`${getPublicApiBase()}${path}`, {
+      const res = await fetch(`${getPublicApiBase()}${path}`, {
         ...init,
         headers,
         credentials: "include",
         cache: "no-store",
       });
+      if (res.status === 401) {
+        setCustomer(null);
+        persistCsrf("");
+      }
+      return res;
     },
-    [csrfToken]
+    [csrfToken, persistCsrf]
   );
 
   return (

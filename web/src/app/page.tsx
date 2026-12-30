@@ -1,5 +1,6 @@
 import React from "react";
 import { readStore } from "@/lib/store";
+import { resolvePrimaryBranch } from "@/lib/branchSelection";
 import { HeroSection } from "@/components/home/HeroSection";
 import { RestaurantCategoriesSection } from "@/components/home/RestaurantCategoriesSection";
 import { ActiveOffersBanner } from "@/components/home/ActiveOffersBanner";
@@ -15,7 +16,7 @@ export default async function HomePage() {
   // Tiered homepage loading: only core store data blocks SSR.
   // Below-the-fold Gallery and Reviews load on demand with expiry-checked TTL caches.
   const store = await readStore();
-  const flagship = store.branches[0];
+  const flagship = resolvePrimaryBranch(store.branches) ?? store.branches[0];
 
   return (
     <>

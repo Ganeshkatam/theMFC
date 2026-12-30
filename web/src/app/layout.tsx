@@ -6,6 +6,7 @@ import { readStoreSafe } from "@/lib/store";
 import { AppShell } from "@/components/AppShell";
 import { ServiceUnavailableView } from "@/components/feedback/ServiceUnavailableView";
 import { SiteFooter } from "@/components/SiteFooter";
+import { resolvePrimaryBranch, serializeJsonLd } from "@/lib/branchSelection";
 
 export const dynamic = "force-dynamic";
 
@@ -72,27 +73,35 @@ export default async function RootLayout({
     (route) => pathname === route || pathname.startsWith(`${route}/`)
   );
 
-  const jsonLd = {
+  const nonce = headerStore.get("x-nonce") || undefined;
+  const primaryBranch = resolvePrimaryBranch(store.branches);
+  const sameAs = [
+    store.brand.socials?.youtube,
+    store.brand.socials?.instagram,
+    store.brand.socials?.facebook,
+  ].filter((url): url is string => Boolean(url && url.trim()));
+
+  const jsonLd: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "Restaurant",
     name: store.brand.name,
     legalName: store.brand.legalName,
     servesCuisine: ["Biryani", "North Indian", "Indo-Chinese", "Tandoori", "Burgers"],
-    address: {
-      "@type": "PostalAddress",
-      streetAddress: "Door No. 1-49-163, Bheemili–Thagarapuvalasa Rd, Adarsa Nagar / Sri Nagar",
-      addressLocality: "Thagarapuvalasa, Bheemunipatnam",
-      addressRegion: "AP",
-      postalCode: "531162",
-      addressCountry: "IN",
-    },
-    telephone: "+918083444888",
-    email: store.brand.email,
-    sameAs: [
-      store.brand.socials.youtube,
-      store.brand.socials.instagram,
-      store.brand.socials.facebook,
-    ],
+    ...(primaryBranch?.address
+      ? {
+          address: {
+            "@type": "PostalAddress",
+            streetAddress: primaryBranch.address,
+            ...(primaryBranch.pin ? { postalCode: primaryBranch.pin } : {}),
+            addressCountry: "IN",
+          },
+        }
+      : {}),
+    ...(primaryBranch?.primaryPhone
+      ? { telephone: primaryBranch.primaryPhone.replace(/\s+/g, "") }
+      : {}),
+    ...(store.brand.email ? { email: store.brand.email } : {}),
+    ...(sameAs.length > 0 ? { sameAs } : {}),
   };
 
   return (
@@ -102,8 +111,9 @@ export default async function RootLayout({
     >
       <body className="min-h-full bg-white text-charcoal">
         <script
+          nonce={nonce}
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
         />
         <AppShell
           brand={store.brand}

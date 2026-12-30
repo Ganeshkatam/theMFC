@@ -9,7 +9,10 @@ export function getApiBase(): string | null {
 export function getPublicApiBase(): string {
   const raw = process.env.NEXT_PUBLIC_MFC_API_URL?.trim();
   if (raw) return raw.replace(/\/+$/, "");
-  return "http://localhost:4000";
+  if (process.env.NODE_ENV !== "production") {
+    return "http://localhost:4000";
+  }
+  return "";
 }
 
 export const SITE_CONFIG = {

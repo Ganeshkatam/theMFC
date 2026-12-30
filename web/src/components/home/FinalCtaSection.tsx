@@ -11,8 +11,9 @@ export function FinalCtaSection({
   brand: BrandInfo;
   flagship?: Branch;
 }) {
-  const phone = flagship?.primaryPhone || "+91 80834 44888";
-  const whatsappUrl = `https://wa.me/${flagship?.whatsappPhone || "918083444888"}`;
+  const phone = flagship?.primaryPhone?.trim() || "";
+  const whatsappDigits = flagship?.whatsappPhone?.replace(/\D/g, "") || "";
+  const whatsappUrl = whatsappDigits ? `https://wa.me/${whatsappDigits}` : "";
 
   return (
     <section
@@ -49,23 +50,27 @@ export function FinalCtaSection({
           </div>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-white/15 pt-6 text-xs font-medium text-white/85 sm:text-sm">
-            <a
-              href={`tel:${phone.replace(/\s+/g, "")}`}
-              className="inline-flex items-center gap-1.5 hover:text-[#F5B06C]"
-            >
-              <Phone className="h-3.5 w-3.5 text-[#F5B06C]" aria-hidden="true" />
-              {phone}
-            </a>
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 hover:text-[#F5B06C]"
-            >
-              <WhatsAppIcon className="h-3.5 w-3.5 text-[#F5B06C]" />
-              WhatsApp Us
-            </a>
-            <span>{brand.email}</span>
+            {phone && (
+              <a
+                href={`tel:${phone.replace(/\s+/g, "")}`}
+                className="inline-flex items-center gap-1.5 hover:text-[#F5B06C]"
+              >
+                <Phone className="h-3.5 w-3.5 text-[#F5B06C]" aria-hidden="true" />
+                {phone}
+              </a>
+            )}
+            {whatsappUrl && (
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 hover:text-[#F5B06C]"
+              >
+                <WhatsAppIcon className="h-3.5 w-3.5 text-[#F5B06C]" />
+                WhatsApp Us
+              </a>
+            )}
+            {brand.email && <span>{brand.email}</span>}
           </div>
         </div>
       </div>
