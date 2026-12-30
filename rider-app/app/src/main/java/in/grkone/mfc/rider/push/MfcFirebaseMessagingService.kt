@@ -53,13 +53,20 @@ class MfcFirebaseMessagingService : FirebaseMessagingService() {
 
         showAssignmentNotification(applicationContext, title, body)
 
-        // Notify active foreground UI to refresh immediately
-        sendBroadcast(Intent(ACTION_DELIVERY_UPDATED).setPackage(packageName))
+        // Notify active foreground UI to refresh and present an in-app alert banner/chime
+        sendBroadcast(
+            Intent(ACTION_DELIVERY_UPDATED)
+                .setPackage(packageName)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_BODY, body)
+        )
     }
 
     companion object {
         const val CHANNEL_ID = "mfc_rider_assignments"
         const val ACTION_DELIVERY_UPDATED = "in.grkone.mfc.rider.DELIVERY_UPDATED"
+        const val EXTRA_TITLE = "title"
+        const val EXTRA_BODY = "body"
 
         fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return

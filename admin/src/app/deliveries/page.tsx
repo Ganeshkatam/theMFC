@@ -11,8 +11,10 @@ import { DeliveryEventsModal } from "@/features/deliveries/DeliveryEventsModal";
 import { DeliveryMetricsStrip } from "@/features/deliveries/DeliveryMetricsStrip";
 import { DeliveryQueueCard } from "@/features/deliveries/DeliveryQueueCard";
 import { DeliverySettingsPanel } from "@/features/deliveries/DeliverySettingsPanel";
+import { EditRiderModal } from "@/features/deliveries/EditRiderModal";
 import { RiderAvailabilityCard } from "@/features/deliveries/RiderAvailabilityCard";
 import { RiderCashHandoversCard } from "@/features/deliveries/RiderCashHandoversCard";
+import { RiderIssuesCard } from "@/features/deliveries/RiderIssuesCard";
 import {
   computeDeliveryMetrics,
   countAssignedActiveDeliveries,
@@ -78,6 +80,7 @@ export default function DeliveriesPage() {
   }, [scopeKey]);
 
   const [addRiderOpen, setAddRiderOpen] = useState(false);
+  const [editingRider, setEditingRider] = useState<RiderRecord | null>(null);
   const [eventsDelivery, setEventsDelivery] = useState<DeliveryRecord | null>(null);
 
   const loadAll = useCallback(
@@ -424,6 +427,7 @@ export default function DeliveriesPage() {
               activeCountsByBranchRider={activeCountsByBranchRider}
               canManageRiders={permissions.canManageRiders}
               onAddRider={() => setAddRiderOpen(true)}
+              onEditRider={setEditingRider}
               onUpdateRiderStatus={handleRiderStatus}
               statusFilter={riderStatusFilter}
               onStatusFilterChange={setRiderStatusFilter}
@@ -432,6 +436,12 @@ export default function DeliveriesPage() {
               branches={branches}
               targetBranchIds={targetBranchIds}
               canReview={permissions.canManageRiders}
+              onNotify={setStatusMsg}
+            />
+            <RiderIssuesCard
+              branches={branches}
+              targetBranchIds={targetBranchIds}
+              canManage={permissions.canManageRiders}
               onNotify={setStatusMsg}
             />
           </div>
@@ -478,9 +488,16 @@ export default function DeliveriesPage() {
               activeCountsByBranchRider={activeCountsByBranchRider}
               canManageRiders={permissions.canManageRiders}
               onAddRider={() => setAddRiderOpen(true)}
+              onEditRider={setEditingRider}
               onUpdateRiderStatus={handleRiderStatus}
               statusFilter={riderStatusFilter}
               onStatusFilterChange={setRiderStatusFilter}
+            />
+            <RiderIssuesCard
+              branches={branches}
+              targetBranchIds={targetBranchIds}
+              canManage={permissions.canManageRiders}
+              onNotify={setStatusMsg}
             />
           </div>
         )}
@@ -566,6 +583,21 @@ export default function DeliveriesPage() {
         onCreated={(rider) => {
           setRiders((prev) =>
             [...prev, rider].sort((a, b) => a.name.localeCompare(b.name))
+          );
+        }}
+        onNotify={setStatusMsg}
+      />
+
+      {/* Edit Rider Modal */}
+      <EditRiderModal
+        rider={editingRider}
+        branches={branches}
+        onClose={() => setEditingRider(null)}
+        onUpdated={(updated) => {
+          setRiders((prev) =>
+            prev
+              .map((r) => (r.id === updated.id && r.branchId === updated.branchId ? updated : r))
+              .sort((a, b) => a.name.localeCompare(b.name))
           );
         }}
         onNotify={setStatusMsg}

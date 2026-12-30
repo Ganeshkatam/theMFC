@@ -24,10 +24,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Payments
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -189,7 +189,7 @@ fun CashHandoverScreen(
                 }
             }
 
-            if (hasPending && pending != null) {
+            if (hasPending) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -217,7 +217,7 @@ fun CashHandoverScreen(
                         )
                         HorizontalDivider(color = MfcColors.DividerWarm)
                         HandoverSummaryRow(
-                            icon = Icons.Rounded.ReceiptLong,
+                            icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                             label = "Orders",
                             value = "${pending.orderCount} ${if (pending.orderCount == 1) "Delivery" else "Deliveries"}",
                         )
@@ -244,7 +244,7 @@ fun CashHandoverScreen(
             Spacer(Modifier.height(8.dp))
         }
 
-        if (hasPending && pending != null) {
+        if (hasPending) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MfcColors.Card,

@@ -596,6 +596,15 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun onForegroundPushReceived(title: String?, body: String?) {
+        val alertText = listOfNotNull(
+            title?.trim()?.takeIf { it.isNotEmpty() },
+            body?.trim()?.takeIf { it.isNotEmpty() },
+        ).joinToString(" — ").ifBlank { "New delivery update received." }
+        _uiState.update { it.copy(notice = alertText) }
+        refreshDeliveries(silent = true)
+    }
+
     fun refreshDeliveries(silent: Boolean = false) {
         if (_uiState.value.rider == null) return
         viewModelScope.launch {

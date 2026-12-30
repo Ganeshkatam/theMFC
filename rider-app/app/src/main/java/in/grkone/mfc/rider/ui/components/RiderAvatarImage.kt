@@ -46,12 +46,16 @@ private suspend fun fetchAvatarBitmap(url: String): Bitmap? = withContext(Dispat
             readTimeout = 10_000
             instanceFollowRedirects = true
         }
-        conn.inputStream.use { stream ->
-            val bmp = BitmapFactory.decodeStream(stream)
-            if (bmp != null) {
-                RiderAvatarMemoryCache.put(url, bmp)
+        try {
+            conn.inputStream.use { stream ->
+                val bmp = BitmapFactory.decodeStream(stream)
+                if (bmp != null) {
+                    RiderAvatarMemoryCache.put(url, bmp)
+                }
+                bmp
             }
-            bmp
+        } finally {
+            conn.disconnect()
         }
     }.getOrNull()
 }

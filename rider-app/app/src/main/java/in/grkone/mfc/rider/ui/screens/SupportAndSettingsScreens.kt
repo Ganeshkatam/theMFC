@@ -31,16 +31,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -101,37 +99,15 @@ fun HelpSupportScreen(
                 border = BorderStroke(1.dp, MfcColors.BorderWarm),
             ) {
                 Column {
-                    MenuLinkRow(Icons.Rounded.MenuBook, "Rider Guidelines", "Pickup, COD & OTP handover rules") {
+                    MenuLinkRow(Icons.AutoMirrored.Rounded.MenuBook, "Rider Guidelines", "Pickup, COD & OTP handover rules") {
                         showGuidelines = true
                     }
                     HorizontalDivider(color = MfcColors.DividerWarm)
                     MenuLinkRow(
                         Icons.Rounded.SupportAgent,
-                        "Contact Branch Desk",
+                        "Call Branch Support",
                         if (supportPhone.isNotBlank()) supportPhone else "No branch phone listed",
                         onClick = onCallSupport,
-                    )
-                    HorizontalDivider(color = MfcColors.DividerWarm)
-                    MenuLinkRow(
-                        Icons.Rounded.Call,
-                        "Call MFC Support",
-                        if (supportPhone.isNotBlank()) supportPhone else "Unavailable",
-                        onClick = onCallSupport,
-                    )
-                    HorizontalDivider(color = MfcColors.DividerWarm)
-                    MenuLinkRow(
-                        Icons.Rounded.ReportProblem,
-                        "Report an Issue",
-                        "Delivery, payment, or app problem",
-                        onClick = onOpenReportIssue,
-                    )
-                    HorizontalDivider(color = MfcColors.DividerWarm)
-                    MenuLinkRow(
-                        Icons.Rounded.Info,
-                        "About App",
-                        "Version ${BuildConfig.VERSION_NAME}",
-                        onClick = {},
-                        showChevron = false,
                     )
                 }
             }

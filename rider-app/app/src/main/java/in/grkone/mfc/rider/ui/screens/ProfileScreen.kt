@@ -98,20 +98,14 @@ import `in`.grkone.mfc.rider.ui.components.StorefrontLineArt
 import `in`.grkone.mfc.rider.ui.components.mfcEntrance
 import `in`.grkone.mfc.rider.ui.components.mfcPressScale
 import `in`.grkone.mfc.rider.ui.theme.MfcColors
-import `in`.grkone.mfc.rider.ui.theme.MfcRiderThemeMode
 
 @Composable
 fun ProfileScreen(
     state: RiderUiState,
-    notificationsEnabled: Boolean,
-    locationEnabled: Boolean = false,
     onBack: () -> Unit,
     onToggleAvailability: () -> Unit,
-    onSelectTheme: (MfcRiderThemeMode) -> Unit,
     onOpenOrders: (OrderFilter) -> Unit,
     onOpenSecondary: (SecondaryScreen) -> Unit = {},
-    onOpenNotificationSettings: () -> Unit,
-    onRequestLocationPermission: () -> Unit = {},
     onPickAvatar: () -> Unit = {},
     onRemoveAvatar: () -> Unit = {},
     onUpdateName: (String) -> Unit = {},

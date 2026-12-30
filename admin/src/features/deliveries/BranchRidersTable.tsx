@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Mail,
   MapPin,
+  Pencil,
   Phone,
   Plus,
   Users,
@@ -28,6 +29,7 @@ interface BranchRidersTableProps {
   activeCountsByBranchRider: Map<string, number>;
   canManageRiders: boolean;
   onAddRider: () => void;
+  onEditRider?: (rider: RiderRecord) => void;
   onUpdateRiderStatus: (rider: RiderRecord, status: RiderStatus) => Promise<void>;
   statusFilter: "all" | "online" | "offline" | "inactive";
   onStatusFilterChange: (val: "all" | "online" | "offline" | "inactive") => void;
@@ -40,6 +42,7 @@ export function BranchRidersTable({
   activeCountsByBranchRider,
   canManageRiders,
   onAddRider,
+  onEditRider,
   onUpdateRiderStatus,
   statusFilter,
   onStatusFilterChange,
@@ -376,6 +379,17 @@ export function BranchRidersTable({
                       {canManageRiders && (
                         <td className="py-3 text-right">
                           <div className="inline-flex items-center gap-1.5">
+                            {onEditRider && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => onEditRider(r)}
+                                className="inline-flex items-center gap-1 rounded-full border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-ink transition hover:bg-subtle disabled:opacity-50"
+                              >
+                                <Pencil className="h-3 w-3" aria-hidden="true" />
+                                Edit
+                              </button>
+                            )}
                             {r.status !== "active" ? (
                               <button
                                 type="button"
@@ -466,7 +480,18 @@ export function BranchRidersTable({
                   </div>
 
                   {canManageRiders && (
-                    <div className="flex gap-2 pl-10 pt-0.5">
+                    <div className="flex flex-wrap gap-2 pl-10 pt-0.5">
+                      {onEditRider && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => onEditRider(r)}
+                          className="inline-flex items-center gap-1 rounded-full border border-border bg-white px-3 py-1 text-[11px] font-semibold text-ink disabled:opacity-50"
+                        >
+                          <Pencil className="h-3 w-3" aria-hidden="true" />
+                          Edit
+                        </button>
+                      )}
                       {r.status !== "active" ? (
                         <button
                           type="button"

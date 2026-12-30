@@ -671,3 +671,141 @@ export async function reviewBranchCashHandover({
     client.release();
   }
 }
+
+export async function listBranchRiderIssues(branchId, { status = null } = {}) {
+  const pool = getPool();
+  const safeStatus = status && ["open", "resolved"].includes(status) ? status : null;
+  const params = [branchId];
+  let statusFilter = "";
+  if (safeStatus) {
+    params.push(safeStatus);
+    statusFilter = "AND i.status = $2";
+  }
+
+  const { rows } = await pool.query(
+    `SELECT i.*,
+            r.name AS rider_name,
+            r.rider_code AS rider_code,
+            r.phone AS rider_phone,
+            b.short_name AS branch_name
+     FROM rider_issue_reports i
+     JOIN riders r ON r.id = i.rider_id
+     LEFT JOIN branches b ON b.id = i.branch_id
+     WHERE (
+       i.branch_id = $1
+       OR (
+         i.branch_id IS NULL
+         AND EXISTS (
+           SELECT 1 FROM rider_branch_memberships m
+           WHERE m.rider_id = i.rider_id AND m.branch_id = $1
+         )
+       )
+     )
+       ${statusFilter}
+     ORDER BY
+       CASE WHEN i.status = 'open' THEN 0 ELSE 1 END ASC,
+       i.created_at DESC
+     LIMIT 60`,
+    params
+  );
+
+  return rows.map((r) => ({
+    ...mapIssueRow(r),
+    riderName: r.rider_name,
+    riderCode: r.rider_code ?? null,
+    riderPhone: r.rider_phone ?? null,
+    branchName: r.branch_name || r.branch_id || branchId,
+  }));
+}
+
+export async function resolveBranchRiderIssue({
+  branchId,
+  issueId,
+  actor,
+  action = "resolve",
+  resolutionNote = null,
+}) {
+  if (action !== "resolve" && action !== "reopen") {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_ACTION",
+      error: "Action must be 'resolve' or 'reopen'.",
+    };
+  }
+  const cleanNote =
+    typeof resolutionNote === "string" && resolutionNote.trim()
+      ? resolutionNote.trim().slice(0, 400)
+      : null;
+
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const curRes = await client.query(
+      `SELECT i.*, b.short_name AS branch_name
+       FROM rider_issue_reports i
+       LEFT JOIN branches b ON b.id = i.branch_id
+       WHERE i.id = $1
+         AND (
+           i.branch_id = $2
+           OR (
+             i.branch_id IS NULL
+             AND EXISTS (
+               SELECT 1 FROM rider_branch_memberships m
+               WHERE m.rider_id = i.rider_id AND m.branch_id = $2
+             )
+           )
+         )
+       FOR UPDATE OF i`,
+      [issueId, branchId]
+    );
+    if (curRes.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 404,
+        code: "ISSUE_NOT_FOUND",
+        error: "Issue report not found in this branch.",
+      };
+    }
+
+    const cur = curRes.rows[0];
+    const nextStatus = action === "resolve" ? "resolved" : "open";
+    const { rows } = await client.query(
+      `UPDATE rider_issue_reports
+       SET status = $2,
+           resolved_at = CASE WHEN $2 = 'resolved' THEN NOW() ELSE NULL END
+       WHERE id = $1
+       RETURNING *`,
+      [issueId, nextStatus]
+    );
+
+    const branchName = cur.branch_name || branchId;
+    await appendRiderNotificationTx(client, {
+      riderId: cur.rider_id,
+      category: "branch",
+      title: nextStatus === "resolved" ? "Issue report resolved" : "Issue report reopened",
+      body:
+        nextStatus === "resolved"
+          ? `${branchName} marked your ${cur.category} issue resolved.${cleanNote ? ` Note: ${cleanNote}` : ""}`
+          : `${branchName} reopened your ${cur.category} issue for follow-up.${cleanNote ? ` Note: ${cleanNote}` : ""}`,
+      orderId: cur.order_id ?? null,
+    });
+
+    await client.query("COMMIT");
+    return {
+      ok: true,
+      issue: {
+        ...mapIssueRow(rows[0]),
+        branchName,
+        resolvedByEmail: actor?.email ?? null,
+      },
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}

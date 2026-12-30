@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -203,7 +204,15 @@ class MainActivity : ComponentActivity() {
             when (intent?.action) {
                 ActiveDeliveryTrackingService.ACTION_SESSION_REVOKED ->
                     viewModel.handleExternalSessionRevocation()
-                else -> viewModel.refreshDeliveries(silent = true)
+                else -> {
+                    val title = intent?.getStringExtra(MfcFirebaseMessagingService.EXTRA_TITLE)
+                    val body = intent?.getStringExtra(MfcFirebaseMessagingService.EXTRA_BODY)
+                    runCatching {
+                        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                        RingtoneManager.getRingtone(applicationContext, soundUri)?.play()
+                    }
+                    viewModel.onForegroundPushReceived(title, body)
+                }
             }
         }
     }
@@ -730,15 +739,10 @@ private fun MfcRiderAppRoot(
                                         )
                                         RiderTab.PROFILE -> ProfileScreen(
                                             state = state,
-                                            notificationsEnabled = notificationsEnabled,
-                                            locationEnabled = state.locationPermissionGranted,
                                             onBack = { viewModel.selectTab(RiderTab.HOME) },
                                             onToggleAvailability = viewModel::toggleAvailability,
-                                            onSelectTheme = viewModel::setThemeMode,
                                             onOpenOrders = viewModel::openOrdersWithFilter,
                                             onOpenSecondary = viewModel::openSecondary,
-                                            onOpenNotificationSettings = onRequestNotificationSettings,
-                                            onRequestLocationPermission = onRequestLocationPermission,
                                             onPickAvatar = onPickAvatar,
                                             onRemoveAvatar = viewModel::removeRiderAvatar,
                                             onUpdateName = viewModel::updateRiderName,

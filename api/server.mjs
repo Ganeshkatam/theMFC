@@ -73,11 +73,13 @@ import {
   createRiderIssueReport,
   getRiderPaymentSummary,
   listBranchCashHandovers,
+  listBranchRiderIssues,
   listRiderIssueReports,
   listRiderNotifications,
   markAllRiderNotificationsRead,
   markRiderNotificationRead,
   resendDeliveryOtpReminder,
+  resolveBranchRiderIssue,
   reviewBranchCashHandover,
   submitRiderCashHandover,
 } from "./db/riderOpsRepository.mjs";
@@ -6368,9 +6370,14 @@ const server = http.createServer(async (req, res) => {
       if (!genderCheck.ok) {
         return sendJson(req, res, genderCheck.status, { code: genderCheck.code, error: genderCheck.error });
       }
-      if (body.status === undefined && body.gender === undefined) {
+      if (
+        body.status === undefined &&
+        body.gender === undefined &&
+        body.name === undefined &&
+        body.phone === undefined
+      ) {
         return sendJson(req, res, 400, {
-          error: "Provide status or gender to update.",
+          error: "Provide name, phone, gender, or status to update.",
         });
       }
       if (body.status !== undefined && !isValidRiderStatus(body.status)) {
@@ -6383,9 +6390,69 @@ const server = http.createServer(async (req, res) => {
         riderId,
         status: body.status,
         gender: genderCheck.value,
+        name: body.name,
+        phone: body.phone,
       });
       if (!updated) return sendJson(req, res, 404, { error: "Rider not found in this branch." });
+      if (updated.invalid) return sendJson(req, res, 400, { error: updated.error });
+      if (updated.conflict) return sendJson(req, res, 409, { error: updated.error });
+      await appendAuditLog({
+        actor: ok.auth.user,
+        action: body.status !== undefined ? "RIDER_STATUS_UPDATED" : "RIDER_PROFILE_UPDATED",
+        targetId: riderId,
+        details: `${branchId}: ${[
+          body.name !== undefined ? "name" : null,
+          body.phone !== undefined ? "phone" : null,
+          body.gender !== undefined ? "gender" : null,
+          body.status !== undefined ? `status=${body.status}` : null,
+        ].filter(Boolean).join(", ")}`,
+      });
       return sendJson(req, res, 200, updated);
+    }
+
+    const branchRiderIssuesMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/rider-issues$/
+    );
+    if (req.method === "GET" && branchRiderIssuesMatch) {
+      const branchId = decodeURIComponent(branchRiderIssuesMatch[1]);
+      const ok = await authorizeBranch(branchId, "deliveries.view");
+      if (!ok) return;
+      const statusFilter = url.searchParams.get("status");
+      const issues = await listBranchRiderIssues(branchId, { status: statusFilter });
+      return sendJson(req, res, 200, { issues });
+    }
+
+    const branchRiderIssueResolveMatch = pathname.match(
+      /^\/admin\/v1\/branches\/([^/]+)\/rider-issues\/([^/]+)\/resolve$/
+    );
+    if (req.method === "POST" && branchRiderIssueResolveMatch) {
+      const branchId = decodeURIComponent(branchRiderIssueResolveMatch[1]);
+      const issueId = decodeURIComponent(branchRiderIssueResolveMatch[2]);
+      const ok = await authorizeBranch(branchId, "deliveries.manage");
+      if (!ok) return;
+      const body = await readBody(req);
+      const action = String(body.action || "resolve").trim().toLowerCase();
+      const note = typeof body.note === "string" ? body.note : null;
+      const result = await resolveBranchRiderIssue({
+        branchId,
+        issueId,
+        actor: ok.auth.user,
+        action,
+        resolutionNote: note,
+      });
+      if (!result.ok) {
+        return sendJson(req, res, result.status, {
+          code: result.code,
+          error: result.error,
+        });
+      }
+      await appendAuditLog({
+        actor: ok.auth.user,
+        action: action === "reopen" ? "RIDER_ISSUE_REOPENED" : "RIDER_ISSUE_RESOLVED",
+        targetId: issueId,
+        details: `${branchId}${note ? `: ${note.trim().slice(0, 200)}` : ""}`,
+      });
+      return sendJson(req, res, 200, { ok: true, issue: result.issue });
     }
 
     const branchHandoversMatch = pathname.match(
@@ -6783,7 +6850,7 @@ const server = http.createServer(async (req, res) => {
       if (!serviceKey || !supabaseUrl) {
         return sendJson(req, res, 503, { error: "Image upload is temporarily unavailable." });
       }
-      const body = await readBody(req);
+      const body = await readBody(req, 12 * 1024 * 1024);
       const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
       const contentType = String(body.contentType || "image/jpeg").toLowerCase();
       if (!allowedTypes.includes(contentType)) {

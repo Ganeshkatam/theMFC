@@ -172,10 +172,28 @@ export async function listBranchRiders(branchId) {
   });
 }
 
-export async function updateRiderAccountStatus({ branchId, riderId, status = undefined, gender = undefined }) {
+export async function updateRiderAccountStatus({
+  branchId,
+  riderId,
+  status = undefined,
+  gender = undefined,
+  name = undefined,
+  phone = undefined,
+}) {
   if (status !== undefined && !isValidRiderStatus(status)) {
-    return { invalid: true };
+    return { invalid: true, error: "status must be active, suspended, or revoked." };
   }
+  const hasName = name !== undefined;
+  const cleanName = hasName ? String(name || "").trim() : null;
+  if (hasName && (cleanName.length < 2 || cleanName.length > 80)) {
+    return { invalid: true, error: "Name must be between 2 and 80 characters." };
+  }
+  const hasPhone = phone !== undefined;
+  const cleanPhone = hasPhone ? String(phone || "").replace(/\s+/g, "") : null;
+  if (hasPhone && (cleanPhone.length < 7 || cleanPhone.length > 20 || !/^\+?[0-9-]+$/.test(cleanPhone))) {
+    return { invalid: true, error: "Enter a valid mobile number (7 to 20 digits)." };
+  }
+
   const pool = getPool();
   const client = await pool.connect();
   try {
@@ -206,10 +224,21 @@ export async function updateRiderAccountStatus({ branchId, riderId, status = und
        SET status = CASE WHEN $2::text IS NULL THEN status ELSE $2::text END,
            available = CASE WHEN $2::text IS NULL OR $2::text = 'active' THEN available ELSE FALSE END,
            gender = CASE WHEN $3::boolean THEN $4::text ELSE gender END,
+           name = CASE WHEN $5::boolean THEN $6::text ELSE name END,
+           phone = CASE WHEN $7::boolean THEN $8::text ELSE phone END,
            updated_at = NOW()
        WHERE id = $1
        RETURNING *`,
-      [riderId, status ?? null, gender !== undefined, gender ?? null]
+      [
+        riderId,
+        status ?? null,
+        gender !== undefined,
+        gender ?? null,
+        hasName,
+        cleanName,
+        hasPhone,
+        cleanPhone,
+      ]
     );
 
     // Immediately revoke all rider sessions and deactivate push tokens on suspend/revoke
@@ -232,7 +261,7 @@ export async function updateRiderAccountStatus({ branchId, riderId, status = und
         authSessionCache.invalidateAllRiderSessions(riderId),
         clearRiderPresence(riderId),
       ]);
-    } else if (gender !== undefined) {
+    } else if (gender !== undefined || hasName || hasPhone) {
       await authSessionCache.invalidateAllRiderSessions(riderId);
     }
     return {
@@ -242,6 +271,9 @@ export async function updateRiderAccountStatus({ branchId, riderId, status = und
     };
   } catch (err) {
     await client.query("ROLLBACK");
+    if (err?.code === "23505") {
+      return { conflict: true, error: "Another rider already uses this mobile number." };
+    }
     throw err;
   } finally {
     client.release();
