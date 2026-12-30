@@ -818,7 +818,11 @@ private fun MfcRiderAppRoot(
                         )
                     }
                     Text(
-                        text = update.releaseNotes,
+                        text = if (force) {
+                            "Please update MFC Rider to continue receiving and completing deliveries."
+                        } else {
+                            "A newer version of MFC Rider is ready. Update now for the latest improvements and fixes."
+                        },
                         fontSize = 13.sp,
                         lineHeight = 19.sp,
                         color = MfcColors.Ink,

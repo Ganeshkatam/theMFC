@@ -584,14 +584,6 @@ async function fetchLatestRiderRelease() {
         )
       : null;
 
-    const bodyLines = String(match.body || "")
-      .replace(/\r\n/g, "\n")
-      .split("\n")
-      .filter((l) => l.trim().length > 0)
-      .slice(0, 6)
-      .join("\n")
-      .slice(0, 500);
-
     const value = {
       platform: "android",
       latestVersionCode: 1,
@@ -599,8 +591,7 @@ async function fetchLatestRiderRelease() {
       minSupportedVersionCode: 1,
       downloadUrl: apkAsset?.browser_download_url ?? null,
       releaseNotes:
-        bodyLines ||
-        "Performance improvements, stability fixes, and updated delivery screens.",
+        "A newer version of MFC Rider is available with improvements and bug fixes.",
     };
     riderReleaseCache = { expiresAt: now + RIDER_RELEASE_CACHE_TTL_MS, value };
     return value;
