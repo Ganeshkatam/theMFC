@@ -19,7 +19,7 @@ export function getMenuItemImage(
   const url = toFrontendMediaUrl(item.imageUrl);
   if (
     url &&
-    !/\/(dish|combo|sweet|fullcake|gulab-jamun|snacks)\.webp(\?|$)/i.test(url)
+    !/\/(dish|biryaniplate|combo|sweet|fullcake|gulab-jamun|snacks)\.webp(\?|$)/i.test(url)
   ) {
     return url;
   }

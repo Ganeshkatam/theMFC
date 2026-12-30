@@ -34,6 +34,8 @@ test("toFrontendMediaUrl blocks unexpected supabase hosts, bad buckets, and trav
   assert.equal(toFrontendMediaUrl("/media/unknown/a.webp"), "");
   assert.equal(toFrontendMediaUrl("/media/menu/a.webp?token=1"), "");
   assert.equal(toFrontendMediaUrl("//evil.example.com/a.webp"), "");
+  assert.equal(toFrontendMediaUrl("/arbitrary/path.webp"), "");
+  assert.equal(toFrontendMediaUrl("/images/categories/biryani.webp"), "/images/categories/biryani.webp");
 });
 
 test("sanitizeMediaUrlsDeep removes every exposed storage URL from nested payloads", () => {

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { Leaf, UtensilsCrossed, Zap } from "lucide-react";
-import { readStore } from "@/lib/store";
+import { readStoreSafe } from "@/lib/store";
 import { MenuExplorer } from "@/components/MenuExplorer";
+import { ServiceUnavailableView } from "@/components/feedback/ServiceUnavailableView";
 import { parseMenuQuery } from "@/lib/menuQuery";
 import {
   filterV1RestaurantCategories,
@@ -14,6 +15,22 @@ export const metadata: Metadata = {
   title: "Our Menu",
   description:
     "Explore Manikanta Food Court freshly prepared restaurant menu across biryanis, curries, roti & naans, kababs, starters, fried chicken, noodles, fried rice, burgers, and more.",
+  alternates: {
+    canonical: "/menu",
+  },
+  openGraph: {
+    title: "Our Menu | Manikanta Food Court",
+    description:
+      "Explore freshly prepared biryanis, curries, roti & naans, kababs, starters, fried chicken, noodles, fried rice, and burgers at MFC.",
+    url: "/menu",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Our Menu | Manikanta Food Court",
+    description:
+      "Explore freshly prepared restaurant favourites at Manikanta Food Court.",
+  },
 };
 
 const MENU_HIGHLIGHTS = [
@@ -29,7 +46,11 @@ export default async function MenuPage({
 }) {
   const rawParams = await searchParams;
   const queryState = parseMenuQuery(rawParams);
-  const store = await readStore();
+  const storeResult = await readStoreSafe();
+  if (!storeResult.ok) {
+    return <ServiceUnavailableView />;
+  }
+  const store = storeResult.data;
   const categories = filterV1RestaurantCategories(store.categories);
   const allItems = filterV1RestaurantMenu(store.menu);
   const activeCatSet = new Set(categories.map((c) => c.id));

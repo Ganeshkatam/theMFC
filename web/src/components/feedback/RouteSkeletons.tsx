@@ -193,33 +193,34 @@ export function MenuPageSkeleton() {
       </div>
 
       <div className="mx-auto max-w-[1440px] space-y-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-12">
-        {/* Search + category pills */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <SkeletonBlock className="h-11 w-full rounded-full sm:w-80" />
-          <div className="flex gap-2">
-            <SkeletonBlock className="h-10 w-24 rounded-full" />
-            <SkeletonBlock className="h-10 w-24 rounded-full" />
-          </div>
-        </div>
-        <div className="no-scrollbar flex gap-2 overflow-hidden">
-          {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-            <SkeletonBlock key={i} className="h-9 w-24 shrink-0 rounded-full" />
+        {/* Category pills above search + filter pills (matches MenuExplorer) */}
+        <div className="no-scrollbar flex gap-2.5 overflow-hidden pb-1">
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+            <SkeletonBlock key={i} className="h-[42px] w-28 shrink-0 rounded-full" />
           ))}
         </div>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <SkeletonBlock className="h-11 w-full rounded-full lg:max-w-[400px]" />
+          <div className="flex flex-wrap gap-2">
+            <SkeletonBlock className="h-[42px] w-24 rounded-full" />
+            <SkeletonBlock className="h-[42px] w-28 rounded-full" />
+            <SkeletonBlock className="h-[42px] w-32 rounded-full" />
+            <SkeletonBlock className="h-[42px] w-20 rounded-full" />
+          </div>
+        </div>
 
-        {/* Dish cards */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+        {/* Dish cards (matches 2 / 3 / 5 column MenuExplorer grid) */}
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-5">
+          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
             <div
               key={i}
-              className="rounded-2xl border border-[#EFE3D7] bg-white p-3.5"
+              className="rounded-[16px] border border-[#EFE1D2] bg-[#FFFCF8] p-1.5 sm:rounded-[20px] sm:p-2.5"
             >
-              <SkeletonBlock className="aspect-[4/3] w-full rounded-xl" />
-              <SkeletonBlock className="mt-3 h-4 w-3/4" />
-              <SkeletonBlock className="mt-2 h-3 w-full" />
-              <div className="mt-4 flex items-center justify-between">
-                <SkeletonBlock className="h-5 w-16" />
-                <SkeletonBlock className="h-9 w-20 rounded-full" />
+              <SkeletonBlock className="aspect-[4/3] w-full rounded-[12px] sm:rounded-[14px]" />
+              <SkeletonBlock className="mt-2.5 h-4 w-3/4" />
+              <div className="mt-2.5 flex items-center justify-between gap-2">
+                <SkeletonBlock className="h-5 w-14" />
+                <SkeletonBlock className="h-[30px] w-16 rounded-full sm:h-[34px]" />
               </div>
             </div>
           ))}

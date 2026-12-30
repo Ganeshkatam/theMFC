@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
@@ -11,12 +11,15 @@ import {
   ShoppingCart,
   Star,
   Store,
+  Tag,
   X,
 } from "lucide-react";
 import type { MenuCategory, MenuItem } from "@/lib/types";
 import { formatMenuItemRate } from "@/lib/format";
 import { getMenuItemImage } from "@/lib/images";
 import { useCart } from "./CartContext";
+
+const MAX_CART_ITEM_QTY = 50;
 
 type ModalTab = "about" | "ordering";
 
@@ -47,28 +50,68 @@ export function ProductDetailModal({
   onClose: () => void;
 }) {
   const { entries, addItem } = useCart();
-  const [quantity, setQuantity] = useState(1);
-  const [weightIdx, setWeightIdx] = useState<number>(0);
-  const [tab, setTab] = useState<ModalTab>("about");
-  const [justAdded, setJustAdded] = useState(false);
-
   const variants = item && Array.isArray(item.variants) ? item.variants : [];
   const supportsWeight = variants.length > 0;
+  const defaultWeightIdx = (() => {
+    const firstAvailableIdx = variants.findIndex(
+      (v) => v.multiplier === 1 && v.available !== false
+    );
+    if (firstAvailableIdx >= 0) return firstAvailableIdx;
+    const fallbackAvailableIdx = variants.findIndex((v) => v.available !== false);
+    if (fallbackAvailableIdx >= 0) return fallbackAvailableIdx;
+    return Math.max(
+      0,
+      variants.findIndex((v) => v.multiplier === 1)
+    );
+  })();
+  const itemKey = item?.id ?? "";
+  const [quantityState, setQuantityState] = useState<{ key: string; value: number }>({
+    key: itemKey,
+    value: 1,
+  });
+  const [weightState, setWeightState] = useState<{ key: string; value: number }>({
+    key: itemKey,
+    value: defaultWeightIdx,
+  });
+  const [tabState, setTabState] = useState<{ key: string; value: ModalTab }>({
+    key: itemKey,
+    value: "about",
+  });
+  const [justAddedKey, setJustAddedKey] = useState<string | null>(null);
+  const quantity = quantityState.key === itemKey ? quantityState.value : 1;
+  const weightIdx = weightState.key === itemKey ? weightState.value : defaultWeightIdx;
+  const tab = tabState.key === itemKey ? tabState.value : "about";
+  const justAdded = justAddedKey !== null && justAddedKey === itemKey;
+  const setQuantity = (updater: number | ((prev: number) => number)) => {
+    setQuantityState((prev) => {
+      const current = prev.key === itemKey ? prev.value : 1;
+      const next = typeof updater === "function" ? updater(current) : updater;
+      return { key: itemKey, value: next };
+    });
+  };
+  const setWeightIdx = (next: number) => setWeightState({ key: itemKey, value: next });
+  const setTab = (next: ModalTab) => setTabState({ key: itemKey, value: next });
+  const setJustAdded = (next: boolean) => setJustAddedKey(next ? itemKey : null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const addedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    setQuantity(1);
-    const list = item && Array.isArray(item.variants) ? item.variants : [];
-    const defaultIdx = Math.max(
-      0,
-      list.findIndex((v) => v.multiplier === 1)
-    );
-    setWeightIdx(defaultIdx);
-    setTab("about");
-    setJustAdded(false);
-  }, [item?.id, item?.variants]);
+    return () => {
+      if (addedTimerRef.current !== null) {
+        window.clearTimeout(addedTimerRef.current);
+      }
+    };
+  }, []);
 
   const activeWeight = supportsWeight ? variants[weightIdx] ?? variants[0] : null;
   const activePackMultiplier = activeWeight?.multiplier ?? 1;
+  const activeVariantId = activeWeight?.id ?? null;
+  const isVariantAvailable = activeWeight ? activeWeight.available !== false : true;
+  const canOrder = Boolean(item?.available && isVariantAvailable);
+  const showOffer =
+    !supportsWeight &&
+    Boolean(item?.activeOffer && item.activeOffer.discountInr > 0);
   const inCartQty = item
     ? entries.reduce(
         (sum, e) =>
@@ -78,24 +121,78 @@ export function ProductDetailModal({
         0
       )
     : 0;
+  const remainingCap = Math.max(0, MAX_CART_ITEM_QTY - inCartQty);
+  const effectiveQty = remainingCap > 0 ? Math.min(quantity, remainingCap) : 0;
   const unitPrice = item
     ? activeWeight
       ? getVariantPrice(item, activeWeight)
-      : item.rate
+      : showOffer && item.activeOffer
+        ? item.activeOffer.sellingPrice
+        : item.rate
     : null;
   const displayUnit = activeWeight ? activeWeight.label : item?.unit ?? "";
 
   useEffect(() => {
     if (!item) return;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    const focusTimer = window.requestAnimationFrame(() => {
+      const root = dialogRef.current;
+      if (!root) return;
+      const firstFocusable = root.querySelector<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      (firstFocusable ?? root).focus();
+    });
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const root = dialogRef.current;
+      if (!root) return;
+      const focusable = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetParent !== null);
+      if (focusable.length === 0) {
+        e.preventDefault();
+        root.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey) {
+        if (active === first || !root.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !root.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.cancelAnimationFrame(focusTimer);
+      window.removeEventListener("keydown", onKeyDown);
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
+    };
   }, [item, onClose]);
 
   const handleAddToCart = () => {
-    if (!item || !item.available) return;
+    if (!item || !canOrder || remainingCap <= 0 || effectiveQty <= 0) return;
     let added = false;
     if (supportsWeight && activeWeight && activeWeight.multiplier !== 1) {
       added = addItem(
@@ -107,11 +204,17 @@ export function ProductDetailModal({
             ? `${item.note} · Selected: ${activeWeight.label}`
             : `Selected pack: ${activeWeight.label}`,
         },
-        quantity,
-        activeWeight.multiplier
+        effectiveQty,
+        activeWeight.multiplier,
+        activeVariantId
       );
     } else {
-      added = addItem(item, quantity, supportsWeight ? 1 : undefined);
+      added = addItem(
+        item,
+        effectiveQty,
+        supportsWeight ? 1 : undefined,
+        supportsWeight ? activeVariantId : null
+      );
     }
     if (!added) {
       // Waiting for explicit multi-location confirmation — close modal cleanly without misleading "Added" flash
@@ -119,7 +222,11 @@ export function ProductDetailModal({
       return;
     }
     setJustAdded(true);
-    window.setTimeout(() => {
+    if (addedTimerRef.current !== null) {
+      window.clearTimeout(addedTimerRef.current);
+    }
+    addedTimerRef.current = window.setTimeout(() => {
+      addedTimerRef.current = null;
       setJustAdded(false);
       onClose();
     }, 650);
@@ -146,11 +253,13 @@ export function ProductDetailModal({
 
           {/* Modal Surface */}
           <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ duration: 0.22 }}
-            className="relative z-10 max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-[24px] border border-[#EFE3D7] bg-[#FFFBF7] shadow-[0_28px_80px_rgba(42,24,16,0.32)]"
+            className="relative z-10 max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-[24px] border border-[#EFE3D7] bg-[#FFFBF7] shadow-[0_28px_80px_rgba(42,24,16,0.32)] focus:outline-none"
           >
             {/* Close Button */}
             <button
@@ -173,16 +282,26 @@ export function ProductDetailModal({
                     className="h-full w-full object-cover"
                   />
 
-                  {item.featured && (
-                    <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#FBE7C6] px-3 py-1 text-xs font-bold text-[#8A4A0B] shadow-xs">
-                      <Star className="h-3.5 w-3.5 fill-[#D95B16] text-[#D95B16]" />
-                      Featured
-                    </span>
+                  {((showOffer && item.activeOffer) || item.featured) && (
+                    <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
+                      {showOffer && item.activeOffer && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#C2410C] px-3 py-1 text-xs font-bold text-white shadow-xs">
+                          <Tag className="h-3 w-3" aria-hidden="true" />
+                          {item.activeOffer.offerLabel}
+                        </span>
+                      )}
+                      {item.featured && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#FBE7C6] px-3 py-1 text-xs font-bold text-[#8A4A0B] shadow-xs">
+                          <Star className="h-3.5 w-3.5 fill-[#D95B16] text-[#D95B16]" aria-hidden="true" />
+                          Featured
+                        </span>
+                      )}
+                    </div>
                   )}
 
-                  {!item.available && (
+                  {!canOrder && (
                     <span className="absolute bottom-3 left-3 rounded-full bg-[#2A1810]/85 px-3 py-1 text-xs font-bold uppercase tracking-wide text-white">
-                      Currently Unavailable
+                      {!item.available ? "Currently Unavailable" : "Option Sold Out"}
                     </span>
                   )}
                 </div>
@@ -235,13 +354,27 @@ export function ProductDetailModal({
                     {unitPrice !== null ? (
                       <>
                         <span className="text-3xl font-extrabold text-[#2A1810] tabular-nums">
-                          ₹{unitPrice * quantity}
+                          ₹{unitPrice * (effectiveQty > 0 ? effectiveQty : 1)}
                         </span>
+                        {showOffer && item.activeOffer && (
+                          <span className="text-base font-semibold text-[#8A786D] line-through tabular-nums">
+                            ₹
+                            {item.activeOffer.originalPrice *
+                              (effectiveQty > 0 ? effectiveQty : 1)}
+                          </span>
+                        )}
                         <span className="text-sm font-medium text-[#7A685E]">
-                          {quantity > 1
+                          {effectiveQty > 1
                             ? `(₹${unitPrice} / ${displayUnit})`
                             : `/ ${displayUnit}`}
                         </span>
+                        {showOffer && item.activeOffer && (
+                          <span className="inline-flex items-center rounded-full bg-[#FFF0E0] px-2 py-0.5 text-[11px] font-bold text-[#C2410C]">
+                            Save ₹
+                            {item.activeOffer.discountInr *
+                              (effectiveQty > 0 ? effectiveQty : 1)}
+                          </span>
+                        )}
                       </>
                     ) : (
                       <span className="inline-flex items-center rounded-xl bg-[#FDEEE2] px-3 py-1.5 text-sm font-bold text-[#C84E10]">
@@ -269,14 +402,16 @@ export function ProductDetailModal({
                         {variants.map((opt, idx) => {
                           const selected = idx === weightIdx;
                           const optPrice = getVariantPrice(item, opt);
+                          const optAvailable = opt.available !== false;
                           return (
                             <button
                               key={opt.label}
                               type="button"
                               role="radio"
                               aria-checked={selected}
+                              disabled={!optAvailable}
                               onClick={() => setWeightIdx(idx)}
-                              className={`relative flex flex-col items-center justify-center rounded-xl border px-3 py-2.5 text-center transition ${
+                              className={`relative flex flex-col items-center justify-center rounded-xl border px-3 py-2.5 text-center transition disabled:cursor-not-allowed disabled:opacity-50 ${
                                 selected
                                   ? "border-[#C84E10] bg-[#FDEEE2] text-[#2A1810] shadow-[0_4px_12px_rgba(200,78,16,0.12)]"
                                   : "border-[#E5D5C5] bg-white text-[#4B3A32] hover:border-[#C84E10]/50"
@@ -290,15 +425,27 @@ export function ProductDetailModal({
                                   <Check className="h-2.5 w-2.5 stroke-[3]" />
                                 </span>
                               )}
-                              <span className="text-xs font-bold sm:text-sm">
+                              <span
+                                className={`text-xs font-bold sm:text-sm ${
+                                  optAvailable ? "" : "line-through"
+                                }`}
+                              >
                                 {opt.label}
                               </span>
                               <span
                                 className={`mt-0.5 text-[11px] font-semibold tabular-nums ${
-                                  selected ? "text-[#C84E10]" : "text-[#7A685E]"
+                                  !optAvailable
+                                    ? "text-[#7A685E]"
+                                    : selected
+                                      ? "text-[#C84E10]"
+                                      : "text-[#7A685E]"
                                 }`}
                               >
-                                {optPrice !== null ? `₹${optPrice}` : "In-store"}
+                                {!optAvailable
+                                  ? "Sold out"
+                                  : optPrice !== null
+                                    ? `₹${optPrice}`
+                                    : "In-store"}
                               </span>
                             </button>
                           );
@@ -327,20 +474,24 @@ export function ProductDetailModal({
                   <div className="inline-flex h-12 items-center rounded-xl border border-[#E5D5C5] bg-white">
                     <button
                       type="button"
-                      disabled={!item.available || quantity <= 1}
-                      onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                      disabled={!canOrder || remainingCap <= 0 || effectiveQty <= 1}
+                      onClick={() =>
+                        setQuantity((q) => Math.max(1, Math.min(q, remainingCap) - 1))
+                      }
                       aria-label="Decrease quantity"
                       className="px-3.5 text-[#2A1810] hover:text-[#C84E10] disabled:opacity-40"
                     >
                       <Minus className="h-4 w-4" />
                     </button>
                     <span className="min-w-7 text-center text-base font-bold tabular-nums">
-                      {quantity}
+                      {effectiveQty}
                     </span>
                     <button
                       type="button"
-                      disabled={!item.available || quantity >= 20}
-                      onClick={() => setQuantity((q) => Math.min(20, q + 1))}
+                      disabled={!canOrder || remainingCap <= 0 || effectiveQty >= remainingCap}
+                      onClick={() =>
+                        setQuantity((q) => Math.min(remainingCap, Math.max(1, q) + 1))
+                      }
                       aria-label="Increase quantity"
                       className="px-3.5 text-[#2A1810] hover:text-[#C84E10] disabled:opacity-40"
                     >
@@ -350,7 +501,7 @@ export function ProductDetailModal({
 
                   <button
                     type="button"
-                    disabled={!item.available}
+                    disabled={!canOrder || remainingCap <= 0}
                     onClick={handleAddToCart}
                     className={`inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-45 ${
                       justAdded
@@ -363,12 +514,14 @@ export function ProductDetailModal({
                         <Check className="h-4 w-4" />
                         Added to Cart
                       </>
-                    ) : !item.available ? (
+                    ) : !canOrder ? (
                       "Unavailable"
+                    ) : remainingCap <= 0 ? (
+                      `Max ${MAX_CART_ITEM_QTY} in Bag`
                     ) : (
                       <>
                         <ShoppingCart className="h-4 w-4" />
-                        {inCartQty > 0 ? `Add ${quantity} More` : "Add to Cart"}
+                        {inCartQty > 0 ? `Add ${effectiveQty} More` : "Add to Cart"}
                       </>
                     )}
                   </button>

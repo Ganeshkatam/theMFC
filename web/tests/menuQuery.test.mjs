@@ -130,6 +130,42 @@ test("buildLegacyCategoryRedirectHref preserves query params when redirecting /m
     buildLegacyCategoryRedirectHref("starters", { q: "paneer", sort: "price_asc", diet: "veg" }),
     "/menu?category=starters&q=paneer&sort=price_asc&diet=veg"
   );
+  // Higher-precedence ids/categories keep explicit precedence cleanly
+  assert.equal(
+    buildLegacyCategoryRedirectHref("biryani", { ids: "foo-item" }),
+    "/menu?ids=foo-item"
+  );
+  assert.equal(
+    buildLegacyCategoryRedirectHref("biryani", { categories: "curries,kababs" }),
+    "/menu?categories=curries%2Ckababs"
+  );
+});
+
+test("Step 1 menu correctness guards stay wired across images, explorer, modal, and page", async () => {
+  const imagesSrc = await fs.readFile(path.join(WEB_SRC, "lib/images.ts"), "utf8");
+  assert.match(imagesSrc, /biryaniplate/, "getMenuItemImage must fall back biryaniplate.webp placeholders");
+
+  const menuPageSrc = await fs.readFile(path.join(WEB_SRC, "app/menu/page.tsx"), "utf8");
+  assert.match(menuPageSrc, /readStoreSafe\(\)/, "MenuPage should use readStoreSafe()");
+  assert.doesNotMatch(menuPageSrc, /branchId/, "MenuPage SSR must not scope by branchId");
+  assert.match(menuPageSrc, /canonical:\s*"\/menu"/, "MenuPage metadata must define canonical URL");
+
+  const explorerSrc = await fs.readFile(path.join(WEB_SRC, "components/MenuExplorer.tsx"), "utf8");
+  assert.match(explorerSrc, /variant\.id \?\? null/, "MenuExplorer must pass variant.id to addItem");
+  assert.match(explorerSrc, /aria-controls="menu-results-panel"/, "Category tabs must reference tabpanel");
+  assert.match(explorerSrc, /role="tabpanel"/, "Menu results must use role=tabpanel");
+  assert.match(explorerSrc, /Previous \$\{category\.label\} dishes/, "Carousels must include previous button");
+  assert.match(explorerSrc, /Next \$\{category\.label\} dishes/, "Carousels must include next button");
+  assert.match(explorerSrc, /categoryLabelById/, "Search must match category display labels");
+  assert.match(explorerSrc, /prefers-reduced-motion: reduce/, "Scroll helpers must respect reduced motion");
+  assert.match(explorerSrc, /Sort:\{" "\}/, "Sort filter must render a removable active chip");
+
+  const modalSrc = await fs.readFile(path.join(WEB_SRC, "components/ProductDetailModal.tsx"), "utf8");
+  assert.match(modalSrc, /activeOffer/, "ProductDetailModal must display active offers");
+  assert.match(modalSrc, /MAX_CART_ITEM_QTY = 50/, "ProductDetailModal must match CartContext max qty 50");
+  assert.match(modalSrc, /activeVariantId/, "ProductDetailModal must pass variantId to addItem");
+  assert.match(modalSrc, /optAvailable/, "ProductDetailModal must disable unavailable variants");
+  assert.match(modalSrc, /previousFocusRef/, "ProductDetailModal must restore focus on close");
 });
 
 test("legacy category route permanently redirects and navigation links use canonical /menu?category=", async () => {

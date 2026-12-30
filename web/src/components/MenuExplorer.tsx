@@ -8,6 +8,8 @@ import {
   Beef,
   Check,
   ChefHat,
+  ChevronLeft,
+  ChevronRight,
   Coffee,
   CupSoda,
   Drumstick,
@@ -15,7 +17,6 @@ import {
   GlassWater,
   LayoutGrid,
   Leaf,
-  Loader2,
   Minus,
   Plus,
   Sandwich,
@@ -107,6 +108,15 @@ const CATEGORY_ICONS: Record<
   beverages: Coffee,
 };
 
+function getDefaultVariantIdx(variants: ReturnType<typeof getItemVariants>): number {
+  if (variants.length === 0) return 0;
+  const baseAvail = variants.findIndex((v) => v.multiplier === 1 && v.available !== false);
+  if (baseAvail >= 0) return baseAvail;
+  const anyAvail = variants.findIndex((v) => v.available !== false);
+  if (anyAvail >= 0) return anyAvail;
+  return Math.max(0, variants.findIndex((v) => v.multiplier === 1));
+}
+
 function getCartLineKey(productId: string, packMultiplier?: number): string {
   return `${productId}::${packMultiplier ?? 1}`;
 }
@@ -133,15 +143,14 @@ function MenuDishCard({
   eager?: boolean;
 }) {
   const variants = getItemVariants(item);
-  const defaultIdx =
-    variants.length > 0
-      ? Math.max(0, variants.findIndex((v) => v.multiplier === 1))
-      : 0;
+  const defaultIdx = getDefaultVariantIdx(variants);
   const activeVariant =
     variants.length > 0
       ? variants[selectedVariantIdx ?? defaultIdx] ?? variants[0]
       : null;
   const activePackMultiplier = activeVariant?.multiplier;
+  const isVariantAvailable = activeVariant ? activeVariant.available !== false : true;
+  const canOrder = item.available && isVariantAvailable;
   const activeCartQty = cartQtyMap.get(getCartLineKey(item.id, activePackMultiplier)) ?? 0;
   const totalInCartQty =
     variants.length > 0
@@ -181,23 +190,27 @@ function MenuDishCard({
         />
 
         {(showOffer && item.activeOffer) || item.featured ? (
-          <div className="pointer-events-none absolute left-2 top-2 flex max-w-[calc(100%-4.25rem)] flex-wrap items-center gap-1">
+          <div className="pointer-events-none absolute left-2 top-2 flex max-w-[calc(100%-4.5rem)] flex-nowrap items-center gap-1 overflow-hidden">
             {showOffer && item.activeOffer ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#C2410C] px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
-                <Tag className="h-2.5 w-2.5" aria-hidden="true" />
-                {item.activeOffer.offerLabel}
+              <span className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-[#C2410C] px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
+                <Tag className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{item.activeOffer.offerLabel}</span>
               </span>
             ) : null}
             {item.featured ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#FBE7C6]/95 px-2 py-0.5 text-[10.5px] font-bold text-[#8A4A0B] shadow-2xs">
-                <Star className="h-2.5 w-2.5 fill-[#D95B16] text-[#D95B16]" aria-hidden="true" />
+              <span
+                className={`items-center gap-1 rounded-full bg-[#FBE7C6]/95 px-2 py-0.5 text-[10.5px] font-bold text-[#8A4A0B] shadow-2xs ${
+                  showOffer && item.activeOffer ? "hidden sm:inline-flex" : "inline-flex"
+                }`}
+              >
+                <Star className="h-2.5 w-2.5 shrink-0 fill-[#D95B16] text-[#D95B16]" aria-hidden="true" />
                 Popular
               </span>
             ) : null}
           </div>
         ) : null}
 
-        {!item.available ? (
+        {!canOrder ? (
           <span className="absolute right-2 top-2 rounded-full bg-[#2A1810]/85 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
             Sold Out
           </span>
@@ -249,8 +262,9 @@ function MenuDishCard({
                   <button
                     key={variant.label}
                     type="button"
+                    disabled={variant.available === false}
                     onClick={() => onSelectVariant(idx)}
-                    className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold transition ${
+                    className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold transition disabled:cursor-not-allowed disabled:opacity-45 disabled:line-through ${
                       selected
                         ? "border-[#C84E10] bg-[#FDEEE2] text-[#C84E10]"
                         : variantQty > 0
@@ -308,7 +322,7 @@ function MenuDishCard({
               </span>
               <button
                 type="button"
-                disabled={!item.available || activeCartQty >= 50}
+                disabled={!canOrder || activeCartQty >= 50}
                 aria-label={`Increase quantity of ${item.name}`}
                 onClick={() =>
                   onUpdateQty(item, activeCartQty + 1, activePackMultiplier)
@@ -321,7 +335,7 @@ function MenuDishCard({
           ) : (
             <button
               type="button"
-              disabled={!item.available}
+              disabled={!canOrder}
               onClick={onAdd}
               className={`inline-flex min-h-[30px] shrink-0 items-center justify-center gap-0.5 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-[34px] sm:gap-1 sm:px-3.5 sm:text-[12.5px] ${
                 isAdded
@@ -334,7 +348,7 @@ function MenuDishCard({
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   Added
                 </>
-              ) : !item.available ? (
+              ) : !canOrder ? (
                 "Unavailable"
               ) : (
                 <>
@@ -351,6 +365,11 @@ function MenuDishCard({
 }
 
 function getEffectiveItemPrice(item: MenuItem): number | null {
+  const variants = getItemVariants(item);
+  if (variants.length > 0) {
+    const defaultVariant = variants[getDefaultVariantIdx(variants)] ?? variants[0];
+    return getVariantPrice(item, defaultVariant);
+  }
   if (item.activeOffer && item.activeOffer.discountInr > 0) {
     return item.activeOffer.sellingPrice;
   }
@@ -360,7 +379,8 @@ function getEffectiveItemPrice(item: MenuItem): number | null {
 function filterAndPaginateLocal(
   items: MenuItem[],
   scopedCatIds: Set<string>,
-  state: MenuQueryState
+  state: MenuQueryState,
+  categoryLabelById: Map<string, string>
 ): { items: MenuItem[]; pagination: MenuPaginationMeta } {
   const q = state.q.trim().toLowerCase();
   const filtered = filterV1RestaurantMenu(items).filter((item) => {
@@ -390,7 +410,8 @@ function filterAndPaginateLocal(
       !item.name.toLowerCase().includes(q) &&
       !(item.description ?? "").toLowerCase().includes(q) &&
       !(item.note ?? "").toLowerCase().includes(q) &&
-      !item.category.toLowerCase().includes(q)
+      !item.category.toLowerCase().includes(q) &&
+      !(categoryLabelById.get(item.category) ?? "").toLowerCase().includes(q)
     ) {
       return false;
     }
@@ -551,7 +572,31 @@ function CategoryCarouselRow({
   onViewAll: () => void;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
+  const prevBtnRef = useRef<HTMLButtonElement>(null);
+  const nextBtnRef = useRef<HTMLButtonElement>(null);
   const { canLeft, canRight } = useHorizontalScroll(trackRef, items.length);
+
+  // Redirect focus to the opposite arrow control if the focused button becomes disabled at an edge
+  useEffect(() => {
+    if (!canLeft && document.activeElement === prevBtnRef.current && canRight) {
+      nextBtnRef.current?.focus();
+    } else if (!canRight && document.activeElement === nextBtnRef.current && canLeft) {
+      prevBtnRef.current?.focus();
+    }
+  }, [canLeft, canRight]);
+
+  const scrollTrack = (direction: -1 | 1) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const step = Math.max(240, Math.round(el.clientWidth * 0.8));
+    el.scrollBy({
+      left: direction * step,
+      behavior: prefersReduced ? "auto" : "smooth",
+    });
+  };
 
   return (
     <section
@@ -573,14 +618,41 @@ function CategoryCarouselRow({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onViewAll}
-          className="inline-flex shrink-0 items-center gap-1.5 text-sm font-bold text-[#C84E10] transition hover:underline"
-        >
-          <span>View All</span>
-          <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </button>
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          {(canLeft || canRight) && (
+            <div className="hidden items-center gap-1.5 sm:flex">
+              <button
+                ref={prevBtnRef}
+                type="button"
+                disabled={!canLeft}
+                onClick={() => scrollTrack(-1)}
+                aria-label={`Previous ${category.label} dishes`}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#DECBB8] bg-[#FFFCF8] text-[#241309] touch-manipulation transition hover:border-[#C84E10] hover:text-[#C84E10] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                ref={nextBtnRef}
+                type="button"
+                disabled={!canRight}
+                onClick={() => scrollTrack(1)}
+                aria-label={`Next ${category.label} dishes`}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#DECBB8] bg-[#FFFCF8] text-[#241309] touch-manipulation transition hover:border-[#C84E10] hover:text-[#C84E10] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onViewAll}
+            className="inline-flex shrink-0 items-center gap-1.5 text-sm font-bold text-[#C84E10] transition hover:underline"
+          >
+            <span>View All</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       <div className="relative">
@@ -635,8 +707,6 @@ export function MenuExplorer({
   defaultFloor = "all",
   defaultCategory,
   initialState,
-  initialPageItems,
-  initialPagination,
   initialInvalidCategory = false,
   compact = false,
 }: {
@@ -645,8 +715,6 @@ export function MenuExplorer({
   defaultFloor?: "all" | FloorType;
   defaultCategory?: MenuCategoryId;
   initialState?: MenuQueryState;
-  initialPageItems?: MenuItem[];
-  initialPagination?: MenuPaginationMeta;
   initialInvalidCategory?: boolean;
   compact?: boolean;
 }) {
@@ -681,24 +749,32 @@ export function MenuExplorer({
 
   const [searchDraft, setSearchDraft] = useState(queryState.q);
   const debounceTimerRef = useRef<number | null>(null);
+  const addedTimerRef = useRef<number | null>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [packIdxById, setPackIdxById] = useState<Record<string, number>>({});
   const [addedId, setAddedId] = useState<string | null>(null);
   const [activeItem, setActiveItem] = useState<MenuItem | null>(null);
 
+  const initialRevealCount = Math.max(
+    queryState.limit,
+    queryState.page * queryState.limit
+  );
   const filterKey = `${queryState.category}|${queryState.categories.join(",")}|${queryState.ids.join(",")}|${queryState.q}|${queryState.sort}|${queryState.diet}|${queryState.availability}|${queryState.offer ? 1 : 0}|${queryState.minPrice ?? ""}|${queryState.maxPrice ?? ""}|${queryState.limit}`;
   const [visibleState, setVisibleState] = useState<{ key: string; count: number }>({
     key: filterKey,
-    count: queryState.limit,
+    count: initialRevealCount,
   });
   const localVisibleCount =
-    visibleState.key === filterKey ? visibleState.count : queryState.limit;
+    visibleState.key === filterKey ? visibleState.count : initialRevealCount;
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
-  const isFetching = false;
-  const isLoadingMore = false;
 
-  // Keep reference to optional legacy props without unused-var lint errors
-  void initialPageItems;
-  void initialPagination;
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current !== null) {
+        window.clearTimeout(addedTimerRef.current);
+      }
+    };
+  }, []);
 
   // Sync draft input when URL changes via Back/Forward or category/chip clicks
   useEffect(() => {
@@ -721,6 +797,11 @@ export function MenuExplorer({
 
   const scopedCatIds = useMemo(
     () => new Set<string>(scopedCategories.map((c) => c.id)),
+    [scopedCategories]
+  );
+
+  const categoryLabelById = useMemo(
+    () => new Map<string, string>(scopedCategories.map((c) => [c.id, c.label])),
     [scopedCategories]
   );
 
@@ -795,16 +876,45 @@ export function MenuExplorer({
 
   const localPage = useMemo(
     () =>
-      filterAndPaginateLocal(items, scopedCatIds, {
-        ...queryState,
-        page: 1,
-        limit: localVisibleCount,
-      }),
-    [items, scopedCatIds, queryState, localVisibleCount]
+      filterAndPaginateLocal(
+        items,
+        scopedCatIds,
+        {
+          ...queryState,
+          page: 1,
+          limit: localVisibleCount,
+        },
+        categoryLabelById
+      ),
+    [items, scopedCatIds, queryState, localVisibleCount, categoryLabelById]
   );
 
   const displayedItems = localPage.items;
   const pagination = localPage.pagination;
+  const soldOutMatchCount = useMemo(() => {
+    if (
+      displayedItems.length > 0 ||
+      showGroupedSections ||
+      invalidCategory ||
+      queryState.availability !== "available"
+    ) {
+      return 0;
+    }
+    return filterAndPaginateLocal(
+      items,
+      scopedCatIds,
+      { ...queryState, availability: "all", page: 1, limit: 1 },
+      categoryLabelById
+    ).pagination.total;
+  }, [
+    displayedItems.length,
+    showGroupedSections,
+    invalidCategory,
+    queryState,
+    items,
+    scopedCatIds,
+    categoryLabelById,
+  ]);
   const hasMoreItems =
     !showGroupedSections &&
     !invalidCategory &&
@@ -864,32 +974,35 @@ export function MenuExplorer({
   );
 
   const handleAdd = (item: MenuItem) => {
+    if (!item.available) return;
     const variants = getItemVariants(item);
     let added = false;
     if (variants.length > 0) {
-      const defaultIdx = Math.max(
-        0,
-        variants.findIndex((v) => v.multiplier === 1)
-      );
+      const defaultIdx = getDefaultVariantIdx(variants);
       const vIdx = packIdxById[item.id] ?? defaultIdx;
       const variant = variants[vIdx] ?? variants[0];
+      if (variant.available === false) return;
       const adjustedRate = getVariantPrice(item, variant);
       added = addItem(
         variant.multiplier === 1
           ? item
           : { ...item, unit: variant.label, rate: adjustedRate },
         1,
-        variant.multiplier
+        variant.multiplier,
+        variant.id ?? null
       );
     } else {
       added = addItem(item, 1);
     }
     if (!added) return;
     setAddedId(item.id);
-    window.setTimeout(
-      () => setAddedId((p) => (p === item.id ? null : p)),
-      1100
-    );
+    if (addedTimerRef.current !== null) {
+      window.clearTimeout(addedTimerRef.current);
+    }
+    addedTimerRef.current = window.setTimeout(() => {
+      addedTimerRef.current = null;
+      setAddedId((p) => (p === item.id ? null : p));
+    }, 1100);
   };
 
   const clearAllFilters = () => {
@@ -910,14 +1023,55 @@ export function MenuExplorer({
             className="flex items-center gap-2.5 pb-1"
             fadeBg="from-[#FDF7F0]"
           >
-            <div role="tablist" aria-label="Menu categories" className="flex items-center gap-2.5">
+            <div
+              role="tablist"
+              aria-label="Menu categories"
+              className="flex items-center gap-2.5"
+              onKeyDown={(e) => {
+                const count = scopedCategories.length + 1;
+                const currentIdx =
+                  queryState.category === "all" &&
+                  queryState.categories.length === 0 &&
+                  queryState.ids.length === 0
+                    ? 0
+                    : Math.max(
+                        0,
+                        scopedCategories.findIndex(
+                          (c) => c.id === queryState.category
+                        ) + 1
+                      );
+                let nextIdx: number | null = null;
+                if (e.key === "ArrowRight") nextIdx = (currentIdx + 1) % count;
+                else if (e.key === "ArrowLeft")
+                  nextIdx = (currentIdx - 1 + count) % count;
+                else if (e.key === "Home") nextIdx = 0;
+                else if (e.key === "End") nextIdx = count - 1;
+                if (nextIdx === null) return;
+                e.preventDefault();
+                const targetCat =
+                  nextIdx === 0 ? "all" : scopedCategories[nextIdx - 1].id;
+                applyPatch({ category: targetCat, categories: [], ids: [] });
+                tabRefs.current[nextIdx]?.focus();
+              }}
+            >
               <button
+                ref={(el) => {
+                  tabRefs.current[0] = el;
+                }}
                 type="button"
                 role="tab"
+                aria-controls="menu-results-panel"
                 aria-selected={
                   queryState.category === "all" &&
                   queryState.categories.length === 0 &&
                   queryState.ids.length === 0
+                }
+                tabIndex={
+                  queryState.category === "all" &&
+                  queryState.categories.length === 0 &&
+                  queryState.ids.length === 0
+                    ? 0
+                    : -1
                 }
                 onClick={() => applyPatch({ category: "all", categories: [], ids: [] })}
                 className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-5 text-[13.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] ${
@@ -932,15 +1086,20 @@ export function MenuExplorer({
                 <span>All</span>
               </button>
 
-              {scopedCategories.map((cat) => {
+              {scopedCategories.map((cat, idx) => {
                 const active = queryState.category === cat.id;
                 const Icon = CATEGORY_ICONS[cat.id] || Utensils;
                 return (
                   <button
                     key={cat.id}
+                    ref={(el) => {
+                      tabRefs.current[idx + 1] = el;
+                    }}
                     type="button"
                     role="tab"
+                    aria-controls="menu-results-panel"
                     aria-selected={active}
+                    tabIndex={active ? 0 : -1}
                     onClick={() => applyPatch({ category: cat.id, categories: [], ids: [] })}
                     className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-[13.5px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10] ${
                       active
@@ -1137,6 +1296,18 @@ export function MenuExplorer({
                 <X className="h-3 w-3" aria-hidden="true" />
               </button>
             )}
+            {queryState.sort !== "popular" && (
+              <button
+                type="button"
+                onClick={() => applyPatch({ sort: "popular" })}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E5D5C5] bg-white px-3 py-1 text-xs font-semibold text-[#2A1810]"
+              >
+                Sort:{" "}
+                {MENU_SORT_OPTIONS.find((o) => o.value === queryState.sort)?.label ??
+                  queryState.sort}
+                <X className="h-3 w-3" aria-hidden="true" />
+              </button>
+            )}
             {(queryState.minPrice !== undefined || queryState.maxPrice !== undefined) && (
               <button
                 type="button"
@@ -1160,6 +1331,7 @@ export function MenuExplorer({
       </div>
 
       {/* Results Area */}
+      <div id="menu-results-panel" role="tabpanel" aria-label={activeCategoryLabel}>
       {invalidCategory ? (
         <EmptyState
           variant="results"
@@ -1188,7 +1360,13 @@ export function MenuExplorer({
               onUpdateQty={handleUpdateQty}
               onViewAll={() => {
                 applyPatch({ category: category.id });
-                window.scrollTo({ top: 0, behavior: "smooth" });
+                const prefersReduced =
+                  typeof window !== "undefined" &&
+                  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                window.scrollTo({
+                  top: 0,
+                  behavior: prefersReduced ? "auto" : "smooth",
+                });
               }}
             />
           ))}
@@ -1199,22 +1377,24 @@ export function MenuExplorer({
             variant="results"
             title="No Results Found"
             description={
-              queryState.ids.length > 0 && queryState.availability === "available"
-                ? "None of the selected offer items are currently available. Try checking sold-out items or browse the full menu."
-                : "We couldn't find any dishes matching your selected category or filters. Try adjusting your search."
+              soldOutMatchCount > 0
+                ? `${soldOutMatchCount} matching ${soldOutMatchCount === 1 ? "dish is" : "dishes are"} currently sold out. Include sold-out items to view ${soldOutMatchCount === 1 ? "it" : "them"}.`
+                : queryState.ids.length > 0 && queryState.availability === "available"
+                  ? "None of the selected offer items are currently available. Try checking sold-out items or browse the full menu."
+                  : "We couldn't find any dishes matching your selected category or filters. Try adjusting your search."
             }
             actionLabel="Reset Filters"
             onAction={clearAllFilters}
             actionVariant="outline"
           />
-          {queryState.ids.length > 0 && queryState.availability === "available" && (
+          {soldOutMatchCount > 0 && (
             <div className="flex justify-center">
               <button
                 type="button"
                 onClick={() => applyPatch({ availability: "all" })}
                 className="inline-flex min-h-[42px] items-center rounded-full border border-[#C84E10] bg-white px-5 text-xs font-bold text-[#C84E10] transition hover:bg-[#FCEBD8]"
               >
-                Include Sold Out
+                Include Sold Out ({soldOutMatchCount})
               </button>
             </div>
           )}
@@ -1233,17 +1413,11 @@ export function MenuExplorer({
             </div>
 
             <p className="text-xs font-medium text-[#6B5A50] tabular-nums">
-              {isFetching
-                ? "Updating results…"
-                : `Showing ${displayedItems.length} of ${pagination.total} items`}
+              Showing {displayedItems.length} of {pagination.total} items
             </p>
           </div>
 
-          <div
-            className={`grid grid-cols-2 gap-2.5 transition-opacity sm:gap-4 md:grid-cols-3 lg:grid-cols-5 ${
-              isFetching ? "opacity-65" : "opacity-100"
-            }`}
-          >
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-5">
             {displayedItems.map((item, idx) => (
               <div
                 key={item.id}
@@ -1280,23 +1454,16 @@ export function MenuExplorer({
               aria-label="Load more menu items"
               className="flex flex-col items-center justify-center gap-2 py-4"
             >
-              {isLoadingMore ? (
-                <div className="inline-flex items-center gap-2 rounded-full border border-[#EFE1D2] bg-[#FFFCF8] px-4 py-2 text-xs font-semibold text-[#574E45]">
-                  <Loader2 className="h-4 w-4 animate-spin text-[#C84E10]" aria-hidden="true" />
-                  <span>Loading more dishes…</span>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={loadMoreItems}
-                  className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#DECBB8] bg-[#FFFCF8] px-5 text-xs font-bold text-[#241309] transition hover:border-[#C84E10] hover:text-[#C84E10] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10]"
-                >
-                  <span>Load more dishes</span>
-                  <span className="font-medium text-[#6B5A50] tabular-nums">
-                    ({remainingCount} left)
-                  </span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={loadMoreItems}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#DECBB8] bg-[#FFFCF8] px-5 text-xs font-bold text-[#241309] transition hover:border-[#C84E10] hover:text-[#C84E10] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C84E10]"
+              >
+                <span>Load more dishes</span>
+                <span className="font-medium text-[#6B5A50] tabular-nums">
+                  ({remainingCount} left)
+                </span>
+              </button>
             </div>
           ) : (
             pagination.total > 0 && (
@@ -1307,6 +1474,7 @@ export function MenuExplorer({
           )}
         </div>
       )}
+      </div>
 
       <ProductDetailModal
         item={activeItem}

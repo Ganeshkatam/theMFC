@@ -66,7 +66,7 @@ export function toFrontendMediaUrl(rawUrl: string | null | undefined): string {
       if (searchPart && !versionQuery) return "";
       return `${MEDIA_PROXY_PREFIX}${parsed.bucket}/${parsed.file}${versionQuery}`;
     }
-    return SAFE_LOCAL_IMAGE_RE.test(value) ? value : value;
+    return SAFE_LOCAL_IMAGE_RE.test(value) ? value : "";
   }
 
   let parsed: URL;

@@ -289,9 +289,17 @@ export function buildLegacyCategoryRedirectHref(
 ): string {
   const cleanSlug = String(categorySlug || "").trim().toLowerCase();
   const baseState = extraSearchParams ? parseMenuQuery(extraSearchParams) : { ...DEFAULT_MENU_QUERY };
+  // Preserve explicit ids/categories precedence without letting a conflicting
+  // legacy slug appear to take effect before serialization drops it.
+  const hasHigherPrecedenceFilter =
+    baseState.ids.length > 0 || baseState.categories.length > 0;
   const merged: MenuQueryState = {
     ...baseState,
-    category: cleanSlug && CATEGORY_SLUG_RE.test(cleanSlug) ? cleanSlug : "all",
+    category: hasHigherPrecedenceFilter
+      ? "all"
+      : cleanSlug && CATEGORY_SLUG_RE.test(cleanSlug)
+        ? cleanSlug
+        : "all",
     page: 1,
   };
   return buildMenuHref(merged);
