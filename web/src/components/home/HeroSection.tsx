@@ -77,17 +77,17 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
         className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(253,242,229,0.92)_0%,rgba(253,242,229,0.82)_42%,rgba(253,242,229,0.18)_74%,rgba(194,65,12,0.08)_100%)] lg:hidden"
       />
 
-      <div className="relative z-10 mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 items-center gap-6 px-4 pb-10 pt-5 sm:gap-8 sm:px-8 sm:pb-12 sm:pt-8 lg:grid-cols-12 lg:gap-4 lg:px-12 lg:pb-12 lg:pt-6 xl:px-16">
+      <div className="relative z-10 mx-auto grid w-full max-w-[1560px] flex-1 grid-cols-1 items-center gap-6 px-4 pb-10 pt-5 sm:gap-8 sm:px-8 sm:pb-12 sm:pt-8 lg:grid-cols-12 lg:gap-2 lg:px-10 lg:pb-12 lg:pt-6 xl:px-14">
         {/* Left Editorial Column */}
         <div className="lg:col-span-5">
-          <h1 className="font-serif text-[40px] font-bold leading-[1.02] tracking-[-0.025em] text-[#351608] sm:text-[54px] md:text-[62px] lg:text-[52px] xl:text-[64px] 2xl:text-[72px]">
+          <h1 className="font-serif text-[44px] font-bold leading-[1.0] tracking-[-0.025em] text-[#351608] sm:text-[60px] md:text-[68px] lg:text-[64px] xl:text-[78px] 2xl:text-[86px]">
             <span className="relative inline-block">
               Authentic
               {/* Subtle playful accent burst strokes matching reference */}
               <svg
                 viewBox="0 0 36 36"
                 aria-hidden="true"
-                className="pointer-events-none absolute -right-7 -top-2 h-6 w-6 text-[#EA580C] sm:-right-9 sm:-top-3 sm:h-8 sm:w-8"
+                className="pointer-events-none absolute -right-7 -top-2 h-7 w-7 text-[#EA580C] sm:-right-10 sm:-top-3 sm:h-9 sm:w-9 xl:h-10 xl:w-10"
               >
                 <path
                   d="M6 20 L14 6"
@@ -112,13 +112,13 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
             <br />
             <span>Flavours.</span>
             <br />
-            <span className="relative inline-block italic text-[#D9520A]">
+            <span className="relative inline-block whitespace-nowrap italic text-[#D9520A]">
               Every Time.
               <svg
                 viewBox="0 0 260 18"
                 preserveAspectRatio="none"
                 aria-hidden="true"
-                className="pointer-events-none absolute -bottom-2 left-0 h-3 w-full text-[#EA580C] sm:-bottom-2.5 sm:h-3.5"
+                className="pointer-events-none absolute -bottom-2 left-0 h-3.5 w-full text-[#EA580C] sm:-bottom-2.5 sm:h-4"
               >
                 <path
                   d="M3 13 C68 4, 178 3, 257 9"
@@ -177,14 +177,14 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
         </div>
 
         {/* Right Full Extracted Food Spread (transparent RGBA WebP, never cropped) */}
-        <div className="relative flex w-full items-center justify-center lg:col-span-7 lg:justify-end">
-          <div className="relative aspect-[1522/1009] w-full max-w-[540px] lg:max-w-none lg:translate-y-4">
+        <div className="relative flex w-full items-center justify-center lg:col-span-7 lg:-ml-4 lg:justify-end xl:-ml-8">
+          <div className="relative aspect-[1522/1009] w-full max-w-[620px] lg:max-w-none lg:translate-y-2">
             <Image
               src="/images/hero-spread.webp"
               alt="Signature MFC spread featuring chicken dum biryani in a copper handi, butter chicken curry, tandoori wings, butter naans in a basket, and paneer tikka"
               fill
               priority
-              sizes="(max-width: 1024px) 94vw, 58vw"
+              sizes="(max-width: 1024px) 96vw, 64vw"
               className="object-contain object-center drop-shadow-[0_24px_34px_rgba(38,14,4,0.34)] lg:object-bottom"
             />
           </div>
