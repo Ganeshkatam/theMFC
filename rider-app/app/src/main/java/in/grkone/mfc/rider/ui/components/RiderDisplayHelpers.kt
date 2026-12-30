@@ -1,10 +1,28 @@
 package `in`.grkone.mfc.rider.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -14,7 +32,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import `in`.grkone.mfc.rider.R
 import `in`.grkone.mfc.rider.data.RiderDelivery
 import `in`.grkone.mfc.rider.ui.theme.MfcColors
 import java.time.Instant
@@ -235,6 +259,104 @@ fun RiderScooterIllustration(
         val headCenter = Offset(cx + 12f * s, baseY - 82f * s)
         drawCircle(fillBag, radius = 12f * s, center = headCenter)
         drawCircle(lineColor, radius = 12f * s, center = headCenter, style = stroke)
+    }
+}
+
+/**
+ * Clean empty-state block for when the rider has no active deliveries.
+ * Uses dedicated theme-matched transparent spot illustrations for Light and Dark/Midnight.
+ */
+@Composable
+fun NoActiveDeliveriesState(
+    title: String = "No Active Deliveries",
+    subtitle: String = "You don't have any assigned deliveries right now.\nNew orders will appear here once assigned by the branch.",
+    actionLabel: String = "Check for Orders",
+    isLoading: Boolean = false,
+    onAction: (() -> Unit)? = null,
+    footer: @Composable (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val illustrationRes = if (MfcColors.isDark) {
+        R.drawable.rider_empty_deliveries_dark
+    } else {
+        R.drawable.rider_empty_deliveries_light
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Image(
+            painter = painterResource(id = illustrationRes),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(640f / 306f)
+                .mfcGentleFloat(amplitudeDp = 2.5f, durationMs = 3400),
+        )
+
+        Spacer(Modifier.height(16.dp))
+
+        Text(
+            text = title,
+            fontSize = 21.sp,
+            fontWeight = FontWeight.Bold,
+            color = MfcColors.Espresso,
+            textAlign = TextAlign.Center,
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            text = subtitle,
+            fontSize = 13.5.sp,
+            lineHeight = 20.sp,
+            color = MfcColors.Muted,
+            textAlign = TextAlign.Center,
+        )
+
+        if (onAction != null) {
+            Spacer(Modifier.height(22.dp))
+            OutlinedButton(
+                onClick = onAction,
+                enabled = !isLoading,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.5.dp, MfcColors.Saffron),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = MfcColors.Saffron,
+                    disabledContentColor = MfcColors.Saffron.copy(alpha = 0.65f),
+                ),
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .height(46.dp)
+                    .widthIn(min = 210.dp)
+                    .mfcPressScale(0.96f),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(19.dp)
+                        .mfcSpin(spinning = isLoading),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (isLoading) "Checking…" else actionLabel,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        if (footer != null) {
+            Spacer(Modifier.height(12.dp))
+            footer()
+        }
     }
 }
 

@@ -62,6 +62,7 @@ import `in`.grkone.mfc.rider.ui.OrderFilter
 import `in`.grkone.mfc.rider.ui.RiderTab
 import `in`.grkone.mfc.rider.ui.RiderUiState
 import `in`.grkone.mfc.rider.ui.components.AnimatedPulseDot
+import `in`.grkone.mfc.rider.ui.components.NoActiveDeliveriesState
 import `in`.grkone.mfc.rider.ui.components.OfflineBanner
 import `in`.grkone.mfc.rider.ui.components.RiderAvatarImage
 import `in`.grkone.mfc.rider.ui.components.RiderScooterIllustration
@@ -289,47 +290,18 @@ fun HomeScreen(
         ) { tabIdx ->
             val list = if (tabIdx == 0) newOrders else ongoingOrders
             if (list.isEmpty()) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .mfcEntrance(delayMs = 40, offsetYDp = 12f),
-                    color = MfcColors.Card,
-                    shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.dp, MfcColors.BorderWarm),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AnimatedPulseDot(
-                            color = if (rider.available) MfcColors.OnlineGreen else MfcColors.OfflineGray,
-                            size = 9.dp,
-                            active = rider.available && state.isOnline,
-                        )
-                        Text(
-                            text = when {
-                                !rider.available -> "You're Currently Offline"
-                                tabIdx == 0 -> "No New Orders Right Now"
-                                else -> "No Ongoing Deliveries"
-                            },
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.5.sp,
-                            color = MfcColors.Espresso,
-                        )
-                        Text(
-                            text = when {
-                                !rider.available -> "Tap Offline above to switch Online and receive orders."
-                                tabIdx == 0 -> "New MFC delivery requests will show up here automatically."
-                                else -> "Accepted and picked-up orders appear here."
-                            },
-                            fontSize = 12.5.sp,
-                            color = MfcColors.Muted,
-                        )
-                        if (state.completedDeliveries.isNotEmpty()) {
-                            Spacer(Modifier.height(4.dp))
+                NoActiveDeliveriesState(
+                    title = "No Active Deliveries",
+                    subtitle = when {
+                        !rider.available -> "You don't have any assigned deliveries right now.\nSwitch Online to receive new orders from the branch."
+                        tabIdx == 0 -> "You don't have any assigned deliveries right now.\nNew orders will appear here once assigned by the branch."
+                        else -> "You don't have any ongoing deliveries right now.\nAccepted and picked-up orders will appear here."
+                    },
+                    actionLabel = "Check for Orders",
+                    isLoading = state.isSyncing,
+                    onAction = onRefresh,
+                    footer = if (state.completedDeliveries.isNotEmpty()) {
+                        {
                             Text(
                                 text = "View ${state.completedDeliveries.size} completed",
                                 fontSize = 12.5.sp,
@@ -341,8 +313,11 @@ fun HomeScreen(
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                             )
                         }
-                    }
-                }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.mfcEntrance(delayMs = 40, offsetYDp = 12f),
+                )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     list.forEachIndexed { idx, delivery ->
@@ -373,13 +348,16 @@ fun HomeScreen(
             }
         }
 
-        // Subtle scooter illustration accent matching the mockup bottom feel
-        RiderScooterIllustration(
-            subtle = true,
-            modifier = Modifier
-                .padding(top = 8.dp)
-                .mfcGentleFloat(amplitudeDp = 2.5f, durationMs = 3000),
-        )
+        val currentTabList = if (selectedTab == 0) newOrders else ongoingOrders
+        // Subtle scooter illustration accent matching the mockup bottom feel (shown when list has items)
+        if (currentTabList.isNotEmpty()) {
+            RiderScooterIllustration(
+                subtle = true,
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .mfcGentleFloat(amplitudeDp = 2.5f, durationMs = 3000),
+            )
+        }
 
         if (!state.lastSyncedLabel.isNullOrBlank()) {
             Text(
