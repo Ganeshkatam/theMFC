@@ -28,6 +28,7 @@ import {
 import { WhatsAppIcon } from "@/components/ui/WhatsAppIcon";
 import { useCart } from "@/components/CartContext";
 import { useCustomerAuth } from "@/components/CustomerAuthContext";
+import { DeliveryFeeInfoPopover } from "@/components/DeliveryFeeInfoPopover";
 import { useLocation } from "@/components/LocationContext";
 import { AvailableCouponsPicker } from "@/components/offers/AvailableCouponsPicker";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -1389,7 +1390,22 @@ export function CheckoutClient({
                   <div className="flex items-baseline justify-between text-[#574940]">
                     <span className="inline-flex items-center gap-1">
                       <span>Delivery Fee</span>
-                      <Info className="h-3.5 w-3.5 text-[#9C8B7E]" aria-hidden="true" />
+                      <DeliveryFeeInfoPopover
+                        mode="delivery"
+                        branchName={
+                          quote.branchName ||
+                          branches.find((b) => b.id === (quote.branchId || selectedBranchId))?.shortName ||
+                          branches.find((b) => b.id === (quote.branchId || selectedBranchId))?.name
+                        }
+                        distanceKm={quote.cod?.distanceKm ?? null}
+                        deliveryRadiusKm={
+                          quote.cod?.maxRadiusKm ??
+                          branches.find((b) => b.id === (quote.branchId || selectedBranchId))?.deliveryRadiusKm ??
+                          null
+                        }
+                        codAvailable={quote.cod?.available ?? null}
+                        codReason={quote.cod?.reason ?? null}
+                      />
                     </span>
                     <span className="font-semibold text-[#15803D]">Free</span>
                   </div>

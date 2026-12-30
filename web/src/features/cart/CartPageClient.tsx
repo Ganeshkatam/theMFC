@@ -4,15 +4,18 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  ChevronDown,
   Info,
   MapPin,
   Minus,
   Plus,
   Store,
+  Tag,
   Trash2,
   Truck,
 } from "lucide-react";
 import { useCart } from "@/components/CartContext";
+import { DeliveryFeeInfoPopover } from "@/components/DeliveryFeeInfoPopover";
 import { WhatsAppIcon } from "@/components/ui/WhatsAppIcon";
 import { useLocation } from "@/components/LocationContext";
 import { AvailableCouponsPicker } from "@/components/offers/AvailableCouponsPicker";
@@ -49,6 +52,7 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
   } = useCart();
   const { activeLocation, openPicker } = useLocation();
   const [note, setNote] = useState("");
+  const [couponOpen, setCouponOpen] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [couponChecking, setCouponChecking] = useState(false);
   const [couponError, setCouponError] = useState("");
@@ -104,6 +108,7 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
         };
         if (!res.ok || !data.valid || !data.applied || !data.offer) {
           setAppliedOffer(null);
+          setCouponOpen(true);
           setCouponError(data.error || "This coupon cannot be applied to your current cart.");
           return;
         }
@@ -114,6 +119,7 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
           discountAmountInr: Number(data.discountAmountInr ?? 0),
           payableTotalInr: Number(data.payableTotalInr ?? knownSubtotal),
         });
+        setCouponOpen(true);
       } catch {
         setCouponError("Unable to validate coupon right now. Please try again.");
       } finally {
@@ -469,7 +475,7 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
           )}
 
           <div className="flex items-center justify-between">
-            <span className="text-[#4B3A32]">Unique products</span>
+            <span className="text-[#4B3A32]">Items</span>
             <span className="font-bold text-[#2A1810] tabular-nums">
               {uniqueProductCount}
             </span>
@@ -493,7 +499,13 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1 text-[#4B3A32]">
               {fulfillmentMode === "delivery" ? "Delivery Fee" : "Pickup"}
-              <Info className="h-3.5 w-3.5 text-[#9B8A80]" aria-hidden="true" />
+              <DeliveryFeeInfoPopover
+                mode={fulfillmentMode}
+                branchName={
+                  activeBranch?.shortName || activeBranch?.name || null
+                }
+                deliveryRadiusKm={activeBranch?.deliveryRadiusKm ?? null}
+              />
             </span>
             <span className="text-xs font-semibold text-[#6B5A50]">
               {fulfillmentMode === "delivery"
@@ -503,61 +515,88 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
           </div>
         </div>
 
-        {/* Coupon Validation Box (Authoritative Server Check) */}
-        <form
+        {/* Collapsible Coupon Validation Box (Authoritative Server Check) */}
+        <div
           id="coupons"
-          onSubmit={(e) => void handleValidateCoupon(e)}
-          className="mt-4 scroll-mt-24 space-y-2 border-t border-[#EFE3D7] pt-4"
+          className="mt-4 scroll-mt-24 overflow-hidden rounded-2xl border border-[#F0DFD0] bg-[#FFF8F1]"
         >
-          <label
-            htmlFor="cart-coupon-input"
-            className="block text-[11px] font-semibold uppercase tracking-wider text-[#7A685E]"
+          <button
+            type="button"
+            onClick={() => setCouponOpen((v) => !v)}
+            aria-expanded={couponOpen}
+            className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition hover:bg-[#FFF2E4]"
           >
-            Have a Coupon Code?
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="cart-coupon-input"
-              type="text"
-              value={couponInput}
-              onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-              placeholder="Enter code"
-              className="min-w-0 flex-1 rounded-xl border border-[#E5D5C5] bg-white px-3 py-2 font-mono text-xs uppercase text-[#2A1810] outline-none focus:border-[#C84E10]"
+            <span className="flex items-center gap-2 text-xs font-bold text-[#7A2A0A]">
+              <Tag className="h-4 w-4 text-[#EA580C]" aria-hidden="true" />
+              {appliedOffer
+                ? `Coupon applied: ${appliedOffer.code || appliedOffer.title}`
+                : "Have a coupon code?"}
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#C2410C] transition-transform duration-200 ${
+                couponOpen ? "rotate-180" : ""
+              }`}
+              aria-hidden="true"
             />
-            {appliedOffer ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setAppliedOffer(null);
-                  setCouponInput("");
-                  setCouponError("");
-                }}
-                className="shrink-0 rounded-xl border border-[#E5D5C5] bg-white px-3 py-2 text-xs font-bold text-[#2A1810] hover:border-[#C84E10]"
-              >
-                Remove
-              </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={couponChecking || !couponInput.trim()}
-                className="shrink-0 rounded-xl bg-[#2A1810] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#C84E10] disabled:opacity-50"
-              >
-                {couponChecking ? "Checking…" : "Apply"}
-              </button>
-            )}
-          </div>
-          {couponError && (
-            <p role="alert" className="text-xs font-medium text-[#991B1B]">
-              {couponError}
-            </p>
-          )}
-          {appliedOffer && (
-            <p className="text-xs font-semibold text-[#14663b]">
-              {appliedOffer.title} applied ({appliedOffer.badgeLabel}) · −₹{appliedOffer.discountAmountInr}
-            </p>
-          )}
+          </button>
 
+          {couponOpen && (
+            <form
+              onSubmit={(e) => void handleValidateCoupon(e)}
+              className="space-y-2 border-t border-[#F0DFD0] bg-white px-3.5 py-3"
+            >
+              <label htmlFor="cart-coupon-input" className="sr-only">
+                Coupon Code
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="cart-coupon-input"
+                  type="text"
+                  value={couponInput}
+                  onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                  placeholder="Enter code"
+                  className="min-w-0 flex-1 rounded-xl border border-[#E5D5C5] bg-white px-3 py-2 font-mono text-xs uppercase text-[#2A1810] outline-none focus:border-[#C84E10]"
+                />
+                {appliedOffer ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedOffer(null);
+                      setCouponInput("");
+                      setCouponError("");
+                    }}
+                    className="shrink-0 rounded-xl border border-[#E5D5C5] bg-white px-3 py-2 text-xs font-bold text-[#2A1810] hover:border-[#C84E10]"
+                  >
+                    Remove
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={couponChecking || !couponInput.trim()}
+                    className="shrink-0 rounded-xl bg-[#2A1810] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#C84E10] disabled:opacity-50"
+                  >
+                    {couponChecking ? "Checking…" : "Apply"}
+                  </button>
+                )}
+              </div>
+              {couponError && (
+                <p role="alert" className="text-xs font-medium text-[#991B1B]">
+                  {couponError}
+                </p>
+              )}
+              {appliedOffer && (
+                <p className="text-xs font-semibold text-[#14663b]">
+                  {appliedOffer.title} applied ({appliedOffer.badgeLabel}) · −₹{appliedOffer.discountAmountInr}
+                </p>
+              )}
+            </form>
+          )}
+        </div>
+
+        {/* Always-accessible Available Offers button opening a modal */}
+        <div className="mt-2.5">
           <AvailableCouponsPicker
+            variant="modal"
             items={entries.map((en) => ({
               productId: en.item.id,
               quantity: en.quantity,
@@ -604,7 +643,7 @@ export function CartPageClient({ branches }: { branches: Branch[] }) {
               }
             }}
           />
-        </form>
+        </div>
 
         <div className="mt-4 space-y-2 rounded-xl bg-[#FDEEE2] px-4 py-3">
           {appliedOffer && appliedOffer.discountAmountInr > 0 && (

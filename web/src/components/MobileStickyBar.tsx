@@ -97,9 +97,9 @@ export function MobileStickyBar({ primaryPhone }: { primaryPhone: string }) {
         <button
           type="button"
           onClick={openCart}
-          aria-label={`Open bag (${uniqueProductCount} unique product${
+          aria-label={`Open bag (${uniqueProductCount} item${
             uniqueProductCount === 1 ? "" : "s"
-          }, ${totalQuantity} total unit${totalQuantity === 1 ? "" : "s"})`}
+          }, ${totalQuantity} total quantity)`}
           className="relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-2xl text-[10.5px] font-semibold text-[#52525B] transition hover:bg-[#FFF5EC] hover:text-charcoal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-saffron"
         >
           <span className="relative">

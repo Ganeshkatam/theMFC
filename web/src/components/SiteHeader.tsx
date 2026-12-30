@@ -342,7 +342,7 @@ export function SiteHeader({
           <button
             type="button"
             onClick={openCart}
-            aria-label={`Open shopping bag (${uniqueProductCount} unique product${
+            aria-label={`Open shopping bag (${uniqueProductCount} item${
               uniqueProductCount === 1 ? "" : "s"
             })`}
             className={`relative inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C] ${
