@@ -226,7 +226,7 @@ export function HeaderNotifications({ isElevated }: { isElevated: boolean }) {
             ? "border-[#EA580C] bg-[#FFF1E1] text-[#C2410C]"
             : isElevated
               ? "border-[#DFD3C8] bg-white text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C]"
-              : "border-white/55 text-white hover:border-white hover:bg-white/10"
+              : "border-[#D8C3B0] bg-white/80 text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C] lg:border-white/55 lg:bg-transparent lg:text-white lg:hover:border-white lg:hover:bg-white/15 lg:hover:text-white"
         }`}
       >
         <Bell className="h-[18px] w-[18px]" aria-hidden="true" />

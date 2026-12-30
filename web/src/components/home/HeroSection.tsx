@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, ChefHat, TicketPercent, Users, Utensils } from "lucide-react";
+import { ArrowRight, CalendarDays, ChefHat, Users, Utensils } from "lucide-react";
 import type { Branch, BrandInfo } from "@/lib/types";
 
 interface HeroSectionProps {
@@ -20,11 +20,11 @@ const PILLARS = [
         strokeWidth="1.75"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="h-7 w-7 text-[#F5B06C]"
+        className="h-6 w-6 text-[#3B1E10] sm:h-7 sm:w-7"
         aria-hidden="true"
       >
-        <path d="M12 4a1.5 1.5 0 0 1 1.5 1.5" />
-        <path d="M12 4a1.5 1.5 0 0 0-1.5 1.5" />
+        <path d="M12 5a1.5 1.5 0 0 1 1.5 1.5" />
+        <path d="M12 5a1.5 1.5 0 0 0-1.5 1.5" />
         <path d="M4 16a8 8 0 0 1 16 0" />
         <line x1="2.5" y1="18.5" x2="21.5" y2="18.5" />
       </svg>
@@ -33,12 +33,24 @@ const PILLARS = [
   {
     label: "Multi-Cuisine",
     sublabel: "Menu",
-    icon: <ChefHat className="h-7 w-7 text-[#F5B06C]" strokeWidth={1.75} aria-hidden="true" />,
+    icon: (
+      <ChefHat
+        className="h-6 w-6 text-[#3B1E10] sm:h-7 sm:w-7"
+        strokeWidth={1.75}
+        aria-hidden="true"
+      />
+    ),
   },
   {
     label: "Family Friendly",
     sublabel: "Dining",
-    icon: <Users className="h-7 w-7 text-[#F5B06C]" strokeWidth={1.75} aria-hidden="true" />,
+    icon: (
+      <Users
+        className="h-6 w-6 text-[#3B1E10] sm:h-7 sm:w-7"
+        strokeWidth={1.75}
+        aria-hidden="true"
+      />
+    ),
   },
 ];
 
@@ -46,9 +58,9 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
   return (
     <section
       aria-label="MFC Hero Banner"
-      className="relative flex min-h-[100svh] w-full flex-col justify-center overflow-hidden bg-[#1A0D06] pt-[78px]"
+      className="relative flex w-full flex-col justify-center overflow-hidden bg-[#FDF2E5] pt-[84px] lg:min-h-[680px] xl:min-h-[760px] 2xl:min-h-[820px]"
     >
-      {/* Full-Bleed Moody Wooden Table Background */}
+      {/* Cream-to-Burnt-Orange Split Curve Background with subtle heritage sketch */}
       <Image
         src="/images/hero-bg.webp"
         alt=""
@@ -56,45 +68,79 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
         priority
         sizes="100vw"
         aria-hidden="true"
-        className="object-cover object-center"
+        className="pointer-events-none select-none object-cover object-center lg:object-right"
       />
 
-      {/* Directional Warm Dark Scrim for effortless text contrast */}
+      {/* Mobile top cream wash so headline, CTAs & pillars stay sharp on small screens */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(22,11,5,0.82)_0%,rgba(28,14,7,0.58)_42%,rgba(20,10,5,0.18)_78%,rgba(16,8,4,0.28)_100%)]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/50 via-black/20 to-transparent"
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(253,242,229,0.92)_0%,rgba(253,242,229,0.82)_42%,rgba(253,242,229,0.18)_74%,rgba(194,65,12,0.08)_100%)] lg:hidden"
       />
 
-      <div className="relative z-10 grid w-full flex-1 grid-cols-1 items-center gap-6 px-4 pb-16 pt-4 sm:gap-8 sm:px-8 sm:pb-24 sm:pt-10 lg:grid-cols-12 lg:gap-4 lg:px-12 lg:pb-24 lg:pt-6 xl:px-16">
+      <div className="relative z-10 mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 items-center gap-6 px-4 pb-10 pt-5 sm:gap-8 sm:px-8 sm:pb-12 sm:pt-8 lg:grid-cols-12 lg:gap-4 lg:px-12 lg:pb-12 lg:pt-6 xl:px-16">
         {/* Left Editorial Column */}
-        <div className="lg:col-span-5 xl:col-span-5">
-          {/* Short Accent Rule */}
-          <span
-            className="block h-[2.5px] w-16 rounded-full bg-[#F97316]"
-            aria-hidden="true"
-          />
-
-          {/* Headline */}
-          <h1 className="mt-4 font-serif text-[32px] font-bold leading-[1.06] tracking-[-0.02em] text-white sm:mt-5 sm:text-[50px] md:text-[58px] lg:text-[42px] xl:text-[56px] 2xl:text-[66px]">
-            Great Food.
+        <div className="lg:col-span-5">
+          <h1 className="font-serif text-[40px] font-bold leading-[1.02] tracking-[-0.025em] text-[#351608] sm:text-[54px] md:text-[62px] lg:text-[52px] xl:text-[64px] 2xl:text-[72px]">
+            <span className="relative inline-block">
+              Authentic
+              {/* Subtle playful accent burst strokes matching reference */}
+              <svg
+                viewBox="0 0 36 36"
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-7 -top-2 h-6 w-6 text-[#EA580C] sm:-right-9 sm:-top-3 sm:h-8 sm:w-8"
+              >
+                <path
+                  d="M6 20 L14 6"
+                  stroke="currentColor"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M14 24 L27 14"
+                  stroke="currentColor"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M17 30 L28 28"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </span>
             <br />
-            <span className="text-[#FF8A4C] sm:whitespace-nowrap">Memorable Dining.</span>
+            <span>Flavours.</span>
+            <br />
+            <span className="relative inline-block italic text-[#D9520A]">
+              Every Time.
+              <svg
+                viewBox="0 0 260 18"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-2 left-0 h-3 w-full text-[#EA580C] sm:-bottom-2.5 sm:h-3.5"
+              >
+                <path
+                  d="M3 13 C68 4, 178 3, 257 9"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </span>
           </h1>
 
           {/* Subtitle */}
-          <p className="mt-3.5 max-w-lg text-[15px] leading-relaxed text-white/88 sm:mt-5 sm:text-[18px] xl:text-[19px]">
-            Freshly prepared biryanis, curries, tandoori grills and Indo-Chinese favourites.
+          <p className="mt-5 max-w-md text-[15px] font-medium leading-relaxed text-[#4B2B18] sm:mt-6 sm:text-[17px] xl:text-[18px]">
+            From signature biryanis to smoky tandoori grills, experience the true taste of MFC.
           </p>
 
           {/* Primary & Secondary CTAs */}
-          <div className="mt-6 flex flex-wrap items-center gap-3 sm:mt-8 sm:gap-3.5">
+          <div className="mt-6 flex flex-wrap items-center gap-3 sm:mt-7 sm:gap-3.5">
             <Link
               href="/menu"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#D9480F] px-6 py-3 text-sm font-bold text-white shadow-md transition-colors hover:bg-[#BF3C08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316] sm:gap-2.5 sm:px-7 sm:py-3.5 sm:text-[15px]"
+              className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#D94F04] px-6 py-3 text-sm font-bold text-white shadow-[0_10px_24px_rgba(217,79,4,0.28)] transition hover:bg-[#B83B0B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C] sm:gap-2.5 sm:px-7 sm:text-[15px]"
             >
               <Utensils className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Explore Menu</span>
@@ -102,25 +148,25 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
             </Link>
 
             <Link
-              href="/offers"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-full border-[1.5px] border-white/45 bg-white/10 px-6 py-3 text-sm font-bold text-white backdrop-blur-xs transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:px-7 sm:py-3.5 sm:text-[15px]"
+              href="/reservations"
+              className="inline-flex min-h-[46px] items-center gap-2 rounded-full border-[1.5px] border-[#351608]/55 bg-[#FFF8EE]/85 px-6 py-3 text-sm font-bold text-[#351608] backdrop-blur-xs transition hover:border-[#351608] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#351608] sm:px-7 sm:text-[15px]"
             >
-              <TicketPercent className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Today&apos;s Offers</span>
+              <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Reserve a Table</span>
             </Link>
           </div>
 
           {/* 3-Pillar Feature Strip */}
-          <div className="mt-7 grid max-w-lg grid-cols-3 divide-x divide-white/25 sm:mt-11">
+          <div className="mt-7 grid max-w-[460px] grid-cols-3 divide-x divide-[#C9AE97]/75 sm:mt-9">
             {PILLARS.map((pillar, idx) => (
               <div
                 key={pillar.label}
-                className={`flex flex-col items-center px-3 text-center ${
+                className={`flex flex-col items-center px-2.5 text-center sm:px-3 ${
                   idx === 0 ? "pl-0" : ""
                 } ${idx === PILLARS.length - 1 ? "pr-0" : ""}`}
               >
                 {pillar.icon}
-                <span className="mt-2.5 text-xs font-bold leading-snug text-white/95 sm:text-[13px] xl:text-[14px]">
+                <span className="mt-2 text-[11.5px] font-bold leading-snug text-[#351608] sm:text-[13px]">
                   {pillar.label}
                   <br />
                   {pillar.sublabel}
@@ -130,46 +176,34 @@ export function HeroSection({ brand: _brand, flagship: _flagship }: HeroSectionP
           </div>
         </div>
 
-        {/* Right Full-Width Isolated Restaurant Spread */}
-        <div className="relative flex w-full items-center justify-end lg:col-span-7 xl:col-span-7">
-          <div className="relative aspect-[16/9] w-full lg:scale-[1.06] lg:origin-right xl:scale-[1.1]">
+        {/* Right Full Extracted Food Spread (transparent RGBA WebP, never cropped) */}
+        <div className="relative flex w-full items-center justify-center lg:col-span-7 lg:justify-end">
+          <div className="relative aspect-[1522/1009] w-full max-w-[540px] lg:max-w-none lg:translate-y-4">
             <Image
               src="/images/hero-spread.webp"
-              alt="MFC restaurant spread featuring chicken dum biryani in a copper handi, butter chicken curry, butter naans, tandoori kababs, Indo-Chinese noodles, and crispy starters"
+              alt="Signature MFC spread featuring chicken dum biryani in a copper handi, butter chicken curry, tandoori wings, butter naans in a basket, and paneer tikka"
               fill
               priority
-              sizes="(max-width: 1024px) 100vw, 62vw"
-              className="object-contain object-right drop-shadow-[0_26px_42px_rgba(0,0,0,0.5)]"
+              sizes="(max-width: 1024px) 94vw, 58vw"
+              className="object-contain object-center drop-shadow-[0_24px_34px_rgba(38,14,4,0.34)] lg:object-bottom"
             />
           </div>
         </div>
       </div>
 
-      {/* Swooping Peach & Burnt-Orange Bottom Wave */}
+      {/* Subtle cream transition edge into RestaurantCategoriesSection (#FFF9F3) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-20 overflow-hidden leading-none"
+        className="pointer-events-none relative z-20 -mt-px h-5 w-full overflow-hidden leading-none sm:h-7"
       >
         <svg
-          viewBox="0 0 1440 120"
+          viewBox="0 0 1440 28"
           preserveAspectRatio="none"
-          className="block h-14 w-full sm:h-20 lg:h-24"
+          className="block h-full w-full"
         >
-          {/* Soft peach upper ribbon */}
           <path
-            d="M0,78 C380,122 860,62 1280,18 C1360,10 1410,6 1440,6 L1440,120 L0,120 Z"
-            fill="#F49A6E"
-            fillOpacity="0.65"
-          />
-          {/* Bold burnt-orange wave */}
-          <path
-            d="M0,92 C400,130 920,66 1310,24 C1380,16 1420,14 1440,14 L1440,120 L0,120 Z"
-            fill="#D9480F"
-          />
-          {/* Cream transition edge into RestaurantCategoriesSection (#FDF7F0) */}
-          <path
-            d="M0,114 C420,124 960,116 1440,94 L1440,120 L0,120 Z"
-            fill="#FDF7F0"
+            d="M0,18 C460,28 980,2 1440,14 L1440,28 L0,28 Z"
+            fill="#FFF9F3"
           />
         </svg>
       </div>

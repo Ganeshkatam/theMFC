@@ -263,9 +263,7 @@ export function SiteHeader({
                   className={`inline-flex items-center rounded-full px-3 py-2 transition-colors duration-200 motion-reduce:transition-none xl:px-4 ${
                     menuHighlighted
                       ? "bg-[#EA580C] text-white shadow-[0_4px_14px_rgba(234,88,12,0.3)]"
-                      : isElevated
-                        ? "text-[#2D160B] hover:text-[#EA580C]"
-                        : "text-white/95 hover:text-[#FF8A4C]"
+                      : "text-[#2D160B] hover:text-[#EA580C]"
                   }`}
                 >
                   <Link
@@ -304,9 +302,7 @@ export function SiteHeader({
                 className={`whitespace-nowrap rounded-full px-2.5 py-2 text-[12.5px] font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#EA580C] xl:px-4 xl:text-[14px] ${
                   active
                     ? "bg-[#EA580C] text-white shadow-[0_4px_14px_rgba(234,88,12,0.3)]"
-                    : isElevated
-                      ? "text-[#2D160B] hover:text-[#EA580C]"
-                      : "text-white/95 hover:text-[#FF8A4C]"
+                    : "text-[#2D160B] hover:text-[#EA580C]"
                 }`}
               >
                 {item.label}
@@ -320,7 +316,7 @@ export function SiteHeader({
           <span
             aria-hidden="true"
             className={`hidden h-7 w-px transition-colors duration-300 lg:block xl:mr-1 ${
-              isElevated ? "bg-[#DFD3C8]" : "bg-white/35"
+              isElevated ? "bg-[#DFD3C8]" : "bg-[#C9AE97]/70"
             }`}
           />
 
@@ -332,7 +328,7 @@ export function SiteHeader({
             className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C] ${
               isElevated
                 ? "border-[#DFD3C8] bg-white text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C]"
-                : "border-white/55 text-white hover:border-white hover:bg-white/10"
+                : "border-[#D8C3B0] bg-white/80 text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C] lg:border-white/55 lg:bg-transparent lg:text-white lg:hover:border-white lg:hover:bg-white/15 lg:hover:text-white"
             }`}
           >
             <Search className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -348,7 +344,7 @@ export function SiteHeader({
             className={`relative inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C] ${
               isElevated
                 ? "border-[#DFD3C8] bg-white text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C]"
-                : "border-white/55 text-white hover:border-white hover:bg-white/10"
+                : "border-[#D8C3B0] bg-white/80 text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C] lg:border-white/55 lg:bg-transparent lg:text-white lg:hover:border-white lg:hover:bg-white/15 lg:hover:text-white"
             }`}
           >
             <ShoppingBag className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -371,7 +367,7 @@ export function SiteHeader({
               className={`inline-flex h-10 w-10 items-center justify-center gap-2 rounded-full border text-[13px] font-semibold transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C] sm:w-auto sm:px-3.5 xl:px-5 xl:text-[14px] ${
                 isElevated
                   ? "border-[#DFD3C8] bg-white text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C]"
-                  : "border-white/55 text-white hover:border-white hover:bg-white/10"
+                  : "border-[#D8C3B0] bg-white/80 text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C] lg:border-white/55 lg:bg-transparent lg:text-white lg:hover:border-white lg:hover:bg-white/15 lg:hover:text-white"
               }`}
             >
               <User className="h-[17px] w-[17px] shrink-0" aria-hidden="true" />
@@ -387,7 +383,7 @@ export function SiteHeader({
               className={`inline-flex h-10 w-10 items-center justify-center gap-2 rounded-full border text-[13px] font-semibold transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C] sm:w-auto sm:px-3.5 xl:px-5 xl:text-[14px] ${
                 isElevated
                   ? "border-[#DFD3C8] bg-white text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C]"
-                  : "border-white/55 text-white hover:border-white hover:bg-white/10"
+                  : "border-[#D8C3B0] bg-white/80 text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C] lg:border-white/55 lg:bg-transparent lg:text-white lg:hover:border-white lg:hover:bg-white/15 lg:hover:text-white"
               }`}
             >
               <User className="h-[17px] w-[17px] shrink-0" aria-hidden="true" />
@@ -403,7 +399,7 @@ export function SiteHeader({
             className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors lg:hidden ${
               isElevated
                 ? "border-[#DFD3C8] bg-white text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C]"
-                : "border-white/55 text-white hover:border-white hover:bg-white/10"
+                : "border-[#D8C3B0] bg-white/80 text-[#2D160B] hover:border-[#EA580C] hover:text-[#EA580C]"
             }`}
             aria-label={mobileOpen ? "Close menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
