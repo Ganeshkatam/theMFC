@@ -151,19 +151,43 @@ export async function getRiderPaymentSummary(riderId) {
     amountInr: Number(r.amount_inr || 0),
     paidAt: r.paid_at instanceof Date ? r.paid_at.toISOString() : r.paid_at ?? null,
   }));
-  const pendingTotalInr = pendingOrders.reduce((sum, o) => sum + o.amountInr, 0);
-  const primaryPendingBranch = pendingOrders[0]?.branchId ?? null;
-  const primaryPendingBranchName = pendingOrders[0]?.branchName ?? null;
+  const handoverDate = todayIstDateString();
+  const branchGroupsMap = new Map();
+  for (const ord of pendingOrders) {
+    const existing = branchGroupsMap.get(ord.branchId);
+    if (existing) {
+      existing.totalAmountInr += ord.amountInr;
+      existing.orderCount += 1;
+      existing.orderIds.push(ord.orderId);
+    } else {
+      branchGroupsMap.set(ord.branchId, {
+        handoverDate,
+        branchId: ord.branchId,
+        branchName: ord.branchName,
+        totalAmountInr: ord.amountInr,
+        orderCount: 1,
+        orderIds: [ord.orderId],
+      });
+    }
+  }
+  const pendingHandoversByBranch = [...branchGroupsMap.values()];
+  const pendingTotalAllBranchesInr = pendingOrders.reduce((sum, o) => sum + o.amountInr, 0);
+  // Legacy single-object field matches the first branch group so UI/callers never
+  // show a combined cross-branch total that differs from what submitCashHandover writes.
+  const primaryPending = pendingHandoversByBranch[0] ?? {
+    handoverDate,
+    branchId: null,
+    branchName: null,
+    totalAmountInr: 0,
+    orderCount: 0,
+    orderIds: [],
+  };
 
   return {
-    pendingHandover: {
-      handoverDate: todayIstDateString(),
-      branchId: primaryPendingBranch,
-      branchName: primaryPendingBranchName,
-      totalAmountInr: pendingTotalInr,
-      orderCount: pendingOrders.length,
-      orderIds: pendingOrders.map((o) => o.orderId),
-    },
+    pendingHandover: primaryPending,
+    pendingHandoversByBranch,
+    pendingTotalAllBranchesInr,
+    pendingOrderCountAllBranches: pendingOrders.length,
     dailyCollections: dailyRes.rows.map((r) => ({
       date: r.collection_date,
       orderCount: Number(r.order_count || 0),

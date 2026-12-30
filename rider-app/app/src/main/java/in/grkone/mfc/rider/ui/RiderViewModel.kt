@@ -29,6 +29,8 @@ import `in`.grkone.mfc.rider.data.RiderNotification
 import `in`.grkone.mfc.rider.data.RiderPaymentSummary
 import `in`.grkone.mfc.rider.data.RiderProfile
 import `in`.grkone.mfc.rider.data.SessionStore
+import `in`.grkone.mfc.rider.data.isAccountRevocationError
+import `in`.grkone.mfc.rider.location.ActiveDeliveryTrackingService
 import `in`.grkone.mfc.rider.location.RiderLocationFix
 import `in`.grkone.mfc.rider.location.RiderLocationTracker
 import `in`.grkone.mfc.rider.ui.theme.MfcRiderThemeMode
@@ -73,6 +75,7 @@ data class RiderUiState(
     val navigatingDeliveryId: String? = null,
     val confirmingOtpDeliveryId: String? = null,
     val collectingPaymentDeliveryId: String? = null,
+    val selectedHandoverBranchId: String? = null,
     val secondaryScreen: SecondaryScreen? = null,
     val completedOrderId: String? = null,
     val completedPaymentAmount: String? = null,
@@ -145,6 +148,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         publishLocationFix(fix)
     }
     private var foregroundActive = false
+    private var trackingServiceActive = false
 
     private val _uiState = MutableStateFlow(RiderUiState())
     val uiState: StateFlow<RiderUiState> = _uiState.asStateFlow()
@@ -313,24 +317,47 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
     private fun syncLocationTracking() {
         val state = _uiState.value
         val hasPermission = locationTracker.hasLocationPermission()
-        val shouldTrack = foregroundActive &&
-            state.rider != null &&
-            state.liveLocationDeliveries.isNotEmpty() &&
-            hasPermission
-        val running = if (shouldTrack) {
-            locationTracker.start()
-        } else {
-            locationTracker.stop()
-            false
-        }
-        _uiState.update {
-            if (it.locationPermissionGranted == hasPermission && it.locationSharingActive == running) {
-                it
+        val liveIds = state.liveLocationDeliveries.map { it.id }
+        val shouldShare = state.rider != null && liveIds.isNotEmpty() && hasPermission
+        val app = getApplication<Application>()
+
+        if (shouldShare) {
+            // Use the compliant foreground service so active-delivery GPS & heartbeats
+            // keep running when the rider switches to turn-by-turn navigation.
+            val startedSvc = ActiveDeliveryTrackingService.start(app, liveIds)
+            trackingServiceActive = startedSvc
+            val localRunning = if (!startedSvc && foregroundActive) {
+                locationTracker.start()
             } else {
-                it.copy(
-                    locationPermissionGranted = hasPermission,
-                    locationSharingActive = running,
-                )
+                locationTracker.stop()
+                false
+            }
+            val sharing = startedSvc || localRunning
+            _uiState.update {
+                if (it.locationPermissionGranted == hasPermission && it.locationSharingActive == sharing) {
+                    it
+                } else {
+                    it.copy(
+                        locationPermissionGranted = hasPermission,
+                        locationSharingActive = sharing,
+                    )
+                }
+            }
+        } else {
+            if (trackingServiceActive) {
+                ActiveDeliveryTrackingService.stop(app)
+                trackingServiceActive = false
+            }
+            locationTracker.stop()
+            _uiState.update {
+                if (it.locationPermissionGranted == hasPermission && !it.locationSharingActive) {
+                    it
+                } else {
+                    it.copy(
+                        locationPermissionGranted = hasPermission,
+                        locationSharingActive = false,
+                    )
+                }
             }
         }
     }
@@ -348,7 +375,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             for (delivery in targets) {
-                runCatching {
+                try {
                     api.updateDeliveryLocation(
                         deliveryId = delivery.id,
                         latitude = fix.latitude,
@@ -356,6 +383,8 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                         heading = fix.heading,
                         accuracyM = fix.accuracyM,
                     )
+                } catch (err: Exception) {
+                    if (handleSessionExpiryIfNeeded(err)) return@launch
                 }
             }
         }
@@ -446,7 +475,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 syncFcmToken()
             } catch (err: ApiException) {
-                if (err.statusCode == 401 || err.statusCode == 403) {
+                if (isAccountRevocationError(err)) {
                     sessionStore.saveToken(null)
                 }
                 val remaining = (950L - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0L)
@@ -464,7 +493,11 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         if (state.rider == null || !state.isOnline) return
         viewModelScope.launch {
-            runCatching { api.sendHeartbeat(appState = appState) }
+            try {
+                api.sendHeartbeat(appState = appState)
+            } catch (err: Exception) {
+                handleSessionExpiryIfNeeded(err)
+            }
         }
     }
 
@@ -473,11 +506,11 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         syncLocationTracking()
         checkForAppUpdate(manual = false)
         if (heartbeatJob?.isActive != true) {
-            sendHeartbeatNow("foreground")
+            if (!trackingServiceActive) sendHeartbeatNow("foreground")
             heartbeatJob = viewModelScope.launch {
                 while (isActive) {
                     delay(30_000L)
-                    if (_uiState.value.rider != null && _uiState.value.isOnline) {
+                    if (_uiState.value.rider != null && _uiState.value.isOnline && !trackingServiceActive) {
                         sendHeartbeatNow("foreground")
                     }
                 }
@@ -497,8 +530,11 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stopForegroundPolling() {
         foregroundActive = false
-        locationTracker.stop()
-        _uiState.update { it.copy(locationSharingActive = false) }
+        // Only stop in-Activity tracking when no foreground service is maintaining active delivery GPS.
+        if (!trackingServiceActive) {
+            locationTracker.stop()
+            _uiState.update { it.copy(locationSharingActive = false) }
+        }
         pollingJob?.cancel()
         pollingJob = null
         heartbeatJob?.cancel()
@@ -545,6 +581,9 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isActionBusy = true) }
             runCatching { api.unregisterPushToken() }
             runCatching { api.logout() }
+            ActiveDeliveryTrackingService.stop(getApplication<Application>())
+            trackingServiceActive = false
+            locationTracker.stop()
             stopForegroundPolling()
             _uiState.update {
                 RiderUiState(
@@ -586,19 +625,37 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun handleExternalSessionRevocation() {
+        forceSignOut("Your session expired or access was revoked. Please sign in again.")
+    }
+
+    private fun forceSignOut(message: String) {
+        sessionStore.saveToken(null)
+        ActiveDeliveryTrackingService.stop(getApplication<Application>())
+        trackingServiceActive = false
+        locationTracker.stop()
+        stopForegroundPolling()
+        _uiState.update {
+            RiderUiState(
+                checkingSession = false,
+                isOnline = it.isOnline,
+                branchContacts = it.branchContacts,
+                themeMode = it.themeMode,
+                loginError = message,
+            )
+        }
+    }
+
     private fun handleSessionExpiryIfNeeded(err: Throwable): Boolean {
-        if (err is ApiException && err.statusCode == 401) {
-            sessionStore.saveToken(null)
-            stopForegroundPolling()
-            _uiState.update {
-                RiderUiState(
-                    checkingSession = false,
-                    isOnline = it.isOnline,
-                    branchContacts = it.branchContacts,
-                    themeMode = it.themeMode,
-                    loginError = "Your session expired. Please sign in again.",
-                )
-            }
+        if (isAccountRevocationError(err)) {
+            val isRevoked = err is ApiException && err.statusCode == 403
+            forceSignOut(
+                if (isRevoked) {
+                    "Your rider account access was revoked. Contact your branch manager."
+                } else {
+                    "Your session expired. Please sign in again."
+                }
+            )
             return true
         }
         return false
@@ -660,8 +717,12 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
 
     fun markNotificationRead(notificationId: String) {
         viewModelScope.launch {
-            runCatching { api.markNotificationRead(notificationId) }
-            loadNotifications()
+            try {
+                api.markNotificationRead(notificationId)
+                loadNotifications()
+            } catch (err: Exception) {
+                handleSessionExpiryIfNeeded(err)
+            }
         }
     }
 
@@ -757,6 +818,7 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             } catch (err: Exception) {
+                if (handleSessionExpiryIfNeeded(err)) return@launch
                 _uiState.update {
                     it.copy(
                         isActionBusy = false,
@@ -771,6 +833,11 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         deliveryId = deliveryId,
         successMessage = "Order accepted. Head to the branch for pickup.",
     ) { api.acceptDelivery(deliveryId) }
+
+    fun collectStop(deliveryId: String, stopId: String) = performDeliveryAction(
+        deliveryId = deliveryId,
+        successMessage = "Branch package marked collected.",
+    ) { api.collectDeliveryStop(deliveryId, stopId) }
 
     fun pickupDelivery(deliveryId: String) = performDeliveryAction(
         deliveryId = deliveryId,
@@ -940,8 +1007,23 @@ class RiderViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openCashHandover(branchId: String? = null) {
+        _uiState.update {
+            it.copy(
+                selectedHandoverBranchId = branchId,
+                secondaryScreen = SecondaryScreen.CASH_HANDOVER,
+            )
+        }
+        loadPaymentSummary()
+    }
+
     fun openSecondary(screen: SecondaryScreen) {
-        _uiState.update { it.copy(secondaryScreen = screen) }
+        _uiState.update {
+            it.copy(
+                secondaryScreen = screen,
+                selectedHandoverBranchId = if (screen == SecondaryScreen.CASH_HANDOVER) it.selectedHandoverBranchId else null,
+            )
+        }
         when (screen) {
             SecondaryScreen.CASH_HANDOVER, SecondaryScreen.PAYMENT_COLLECTION -> loadPaymentSummary()
             SecondaryScreen.NOTIFICATIONS -> loadNotifications()

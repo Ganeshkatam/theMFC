@@ -98,6 +98,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import `in`.grkone.mfc.rider.location.ActiveDeliveryTrackingService
 import `in`.grkone.mfc.rider.push.MfcFirebaseMessagingService
 import `in`.grkone.mfc.rider.ui.RiderTab
 import `in`.grkone.mfc.rider.ui.RiderViewModel
@@ -199,7 +200,11 @@ class MainActivity : ComponentActivity() {
 
     private val deliveryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            viewModel.refreshDeliveries(silent = true)
+            when (intent?.action) {
+                ActiveDeliveryTrackingService.ACTION_SESSION_REVOKED ->
+                    viewModel.handleExternalSessionRevocation()
+                else -> viewModel.refreshDeliveries(silent = true)
+            }
         }
     }
 
@@ -271,7 +276,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        val filter = IntentFilter(MfcFirebaseMessagingService.ACTION_DELIVERY_UPDATED)
+        val filter = IntentFilter().apply {
+            addAction(MfcFirebaseMessagingService.ACTION_DELIVERY_UPDATED)
+            addAction(ActiveDeliveryTrackingService.ACTION_SESSION_REVOKED)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(deliveryReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -550,7 +558,8 @@ private fun MfcRiderAppRoot(
                                     }
                                     is AppScreenKey.Secondary -> when (key.screen) {
                                         SecondaryScreen.CASH_HANDOVER -> CashHandoverScreen(
-                                            pending = state.paymentSummary.pendingHandover,
+                                            pendingByBranch = state.paymentSummary.effectivePendingByBranch,
+                                            initialBranchId = state.selectedHandoverBranchId,
                                             isBusy = state.isActionBusy,
                                             isOnline = state.isOnline,
                                             onBack = { viewModel.navigateBack() },
@@ -561,7 +570,9 @@ private fun MfcRiderAppRoot(
                                         SecondaryScreen.PAYMENT_COLLECTION -> PaymentCollectionScreen(
                                             summary = state.paymentSummary,
                                             onBack = { viewModel.navigateBack() },
-                                            onOpenCashHandover = { viewModel.openSecondary(SecondaryScreen.CASH_HANDOVER) },
+                                            onOpenCashHandover = { branchId ->
+                                                viewModel.openCashHandover(branchId)
+                                            },
                                         )
                                         SecondaryScreen.NOTIFICATIONS -> NotificationsScreen(
                                             notifications = state.notifications,
@@ -684,6 +695,7 @@ private fun MfcRiderAppRoot(
                                             onRequestLocationPermission = onRequestLocationPermission,
                                             onBack = { viewModel.navigateBack() },
                                             onAccept = { viewModel.acceptDelivery(selected.id) },
+                                            onCollectStop = { stopId -> viewModel.collectStop(selected.id, stopId) },
                                             onPickup = { viewModel.pickupDelivery(selected.id) },
                                             onOpenOtp = { viewModel.openOtpConfirmation(selected.id) },
                                             onCollectCod = { viewModel.openCollectPayment(selected.id) },

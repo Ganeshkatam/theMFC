@@ -26,6 +26,28 @@ data class DeliveryLine(
     val lineSubtotal: Double?,
 )
 
+data class DeliveryStop(
+    val id: String,
+    val branchId: String,
+    val branchName: String?,
+    val branchPhone: String?,
+    val branchAddress: String?,
+    val stopSequence: Int,
+    val status: String,
+    val collectedAt: String? = null,
+    val items: List<DeliveryLine> = emptyList(),
+) {
+    val isCollected: Boolean
+        get() = status.equals("COLLECTED", ignoreCase = true)
+
+    val displayBranchName: String
+        get() = branchName?.takeIf { it.isNotBlank() } ?: when (branchId.lowercase()) {
+            "thagarapuvalasa" -> "Thagarapuvalasa"
+            "sangivalasa" -> "Sangivalasa"
+            else -> branchId.replaceFirstChar { it.uppercase() }
+        }
+}
+
 data class BranchContact(
     val id: String,
     val shortName: String,
@@ -67,9 +89,19 @@ data class CashHandoverRecord(
 
 data class RiderPaymentSummary(
     val pendingHandover: PendingCashHandover = PendingCashHandover("", null, null, 0.0, 0, emptyList()),
+    val pendingHandoversByBranch: List<PendingCashHandover> = emptyList(),
+    val pendingTotalAllBranchesInr: Double = 0.0,
+    val pendingOrderCountAllBranches: Int = 0,
     val dailyCollections: List<DailyCodCollection> = emptyList(),
     val handovers: List<CashHandoverRecord> = emptyList(),
-)
+) {
+    val effectivePendingByBranch: List<PendingCashHandover>
+        get() = when {
+            pendingHandoversByBranch.isNotEmpty() -> pendingHandoversByBranch.filter { it.orderCount > 0 && it.totalAmountInr > 0.0 }
+            pendingHandover.orderCount > 0 && pendingHandover.totalAmountInr > 0.0 -> listOf(pendingHandover)
+            else -> emptyList()
+        }
+}
 
 data class RiderNotification(
     val id: String,
@@ -152,11 +184,26 @@ data class RiderDelivery(
     val hasUnlistedRates: Boolean,
     val instructions: String?,
     val lines: List<DeliveryLine>,
+    val stops: List<DeliveryStop> = emptyList(),
     val acceptedAt: String?,
     val pickedUpAt: String?,
     val deliveredAt: String?,
     val createdAt: String?,
 ) {
+    val activeStops: List<DeliveryStop>
+        get() = stops
+            .filter { !it.status.equals("CANCELLED", ignoreCase = true) }
+            .sortedBy { it.stopSequence }
+
+    val isMultiBranch: Boolean
+        get() = activeStops.size > 1
+
+    val collectedStopCount: Int
+        get() = activeStops.count { it.isCollected }
+
+    val allStopsCollected: Boolean
+        get() = activeStops.isEmpty() || activeStops.all { it.isCollected }
+
     val isActive: Boolean
         get() = status != DeliveryStatus.DELIVERED && status != DeliveryStatus.CANCELLED
 
@@ -283,6 +330,44 @@ internal object RiderJson {
                 }
             }
         }
+        val stopsArr = obj.optJSONArray("stops")
+        val stops = buildList {
+            if (stopsArr != null) {
+                for (i in 0 until stopsArr.length()) {
+                    val s = stopsArr.optJSONObject(i) ?: continue
+                    val stopItemsArr = s.optJSONArray("items")
+                    val stopItems = buildList {
+                        if (stopItemsArr != null) {
+                            for (j in 0 until stopItemsArr.length()) {
+                                val itObj = stopItemsArr.optJSONObject(j) ?: continue
+                                add(
+                                    DeliveryLine(
+                                        productId = itObj.optString("productId"),
+                                        name = itObj.optString("name", "Item"),
+                                        quantity = itObj.optInt("quantity", 1),
+                                        unit = itObj.optString("unit"),
+                                        lineSubtotal = itObj.optNullableDouble("lineSubtotal"),
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    add(
+                        DeliveryStop(
+                            id = s.optString("id"),
+                            branchId = s.optString("branchId"),
+                            branchName = s.optNullableString("branchName"),
+                            branchPhone = s.optNullableString("branchPhone"),
+                            branchAddress = s.optNullableString("branchAddress"),
+                            stopSequence = s.optInt("stopSequence", i + 1),
+                            status = s.optString("status", "PENDING"),
+                            collectedAt = s.optNullableString("collectedAt"),
+                            items = stopItems,
+                        )
+                    )
+                }
+            }
+        }
         return RiderDelivery(
             id = obj.optString("id"),
             orderId = obj.optString("orderId", obj.optString("id")),
@@ -302,6 +387,7 @@ internal object RiderJson {
             hasUnlistedRates = obj.optBoolean("hasUnlistedRates", false),
             instructions = obj.optNullableString("instructions"),
             lines = lines,
+            stops = stops,
             acceptedAt = obj.optNullableString("acceptedAt"),
             pickedUpAt = obj.optNullableString("pickedUpAt"),
             deliveredAt = obj.optNullableString("deliveredAt"),
@@ -331,16 +417,28 @@ internal object RiderJson {
     fun parsePaymentSummary(obj: JSONObject): RiderPaymentSummary {
         val pendingObj = obj.optJSONObject("pendingHandover")
         val pending = if (pendingObj != null) {
-            PendingCashHandover(
-                handoverDate = pendingObj.optString("handoverDate"),
-                branchId = pendingObj.optNullableString("branchId"),
-                branchName = pendingObj.optNullableString("branchName"),
-                totalAmountInr = pendingObj.optDouble("totalAmountInr", 0.0),
-                orderCount = pendingObj.optInt("orderCount", 0),
-                orderIds = parseStringList(pendingObj.optJSONArray("orderIds")),
-            )
+            parsePendingHandover(pendingObj)
         } else {
             PendingCashHandover("", null, null, 0.0, 0, emptyList())
+        }
+        val byBranchArr = obj.optJSONArray("pendingHandoversByBranch")
+        val byBranch = buildList {
+            if (byBranchArr != null) {
+                for (i in 0 until byBranchArr.length()) {
+                    val bObj = byBranchArr.optJSONObject(i) ?: continue
+                    add(parsePendingHandover(bObj))
+                }
+            }
+        }
+        val allBranchesTotal = if (obj.has("pendingTotalAllBranchesInr") && !obj.isNull("pendingTotalAllBranchesInr")) {
+            obj.optDouble("pendingTotalAllBranchesInr", pending.totalAmountInr)
+        } else {
+            byBranch.sumOf { it.totalAmountInr }.takeIf { byBranch.isNotEmpty() } ?: pending.totalAmountInr
+        }
+        val allBranchesCount = if (obj.has("pendingOrderCountAllBranches") && !obj.isNull("pendingOrderCountAllBranches")) {
+            obj.optInt("pendingOrderCountAllBranches", pending.orderCount)
+        } else {
+            byBranch.sumOf { it.orderCount }.takeIf { byBranch.isNotEmpty() } ?: pending.orderCount
         }
 
         val dailyArr = obj.optJSONArray("dailyCollections")
@@ -373,10 +471,22 @@ internal object RiderJson {
 
         return RiderPaymentSummary(
             pendingHandover = pending,
+            pendingHandoversByBranch = byBranch,
+            pendingTotalAllBranchesInr = allBranchesTotal,
+            pendingOrderCountAllBranches = allBranchesCount,
             dailyCollections = daily,
             handovers = handovers,
         )
     }
+
+    private fun parsePendingHandover(obj: JSONObject): PendingCashHandover = PendingCashHandover(
+        handoverDate = obj.optString("handoverDate"),
+        branchId = obj.optNullableString("branchId"),
+        branchName = obj.optNullableString("branchName"),
+        totalAmountInr = obj.optDouble("totalAmountInr", 0.0),
+        orderCount = obj.optInt("orderCount", 0),
+        orderIds = parseStringList(obj.optJSONArray("orderIds")),
+    )
 
     fun parseHandover(h: JSONObject): CashHandoverRecord = CashHandoverRecord(
         id = h.optString("id"),

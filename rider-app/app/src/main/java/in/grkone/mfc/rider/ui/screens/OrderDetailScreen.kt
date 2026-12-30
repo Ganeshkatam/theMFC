@@ -35,7 +35,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
@@ -90,6 +92,7 @@ fun OrderDetailScreen(
     onRequestLocationPermission: () -> Unit = {},
     onBack: () -> Unit,
     onAccept: () -> Unit,
+    onCollectStop: (String) -> Unit = {},
     onPickup: () -> Unit,
     onOpenOtp: () -> Unit,
     onCollectCod: () -> Unit,
@@ -584,6 +587,132 @@ fun OrderDetailScreen(
                 }
             }
 
+            // Multi-branch pickup stop checklist (required before confirming PICKED_UP)
+            if (delivery.isMultiBranch) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MfcColors.Card,
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, MfcColors.BorderWarm),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Storefront,
+                                    contentDescription = null,
+                                    tint = MfcColors.Saffron,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = "Branch Pickup Stops",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.5.sp,
+                                    color = MfcColors.Espresso,
+                                )
+                            }
+                            Text(
+                                text = "${delivery.collectedStopCount}/${delivery.activeStops.size} collected",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (delivery.allStopsCollected) MfcColors.OnlineGreen else MfcColors.SaffronDeep,
+                            )
+                        }
+
+                        delivery.activeStops.forEach { stop ->
+                            HorizontalDivider(color = MfcColors.DividerWarm)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(if (stop.isCollected) MfcColors.OnlineGreenBg else MfcColors.SaffronTint),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (stop.isCollected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CheckCircle,
+                                            contentDescription = "Collected",
+                                            tint = MfcColors.OnlineGreen,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "${stop.stopSequence}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MfcColors.SaffronDeep,
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = stop.displayBranchName,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.5.sp,
+                                        color = MfcColors.Espresso,
+                                    )
+                                    if (!stop.branchAddress.isNullOrBlank()) {
+                                        Text(
+                                            text = stop.branchAddress,
+                                            fontSize = 11.5.sp,
+                                            color = MfcColors.Muted,
+                                            lineHeight = 15.sp,
+                                        )
+                                    }
+                                    if (stop.items.isNotEmpty()) {
+                                        Text(
+                                            text = stop.items.joinToString(", ") { "${it.quantity}× ${it.name}" },
+                                            fontSize = 11.5.sp,
+                                            color = MfcColors.Ink,
+                                        )
+                                    }
+                                }
+                                if (stop.isCollected) {
+                                    Text(
+                                        text = "Collected",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MfcColors.OnlineGreen,
+                                    )
+                                } else if (delivery.status == DeliveryStatus.ACCEPTED) {
+                                    Button(
+                                        onClick = { onCollectStop(stop.id) },
+                                        enabled = !isBusy && isOnline,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MfcColors.Saffron,
+                                            contentColor = Color.White,
+                                        ),
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.height(34.dp),
+                                    ) {
+                                        Text("Mark Collected", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Record COD Collected button (when eligible on PICKED_UP or legacy DELIVERED)
             if (delivery.isCodPending && (delivery.status == DeliveryStatus.PICKED_UP || delivery.status == DeliveryStatus.DELIVERED)) {
                 Button(
@@ -644,9 +773,13 @@ fun OrderDetailScreen(
                             onClick = onAccept,
                         )
                         DeliveryStatus.ACCEPTED -> PrimaryActionButton(
-                            label = "Start Pickup",
+                            label = if (delivery.allStopsCollected) {
+                                "Start Pickup"
+                            } else {
+                                "Collect Stops (${delivery.collectedStopCount}/${delivery.activeStops.size})"
+                            },
                             isBusy = isBusy,
-                            enabled = isOnline,
+                            enabled = isOnline && delivery.allStopsCollected,
                             onClick = onPickup,
                         )
                         DeliveryStatus.PICKED_UP -> PrimaryActionButton(

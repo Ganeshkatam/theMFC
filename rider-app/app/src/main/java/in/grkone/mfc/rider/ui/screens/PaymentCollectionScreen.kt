@@ -59,10 +59,10 @@ import `in`.grkone.mfc.rider.ui.theme.MfcColors
 fun PaymentCollectionScreen(
     summary: RiderPaymentSummary,
     onBack: () -> Unit,
-    onOpenCashHandover: () -> Unit,
+    onOpenCashHandover: (branchId: String?) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val hasPending = summary.pendingHandover.orderCount > 0 && summary.pendingHandover.totalAmountInr > 0.0
+    val pendingGroups = summary.effectivePendingByBranch
 
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -91,45 +91,56 @@ fun PaymentCollectionScreen(
             )
         }
 
-        // Pending Handover CTA banner
-        if (hasPending) {
-            Surface(
+        // Per-branch pending handover cards (prevents cross-branch total mismatch)
+        if (pendingGroups.isNotEmpty()) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = MfcColors.CreamSoft,
-                border = BorderStroke(1.dp, MfcColors.Saffron.copy(alpha = 0.4f)),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Cash ready to hand over",
-                            fontSize = 12.sp,
-                            color = MfcColors.SaffronDeep,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = "${formatInr(summary.pendingHandover.totalAmountInr)} · ${summary.pendingHandover.orderCount} ${if (summary.pendingHandover.orderCount == 1) "order" else "orders"}",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MfcColors.Espresso,
-                        )
-                    }
-                    Button(
-                        onClick = onOpenCashHandover,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MfcColors.Saffron,
-                            contentColor = Color.White,
-                        ),
-                        modifier = Modifier.mfcPressScale(0.95f),
+                pendingGroups.forEach { group ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MfcColors.CreamSoft,
+                        border = BorderStroke(1.dp, MfcColors.Saffron.copy(alpha = 0.4f)),
                     ) {
-                        Text("Submit", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (pendingGroups.size > 1) {
+                                        "Ready for ${group.branchName ?: group.branchId.orEmpty()}"
+                                    } else {
+                                        "Cash ready to hand over"
+                                    },
+                                    fontSize = 12.sp,
+                                    color = MfcColors.SaffronDeep,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "${formatInr(group.totalAmountInr)} · ${group.orderCount} ${if (group.orderCount == 1) "order" else "orders"}",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MfcColors.Espresso,
+                                )
+                            }
+                            Button(
+                                onClick = { onOpenCashHandover(group.branchId) },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MfcColors.Saffron,
+                                    contentColor = Color.White,
+                                ),
+                                modifier = Modifier.mfcPressScale(0.95f),
+                            ) {
+                                Text("Submit", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             }

@@ -18,6 +18,23 @@ class ApiException(
     val code: String? = null,
 ) : IOException(message)
 
+private val ACCOUNT_REVOCATION_CODES = setOf(
+    "ACCOUNT_REVOKED",
+    "ACCOUNT_DISABLED",
+    "RIDER_SUSPENDED",
+    "RIDER_REVOKED",
+    "MEMBERSHIP_REVOKED",
+)
+
+fun isAccountRevocationError(err: Throwable?): Boolean {
+    if (err !is ApiException) return false
+    if (err.statusCode == 401) return true
+    if (err.statusCode == 403 && err.code != null && err.code in ACCOUNT_REVOCATION_CODES) {
+        return true
+    }
+    return false
+}
+
 data class MeResponse(
     val rider: RiderProfile,
     val activeBranches: List<String>,
@@ -123,6 +140,12 @@ class RiderApiClient(
         val encoded = encodeSegment(deliveryId)
         val payload = JSONObject().put("expectedStatus", "ACCEPTED")
         request("POST", "/rider/deliveries/$encoded/pickup", payload)
+    }
+
+    suspend fun collectDeliveryStop(deliveryId: String, stopId: String) {
+        val encodedDelivery = encodeSegment(deliveryId)
+        val encodedStop = encodeSegment(stopId)
+        request("POST", "/rider/deliveries/$encodedDelivery/stops/$encodedStop/collect", JSONObject())
     }
 
     suspend fun deliverOrder(deliveryId: String, verificationCode: String) {

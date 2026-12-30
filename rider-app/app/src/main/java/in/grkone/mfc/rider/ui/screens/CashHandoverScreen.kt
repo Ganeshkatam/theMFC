@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,14 +61,23 @@ import `in`.grkone.mfc.rider.ui.theme.MfcColors
 
 @Composable
 fun CashHandoverScreen(
-    pending: PendingCashHandover,
+    pendingByBranch: List<PendingCashHandover>,
+    initialBranchId: String? = null,
     isBusy: Boolean,
     isOnline: Boolean,
     onBack: () -> Unit,
     onConfirmHandover: (branchId: String?, note: String?) -> Unit,
 ) {
     var note by rememberSaveable { mutableStateOf("") }
-    val hasPending = pending.orderCount > 0 && pending.totalAmountInr > 0.0
+    var selectedBranchId by remember(pendingByBranch, initialBranchId) {
+        mutableStateOf(
+            initialBranchId?.takeIf { id -> pendingByBranch.any { it.branchId == id } }
+                ?: pendingByBranch.firstOrNull()?.branchId
+        )
+    }
+    val pending = pendingByBranch.firstOrNull { it.branchId == selectedBranchId }
+        ?: pendingByBranch.firstOrNull()
+    val hasPending = pending != null && pending.orderCount > 0 && pending.totalAmountInr > 0.0
 
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -130,7 +141,7 @@ fun CashHandoverScreen(
                 )
                 Text(
                     text = if (hasPending) {
-                        "Submit your collected COD cash to ${pending.branchName ?: "the branch"}. Your branch manager will confirm receipt."
+                        "Submit your collected COD cash to ${pending?.branchName ?: "the branch"}. Your branch manager will confirm receipt."
                     } else {
                         "There are no unsubmitted COD collections waiting for handover."
                     },
@@ -140,7 +151,45 @@ fun CashHandoverScreen(
                 )
             }
 
-            if (hasPending) {
+            if (pendingByBranch.size > 1) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    pendingByBranch.forEach { group ->
+                        val selected = group.branchId == pending?.branchId
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { selectedBranchId = group.branchId },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) MfcColors.Saffron else MfcColors.Card,
+                            border = BorderStroke(1.dp, if (selected) MfcColors.Saffron else MfcColors.BorderWarm),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = group.branchName ?: group.branchId.orEmpty(),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) Color.White else MfcColors.Espresso,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = formatInr(group.totalAmountInr),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) Color.White.copy(alpha = 0.9f) else MfcColors.Muted,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (hasPending && pending != null) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -162,7 +211,7 @@ fun CashHandoverScreen(
                         HorizontalDivider(color = MfcColors.DividerWarm)
                         HandoverSummaryRow(
                             icon = Icons.Rounded.Payments,
-                            label = "Total COD Collected",
+                            label = "Branch COD Total",
                             value = formatInr(pending.totalAmountInr),
                             emphasize = true,
                         )
@@ -195,7 +244,7 @@ fun CashHandoverScreen(
             Spacer(Modifier.height(8.dp))
         }
 
-        if (hasPending) {
+        if (hasPending && pending != null) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MfcColors.Card,
